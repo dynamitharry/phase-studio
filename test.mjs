@@ -53,6 +53,8 @@ try {
   }));
   assert.ok(Math.abs(phase.fraction * 4 - (phase.time * 112) / 240) < 0.05);
   await click("Solo Chords");
+  // A chord can already be in release. Observe the next attack before measuring.
+  await page.waitForFunction(() => parseFloat(document.querySelector(".db")?.textContent) > -25, undefined, {timeout:3500});
   await wait(350);
   const before = parseFloat(await level());
   await setVolume("Chords volume", 10);
@@ -86,6 +88,11 @@ try {
   );
   assert.equal(await page.locator(".lane").count(), 2);
   assert.ok((await time()) > paused);
+  // A live edit can fall between scheduled onsets. Wait for a new signal.
+  await page.waitForFunction(() => {
+    const db = document.querySelector(".db")?.textContent;
+    return db && Number.isFinite(parseFloat(db));
+  }, undefined, { timeout: 1200 });
   assert.notEqual(await level(), "−∞ dB");
   console.log("live", await time(), await level());
   await edit("Lead: note(");

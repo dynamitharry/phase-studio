@@ -1,0 +1,980 @@
+<script lang="ts">
+  import "../style.css";
+  import { onMount } from "svelte";
+  import {
+    BookOpen,
+    Maximize2,
+    Minimize2,
+    Play,
+    Pause,
+    Square,
+    RefreshCw,
+    ChevronDown,
+    ChevronRight,
+    Minus,
+    Plus,
+    Volume2,
+    VolumeX,
+    Keyboard,
+    Folder,
+    Download,
+    Upload,
+    Undo2,
+    Redo2,
+    CodeXml,
+    AudioLines,
+    Activity,
+    Check,
+    Copy,
+    Trash2,
+    Pencil,
+    X,
+    FileMusic,
+    ChartNoAxesColumn,
+    ChevronUp,
+    GripVertical,
+    Drum,
+    Music2,
+    Piano,
+    Waves,
+  } from "lucide-svelte";
+  import { undo, redo } from "@codemirror/commands";
+  import { editor, highlight } from "$lib/editor";
+  import { init, repl, reset, ctx } from "$lib/engine";
+  import { evaluate } from "$lib/evaluate";
+  import { clock, play, pause, stop, tick } from "$lib/playback.svelte";
+  import { events, type EventNote } from "$lib/events";
+  import { connect, mix, waterfall, wave } from "$lib/audio";
+  import { draw } from "$lib/timeline";
+  import {
+    restore,
+    project,
+    save,
+    imported,
+    type Project,
+    type Library,
+  } from "$lib/projects";
+  import type { Track } from "$lib/tracks";
+  import BrowserPanel from "$lib/Library.svelte";
+  import { cancelPreview, registerLibrary } from "$lib/library";
+  import Rack from "$lib/Rack.svelte";
+  import { record } from "$lib/recorder";
+  import { stage, type Dial } from "$lib/performance";
+  import { midi, disconnect } from "$lib/midi.svelte";
+  import type { Scene } from "$lib/projects";
+  import { output } from "$lib/engine";
+  import { startCompletion } from "@codemirror/autocomplete";
+  import { Circle, PanelLeftClose, PanelLeftOpen } from "lucide-svelte";
+  let view = $state("Code"),
+    dials = $state.raw<Dial[]>([]),
+    activeScene = $state(""),
+    queued = $state("");
+  let bank = 0;
+  let pending: { at: number; commit: () => void } | undefined;
+  let capture = $state.raw<Awaited<ReturnType<typeof record>>>(),
+    writing = $state(false),
+    take = $state(""),
+    takeName = $state(""),
+    duration = $state(0);
+  async function recording() {
+    if (writing) return;
+    const name = p.name;
+    writing = true;
+    try {
+      if (capture) {
+        const result = capture.stop();
+        capture = undefined;
+        const blob = await result;
+        if (take) URL.revokeObjectURL(take);
+        take = URL.createObjectURL(blob);
+        takeName =
+          name + "-" + new Date().toISOString().replaceAll(":", "-") + ".wav";
+      } else {
+        duration = 0;
+        capture = await record(() => recording());
+      }
+    } catch (e) {
+      message(e);
+    } finally {
+      writing = false;
+    }
+  }
+  function show(next: string) {
+    if (pending && next === "Code") return;
+    view = next;
+    if (view === "Code") requestAnimationFrame(() => ed?.requestMeasure());
+  }
+  function addSlider() {
+    show("Code");
+    const line = ed.state.doc.toString().trimEnd().length;
+    ed.dispatch({
+      changes: { from: line, insert: "\n  .lpf(slider(800, 100, 5000, 10))" },
+      scrollIntoView: true,
+    });
+    apply();
+  }
+  async function launch(scene: Scene) {
+    if (busy || pending) return;
+    if (dirty && !confirm("Discard unapplied edits and launch this scene?"))
+      return;
+    const copy = JSON.parse(JSON.stringify(scene)) as Scene;
+    let next = $state<Project>({ ...p, ...copy, name: p.name });
+    const playing = clock.status !== "Stopped",
+      cps = repl.scheduler.cps;
+    const other = bank === 0 ? 1024 : 0;
+    busy = true;
+    error = "";
+    try {
+      const result = await evaluate(next, other);
+      const commit = () => {
+        bank = other;
+        p.code = copy.code;
+        p.mix = next.mix;
+        p.controls = next.controls;
+        if (!playing) {
+          p.bpm = next.bpm;
+          p.master = next.master;
+        }
+        pattern = result.pattern;
+        tracks = result.tracks;
+        dials = result.dials;
+        repl.scheduler.pattern = pattern;
+        ed.dispatch({
+          changes: { from: 0, to: ed.state.doc.length, insert: p.code },
+        });
+        active = p.code;
+        cache = "";
+        activeScene = scene.name;
+        queued = "";
+        pending = undefined;
+        connect(tracks);
+        mix(p, tracks);
+      };
+      if (playing) {
+        repl.setCps(cps);
+        const at = Math.floor(repl.scheduler.lastEnd) + 1;
+        const solo = result.tracks.some((t) => next.mix[t.id].solo);
+        for (const t of result.tracks) {
+          const m = next.mix[t.id];
+          output.getOrbit(t.orbit, [0, 1]).output.gain.value =
+            m.mute || (solo && !m.solo) ? 0 : m.volume / 100;
+        }
+        repl.scheduler.pattern = stage(pattern, result.pattern, at);
+        pending = { at, commit };
+        queued = scene.name + " · cycle " + (at + 1);
+      } else commit();
+    } catch (e) {
+      repl.scheduler.pattern = pattern;
+      repl.setCps(cps);
+      message(e);
+    } finally {
+      busy = false;
+    }
+  }
+  let expanded = $state(false),
+    analyzer = $state("Waterfall");
+  function insert(value: string, append: boolean) {
+    if (pending) return;
+    menu = "";
+    show("Code");
+    const { from, to } = ed.state.selection.main;
+    const pos = append ? ed.state.doc.length : from;
+    const text = append && pos ? "\n\n" + value : value;
+    ed.dispatch({
+      changes: { from: pos, to: append ? pos : to, insert: text },
+      selection: { anchor: pos + text.length },
+      scrollIntoView: true,
+    });
+    ed.focus();
+  }
+  let db = $state<Library>({ list: [project("Loading")], id: "" });
+  let p = $derived(db.list.find((x) => x.id === db.id) ?? db.list[0]);
+  let ready = $state(false),
+    busy = $state(false),
+    error = $state(""),
+    active = $state(""),
+    saved = $state("Loading");
+  let tracks = $state.raw<Track[]>([]),
+    pattern: any,
+    notes: EventNote[] = [],
+    start = $state(0),
+    cache = "";
+  let dirty = $derived(active !== p.code);
+  let host: HTMLElement,
+    ed: ReturnType<typeof editor>,
+    scope: HTMLCanvasElement,
+    fft: HTMLCanvasElement,
+    lanes: HTMLElement,
+    file: HTMLInputElement;
+  let peak = $state(0),
+    menu = $state(""),
+    split = $state(42),
+    drag = $state(false),
+    previous = 75;
+  const icons = [Drum, AudioLines, Waves, Piano, Music2];
+  const modes = ["Piano roll", "Steps", "Waveform"];
+  const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
+  const message = (e: unknown) =>
+    (error = e instanceof Error ? e.message : String(e));
+  let frame = 0,
+    lastPaint = -100;
+  function animate(now: number) {
+    frame = requestAnimationFrame(animate);
+    if (
+      !ready ||
+      busy ||
+      now - lastPaint < (clock.status === "Playing" ? 30 : 125)
+    )
+      return;
+    lastPaint = now;
+    tick();
+    if (capture) duration = capture.seconds;
+    if (pending && clock.cycle >= pending.at) pending.commit();
+    start = Math.floor(clock.cycle / p.zoom) * p.zoom;
+    const key = [start, p.zoom, repl.scheduler.cps].join("/");
+    if (pattern && key !== cache) {
+      cache = key;
+      try {
+        notes = events(pattern, start, start + p.zoom, repl.scheduler.cps);
+      } catch (e) {
+        notes = [];
+        message(e);
+      }
+    }
+    const pos = clock.status === "Stopped" ? -1 : clock.cycle;
+    lanes.querySelectorAll("canvas").forEach((el, i) => {
+      const t = tracks[i];
+      if (t)
+        draw(
+          el,
+          t,
+          notes.filter((n) => n.id === t.id),
+          start,
+          p.zoom,
+          pos,
+          p.mode,
+          p.mix[t.id].expanded,
+        );
+    });
+    highlight(
+      ed,
+      dirty ? [] : notes.filter((n) => n.start <= pos && pos < n.end),
+      tracks,
+    );
+    peak = wave(scope, "#b49aff");
+    waterfall(fft);
+  }
+  async function apply() {
+    if (busy || pending) return false;
+    busy = true;
+    error = "";
+    const code = p.code;
+    try {
+      const result = await evaluate(p, bank);
+      dials = result.dials;
+      activeScene = "";
+      pattern = result.pattern;
+      tracks = result.tracks;
+      active = code;
+      connect(tracks);
+      mix(p, tracks);
+      cache = "";
+      return true;
+    } catch (e) {
+      message(e);
+      return false;
+    } finally {
+      busy = false;
+    }
+  }
+  function halt() {
+    if (!repl) return;
+    if (capture) recording();
+    if (pending) {
+      pending = undefined;
+      queued = "";
+      repl.scheduler.pattern = pattern;
+    }
+    cancelPreview();
+    stop();
+    connect([]);
+    reset();
+    connect(tracks);
+    mix(p, tracks);
+  }
+  async function toggle() {
+    if (!ready || busy) return;
+    try {
+      if (clock.status === "Playing") {
+        await pause();
+        return;
+      }
+      const resume = ctx.resume();
+      if ((dirty || !pattern) && !(await apply())) {
+        await resume;
+        return;
+      }
+      await resume;
+      await play();
+    } catch (e) {
+      message(e);
+    }
+  }
+  function tempo(n: number) {
+    p.bpm = Math.max(20, Math.min(400, n || 112));
+    repl.setCps(p.bpm / 240);
+  }
+  async function open(next: Project) {
+    if (ready) halt();
+    bank = 0;
+    dials = [];
+    activeScene = "";
+    midi.learn = "";
+    menu = "";
+    db.id = next.id;
+    pattern = null;
+    active = "";
+    tracks = [];
+    notes = [];
+    error = "";
+    ed?.destroy();
+    ed = editor(host, p.code, (code) => (p.code = code));
+    if (p.code.trim()) await apply();
+    else {
+      connect([]);
+      mix(p, []);
+    }
+    ready = true;
+  }
+  onMount(() => {
+    window.addEventListener("keydown", keys, true);
+    let disposed = false;
+    (async () => {
+      await init(message);
+      await registerLibrary();
+      connect([]);
+      try {
+        db = await restore();
+      } catch {
+        saved = "Storage unavailable";
+        db = { list: [project("Untitled")], id: "" };
+      }
+      if (disposed) return;
+      await open(p);
+      frame = requestAnimationFrame(animate);
+    })().catch(message);
+    return () => {
+      window.removeEventListener("keydown", keys, true);
+      disposed = true;
+      cancelAnimationFrame(frame);
+      disconnect();
+      if (take) URL.revokeObjectURL(take);
+      ed?.destroy();
+      if (repl) stop();
+    };
+  });
+  $effect(() => {
+    if (!ready) return;
+    const data = $state.snapshot(db);
+    saved = "Saving…";
+    let current = true;
+    const persist = () =>
+      save(data)
+        .then(() => {
+          if (current) saved = "Saved locally";
+        })
+        .catch(() => {
+          if (current) saved = "Save failed";
+        });
+    const timer = setTimeout(persist, 150);
+    window.addEventListener("pagehide", persist);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", persist);
+    };
+  });
+  $effect(() => {
+    if (ready) mix(p, tracks);
+  });
+  function add(next: Project) {
+    db.list.push(next);
+    open(next);
+  }
+  function create() {
+    const name = prompt("Project name", "Untitled");
+    if (name?.trim()) add(project(name.trim()));
+  }
+  function remove() {
+    if (!confirm("Delete " + p.name + "?")) return;
+    const id = p.id;
+    const next = db.list.find((x) => x.id !== id) ?? project("Untitled");
+    if (db.list.length === 1) db.list.push(next);
+    open(next);
+    db.list = db.list.filter((x) => x.id !== id);
+  }
+  function download(json: boolean) {
+    const code = /\bset(cps|cpm)\s*\(/i.test(p.code)
+      ? p.code
+      : "setcpm(" + p.bpm + " / 4)\n\n" + p.code;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([json ? JSON.stringify(p, null, 2) : code], {
+        type: json ? "application/json" : "text/javascript",
+      }),
+    );
+    a.download = p.name + (json ? ".json" : ".js");
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    menu = "";
+  }
+  async function load() {
+    const f = file.files?.[0];
+    file.value = "";
+    if (
+      !f ||
+      !confirm(
+        "Projects run JavaScript with access to local data. Only import trusted files. Run this project?",
+      )
+    )
+      return;
+    try {
+      const text = await f.text();
+      add(
+        f.name.endsWith(".json")
+          ? imported(JSON.parse(text))
+          : project(f.name, text),
+      );
+    } catch (e) {
+      message(e);
+    }
+  }
+  function keys(e: KeyboardEvent) {
+    if (
+      view === "Code" &&
+      host.contains(e.target as Node) &&
+      (e.ctrlKey || e.metaKey) &&
+      e.key === "/"
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      startCompletion(ed);
+      return;
+    }
+    if (e.key === "Escape") {
+      if (menu) menu = "";
+      else expanded = false;
+      return;
+    }
+    if (!ready || e.target instanceof HTMLInputElement || e.repeat) return;
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      e.stopPropagation();
+      apply();
+    }
+    if (
+      e.code === "Space" &&
+      (e.ctrlKey ||
+        e.metaKey ||
+        (!host.contains(e.target as Node) &&
+          !(e.target instanceof HTMLButtonElement)))
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.shiftKey) halt();
+      else toggle();
+    }
+  }
+  function popup(name: string) {
+    menu = menu === name ? "" : name;
+  }
+  function resize(e: PointerEvent) {
+    if (drag)
+      split = Math.max(28, Math.min(60, (100 * e.clientX) / window.innerWidth));
+  }
+  function volume() {
+    if (p.master) {
+      previous = p.master;
+      p.master = 0;
+    } else p.master = previous;
+  }
+</script>
+
+<svelte:head>
+  <title>Phase — Strudel Studio</title><link rel="icon" href="data:," />
+</svelte:head>
+<svelte:window
+  onpointermove={resize}
+  onpointerup={() => (drag = false)}
+  onpointercancel={() => (drag = false)}
+/>
+{#if menu}<button
+    class="backdrop"
+    aria-label="Close menu"
+    onclick={() => (menu = "")}
+  ></button>{/if}
+<header class="flex items-center">
+  <div class="brand flex items-center">
+    <svg width="35" height="32" viewBox="0 0 35 32" aria-hidden="true">
+      <path
+        d="M3 19V13M10 25V7M17 29V3M24 22V10M31 18V14"
+        stroke="currentColor"
+        stroke-width="4"
+        stroke-linecap="round"
+      />
+    </svg>Phase
+  </div>
+  <div class="relative">
+    <button
+      class="project"
+      disabled={!ready || busy}
+      onclick={() => popup("projects")}
+    >
+      <Folder /><strong class="truncate">{p.name}</strong><ChevronDown />
+    </button>
+    {#if menu === "projects"}
+      <div class="menu">
+        <small>Projects</small>
+        {#each db.list as item}<button onclick={() => open(item)}>
+            <FileMusic />{item.name}{#if item === p}<Check />{/if}
+          </button>{/each}
+        <hr />
+        <button onclick={create}><Plus />New project</button>
+        <button
+          onclick={() => {
+            const name = prompt("Rename project", p.name);
+            if (name?.trim()) p.name = name.trim();
+            menu = "";
+          }}
+        >
+          <Pencil />Rename
+        </button>
+        <button onclick={() => add(imported({ ...p, name: p.name + " copy" }))}>
+          <Copy />Duplicate
+        </button>
+        <button onclick={remove}><Trash2 />Delete</button>
+      </div>{/if}
+  </div>
+  <div class="grow"></div>
+  <button class="liblink" disabled={!ready} onclick={() => popup("Reference")}>
+    <BookOpen />Reference
+  </button>
+  <button class="liblink" disabled={!ready} onclick={() => popup("Sounds")}>
+    <AudioLines />Sounds
+  </button>
+  <span class="save flex items-center gap-2"><Check />{saved}</span>
+  <button
+    title="Keyboard shortcuts"
+    aria-label="Keyboard shortcuts"
+    onclick={() => popup("help")}
+  >
+    <Keyboard />
+  </button>
+  <span class="divider"></span>
+  <input
+    hidden
+    type="file"
+    accept=".json,.js,.txt"
+    bind:this={file}
+    onchange={load}
+  />
+  <button disabled={!ready || busy} onclick={() => file.click()}>
+    <Upload />Import
+  </button>
+  <div class="relative">
+    <button class="bordered" onclick={() => popup("export")}>
+      <Download />Export<ChevronDown />
+    </button>
+    {#if menu === "export"}<div class="menu right-0">
+        <button onclick={() => download(true)}>Project (.json)</button><button
+          onclick={() => download(false)}
+        >
+          Strudel code (.js)
+        </button>
+      </div>{/if}
+  </div>
+</header>
+<section class="transport flex items-center">
+  <button
+    class="play"
+    title={clock.status === "Playing" ? "Pause" : "Play"}
+    disabled={!ready || busy}
+    onclick={toggle}
+  >
+    {#if clock.status === "Playing"}<Pause
+        fill="currentColor"
+      />Pause{:else}<Play fill="currentColor" />Play{/if}
+  </button>
+  <button
+    class="boxed"
+    title="Stop"
+    aria-label="Stop"
+    disabled={!ready}
+    onclick={halt}
+  >
+    <Square fill="currentColor" />
+  </button>
+  <button
+    class={["boxed", { changed: dirty }]}
+    disabled={!ready || busy || !!queued}
+    onclick={apply}
+  >
+    <RefreshCw />Update
+  </button>
+  <span class="divider"></span>
+  <div class="tempo flex items-center">
+    <input
+      disabled={!ready}
+      aria-label="BPM"
+      type="number"
+      min="20"
+      max="400"
+      value={p.bpm}
+      onchange={(e) => tempo(+e.currentTarget.value)}
+    /><small>BPM</small>
+    <div>
+      <button
+        disabled={!ready}
+        title="Increase BPM"
+        onclick={() => tempo(p.bpm + 1)}
+      >
+        <ChevronUp />
+      </button><button
+        disabled={!ready}
+        title="Decrease BPM"
+        onclick={() => tempo(p.bpm - 1)}
+      >
+        <ChevronDown />
+      </button>
+    </div>
+  </div>
+  <span class="divider"></span>
+  <div class="time">
+    {pad(clock.seconds / 60)}:{pad(clock.seconds % 60)}<span>
+      .{pad((clock.seconds * 100) % 100)}
+    </span>
+  </div>
+  <div class="cycle flex items-center gap-2">
+    <small>Cycle</small>{pad(clock.cycle + 1)}
+  </div>
+  <div class="grow"></div>
+  <button
+    class={["rec", { recording: !!capture }]}
+    title={capture ? "Finish WAV" : "Record WAV"}
+    disabled={writing || !ready || (!capture && clock.status === "Paused")}
+    onclick={recording}
+  >
+    <Circle fill="currentColor" />{capture
+      ? pad(duration / 60) + ":" + pad(duration % 60)
+      : "REC"}
+  </button>
+  {#if take}<a
+      class="wav"
+      href={take}
+      download={takeName}
+      title="Download last take"
+    >
+      WAV ↓
+    </a>{/if}
+  <button
+    class={["perform", { selected: view === "Perform" }]}
+    title="Performance mode"
+    onclick={() => show(view === "Perform" ? "Code" : "Perform")}
+  >
+    {#if view === "Perform"}<PanelLeftOpen />Edit{:else}<PanelLeftClose
+      />Perform{/if}
+  </button>
+  <div class="master flex items-center">
+    <button title="Mute master" onclick={volume}>
+      {#if p.master}<Volume2 />{:else}<VolumeX />{/if}
+    </button><input
+      type="range"
+      aria-label="Master volume"
+      bind:value={p.master}
+      style:--v={p.master + "%"}
+    />{p.master}%
+  </div>
+</section>
+<main
+  class={["flex grow min-h-0", { drag, performing: view === "Perform" }]}
+  style:--split={(view === "Perform" ? 43 : split) + "%"}
+>
+  <section class="panel code">
+    <div class="bar">
+      {#if view === "Perform"}<AudioLines /><strong>Performance</strong>
+        <div class="grow"></div>
+        <button onclick={() => show("Code")}>Back to code</button>
+      {:else}
+        <nav class="tabs">
+          {#each ["Code", "FX", "Live", "Scenes", "MIDI"] as tab}<button
+              class={{ selected: tab === view }}
+              onclick={() => show(tab)}
+            >
+              {tab}
+            </button>{/each}
+        </nav>
+        <div class="grow"></div>
+        {#if view === "Code"}<button
+            disabled={!ready || !!queued}
+            title="Undo"
+            onclick={() => undo(ed)}
+          >
+            <Undo2 />
+          </button><button
+            disabled={!ready || !!queued}
+            title="Redo"
+            onclick={() => redo(ed)}
+          >
+            <Redo2 />
+          </button>{/if}
+      {/if}
+    </div>
+    <div
+      class="grow min-h-0"
+      hidden={view !== "Code"}
+      inert={!!queued}
+      bind:this={host}
+    ></div>
+    {#if ready}<div class="rackwrap" hidden={view === "Code"}>
+        <Rack
+          {p}
+          {tracks}
+          {view}
+          {dials}
+          {launch}
+          {queued}
+          {activeScene}
+          {addSlider}
+          locked={busy || !!queued}
+        />
+      </div>{/if}
+    {#if error}<div class="error" role="alert">{error}</div>{/if}
+    <div class="foot flex items-center">
+      <i class={{ warn: dirty || !!error }}></i>{error
+        ? "Error"
+        : busy
+          ? "Evaluating…"
+          : dirty
+            ? "Changes pending"
+            : ready
+              ? "Ready"
+              : "Initializing…"}
+      <div class="grow"></div>
+      {queued ||
+        (view === "Code" ? "Ctrl + Enter to update" : activeScene || "Phase")}
+    </div>
+  </section>
+  <button
+    disabled={view === "Perform"}
+    class="resize"
+    aria-label="Resize editor"
+    onpointerdown={() => (drag = true)}
+    onkeydown={(e) =>
+      (split = Math.min(
+        60,
+        Math.max(28, split + (e.key === "ArrowLeft" ? -1 : 1)),
+      ))}
+  >
+    <GripVertical />
+  </button>
+  <div class="right flex flex-col grow min-w-0">
+    <section class="panel grow min-h-0">
+      <div class="bar">
+        <ChartNoAxesColumn /><strong>Timeline</strong><span class="badge">
+          {tracks.length} tracks
+        </span>
+        <div class="grow"></div>
+        <div class="relative">
+          <button class="bordered mode" onclick={() => popup("mode")}>
+            <Piano />{p.mode}<ChevronDown />
+          </button>
+          {#if menu === "mode"}<div class="menu right-0">
+              {#each modes as mode}<button
+                  onclick={() => {
+                    p.mode = mode;
+                    menu = "";
+                  }}
+                >
+                  {mode}{#if mode === p.mode}<Check />{/if}
+                </button>{/each}
+            </div>{/if}
+        </div>
+        <span class="divider"></span><button
+          disabled={p.zoom === 16}
+          title="Zoom out"
+          onclick={() => (p.zoom *= 2)}
+        >
+          <Minus />
+        </button><span class="zoom">{p.zoom} cyc</span><button
+          disabled={p.zoom === 1}
+          title="Zoom in"
+          onclick={() => (p.zoom /= 2)}
+        >
+          <Plus />
+        </button>
+      </div>
+      <div
+        class="lanes"
+        bind:this={lanes}
+        style:--cycles={p.zoom}
+        style:--pos={p.mode === "Waveform"
+          ? "-100%"
+          : (100 * (clock.cycle - start)) / p.zoom + "%"}
+      >
+        <div class="ruler flex">
+          <small class="head">Tracks</small>
+          <div class="gridbg flex grow relative">
+            {#each Array(p.zoom) as _, i}<span class="flex-1">
+                {start + i + 1}
+              </span>{/each}
+          </div>
+        </div>
+        {#each tracks as t, i (t.id)}
+          {@render lane(t, p.mix[t.id], icons[i % icons.length])}
+        {/each}
+        {#snippet lane(t: Track, m: Project["mix"][string], Icon: typeof Drum)}
+          <div
+            class={["lane flex", { expanded: m.expanded }]}
+            style:--accent={t.color}
+          >
+            <div class="head">
+              <div class="flex items-center">
+                <button
+                  class="track"
+                  onclick={() => (m.expanded = !m.expanded)}
+                >
+                  {#if m.expanded}<ChevronDown />{:else}<ChevronRight
+                    />{/if}<Icon /><b class="truncate">{t.name}</b>
+                </button>
+              </div>
+              <div class="controls flex items-center">
+                <button
+                  title={"Mute " + t.name}
+                  class={{ on: m.mute }}
+                  onclick={() => (m.mute = !m.mute)}
+                >
+                  M
+                </button><button
+                  title={"Solo " + t.name}
+                  class={{ on: m.solo }}
+                  onclick={() => (m.solo = !m.solo)}
+                >
+                  S
+                </button>
+                <input
+                  type="range"
+                  aria-label={t.name + " volume"}
+                  style:--v={m.volume + "%"}
+                  bind:value={m.volume}
+                />
+              </div>
+              {#if m.expanded}<small>Vol {m.volume}%</small>{/if}
+            </div>
+            <div
+              class={[
+                "gridbg grow relative",
+                {
+                  muted:
+                    m.mute || (!m.solo && tracks.some((a) => p.mix[a.id].solo)),
+                },
+              ]}
+            >
+              <canvas></canvas>
+            </div>
+          </div>
+        {/snippet}
+        {#if !tracks.length}<div class="m-auto text-center">
+            Write a pattern and press Update
+          </div>{/if}
+      </div>
+    </section>
+    <section class={["panel monitor", { enlarged: expanded }]}>
+      <div class="analyzer-head flex items-center gap-2">
+        <Activity /><strong>Master output</strong>
+        <div class="grow"></div>
+        {#each ["Waterfall", "Waveform"] as mode}
+          <button
+            class={{ chosen: mode === analyzer }}
+            onclick={() => (analyzer = mode)}
+          >
+            {mode}
+          </button>
+        {/each}
+        <button
+          title={expanded ? "Collapse analyzer" : "Expand analyzer"}
+          onclick={() => (expanded = !expanded)}
+        >
+          {#if expanded}<Minimize2 />{:else}<Maximize2 />{/if}
+        </button>
+      </div>
+      <div class="trace">
+        <canvas style:opacity={analyzer === "Waterfall" ? 1 : 0} bind:this={fft}
+        ></canvas>
+        <canvas
+          style:opacity={analyzer === "Waveform" ? 1 : 0}
+          bind:this={scope}
+        ></canvas>
+        <div class="output-meter">
+          <small>OUT</small>
+          <div class="meter">
+            <div
+              style:height={Math.min(
+                100,
+                Math.max(0, 100 + (20 * Math.log10(peak || 1e-8) * 100) / 60),
+              ) + "%"}
+            ></div>
+          </div>
+          <span class="db">
+            {peak > 0.0001 ? (20 * Math.log10(peak)).toFixed(1) : "−∞"} dB
+          </span>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+<footer class="flex items-center">
+  <i class={{ idle: clock.status !== "Playing" }}></i>{clock.status}<span
+    class="divider"
+  ></span>{ready ? Math.round(ctx.sampleRate / 100) / 10 + " kHz" : "…"}
+  <div class="grow"></div>
+  <a href="https://strudel.cc" target="_blank" rel="noreferrer">
+    Powered by Strudel
+  </a><span class="divider"></span><a href="/LICENSE.txt" target="_blank">
+    AGPL-3.0+
+  </a><a href="/source.zip" download>Source</a>
+</footer>
+{#if menu === "help"}<div class="help panel">
+    <div class="bar">
+      <Keyboard />Keyboard shortcuts
+      <div class="grow"></div>
+      <button onclick={() => (menu = "")}><X /></button>
+    </div>
+    <p>Autocomplete <kbd>Ctrl /</kbd></p>
+    <p>
+      REC captures up to 10 minutes. Finish recording and download WAV before
+      leaving.
+    </p>
+    <p>Play / pause <kbd>Ctrl Space</kbd></p>
+    <p>Stop <kbd>Ctrl Shift Space</kbd></p>
+    <p>Update <kbd>Ctrl Enter</kbd></p>
+    <p>Undo / redo <kbd>Ctrl Z / Ctrl Shift Z</kbd></p>
+    <p>
+      Phase © 2026 Phase contributors. Strudel © Strudel contributors.
+      AGPL-3.0-or-later, without warranty.
+    </p>
+    <p>On Mac, use ⌘ in place of Ctrl.</p>
+    <p>
+      One cycle spans four beats. Name tracks with labels like Bass: or use $:
+      for anonymous tracks.
+    </p>
+    <p>
+      Only run trusted JavaScript. Built-in synths are available offline after
+      loading. Load sample banks with samples().
+    </p>
+  </div>{/if}
+
+{#if menu === "Reference" || menu === "Sounds"}<BrowserPanel
+    tab={menu}
+    close={() => (menu = "")}
+    {insert}
+  />{/if}

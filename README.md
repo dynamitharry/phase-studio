@@ -1,0 +1,66 @@
+# Phase Studio
+
+Write live music with [Strudel](https://strudel.cc/), mix individual patterns, and record a performance in your browser. Phase uses Strudel’s evaluator, scheduler and sound engine. Projects stay in IndexedDB on your device.
+
+## First session
+
+1. Start the app and open **Night Signals** from the folder menu.
+2. Press **Play**, then **Perform**. Switch between Intro, Verse, Chorus and Break on cycle boundaries.
+3. Drag a dial vertically to change the sound. Press **REC**, perform, then stop and download the WAV.
+4. Export project JSON to keep a backup.
+
+A browser music workstation built with SvelteKit, Svelte 5, TypeScript, Tailwind, CodeMirror 6, Canvas 2D and Strudel. Copyright © 2026 Phase contributors. Distributed under AGPL-3.0-or-later without warranty.
+
+## Run and publish
+
+Use Node 22.12+ or 24, npm and a modern browser. Run `npm ci`, then `npm run dev`. For production run `npm run check` and `npm run build`. Serve the resulting `build/` directory from the root of a dedicated HTTPS origin. Cloudflare Pages can use the same build command and output directory. No server, worker, account or API keys are needed. Use `npm run preview` to test the build on port 3000.
+
+The editor runs JavaScript using Strudel's evaluator. Only use trusted code and imports. Saved projects evaluate on opening, including after reload. A malicious program can read origin data or block the tab. Do not share an origin with sensitive services. A CSP must accommodate Strudel's dynamic evaluation and audio worklets. HTTPS or localhost is required for worklets and secure-context APIs.
+
+## Compose
+
+Choose a project from the folder menu, then press Play. A cycle is four beats. Use named labels such as `Bass: note("c2 g2").s("sine")`, one or more `$:` statements, or a single expression. Each label gets a lane. An unlabeled stack shares Main. Press Update or Ctrl/Command + Enter to apply edits. Ctrl/Command + Space toggles pause and Ctrl/Command + Shift + Space stops. System shortcuts can take precedence. Drag the divider to resize. Expand a track for more vertical space and event labels. Use M and S for mute and solo.
+
+The bundled examples use Strudel synth sounds with no external sample downloads. Phase now resolves bd, hh, sd and cp to Dirt samples and oh to 808oh. This changes the sound of previous projects using these short names. Load additional banks with Strudel's samples() function. Availability, CORS and licenses for external sounds depend on the source. Code exports contain standard Strudel source and tempo. Mixer, view settings and local sound presets do not travel with JS. Use JSON for the complete project. IndexedDB is local to this browser and origin. Export backups before clearing storage. Concurrent tabs can overwrite each other.
+
+## Implementation notes
+
+* engine.ts initializes @strudel/web 1.4.0 with a fresh AudioContext. Its bundle already includes @strudel/core 1.3.0, transpiler, mini, tonal and SuperDough. Importing the core API from that bundle keeps a single Pattern prototype and scheduler. evalScope installs globals. No custom notation parser, synthesis or music scheduler is used.
+* evaluate.ts calls the official REPL with autostart disabled and restores the previous pattern and tempo on evaluation failure. JavaScript side effects cannot be rolled back. The BPM control sets cycles per second to BPM / 240. Explicit tempo calls in the composition take priority on evaluation.
+* tracks.ts wraps the REPL's freshly installed Pattern.p registration in beforeEval and carries the lane identifier in Hap context. editPattern assigns a dedicated SuperDough orbit per lane. This overrides manual orbit routing. Separate orbits can change the behavior of shared effects. Nonstandard outputs, custom scheduling, explicit code-level solo labels and context-replacing transforms may bypass or obscure tracks.
+* playback.svelte.ts uses Cyclist's most recent scheduled interval, latency and the audio clock. Pause suspends the context, preserving queued events. Stop resets the graph. Changes already in the scheduler lookahead may still sound briefly after Update. Background tabs can be throttled.
+* events.ts queries visible arcs of the evaluated pattern. timeline.ts draws cycle windows that advance indefinitely, with pitch scaled per lane. Duration represents the event span, not the release tail. editor.ts uses source locations supplied by Strudel. Deterministic cycle-based randomness is supported. Side effects, external inputs and non-repeatable JS randomness can cause preview queries to differ from scheduled sound. Highlighting is suspended on unpublished edits.
+* audio.ts taps real post-gain orbit and output nodes. Waveforms are live oscilloscope views, not audio recordings. Spectrum and sample peak use the Web Audio analyzer's mono downmix. A WebKit compatibility guard handles fixed destinations reporting zero configurable channels. REPL hooks, Cyclist fields and SuperDough graph access are version-sensitive. Test before upgrading.
+* projects.ts stores project data through idb-keyval. +page.svelte owns reactive UI state. Browser storage failures are displayed.
+
+## Contributing
+
+Run `npm run check`, `npm run test:live` and `npm run build` before submitting a change. For playback issues include your browser, device and the smallest trusted Strudel pattern that reproduces the problem. Keep contributions compatible with AGPL-3.0-or-later.
+
+## Validation
+
+With a local server running, use `URL=http://localhost:3000 npm test` and `URL=http://localhost:3000 node test.mjs --webkit`. Install browser binaries and OS libraries first with Playwright. The script prefers system Chromium if present. WEBKIT_PATH optionally selects a WebKit launcher. Tests use temporary browser contexts and exercise signal levels, playhead phase, mute/solo, volume, pause, live updates, invalid syntax, reload, alternating reversed notes, per-track waveforms, project switching, duplication and deletion. An intentional syntax error is logged. Linux WebKit at 1024 × 768 is a compatibility check. Physical Safari and iPadOS still require device verification, particularly audio interruptions, touch editing and file downloads.
+
+## License and corresponding source
+
+Phase follows [Strudel's integration guide](https://strudel.cc/technical-manual/project-start/#respect-the-license) and treats the combined application as AGPL-3.0-or-later. See [LICENSE](LICENSE), including sections 5, 6 and 13. Browser delivery conveys program code. Network users of modified versions must also be offered corresponding source. Keep copyright, attribution, license and warranty notices intact and offer source for the deployed version at no charge. Include dated change notices for modifications. Review distribution obligations for any extra assets or dependencies.
+
+2026-12-21 — Initial Phase integration, including the registration wrapper, audio routing, stereo compatibility guard and original interface. Strudel and SuperDough are © their respective contributors, including Felix Roos and Alex McLean. Upstream npm packages are used unmodified. See [Strudel source](https://codeberg.org/uzu/strudel), [package guide](https://strudel.cc/technical-manual/packages/) and the pinned dependency tree in package-lock.json.
+
+source.mjs generates the footer's LICENSE.txt and source.zip on build. The archive includes Phase source, scripts, lockfile, upstream Strudel and SuperDough source from installed packages, and available dependency license files. Rebuild and deploy both files with every change. If adding other source or assets, update the archive manifest. Third-party components retain their own licenses. User projects stay in browser storage and are never included in the build archive.
+
+2026-12-21 — Added the waterfall FFT view, searchable upstream docs, sound browser and preview. Run `node reference.mjs` to refresh API entries after dependency changes. Examples are extracted from installed Strudel package comments, so some require extra assets or extensions. The waterfall retains 36 past analyzer frames. Expand from the top right of Master output or switch to Waveform.
+
+Catalog metadata comes from [Dirt Samples](https://github.com/tidalcycles/Dirt-Samples/blob/master/strudel.json) and [Dough Samples](https://github.com/felixroos/dough-samples/blob/main/tidal-drum-machines.json) for [Tidal Drum Machines](https://github.com/ritchse/tidal-drum-machines). Audio remains on the upstream hosts. Selecting preview or playing samples sends requests to raw.githubusercontent.com. Review the respective sample licenses before reusing recordings. Preview uses the master bus, respects master volume and requires the transport to be playing or stopped. The plus button appends an anonymous track and keeps your code pending until Update.
+
+## Performance update · 2026-12-21
+
+Open Night Signals, press Play and select Perform. Its four scene pads demonstrate switching arrangements. Existing libraries receive this example once. Your existing projects are preserved.
+
+* CodeMirror suggests Strudel functions with documentation and examples, plus current sounds inside s() and sound() strings. Ctrl+/ or Command+/ opens suggestions. Ctrl+Space still controls the transport.
+* Use Live for the knobs found by the official Strudel transpiler. For example, append .lpf(slider(800, 100, 5000, 10)) to a pattern. Live → + Slider appends a filter control to the last expression and evaluates it. Drag vertically, hold Shift for fine changes or tap the numeric readout to reset. Values are stored separately from source by slider position and default, so editing earlier text may reset a dial. A slider is a Strudel signal, intended for pattern-valued parameters.
+* FX sets per-track overrides for cutoff, room, delay and distortion on new Strudel events. Tap a value to revert to code. Earlier notes and effect tails may continue. Project JSON preserves overrides, MIDI assignments, knobs and scenes. JS export includes code and tempo only.
+* Scenes → Snapshot stores code, BPM, master gain, mixer, bindings and live settings. A matching name can be overwritten after confirmation. A stopped launch restores the snapshot immediately. A running or paused launch stages a Strudel stack filtered at the next integer cycle beyond scheduler lookahead. Both patterns keep absolute phase. The transport retains its live tempo and master gain during playback. Stop cancels a queued launch. Make a snapshot before switching if you want to keep current settings. Only use trusted code. Side effects in scene code run when queued.
+* Record WAV from the transport to capture stereo post-master output including auditions. Stop recording or stop transport, then select WAV ↓. Recordings use a separate AudioWorklet, stereo 16-bit PCM at the device rate, HTTPS and up to 10 minutes per take. Download the file before leaving the page or finishing another take. Memory limits on mobile devices may require shorter takes. Pausing suspends the audio clock.
+* MIDI → Connect MIDI requests Web MIDI input access. Play velocity-sensitive one-shot notes, or select a target, choose Learn MIDI CC and turn a hardware controller. Bindings use channel and CC number across connected inputs. This version does not send MIDI, implement MIDI clock or sustain notes until note-off. Use a supported desktop Chromium browser. Web MIDI may be unavailable in Safari, iPadOS or embedded contexts.
+* Run npm run test:live to exercise the Strudel evaluator, scene boundaries, control values, simulated CC messages, completion sources, worklet sample processing and WAV encoding. This Node test uses an audio context stub. It does not validate device I/O, browser permissions or the rendered interface.

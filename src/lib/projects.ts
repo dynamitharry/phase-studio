@@ -1,0 +1,175 @@
+import { controls, clean, type Controls } from "./performance";
+export type Scene = {
+  name: string;
+  code: string;
+  bpm: number;
+  master: number;
+  mix: Record<string, Mix>;
+  controls: Controls;
+};
+import { get, set } from "idb-keyval";
+export type Mix = {
+  mute: boolean;
+  solo: boolean;
+  volume: number;
+  expanded: boolean;
+};
+export function project(name: string, code = "", bpm = 112) {
+  return {
+    id: crypto.randomUUID(),
+    name,
+    code,
+    bpm,
+    master: 75,
+    zoom: 4,
+    mode: "Piano roll",
+    controls: controls(),
+    scenes: [] as Scene[],
+    mix: {} as Record<string, Mix>,
+  };
+}
+export type Project = ReturnType<typeof project>;
+export function examples() {
+  return [
+    project(
+      "Midnight Drift",
+      `// Midnight Drift
+// D minor · 4/4
+
+Kick: s("sbd*4")
+  .gain(0.85)
+
+Hats: s("white*8")
+  .hpf(7200).decay(0.04).sustain(0)
+  .gain("[0.12 0.28]*4")
+
+Bass: note("d2 ~ d2 f2 a1 c2 ~ a1")
+  .s("sawtooth").lpf(slider(650, 100, 4000, 10))
+  .decay(0.18).sustain(0.3)
+  .every(4, x => x.rev()).gain(0.42)
+
+Chords: note("<[d3,f3,a3] [c3,e3,g3] [bb2,d3,f3] [a2,c3,e3]>")
+  .s("triangle").attack(0.12)
+  .release(0.5).gain(0.24)
+
+Arp: note("d4 f4 a4 c5 a4 f4 e4 a4")
+  .s("sine").fast(2)
+  .sometimes(x => x.rev())
+  .decay(0.1).sustain(0)
+  .delay(slider(0.25)).gain(0.32)`,
+    ),
+    project(
+      "Glass Garden",
+      `Keys: note("<[c4,e4,g4] [f3,a3,c4]>").slow(2)
+  .s("triangle").gain(.25).release(.4)
+
+Bells: note("c5 [e5 g5] ~ <a5 d5>")
+  .sometimes(x=>x.fast(2))
+  .s("sine").gain(.3).delay(.3)
+
+$: note("c2 <g2 f2>").s("sine").gain(.45)`,
+      88,
+    ),
+    project(
+      "Offset",
+      `Pulse: s("sbd(3,8)").gain(.75)
+Tick: s("pink(5,16)").decay(.05).sustain(0)
+  .hpf(2000).gain(.4)
+Line: note("a2 c3 e3 <g3 b3>")
+  .s("square").lpf(850).gain(.18)
+  .every(3, x=>x.fast(2))`,
+      128,
+    ),
+  ];
+}
+export type Library = { liveDemo?: boolean; list: Project[]; id: string };
+export async function restore(): Promise<Library> {
+  const list = examples();
+  const db: Library = (await get("phase-v1")) ?? { list, id: list[0].id };
+  if (!db.liveDemo) {
+    if (!db.list.some((p) => p.name === "Night Signals"))
+      db.list.push(performanceDemo());
+    db.liveDemo = true;
+  }
+  for (const p of db.list) {
+    p.controls ??= controls();
+    p.scenes ??= [];
+  }
+  return db;
+}
+export const save = (data: Library) => set("phase-v1", data);
+export function imported(raw: any) {
+  if (typeof raw.code !== "string") throw Error("Missing project code");
+  const p = project(String(raw.name || "Imported"), raw.code);
+  for (const key of ["bpm", "master", "zoom"] as const)
+    if (Number.isFinite(raw[key])) p[key] = raw[key];
+  if (
+    p.bpm < 20 ||
+    p.bpm > 400 ||
+    p.master < 0 ||
+    p.master > 100 ||
+    ![1, 2, 4, 8, 16].includes(p.zoom)
+  )
+    throw Error("Invalid settings");
+  if (["Steps", "Piano roll", "Waveform"].includes(raw.mode)) p.mode = raw.mode;
+  for (const [id, m] of Object.entries<any>(raw.mix || {}))
+    if (
+      Number.isFinite(m.volume) &&
+      m.volume >= 0 &&
+      m.volume <= 100 &&
+      id.startsWith("track:")
+    )
+      p.mix[id] = {
+        volume: m.volume,
+        solo: !!m.solo,
+        mute: !!m.mute,
+        expanded: !!m.expanded,
+      };
+  p.controls = clean(raw.controls);
+  if (Array.isArray(raw.scenes))
+    p.scenes = raw.scenes.map((item: any) =>
+      snapshot(imported({ ...item, scenes: undefined }), String(item.name)),
+    );
+  return p;
+}
+
+export function snapshot(p: Project, name: string): Scene {
+  const { code, bpm, master, mix, controls } = p;
+  return JSON.parse(JSON.stringify({ name, code, bpm, master, mix, controls }));
+}
+
+export function performanceDemo() {
+  const synth = `// Night Signals · try Perform and switch scenes
+Keys: note("<[e3,g3,b3] [c3,e3,g3] [g3,b3,d4] [d3,fs3,a3]>")
+  .s("triangle").attack(.08).gain(.2)
+  .room(slider(.22))
+
+Lead: note("e4 ~ b4 g4 d5 b4 ~ g4")
+  .s("sine").decay(.14).sustain(.03)
+  .delay(slider(.2)).gain(slider(.3))`;
+  const rhythm = `Kick: s("sbd*4").gain(.65)
+
+Bass: note("<e2 c2 g1 d2>*1").struct("x ~ x [~ x]")
+  .s("sawtooth").gain(.28)
+  .lpf(slider(550, 80, 3200, 10))`;
+  const hats = `Hats: s("white*8").decay(.04)
+  .sustain(0).hpf(6400).gain("[.1 .2]*4")`;
+  const verse = synth + "\n\n" + rhythm;
+  const chorus =
+    verse.replace(
+      "e4 ~ b4 g4 d5 b4 ~ g4",
+      "[e4 g4] b4 d5 [b4 g4] e5 b4 g4 d5",
+    ) +
+    "\n\n" +
+    hats;
+  const demo = project("Night Signals", verse, 116);
+  for (const [name, code] of [
+    ["Intro", synth],
+    ["Verse", verse],
+    ["Chorus", chorus],
+    ["Break", synth + "\n\n" + hats],
+  ]) {
+    demo.scenes.push(snapshot(project(name, code, 116), name));
+  }
+  return demo;
+}

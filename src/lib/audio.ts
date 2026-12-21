@@ -1,0 +1,126 @@
+import { output, ctx } from "./engine";
+import type { Project } from "./projects";
+import type { Track } from "./tracks";
+function tap(node: GainNode) {
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  node.connect(analyser);
+  return {
+    node,
+    analyser,
+    time: new Float32Array(2048),
+    bins: new Uint8Array(1024),
+  };
+}
+type Tap = ReturnType<typeof tap>;
+let master: Tap;
+const channels = new Map<string, Tap>();
+export function connect(tracks: Track[]) {
+  if (!master || master.node !== output.output.destinationGain) {
+    history.length = 0;
+    last = -1;
+    master = tap(output.output.destinationGain);
+    master.analyser.smoothingTimeConstant = 0.48;
+  }
+  for (const t of channels.values()) {
+    t.node.disconnect(t.analyser);
+    t.node.gain.value = 0;
+  }
+  channels.clear();
+  for (const t of tracks)
+    channels.set(t.id, tap(output.getOrbit(t.orbit, [0, 1]).output));
+}
+export function mix(p: Project, tracks: Track[]) {
+  const solo = tracks.some((t) => p.mix[t.id].solo);
+  for (const t of tracks) {
+    const m = p.mix[t.id];
+    channels.get(t.id)!.node.gain.value =
+      m.mute || (solo && !m.solo) ? 0 : m.volume / 100;
+  }
+  master.node.gain.value = p.master / 100;
+}
+export function canvas(el: HTMLCanvasElement) {
+  const w = el.clientWidth,
+    h = el.clientHeight,
+    d = devicePixelRatio;
+  if (el.width !== Math.round(w * d) || el.height !== Math.round(h * d)) {
+    el.width = Math.round(w * d);
+    el.height = Math.round(h * d);
+  }
+  const c = el.getContext("2d")!;
+  c.setTransform(d, 0, 0, d, 0, 0);
+  c.clearRect(0, 0, w, h);
+  return { w, h, c };
+}
+export function wave(el: HTMLCanvasElement, color: string, id?: string) {
+  const a = id ? channels.get(id) : master;
+  if (!a) return 0;
+  const { w, h, c } = canvas(el);
+  a.analyser.getFloatTimeDomainData(a.time);
+  let peak = 0;
+  c.strokeStyle = color;
+  c.lineWidth = 1.3;
+  c.beginPath();
+  a.time.forEach((v, i) => {
+    peak = Math.max(peak, Math.abs(v));
+    c.lineTo((w * i) / a.time.length, h * (0.5 - v * 0.55));
+  });
+  c.stroke();
+  return peak;
+}
+// Each ridge is a past FFT frame, oldest at the back. Log-spaced bands.
+const history: Float32Array[] = [];
+let last = -1;
+export function waterfall(el: HTMLCanvasElement) {
+  const { w, h, c } = canvas(el);
+  if (!w || !h || !master) return;
+  const { analyser, bins } = master;
+  if (last < 0 || ctx.currentTime - last >= 0.042) {
+    analyser.getByteFrequencyData(bins);
+    const frame = new Float32Array(224);
+    const bin = (i: number) =>
+      (30 * 2 ** ((9 * i) / frame.length) * analyser.fftSize) / ctx.sampleRate;
+    for (let i = 0; i < frame.length; i++) {
+      const b = bin(i),
+        k = Math.floor(b);
+      let v = (bins[k] || 0) * (1 - b + k) + (bins[k + 1] || 0) * (b - k);
+      for (let j = k + 1; j < bin(i + 1); j++) v = Math.max(v, bins[j] || 0);
+      frame[i] = v / 255;
+    }
+    history.unshift(frame);
+    if (history.length > 36) history.pop();
+    last = ctx.currentTime;
+  }
+  const width = w * 0.9;
+  const left = w * 0.16;
+  const point = (u: number, z: number) => [
+    left + width * (u + 0.5 * z - 0.22),
+    h * (0.49 + 0.44 * u - 0.48 * z),
+  ];
+  c.lineJoin = "round";
+  for (let j = history.length - 1; j >= 0; j--) {
+    const frame = history[j],
+      z = j / 35;
+    c.beginPath();
+    frame.forEach((v, i) => {
+      const [x, y] = point(i / frame.length, z);
+      c.lineTo(x, y - v * h * 0.28);
+    });
+    c.strokeStyle = "rgba(233,233,241," + (0.045 + 0.91 * (1 - z) ** 2) + ")";
+    c.lineWidth = (0.88 + 0.68 * (1 - z)) * (h < 170 ? 0.78 : 1);
+    c.stroke();
+  }
+  c.font = "11px monospace";
+  c.textAlign = "center";
+  for (const [hz, label] of [
+    [63, "63"],
+    [250, "250"],
+    [1000, "1K"],
+    [4000, "4K"],
+  ] as const) {
+    const [x, y] = point(Math.log2(hz / 30) / 9, 0);
+    c.fillStyle = "#95949f";
+    c.fillRect(x, y + 5, 1, 5);
+    c.fillText(label, x, y + Math.min(22, h * 0.14));
+  }
+}

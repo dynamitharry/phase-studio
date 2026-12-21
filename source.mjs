@@ -1,0 +1,44 @@
+import { zipSync } from "fflate";
+import {
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  copyFileSync,
+} from "node:fs";
+mkdirSync("static", { recursive: true });
+copyFileSync("LICENSE", "static/LICENSE.txt");
+const files = {};
+function collect(path, name = path) {
+  if (statSync(path).isDirectory()) {
+    for (const f of readdirSync(path))
+      if (f !== "node_modules" && f !== "dist")
+        collect(path + "/" + f, name + "/" + f);
+  } else files[name] = readFileSync(path);
+}
+for (const f of [
+  "src",
+  "LICENSE",
+  "README.md",
+  "package.json",
+  "package-lock.json",
+  "source.mjs",
+  "reference.mjs",
+  "svelte.config.js",
+  "vite.config.ts",
+  "tsconfig.json",
+  "test.mjs",
+  "live-test.mjs",
+])
+  collect(f);
+for (const dep of ["@strudel", "superdough"])
+  collect("node_modules/" + dep, "upstream/" + dep);
+const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+for (const path of Object.keys(lock.packages)) {
+  if (!path || !statSync(path, { throwIfNoEntry: false })) continue;
+  for (const file of readdirSync(path))
+    if (/^(license|copying|notice)(\.|$)/i.test(file))
+      collect(path + "/" + file, "notices/" + path.slice(13) + "/" + file);
+}
+writeFileSync("static/source.zip", zipSync(files));

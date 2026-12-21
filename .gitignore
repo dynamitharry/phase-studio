@@ -1,0 +1,12 @@
+node_modules
+build
+.svelte-kit
+static/source.zip
+static/LICENSE.txt
+.env
+.env.*
+.openai/
+.dev.vars
+.wrangler/
+.DS_Store
+*.log

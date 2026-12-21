@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { base } from "$app/paths";
   import "../style.css";
   import { onMount } from "svelte";
   import {
@@ -939,9 +940,9 @@
   <div class="grow"></div>
   <a href="https://strudel.cc" target="_blank" rel="noreferrer">
     Powered by Strudel
-  </a><span class="divider"></span><a href="/LICENSE.txt" target="_blank">
+  </a><span class="divider"></span><a href={base + "/LICENSE.txt"} target="_blank">
     AGPL-3.0+
-  </a><a href="/source.zip" download>Source</a>
+  </a><a href={base + "/source.zip"} download>Source</a>
 </footer>
 {#if menu === "help"}<div class="help panel">
     <div class="bar">

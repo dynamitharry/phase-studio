@@ -13,7 +13,7 @@ A browser music workstation built with SvelteKit, Svelte 5, TypeScript, Tailwind
 
 ## Run and publish
 
-Use Node 22.12+ or 24, npm and a modern browser. Run `npm ci`, then `npm run dev`. For production run `npm run check` and `npm run build`. Serve the resulting `build/` directory from the root of a dedicated HTTPS origin. Cloudflare Pages can use the same build command and output directory. No server, worker, account or API keys are needed. Use `npm run preview` to test the build on port 3000.
+Use Node 22.12+ or 24, npm and a modern browser. Run `npm ci`, then `npm run dev`. For production run `npm run check` and `npm run build`. Serve the resulting `build/` directory from the root of a dedicated HTTPS origin. For GitHub Pages at /phase-studio/, run `BASE_PATH=/phase-studio npm run build` and include an empty `.nojekyll` file in the published directory to serve SvelteKit’s _app assets. Project pages under a single github.io hostname share an origin and IndexedDB. Only run trusted code. Cloudflare Pages can use the same build command and output directory. No server, worker, account or API keys are needed. Use `npm run preview` to test the build on port 3000.
 
 The editor runs JavaScript using Strudel's evaluator. Only use trusted code and imports. Saved projects evaluate on opening, including after reload. A malicious program can read origin data or block the tab. Do not share an origin with sensitive services. A CSP must accommodate Strudel's dynamic evaluation and audio worklets. HTTPS or localhost is required for worklets and secure-context APIs.
 

@@ -89,6 +89,20 @@ export function nautilus(
   }
 }
 
+// Fixed offsets within a flowing spine. Two populations curl around the
+// same spine and separate in waves, without pairwise neighbour searches.
+const swarm = Array.from({ length: 1536 }, (_, i) => {
+  const phase = i * 2.39996323;
+  const radius = Math.pow((i * 0.754877666) % 1, 1.3);
+  return {
+    along: (i * 0.618033989) % 1,
+    side: i % 2 ? 1 : -1,
+    lateral: Math.cos(phase) * radius,
+    depth: Math.sin(phase) * radius,
+    band: i % 24,
+  };
+});
+
 export function flock(
   c: Pen,
   w: number,
@@ -96,30 +110,44 @@ export function flock(
   e: Float32Array,
   t: number,
 ) {
-  // Sample a travelling bend with a different phase lag for each bird.
-  const scale = Math.min(w, h) / 165;
-  for (let i = 0; i < 168; i++) {
-    const u = (i * 0.618034) % 1,
-      v = e[i % 24],
-      a = t * 2.1 - u * 6;
-    const spread = Math.sin(i * 27) * Math.sin(Math.PI * u);
-    const x =
-      w *
-      (0.5 + 0.14 * Math.sin(t) + 0.61 * (u - 0.5) + 0.055 * Math.cos(a + i));
-    const y =
-      h *
-      (0.5 +
-        0.19 * Math.sin(a) +
-        spread * (0.1 + 0.13 * v) +
-        0.05 * Math.cos(i));
-    const wing = scale * (2 + v * 3),
-      flap = wing * Math.sin(t * 16 + i);
-    c.globalAlpha = 0.32 + 0.67 * v;
-    c.lineWidth = scale * 0.36 + 0.6 + 0.32 * Math.sin(i * 31);
+  const bass = (e[1] + e[3] + e[5]) / 3;
+  const air = (e[14] + e[17] + e[20]) / 3;
+  const size = Math.min(w, h);
+  const scale = Math.min(2.6, Math.max(0.7, Math.sqrt(size / 240)));
+  const split = (0.5 + 0.5 * Math.sin(t * 1.7)) * (0.13 + 0.13 * bass);
+  const cx = w * (0.5 + 0.08 * Math.sin(t * 0.92));
+  const cy = h * (0.5 + 0.05 * Math.cos(t * 1.25));
+  c.globalCompositeOperation = "lighter";
+  // Batch by brightness so density builds where the streams overlap.
+  for (let layer = 0; layer < 8; layer++) {
     c.beginPath();
-    c.moveTo(x - wing, y - flap);
-    c.quadraticCurveTo(x - wing * 0.3, y - flap, x, y);
-    c.quadraticCurveTo(x + wing * 0.3, y - flap, x + wing, y - flap);
-    c.stroke();
+    c.globalAlpha = 0.18 + layer * 0.071;
+    for (let i = layer * 192; i < (layer + 1) * 192; i++) {
+      const p = swarm[i],
+        v = e[p.band];
+      const u = p.along - 0.5;
+      const bend = 6.4 * u - 2.1 * t;
+      const twist = 8 * u + t * 1.36 + p.depth * 0.9;
+      const envelope = 0.24 + 0.76 * Math.cos(u * Math.PI);
+      const width =
+        envelope * (0.088 + 0.079 * v + 0.046 * Math.cos(bend * 1.8));
+      const orbit = twist + p.side * Math.PI * 0.5;
+      const cross = envelope * split;
+      const x =
+        cx +
+        w * (u * (0.65 + 0.08 * Math.cos(t)) + 0.064 * Math.sin(bend + 1.4)) +
+        size * (cross * 0.44 * Math.cos(orbit) + width * p.depth);
+      const y =
+        cy +
+        h * 0.14 * Math.sin(bend) +
+        size *
+          (cross * Math.sin(orbit) +
+            width * (p.lateral * Math.cos(twist) + p.depth * Math.sin(twist)) +
+            0.013 * Math.sin(i + 5 * t));
+      const r = scale * (0.47 + layer * 0.072 + v * 0.49 + air * 0.15);
+      c.moveTo(x + r, y);
+      c.arc(x, y, r, 0, tau);
+    }
+    c.fill();
   }
 }

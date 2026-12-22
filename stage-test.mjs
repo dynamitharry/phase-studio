@@ -29,7 +29,7 @@ for (const wk of [false, true]) {
           .getImageData(0, 0, el.width, el.height)
           .data.reduce((s, n, i) => s + (i % 4 === 3 ? n : 0), 0),
       );
-    for (const mode of ["Blob", "Particles", "Rhizome"]) {
+    for (const mode of ["Blob", "Particles", "Flock", "Rhizome"]) {
       await select.selectOption(mode);
       await p.waitForTimeout(1400);
       const a = await pixels();

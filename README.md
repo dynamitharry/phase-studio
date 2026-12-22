@@ -80,3 +80,5 @@ Phase uses SvelteKit, TypeScript, CodeMirror 6, Canvas and Web Audio. Run `npm r
 Phase uses [Strudel](https://codeberg.org/uzu/strudel) and SuperDough. The built app includes a downloadable source archive. Keep it accessible when hosting your version. See [source and distribution notes](GUIDE.md#license-and-corresponding-source).
 
 The optional [Versilian Community Sample Library](https://github.com/sgossner/VCSL) streams on demand under [CC0 1.0](VCSL-LICENSE.txt). Imported banks have their own terms.
+
+Fluid adapts [WebGL Fluid Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation) by Pavel Dobryakov under the [MIT license](src/lib/fluid-license.txt).

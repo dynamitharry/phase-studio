@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 mkdirSync("static", { recursive: true });
 copyFileSync("LICENSE", "static/LICENSE.txt");
+copyFileSync("src/lib/fluid-license.txt","static/fluid-license.txt");
 const files = {};
 function collect(path, name = path) {
   if (statSync(path).isDirectory()) {

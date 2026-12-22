@@ -78,6 +78,7 @@ export function wave(el: HTMLCanvasElement, color: string, id?: string) {
 }
 // Each ridge is a past FFT frame, oldest at the back. Log-spaced bands.
 const history: Float32Array[] = [];
+export const spectrumFrame = () => history[0];
 let last = -1;
 export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
   const keep =
@@ -114,7 +115,7 @@ export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
     return [w * x, h * (0.56 + 0.32 * x - (0.27 + 0.17 * x) * z)];
   };
   if (mode !== "Waterfall") {
-    if (mode !== "Waveform")
+    if (mode !== "Waveform" && mode !== "Fluid")
       render(mode, c, w, h, history, last, ctx.currentTime, accent);
     return;
   }

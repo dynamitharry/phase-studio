@@ -10,3 +10,4 @@ static/LICENSE.txt
 .wrangler/
 .DS_Store
 *.log
+static/fluid-license.txt

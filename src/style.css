@@ -1199,3 +1199,6 @@ kbd {
     0 0 2px color-mix(in srgb, var(--accent) 40%, transparent)
   );
 }
+.trace .fluid {touch-action:none;cursor:crosshair}
+.trace .output-meter {pointer-events:none}
+.fluid-note {position:absolute;bottom:6px;left:8px;background:var(--panel);padding:4px;}

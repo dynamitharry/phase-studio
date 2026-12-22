@@ -49,7 +49,8 @@
   import { evaluate } from "$lib/evaluate";
   import { clock, play, pause, stop, tick } from "$lib/playback.svelte";
   import { events, type EventNote } from "$lib/events";
-  import { connect, mix, waterfall, wave } from "$lib/audio";
+  import {fluid} from "$lib/fluid";
+  import { connect, mix, waterfall, wave, spectrumFrame } from "$lib/audio";
   import { draw } from "$lib/timeline";
   import {
     restore,
@@ -226,6 +227,13 @@
       }
     };
   }
+  let flow:ReturnType<typeof fluid>|undefined;
+  let unavailable=$state(false);
+  function mountFluid(canvas:HTMLCanvasElement){
+    const instance=fluid(canvas,()=>unavailable=true);
+    flow=instance;
+    return ()=>{instance.destroy();flow=undefined};
+  }
   let monitor:HTMLElement;
   let fullscreen=$state(false), overlay=$state(false), hud=$state(true);
   let hideTimer:ReturnType<typeof setTimeout>;
@@ -272,6 +280,7 @@
     if (fullscreen && !document.fullscreenElement && !overlay) exitStage();
   }
   function chooseVisual(name:string){
+    unavailable=false;
     analyzer=name;
     try{localStorage.setItem("phase-visual",name)}catch{}
   }
@@ -366,7 +375,8 @@
     );
     const ink=document.documentElement.style.getPropertyValue("--accent")||"#b49aff";
     peak = wave(scope,ink);
-    waterfall(fft,analyzer,ink);
+    waterfall(fft,unavailable?"Ink":analyzer,ink);
+    if(analyzer==="Fluid"&&!unavailable)flow?.draw(spectrumFrame(),ctx.currentTime,ink);
   }
   async function apply() {
     if (busy || pending) return false;
@@ -1047,6 +1057,13 @@
           style:opacity={analyzer === "Waveform" ? 1 : 0}
           bind:this={scope}
         ></canvas>
+        {#if analyzer==="Fluid"}
+          {#if unavailable}
+            <small class="fluid-note">WebGL unavailable · showing Ink</small>
+          {:else}
+            <canvas class="fluid" aria-label="Fluid · drag to stir" {@attach mountFluid}></canvas>
+          {/if}
+        {/if}
         <div class="output-meter">
           <small>OUT</small>
           <div class="meter">
@@ -1074,7 +1091,7 @@
     Powered by Strudel
   </a><span class="divider"></span><a href={base + "/LICENSE.txt"} target="_blank">
     AGPL-3.0+
-  </a><a href={base + "/source.zip"} download>Source</a>
+  </a><a href={base + "/fluid-license.txt"} target="_blank">Fluid MIT</a><a href={base + "/source.zip"} download>Source</a>
 </footer>
 {#if menu === "help"}<div class="help panel">
     <div class="bar">

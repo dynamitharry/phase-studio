@@ -99,3 +99,9 @@ ASCII is the starting visual for a fresh browser. Existing choices stay in place
 ## Touch editing in projection mode
 
 On touch devices the projection fills the browser viewport so opening the keyboard can leave the editor mounted. Browser tabs and toolbars may remain visible. The projection follows the visible viewport when the keyboard opens. Use the shrink button to return to the studio.
+
+## Fluid · 2026-12-22
+
+Choose Fluid under Master output and play a project. Three streams follow the bass, midrange and treble energy of the master output. Sudden increases inject extra force. Drag across the image to stir with a finger or mouse. In fullscreen with Code enabled, drag outside the editor. Without WebGL and renderable half-float textures Phase shows Ink and a notice.
+
+Phase adapts the fluid solver and shaders from [Pavel Dobryakov’s WebGL Fluid Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation/tree/a2d292931f19d9b3b9f564e23e6c32729d2121c3). The [MIT notice](src/lib/fluid-license.txt) accompanies the solver, source archive and deployed build. Phase replaces the original demo UI and animation loop with audio-driven inputs, touch controls and a bounded rendering resolution.

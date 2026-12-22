@@ -3,6 +3,7 @@ import { drawInk } from "./ink";
 export const modes = [
   "ASCII",
   "Blob",
+  "Fluid",
   "Particles",
   "Waterfall",
   "Ink",

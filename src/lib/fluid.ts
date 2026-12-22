@@ -1,6 +1,11 @@
+import { bassDetector } from "./beat";
+import { lowSpectrum } from "./audio";
 import { createSolver } from "./fluid-solver";
 
 export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
+  const detect = bassDetector();
+  let pulse = 0,
+    angle = 0;
   let solver: ReturnType<typeof createSolver> | undefined;
   let previous: Float32Array | undefined;
   let last = -1,
@@ -35,7 +40,7 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
   canvas.addEventListener("pointermove", drag);
   canvas.addEventListener("lostpointercapture", end);
   return {
-    draw(frame: Float32Array, time: number, accent: string) {
+    draw(frame: Float32Array, time: number, accent: string, boost: boolean) {
       if (broken || !frame || !canvas.clientHeight) return;
       try {
         const scale = Math.min(
@@ -54,7 +59,10 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
         else if (resized) solver.resize();
         const dt = last < 0 ? 0 : Math.min(0.04, Math.max(0, time - last));
         if (!dt && !point && !resized && last >= 0) return;
+        pulse *= Math.exp(-Math.max(0, time - last) / 0.115);
         last = time;
+        const { bins, hzPerBin } = lowSpectrum();
+        const hit = detect(bins, hzPerBin, time);
         const rgb = [1, 3, 5].map(
           (i) => (parseInt(accent.slice(i, i + 2), 16) / 255) ** 3,
         );
@@ -73,6 +81,27 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
                 ),
           ),
         );
+        if (boost && hit > 0) {
+          pulse = hit;
+          angle += 2.4;
+          const x = Math.cos(angle),
+            y = Math.sin(angle);
+          const strength = hit * 560;
+          for (const sign of [-1, 1]) {
+            const [red, green, blue] = colors[sign === 1 ? 0 : 1];
+            solver.splat(
+              0.5 + (sign * 0.055 * x * height) / width,
+              0.5 + sign * 0.055 * y,
+              sign * x * strength,
+              sign * y * strength,
+              {
+                r: red * hit * 1.45,
+                g: green * hit * 1.45,
+                b: blue * hit * 1.45,
+              },
+            );
+          }
+        }
         if (point) {
           solver.splat(point.x, point.y, point.dx, point.dy, { r, g, b });
           point = undefined;
@@ -106,7 +135,7 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
           }
           previous = frame;
         }
-        solver.advance(dt);
+        solver.advance(dt, boost ? pulse : 0);
       } catch (e) {
         console.warn("Fluid unavailable", e);
         lost();

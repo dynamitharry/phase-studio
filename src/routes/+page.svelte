@@ -229,6 +229,11 @@
   }
   let flow:ReturnType<typeof fluid>|undefined;
   let unavailable=$state(false);
+  let beatBoost=$state(true);
+  function toggleBeat(){
+    beatBoost=!beatBoost;
+    try{localStorage.setItem("phase-fluid-beat",String(beatBoost))}catch{}
+  }
   function mountFluid(canvas:HTMLCanvasElement){
     const instance=fluid(canvas,()=>unavailable=true);
     flow=instance;
@@ -376,7 +381,7 @@
     const ink=document.documentElement.style.getPropertyValue("--accent")||"#b49aff";
     peak = wave(scope,ink);
     waterfall(fft,unavailable?"Ink":analyzer,ink);
-    if(analyzer==="Fluid"&&!unavailable)flow?.draw(spectrumFrame(),ctx.currentTime,ink);
+    if(analyzer==="Fluid"&&!unavailable)flow?.draw(spectrumFrame(),ctx.currentTime,ink,beatBoost);
   }
   async function apply() {
     if (busy || pending) return false;
@@ -469,7 +474,7 @@
     ready = true;
   }
   onMount(() => {
-    try{const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
+    try{beatBoost=localStorage.getItem("phase-fluid-beat")!=="false";const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
     document.addEventListener("fullscreenchange",syncScreen);
     window.addEventListener("keydown", keys, true);
     let disposed = false;
@@ -1024,6 +1029,9 @@
       <div class="analyzer-head flex items-center gap-2">
         <Activity /><strong>Master output</strong>
         <div class="grow"></div>
+        {#if analyzer==="Fluid"&&!unavailable}
+          <button title="Boost bass hits" aria-pressed={beatBoost} class={{chosen:beatBoost}} onclick={toggleBeat}>Beat</button>
+        {/if}
         <select aria-label="Visualization" value={analyzer} onchange={(e)=>chooseVisual(e.currentTarget.value)}>
           {#each visualModes as mode}<option value={mode}>{mode}</option>{/each}
         </select>

@@ -257,7 +257,7 @@ export function createSolver(canvas) {
     varying vec2 vT;
     varying vec2 vB;
     uniform sampler2D uTexture;
-    uniform sampler2D uBloom;
+    uniform float beat;
     uniform sampler2D uSunrays;
     uniform sampler2D uDithering;
     uniform vec2 ditherScale;
@@ -269,13 +269,14 @@ export function createSolver(canvas) {
     }
 
     void main () {
-        vec3 c = texture2D(uTexture, vUv).rgb;
+        vec2 shift = (0.5-vUv)*beat*0.085;
+        vec3 c = texture2D(uTexture, vUv+shift).rgb;
 
     #ifdef SHADING
-        vec3 lc = texture2D(uTexture, vL).rgb;
-        vec3 rc = texture2D(uTexture, vR).rgb;
-        vec3 tc = texture2D(uTexture, vT).rgb;
-        vec3 bc = texture2D(uTexture, vB).rgb;
+        vec3 lc = texture2D(uTexture, vL+shift).rgb;
+        vec3 rc = texture2D(uTexture, vR+shift).rgb;
+        vec3 tc = texture2D(uTexture, vT+shift).rgb;
+        vec3 bc = texture2D(uTexture, vB+shift).rgb;
 
         float dx = length(rc) - length(lc);
         float dy = length(tc) - length(bc);
@@ -286,7 +287,7 @@ export function createSolver(canvas) {
         float diffuse = clamp(dot(n, l) + 0.7, 0.7, 1.0);
         c *= diffuse;
     #endif
-        c=pow(1.0-exp(-2.7*max(c,vec3(0.0))),vec3(0.70));
+        c=pow(1.0-exp(-(2.7+beat*1.6)*max(c,vec3(0.0))),vec3(0.70));
         gl_FragColor=vec4(c,1.0);
     }
 `;
@@ -903,9 +904,10 @@ export function createSolver(canvas) {
   return {
     splat,
     resize: initFramebuffers,
-    advance(dt) {
+    advance(dt,beat) {
       if (dt > 0) step(dt);
       display.bind();
+      gl.uniform1f(display.uniforms.beat,beat);
       gl.uniform2f(display.uniforms.texelSize, 1 / dye.width, 1 / dye.height);
       gl.uniform1i(display.uniforms.uTexture, dye.read.attach(0));
       blit(null);

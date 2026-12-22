@@ -15,6 +15,11 @@ function tap(node: GainNode) {
 }
 type Tap = ReturnType<typeof tap>;
 let master: Tap;
+const bassBins = new Float32Array(32);
+export function lowSpectrum() {
+  master.analyser.getFloatFrequencyData(bassBins);
+  return { bins: bassBins, hzPerBin: ctx.sampleRate / master.analyser.fftSize };
+}
 const channels = new Map<string, Tap>();
 export function connect(tracks: Track[]) {
   if (!master || master.node !== output.output.destinationGain) {

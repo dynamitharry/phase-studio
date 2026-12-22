@@ -29,6 +29,7 @@ const bundle = await build({
   stdin: {
     contents: [
       "engine",
+      "beat",
       "slider",
       "arrangement",
       "library",
@@ -227,4 +228,14 @@ console.log("PASS arrangement jump, sections and ribbon loop");
 const stereoLab = await api.evaluate(api.stereoDemo());
 assert.equal(stereoLab.dials.length, 2);
 assert.ok(stereoLab.pattern.queryArc(0, 1).some((h) => h.value.pan === 0.92));
+const detect = api.bassDetector();
+const bassBins = new Float32Array(32).fill(-Infinity);
+const strikes = [];
+for (let i = 0; i < 120; i++) {
+  bassBins[3] = i < 15 ? -Infinity : i < 75 ? -22 : i % 15 === 0 ? -14 : -60;
+  bassBins[25] = i % 2 === 0 ? -5 : -75;
+  if (detect(bassBins, 23.44, i / 30) > 0) strikes.push(i);
+}
+assert.deepEqual(strikes, [15, 75, 90, 105]);
+console.log("PASS isolated bass hits and sustained tone");
 process.exit();

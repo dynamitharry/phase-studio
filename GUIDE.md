@@ -161,4 +161,4 @@ The visualization selector groups displays under Worlds, Cosmos, Organic, Motion
 
 ## Worlds
 
-**Night Drive** follows a highway toward a moonlit skyline. Try Dusk. **Neon District** runs between illuminated facades on a rain-slick street. Try Neon. Both keep the horizon level. Bass brightens traffic, midrange drives street lighting and treble lights windows. Browsers without Cinema support get a simplified moving road.
+**Night Drive** crosses a suspension bridge toward a moonlit skyline. Bass pulses travel along the cables. Try Dusk. **Neon District** passes through a rainy city at elevated train level, with traffic below and spectrum-driven signs on the towers. Try Neon. Both keep the horizon level. Browsers without Cinema support get a simplified moving road.

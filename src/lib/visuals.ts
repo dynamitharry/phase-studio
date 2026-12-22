@@ -1,3 +1,4 @@
+import { pocket } from "./pocket";
 import { mycelium } from "./mycelium";
 import { vector, lights } from "./light";
 import { aurora } from "./aurora";
@@ -7,6 +8,7 @@ export const modes = [
   "ASCII",
   "Aurora",
   "Mycelium",
+  "Pocket",
   "Vector",
   "Prism",
   "Loom",
@@ -191,6 +193,9 @@ export function render(
   c.fillStyle = c.strokeStyle = ink;
   c.lineWidth = 1;
   switch (mode) {
+    case "Pocket":
+      pocket(c, w, h, frames[0]);
+      break;
     case "Mycelium":
       mycelium(c, w, h, frames[0], audioTime);
       break;

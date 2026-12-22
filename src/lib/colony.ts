@@ -34,7 +34,10 @@ export function hyphae(
         for (let k = 0; k <= 14; k++) {
           const u = side + ((1 - 2 * side) * reach * k) / 28;
           const twist =
-            Math.sin(u * Math.PI) * Math.sin(8 * u + i + t) * h * 0.04;
+            Math.sin(u * Math.PI) *
+            (Math.sin(8 * u + i + t) + 0.22 * Math.sin(52 * u + j)) *
+            h *
+            0.04;
           c.lineTo(
             p.x + (q.x - p.x) * u + twist,
             p.y + (q.y - p.y) * u - twist,
@@ -64,7 +67,7 @@ export function nautilus(
     c.beginPath();
     for (let i = band; i < 120; i += 24) {
       const a = (-i * tau) / 44,
-        r = size * Math.exp(a * 0.17);
+        r = size * Math.exp(a * 0.17) * (1 + 0.036 * Math.sin(i * 25));
       if (r < 4) break;
       const x = r * Math.cos(a),
         y = r * Math.sin(a);
@@ -112,7 +115,7 @@ export function flock(
     const wing = scale * (2 + v * 3),
       flap = wing * Math.sin(t * 16 + i);
     c.globalAlpha = 0.32 + 0.67 * v;
-    c.lineWidth = scale * 0.36 + 0.6;
+    c.lineWidth = scale * 0.36 + 0.6 + 0.32 * Math.sin(i * 31);
     c.beginPath();
     c.moveTo(x - wing, y - flap);
     c.quadraticCurveTo(x - wing * 0.3, y - flap, x, y);

@@ -1,3 +1,4 @@
+import { rhizome, patina } from "./rhizome";
 import { receipt, watch, sonar } from "./oddities";
 import { garden } from "./garden";
 import { lcd } from "./lcd";
@@ -12,6 +13,7 @@ export const visualGroups = [
     label: "Organic",
     items: [
       "Mycelium",
+      "Rhizome",
       "Hyphae",
       "Nautilus",
       "Flock",
@@ -235,6 +237,9 @@ export function render(
     case "Medusa":
       garden(mode, c, w, h, frames[0], audioTime);
       break;
+    case "Rhizome":
+      rhizome(c, w, h, frames[0], audioTime);
+      break;
     case "Mycelium":
       mycelium(c, w, h, frames[0], audioTime);
       break;
@@ -275,4 +280,5 @@ export function render(
       break;
   }
   c.restore();
+  if (visualGroups[0].items.includes(mode)) patina(c, w, h);
 }

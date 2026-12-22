@@ -57,6 +57,11 @@ export function mycelium(
     if (dt > 0 && b.age < b.life && energy > 0.015) {
       b.a += Math.sqrt(dt) * (Math.random() - 0.5) * 2.1;
       const step = dt * (0.055 + 0.16 * v + 0.09 * energy);
+      const skew = (Math.random() - 0.5) * 0.42;
+      b.path.lineTo(
+        b.x + step * (0.5 * Math.cos(b.a) - skew * Math.sin(b.a)),
+        b.y + step * (0.5 * Math.sin(b.a) + skew * Math.cos(b.a)),
+      );
       b.x += step * Math.cos(b.a);
       b.y += step * Math.sin(b.a);
       b.path.lineTo(b.x, b.y);
@@ -69,7 +74,7 @@ export function mycelium(
     }
     c.globalAlpha =
       Math.min(1, (b.life + 2 - b.age) / 2) * (b.child ? 0.48 : 0.88);
-    c.lineWidth = (b.child ? 0.7 : 1.15) / h;
+    c.lineWidth = ((b.child ? 0.7 : 1.15) * (0.78 + 0.7 * v)) / h;
     c.stroke(b.path);
   }
 }

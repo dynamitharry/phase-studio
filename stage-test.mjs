@@ -29,7 +29,7 @@ for (const wk of [false, true]) {
           .getImageData(0, 0, el.width, el.height)
           .data.reduce((s, n, i) => s + (i % 4 === 3 ? n : 0), 0),
       );
-    for (const mode of ["Blob", "Particles"]) {
+    for (const mode of ["Blob", "Particles", "Rhizome"]) {
       await select.selectOption(mode);
       await p.waitForTimeout(1400);
       const a = await pixels();
@@ -79,7 +79,7 @@ for (const wk of [false, true]) {
     console.log("EDITOR PASS");
     await p.reload();
     await p.locator(".lane").first().waitFor();
-    assert.equal(await select.inputValue(), "Particles");
+    assert.equal(await select.inputValue(), "Rhizome");
     assert.deepEqual(errors, []);
   } finally {
     await b.close();

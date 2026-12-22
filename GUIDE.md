@@ -140,3 +140,5 @@ The visualization selector groups displays under Organic, Motion, LCD, Geometry 
 **Hyphae** connects neighboring nodes with growing threads. **Nautilus** draws curved chambers along a rotating logarithmic spiral. **Flock** moves a flock of birds along a travelling wave. All three use the shared Organic band levels and audio-driven motion.
 
 **Oddities** uses the existing master spectrum. Receipt prints normalized lows, mids and highs (00–99) beside a spectrum barcode, newest line first. Watchers assigns seven frequency bands to seven eyelids. Sonar maps bass near the center and treble at the rim, with a rotating trail of recent spectra.
+
+**Rhizome** follows the tip of a branching filament. Bass and treble influence the direction at forks, and master energy drives growth. It starts with a short procedurally generated path on first sound and retains only recent branches. Organic displays use a cached grain texture and irregular strokes.

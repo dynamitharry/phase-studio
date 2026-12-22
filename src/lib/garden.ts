@@ -51,7 +51,11 @@ export function garden(
       for (let j = 1; j < 25; j++) {
         const u = j / 25;
         const v = energy[(j + i) % 24];
-        const reach = Math.sin(u * Math.PI) * length * (0.09 + 0.13 * v);
+        const reach =
+          Math.sin(u * Math.PI) *
+          length *
+          (0.09 + 0.13 * v) *
+          (0.88 + 0.21 * Math.sin(j * 73 + i * 32));
         const x = length * bend * u * u,
           y = -length * u;
         for (const side of [-1, 1]) {
@@ -81,9 +85,14 @@ export function garden(
         size *
         Math.sqrt(u) *
         (0.58 + 0.32 * v + 0.1 * Math.sin(growth * 3 + u * 5));
-      const width = len * (0.12 + 0.18 * v);
+      const width = len * (0.12 + 0.18 * v + 0.055 * Math.sin(i * 19));
       c.save();
-      c.rotate(i * 2.399963 + growth * 0.36 + u * 0.36 * Math.sin(growth));
+      c.rotate(
+        i * 2.399963 +
+          0.095 * Math.sin(i * 37) +
+          growth * 0.36 +
+          u * 0.36 * Math.sin(growth),
+      );
       c.globalAlpha = 0.16 + 0.55 * v;
       c.beginPath();
       c.moveTo(0, len * 0.26);
@@ -101,7 +110,8 @@ export function garden(
       const v = energy[i % 24];
       const age = (i * 0.618034 + growth * (0.19 + 0.03 * (i % 5))) % 1;
       const x = w * ((i * 0.75487766) % 1);
-      const drift = (t: number) => x + h * 0.095 * Math.sin(t * 7 + i);
+      const drift = (t: number) =>
+        x + h * (0.095 + 0.035 * Math.sin(i * 7)) * Math.sin(t * 7 + i);
       const y = h * (1 - age);
       c.globalAlpha = Math.sin(age * Math.PI) * (0.28 + 0.7 * v);
       c.beginPath();
@@ -150,7 +160,11 @@ export function garden(
         c.fill();
         return;
       }
-      const bend = 0.09 * Math.sin(seed + growth * 2) + 0.36 + 0.17 * v;
+      const bend =
+        0.14 * Math.sin(seed * 17) +
+        0.09 * Math.sin(seed + growth * 2) +
+        0.36 +
+        0.17 * v;
       twig(endX, endY, a - bend, length * 0.8, depth - 1, seed * 2, age - 1);
       twig(
         endX,
@@ -186,7 +200,7 @@ export function garden(
         const u = (i - 8) / 8,
           v = energy[(i + j * 3) % 24];
         c.globalAlpha = 0.16 + 0.64 * v;
-        c.lineWidth = 0.8;
+        c.lineWidth = 0.85 + 0.39 * Math.sin(i * 17 + j);
         c.beginPath();
         for (let k = 0; k <= 36; k++) {
           const t = k / 36;
@@ -194,6 +208,7 @@ export function garden(
             x +
               radius *
                 (u * (1 - 0.45 * t) +
+                  t * 0.034 * Math.sin(i * 23 + k * 1.7) +
                   t * 0.5 * Math.sin(7 * t - growth * 4 + u * 2)),
             y + radius * t * (2 + v + Math.sin(i * 7) * 0.7),
           );

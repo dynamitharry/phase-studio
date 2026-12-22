@@ -9,7 +9,17 @@ import { drawInk } from "./ink";
 export const visualGroups = [
   {
     label: "Organic",
-    items: ["Mycelium", "Fern", "Bloom", "Spores", "Coral", "Medusa"],
+    items: [
+      "Mycelium",
+      "Hyphae",
+      "Nautilus",
+      "Flock",
+      "Fern",
+      "Bloom",
+      "Spores",
+      "Coral",
+      "Medusa",
+    ],
   },
   { label: "Motion", items: ["Aurora", "Blob", "Fluid", "Ink", "Particles"] },
   { label: "LCD", items: ["Pocket", "Cat Mix", "Dive", "Orbit"] },
@@ -204,6 +214,9 @@ export function render(
     case "Pocket":
       pocket(c, w, h, frames[0]);
       break;
+    case "Hyphae":
+    case "Nautilus":
+    case "Flock":
     case "Fern":
     case "Bloom":
     case "Spores":

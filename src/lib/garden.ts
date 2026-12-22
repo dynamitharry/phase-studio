@@ -1,10 +1,19 @@
+import { hyphae, nautilus, flock } from "./colony";
 // Fixed recursion depth and strand counts keep work independent of session length.
 type Pen = CanvasRenderingContext2D;
 let last = -1,
   growth = 0;
 const energy = new Float32Array(24);
 export function garden(
-  mode: "Coral" | "Medusa" | "Fern" | "Bloom" | "Spores",
+  mode:
+    | "Coral"
+    | "Medusa"
+    | "Fern"
+    | "Bloom"
+    | "Spores"
+    | "Hyphae"
+    | "Nautilus"
+    | "Flock",
   c: Pen,
   w: number,
   h: number,
@@ -22,6 +31,9 @@ export function garden(
   }
   growth += dt * level;
   c.lineCap = "round";
+  if (mode === "Hyphae") return hyphae(c, w, h, energy, growth);
+  if (mode === "Nautilus") return nautilus(c, w, h, energy, growth);
+  if (mode === "Flock") return flock(c, w, h, energy, growth);
   if (mode === "Fern") {
     // Each frond unfurls from base to tip along a bending stem.
     const count = Math.min(9, Math.ceil((w / h) * 2));

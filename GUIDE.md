@@ -136,3 +136,5 @@ Prism, Loom and Peak share the existing spectrum history. Switching displays lea
 **Coral** grows branching fans from the bottom of the display. **Medusa** traces three drifting jellyfish whose filaments respond to separate frequency bands. The OUT meter has a dedicated column in normal and expanded views. Fullscreen keeps the entire canvas available.
 
 The visualization selector groups displays under Organic, Motion, LCD, Geometry and Analysis. Organic includes Fern (unfurling fronds), Bloom (spiral petals) and Spores (floating seeds). Their growth follows master spectrum energy and pauses with the audio clock.
+
+**Hyphae** connects neighboring nodes with growing threads. **Nautilus** draws curved chambers along a rotating logarithmic spiral. **Flock** moves a flock of birds along a travelling wave. All three use the shared Organic band levels and audio-driven motion.

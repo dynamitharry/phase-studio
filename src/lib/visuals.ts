@@ -1,3 +1,4 @@
+import { mycelium } from "./mycelium";
 import { vector, lights } from "./light";
 import { aurora } from "./aurora";
 import { motion, resetMotion } from "./motion";
@@ -5,6 +6,7 @@ import { drawInk } from "./ink";
 export const modes = [
   "ASCII",
   "Aurora",
+  "Mycelium",
   "Vector",
   "Prism",
   "Loom",
@@ -189,6 +191,9 @@ export function render(
   c.fillStyle = c.strokeStyle = ink;
   c.lineWidth = 1;
   switch (mode) {
+    case "Mycelium":
+      mycelium(c, w, h, frames[0], audioTime);
+      break;
     case "Vector":
       left.getFloatTimeDomainData(l);
       right.getFloatTimeDomainData(r);

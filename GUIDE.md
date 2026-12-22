@@ -126,3 +126,5 @@ Choose a display in Master output. Only the selected display draws. Vector and X
 - **Peak** groups frequencies into segmented columns with falling peak markers.
 
 Prism, Loom and Peak share the existing spectrum history. Switching displays leaves playback untouched.
+
+**Mycelium** sprouts clusters of threads while sound is present. Frequency energy drives growth speed and branching probability. A fixed pool of 64 branches fades and recycles old paths. Aurora smooths adjacent frequency bands and eases between measurements over approximately 160 ms.

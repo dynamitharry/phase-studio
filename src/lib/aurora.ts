@@ -1,3 +1,5 @@
+const layers = Array.from({ length: 3 }, () => new Float32Array(113));
+let previous = -1;
 // Fixed-size curtains. Each column follows one band of the master spectrum.
 // Earlier frames form the trailing layers, without another FFT or pixel loop.
 export function aurora(
@@ -9,6 +11,10 @@ export function aurora(
   ink: string,
 ) {
   const count = 112;
+  const dt = time - previous;
+  const blend =
+    previous < 0 || dt < 0 || dt > 0.5 ? 1 : 1 - Math.exp(-dt / 0.16);
+  previous = time;
   c.globalCompositeOperation = "lighter";
   const colors = [ink, "#48cbb7", "#6478e8"];
   for (let j = 2; j >= 0; j--) {
@@ -25,9 +31,10 @@ export function aurora(
     let peak = 0;
     for (let i = 0; i <= count; i++) {
       const x = i / count;
-      const a = frame[Math.min(2 * i, 223)],
-        b = frame[Math.min(2 * i + 1, 223)];
-      const v = (a + b) * 0.5;
+      let sum = 0;
+      for (let k = -5; k <= 5; k++)
+        sum += frame[Math.max(0, Math.min(223, 2 * i + k))] * (6 - Math.abs(k));
+      const v = (layers[j][i] += blend * (sum / 36 - layers[j][i]));
       peak = Math.max(peak, v);
       const phase = time * 0.63 + j * 1.35;
       const y =
@@ -40,7 +47,7 @@ export function aurora(
       const height = h * (0.12 + 0.55 * v);
       c.globalAlpha = v * 0.45;
       c.fillRect(i * step - step / 2, y - height, step + 0.35, height);
-      c.globalAlpha = v * 0.8;
+      c.globalAlpha = v * 0.33;
       c.fillRect(
         i * step,
         y - height * 0.63,

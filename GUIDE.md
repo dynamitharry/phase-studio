@@ -130,3 +130,5 @@ Prism, Loom and Peak share the existing spectrum history. Switching displays lea
 **Mycelium** sprouts clusters of threads while sound is present. Frequency energy drives growth speed and branching probability. A fixed pool of 64 branches fades and recycles old paths. Aurora smooths adjacent frequency bands and eases between measurements over approximately 160 ms.
 
 **Pocket** is an original LCD drummer. Bass and treble move the sticks independently. The sixteen cells show frequency bands in reading order. ENERGY is the average normalized spectrum magnitude, not calibrated loudness.
+
+**Cat Mix**, **Dive** and **Orbit** are original LCD scenes. Bass moves the cat’s head, makes a walking submarine bob and launches bread from a flying toaster. Midrange drives mixer lights, sonar and toaster height. Treble animates the right paw, bubbles and stars. All three use the existing master spectrum and audio clock.

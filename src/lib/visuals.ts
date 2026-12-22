@@ -1,3 +1,4 @@
+import { lcd } from "./lcd";
 import { pocket } from "./pocket";
 import { mycelium } from "./mycelium";
 import { vector, lights } from "./light";
@@ -9,6 +10,9 @@ export const modes = [
   "Aurora",
   "Mycelium",
   "Pocket",
+  "Cat Mix",
+  "Dive",
+  "Orbit",
   "Vector",
   "Prism",
   "Loom",
@@ -193,6 +197,11 @@ export function render(
   c.fillStyle = c.strokeStyle = ink;
   c.lineWidth = 1;
   switch (mode) {
+    case "Cat Mix":
+    case "Dive":
+    case "Orbit":
+      lcd(mode, c, w, h, frames[0], audioTime);
+      break;
     case "Pocket":
       pocket(c, w, h, frames[0]);
       break;

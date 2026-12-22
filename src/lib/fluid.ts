@@ -4,8 +4,7 @@ import { createSolver } from "./fluid-solver";
 
 export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
   const detect = bassDetector();
-  let pulse = 0,
-    angle = 0;
+  let strike = 0;
   let solver: ReturnType<typeof createSolver> | undefined;
   let previous: Float32Array | undefined;
   let last = -1,
@@ -59,7 +58,6 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
         else if (resized) solver.resize();
         const dt = last < 0 ? 0 : Math.min(0.04, Math.max(0, time - last));
         if (!dt && !point && !resized && last >= 0) return;
-        pulse *= Math.exp(-Math.max(0, time - last) / 0.115);
         last = time;
         const { bins, hzPerBin } = lowSpectrum();
         const hit = detect(bins, hzPerBin, time);
@@ -82,23 +80,24 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
           ),
         );
         if (boost && hit > 0) {
-          pulse = hit;
-          angle += 2.4;
-          const x = Math.cos(angle),
-            y = Math.sin(angle);
-          const strength = hit * 560;
+          // Move the injection site, leaving the camera and exposure fixed.
+          const angle = ++strike * 2.4;
+          const cx = 0.5 + 0.28 * Math.cos(angle);
+          const cy = 0.5 + 0.24 * Math.sin(angle);
+          const strength = 160 + hit * 320;
+          const amount = 0.6 + hit * 1.8;
           for (const sign of [-1, 1]) {
-            const [red, green, blue] = colors[sign === 1 ? 0 : 1];
+            const [red, green, blue] =
+              colors[(strike + (sign > 0 ? 1 : 0)) % 3];
+            const direction = angle + sign * 1.16;
+            const x = Math.cos(direction),
+              y = Math.sin(direction);
             solver.splat(
-              0.5 + (sign * 0.055 * x * height) / width,
-              0.5 + sign * 0.055 * y,
-              sign * x * strength,
-              sign * y * strength,
-              {
-                r: red * hit * 1.45,
-                g: green * hit * 1.45,
-                b: blue * hit * 1.45,
-              },
+              cx + (0.06 * x * height) / width,
+              cy + 0.06 * y,
+              x * strength,
+              y * strength,
+              { r: red * amount, g: green * amount, b: blue * amount },
             );
           }
         }
@@ -135,7 +134,7 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
           }
           previous = frame;
         }
-        solver.advance(dt, boost ? pulse : 0);
+        solver.advance(dt);
       } catch (e) {
         console.warn("Fluid unavailable", e);
         lost();

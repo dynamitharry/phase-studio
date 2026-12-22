@@ -108,4 +108,4 @@ Phase adapts the fluid solver and shaders from [Pavel Dobryakov’s WebGL Fluid 
 
 ## Fluid beat response · 2026-12-22
 
-Beat is enabled by default for Fluid. A rise in master energy around 28–155 Hz triggers opposing jets and a brief expansion and brightness lift. The detector follows audio rather than the BPM grid, so bass notes can also trigger it. Switch Beat off for the original continuous motion. The choice is saved locally and does not change the audio.
+Beat is enabled by default for Fluid. A rise in master energy around 28–155 Hz triggers two fresh streams of dye at a new position while framing and exposure stay fixed. The detector follows audio rather than the BPM grid, so bass notes can also trigger it. Switch Beat off for the original continuous motion. The choice is saved locally and does not change the audio.

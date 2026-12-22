@@ -7,6 +7,6 @@ export function createSolver(canvas: HTMLCanvasElement): {
     color: { r: number; g: number; b: number },
   ): void;
   resize(): void;
-  advance(dt: number, beat: number): void;
+  advance(dt: number): void;
   dispose(): void;
 };

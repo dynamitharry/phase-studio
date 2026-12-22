@@ -21,6 +21,8 @@ for (const f of [
   "src",
   "LICENSE",
   "README.md",
+  "GUIDE.md",
+  "docs",
   "package.json",
   "package-lock.json",
   "source.mjs",

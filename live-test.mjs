@@ -76,6 +76,18 @@ for (const url of urls)
     ),
   );
 const [p, q] = api.examples();
+for (const demo of api.sessions()) {
+  assert.equal(demo.scenes.length, 4);
+  for (const scene of demo.scenes) {
+    const result = await api.evaluate(api.imported(scene));
+    const ids = new Set(
+      result.pattern.queryArc(0, 8).map((h) => h.context.phaseId),
+    );
+    for (const track of result.tracks)
+      assert.ok(ids.has(track.id), scene.name + " missing " + track.name);
+    assert.ok(result.pattern.queryArc(0, 8).length >= 8, scene.name);
+  }
+}
 for (const scene of api.performanceDemo().scenes) {
   const result = await api.evaluate(api.imported(scene));
   assert.ok(result.dials.length >= 3);

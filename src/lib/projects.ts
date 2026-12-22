@@ -1,3 +1,5 @@
+import { sessions } from "./sessions";
+export { sessions };
 import { controls, clean, type Controls } from "./performance";
 export type Scene = {
   name: string;
@@ -82,7 +84,12 @@ Line: note("a2 c3 e3 <g3 b3>")
     ),
   ];
 }
-export type Library = { liveDemo?: boolean; list: Project[]; id: string };
+export type Library = {
+  sessionsV1?: boolean;
+  liveDemo?: boolean;
+  list: Project[];
+  id: string;
+};
 export async function restore(): Promise<Library> {
   const list = examples();
   const db: Library = (await get("phase-v1")) ?? { list, id: list[0].id };
@@ -90,6 +97,11 @@ export async function restore(): Promise<Library> {
     if (!db.list.some((p) => p.name === "Night Signals"))
       db.list.push(performanceDemo());
     db.liveDemo = true;
+  }
+  if (!db.sessionsV1) {
+    for (const demo of sessions())
+      if (!db.list.some((p) => p.name === demo.name)) db.list.push(demo);
+    db.sessionsV1 = true;
   }
   for (const p of db.list) {
     p.controls ??= controls();

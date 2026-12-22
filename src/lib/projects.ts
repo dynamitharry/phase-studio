@@ -87,6 +87,7 @@ Line: note("a2 c3 e3 <g3 b3>")
 export type Library = {
   sessionsV1?: boolean;
   stackLab?: boolean;
+  arrangeLab?: boolean;
   liveDemo?: boolean;
   list: Project[];
   id: string;
@@ -107,6 +108,11 @@ export async function restore(): Promise<Library> {
   if (!db.stackLab) {
     if (!db.list.some((p) => p.name === "Stack Lab")) db.list.push(stackDemo());
     db.stackLab = true;
+  }
+  if (!db.arrangeLab) {
+    if (!db.list.some((p) => p.name === "Arrange Lab"))
+      db.list.push(arrangeDemo());
+    db.arrangeLab = true;
   }
   for (const p of db.list) {
     p.controls ??= controls();
@@ -202,7 +208,7 @@ export function stackDemo() {
   const base = pulse + "\n\n" + layers("");
   const demo = project(
     "Stack Lab",
-    "// Live → + Slider filters both Layers voices.\n// Kick stays dry. Compare the three scenes.\n\n" +
+    "// Live → + Slider → Layers → Cutoff filters both voices.\n// Kick stays dry. Compare the three scenes.\n\n" +
       base,
     108,
   );
@@ -213,4 +219,37 @@ export function stackDemo() {
   ])
     demo.scenes.push(snapshot(project(name, code, 108), name));
   return demo;
+}
+
+export function arrangeDemo() {
+  return project(
+    "Arrange Lab",
+    `// 2 + 4 + 2 cycles · repeats
+// Live → + Slider → Part 2 › Voice 2 → Pan
+
+Journey: arrange(
+  [2, stack(
+    s("sbd*4").gain(.65),
+    note("d3 a3 f3 e3").s("triangle").gain(.28)
+  )],
+
+  [4, stack(
+    s("sbd*4").gain(.65),
+    note("d2 ~ d2 f2 a1 c2 ~ a1")
+      .s("sawtooth").gain(.25).lpf(1100),
+    note("a4 f4 e4 [d4 a4]").s("sine")
+      .decay(.14).sustain(0).gain(.27),
+    s("white*8").hpf(7100)
+      .decay(.04).sustain(0).gain(.12)
+  )],
+
+  [2, stack(
+    note("[d3,f3,a3] [c3,e3,g3]")
+      .s("triangle").gain(.2).release(.4),
+    note("a4 ~ e4 ~").s("sine")
+      .delay(slider(.28)).gain(.25)
+  )]
+)`,
+    116,
+  );
 }

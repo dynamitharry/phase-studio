@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { destinations, params } from "./slider";
   import type { Project, Scene } from "./projects";
   import { snapshot } from "./projects";
   import { fxNames, targets, type Dial, type FX } from "./performance";
@@ -25,9 +26,13 @@
     launch: (s: Scene) => void;
     queued: string;
     locked: boolean;
-    addSlider: () => void;
+    addSlider: (from:number,method:string) => void;
     activeScene: string;
   } = $props();
+  let picking = $state(false);
+  let routes = $derived(picking ? destinations(p.code) : []);
+  let route = $state(0);
+  let param = $state<keyof typeof params>("Cutoff");
   let performance = $derived(view === "Perform");
   let selected = $state(""),
     track = $derived(tracks.find((t) => t.id === selected) ?? tracks[0]);
@@ -107,13 +112,33 @@
     <div class="title">
       <strong>Live controls</strong>{#if !performance}<button
           disabled={locked || !tracks.length || !p.code.trim()}
-          title="Add a low-pass filter to the final expression. A final stack shares the filter."
-          onclick={addSlider}
+          title="Choose a track, section or voice" aria-expanded={picking}
+          onclick={() => {route=0; picking=!picking}}
         >
           <Plus />Slider
         </button>{/if}
     </div>
-    {#if !dials.length}<p>
+    {#if picking && !performance}
+      <div class="picker">
+        {#if routes.length}
+          <label>Target<select bind:value={route}>
+            {#each routes as item,i}<option value={i}>{item.label}</option>{/each}
+          </select></label>
+          <label>Parameter<select bind:value={param}>
+            {#each Object.keys(params) as name}<option value={name}>{name}</option>{/each}
+          </select></label>
+          <code>.{params[param]}</code>
+          {#if param==="Resonance"}<p>Requires a low-pass filter on the sound.</p>{/if}
+          <div class="title">
+            <button onclick={()=>picking=false}>Cancel</button>
+            <button class="selected" disabled={locked||!routes[route]} onclick={()=>{
+              addSlider(routes[route].end,params[param]);picking=false;
+            }}>Add slider</button>
+          </div>
+        {:else}<p>Check the code or use a named pattern with a direct call.</p>{/if}
+      </div>
+    {/if}
+    {#if !dials.length && !picking}<p>
         Try <code>.lpf(slider(800, 100, 5000, 10))</code> on a track and press Update.
       </p>{:else}
       <div class="knobs">
@@ -231,6 +256,9 @@
 {/snippet}
 
 <style>
+  .picker {padding: 4px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+  .picker select{max-width:75%;min-width:0}
+  .picker code{font-size:12px;color:var(--accent)}
   .rack {
     flex: 1;
     min-height: 0;

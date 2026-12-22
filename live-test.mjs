@@ -29,6 +29,7 @@ const bundle = await build({
   stdin: {
     contents: [
       "engine",
+      "slider",
       "library",
       "projects",
       "evaluate",
@@ -176,4 +177,24 @@ worklet.port.onmessage();
 assert.deepEqual([...new Int16Array(messages[0])], [32767, -16383, 0, 32767]);
 assert.equal(messages[1], null);
 console.log("PASS autocomplete, stereo capture and flush");
+const song = api.arrangeDemo();
+const routes = api.destinations(song.code);
+assert.equal(routes.length, 12);
+const voice = routes.find(
+  (t) => t.label.includes("Part 2") && t.label.endsWith("Voice 2"),
+);
+const insertion = "." + api.params.Pan;
+song.code =
+  song.code.slice(0, voice.end) + insertion + song.code.slice(voice.end);
+const arr = await api.evaluate(song);
+assert.equal(arr.dials.length, 2);
+song.controls.values[arr.dials[0].key] = 0.75;
+for (const cycle of [0, 1, 2, 5, 6, 7, 8, 10]) {
+  const hits = arr.pattern.queryArc(cycle, cycle + 1);
+  const bass = hits.filter((h) => h.value.s === "sawtooth");
+  assert.equal(!!bass.length, [2, 5, 10].includes(cycle));
+  for (const h of hits)
+    assert.equal(h.value.pan, h.value.s === "sawtooth" ? 0.75 : undefined);
+}
+console.log("PASS arrangement timing and scoped slider");
 process.exit();

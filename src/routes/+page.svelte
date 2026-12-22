@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {shiftControls} from "../lib/slider";
   import Themes from "../lib/Themes.svelte";
   import { base } from "$app/paths";
   import "../style.css";
@@ -106,15 +107,19 @@
     view = next;
     if (view === "Code") requestAnimationFrame(() => ed?.requestMeasure());
   }
-  function addSlider() {
-    show("Code");
-    const code = ed.state.doc.toString().trimEnd();
-    const line = code.endsWith(";") ? code.length - 1 : code.length;
-    ed.dispatch({
-      changes: { from: line, insert: "\n  .lpf(slider(800, 100, 5000, 10))" },
-      scrollIntoView: true,
-    });
-    apply();
+  async function addSlider(from: number, method: string) {
+    if (busy || pending || ed.state.doc.toString() !== p.code) return;
+    const insert = "." + method;
+    const before = JSON.parse(JSON.stringify(p.controls));
+    const previousDials = dials;
+    dials = [];
+    shiftControls(p.controls, from, insert.length);
+    ed.dispatch({ changes: { from, insert } });
+    if (!(await apply())) {
+      p.controls = before;
+      dials = previousDials;
+      ed.dispatch({ changes: { from, to: from + insert.length, insert: "" } });
+    }
   }
   async function launch(scene: Scene) {
     if (busy || pending) return;

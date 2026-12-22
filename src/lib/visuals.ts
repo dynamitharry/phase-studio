@@ -13,6 +13,7 @@ export const visualGroups = [
   {
     label: "Organic",
     items: [
+      "Ecdysis",
       "Mycelium",
       "Rhizome",
       "Hyphae",
@@ -211,7 +212,37 @@ export function render(
   c.fillStyle = c.strokeStyle = ink;
   c.lineWidth = 1;
   switch (mode) {
-    // Line versions of the Cosmos scenes, for browsers without WebGL 2.
+    // Line versions for browsers without WebGL 2.
+    case "Ecdysis": {
+      const t = audioTime * 0.66;
+      for (let j = 0; j < 52; j++) {
+        const a = (j * Math.PI) / 26;
+        c.globalAlpha = 0.17 + 0.46 * frames[0][j * 4];
+        c.beginPath();
+        for (let k = 0; k <= 90; k++) {
+          const u = k / 90,
+            wave = Math.sin(8 * u - 1.42 * t);
+          const phase = (1 + t * 0.127 - 0.39 * u) % 1;
+          const peel = j % 2 ? Math.sin(phase * Math.PI) ** 2 : 0;
+          const r =
+            Math.sin(Math.PI * u) *
+              (0.21 +
+                0.08 * Math.cos(4.7 * u) +
+                0.08 *
+                  frames[Math.min(frames.length - 1, Math.floor(u * 32))][18]) +
+            0.22 * peel;
+          c.lineTo(
+            w * (0.1 + 0.8 * u - 0.08 * peel),
+            h *
+              (0.5 -
+                0.14 * wave +
+                0.68 * r * Math.cos(a + 2.7 * u + 0.52 * wave)),
+          );
+        }
+        c.stroke();
+      }
+      break;
+    }
     case "Galaxy":
       garden("Nautilus", c, w, h, frames[0], audioTime);
       break;

@@ -154,6 +154,55 @@ vec3 shade(vec2 p){
 }`,
   },
 
+  // A glass animal. The ribs stay attached while the old mantle opens
+  // along its seam, curls back and comes apart into drifting filaments.
+  Ecdysis: {
+    hues: [-92, 83],
+    trail: .79,
+    glow: .115,
+    expose: 1.28,
+    count: 156000,
+    points: `
+void shape(float i){
+  vec3 h=h3(i), g=h3(i+160001.);
+  float t=T*.66, u=h.x, a=h.y*TAU;
+  bool rib=g.x<.18, nerve=g.x>.91, shed=g.x>.55&&!nerve;
+  if(rib)u=(floor(u*46.)+.5)/46.;
+  if(g.x>.29 && !nerve)a=TAU*(floor(h.y*84.)+.06*g.z)/84.;
+  float phase=fract(.127*t-.39*u);
+  float peel=shed?smoothstep(.04,.81,phase):0.;
+  float fray=peel*peel*(.45+.55*g.y);
+  float fade=shed?smoothstep(0.,.16,phase)*(1.-smoothstep(.69,1.,phase)):1.;
+  float wave=sin(8.*u-1.42*t);
+  float theta=a+2.7*u+.52*wave;
+  float pulse=hist(.09,42.*u);
+  float env=pow(max(0.,sin(PI*u)),.63);
+  float flute=sin(7.*a+9.*u-2.*t);
+  float r=env*(.19+.105*cos(4.7*u-.4)+.04*flute+.061*pulse);
+  r*=1.+.13*sin(21.*u-3.*t)+.09*sin(3.*a+6.*u+t);
+  if(nerve)r*=.07+.06*sin(18.*u);
+  r+=peel*(.26+.14*cos(a*3.+t)+.15*env);
+  vec2 shell=vec2(cos(theta),sin(theta))*r;
+  float x=2.*u-1.+.052*env*sin(2.*theta+6.*u)-.27*peel;
+  float y=.235*wave+.085*cos(12.*u+t*.7);
+  P=vec3(x*.85,y+shell.x,shell.y+.17*cos(6.*u-t));
+  P+=fray*vec3(-.25,.25*sin(a*5.+t),.23*cos(a*4.-t));
+  P+=fray*(g-.5)*(.08+.45*air);
+  P.xy=rot(-.14+.09*sin(.31*t))*P.xy;
+  P.x*=mix(1.,ext().x,.78);
+  P.y*=mix(1.,ext().y,.67);
+  float edge=pow(abs(cos(theta)),5.);
+  float power=.06+.24*edge+.08*flute*flute;
+  if(rib)power=.23+.48*pulse;
+  if(nerve)power=.21+1.3*pulse*pulse;
+  if(shed)power=.17+.32*air+.23*edge;
+  K=pal(nerve?.98:clamp(.17+.52*u+.17*wave+.35*peel,0.,1.))
+    *power*fade*(.2+.8*env)*(.38+1.1*h.z*h.z);
+  S=1.35+.6*h.z;
+  if(h.z>.987){ S=2.8; K*=2.+air*3.; }
+  focus=.085; aperture=7.;
+}`,
+  },
   // A murmuration: one soft body folded through itself by slow waves.
   Flock: {
     hues: [55, -40],

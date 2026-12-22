@@ -133,7 +133,7 @@ ${scene.field ?? "vec3 shade(vec2 p){ return backdrop(p); }"}
 void main(){
   vec2 uv=gl_FragCoord.xy/res;
   vec3 old=keep>0.?texture(past,(uv-.5)*(1.-zoom)+.5+pan).rgb:vec3(0);
-  if(keep>=1.){ light=vec4(old,1); return; }
+  if(keep>=1.){ light=texelFetch(past,ivec2(gl_FragCoord.xy),0); return; }
   vec2 p=((gl_FragCoord.xy+jitter)*2.-res)/min(res.x,res.y);
   light=vec4(min(old,60.)*keep+clamp(shade(p),0.,60.)*(1.-keep),1);
 }`;

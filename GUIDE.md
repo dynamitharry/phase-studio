@@ -98,7 +98,7 @@ ASCII is the starting visual for a fresh browser. Existing choices stay in place
 
 ## Cinema · 2026-12-22
 
-Twenty-two displays are rendered as light through a shared WebGL 2 lens: Galaxy, Singularity, Aurora, Blob, Ink, Particles, Prism, Loom, Radial, Terrain, Sonar and everything under Organic. `src/lib/scenes.ts` holds one short GLSL scene per display. `src/lib/cinema.ts` follows the music and adds light trails, depth of field, bloom, a film curve and fine grain.
+Twenty-four displays are rendered as light through a shared WebGL 2 lens: Arc, Atomic, Galaxy, Singularity, Aurora, Blob, Ink, Particles, Prism, Loom, Radial, Terrain, Sonar and everything under Organic. `src/lib/scenes.ts` holds one short GLSL scene per display. `src/lib/cinema.ts` follows the music and adds light trails, depth of field, bloom, a film curve and fine grain.
 
 Each frequency band is measured against its own recent floor and ceiling, so quiet and loud mixes both use the full range. Bass onsets swell softly instead of flashing. Long passages steer slow changes such as how far Bloom opens. Motion follows the audio clock, freezes on pause and settles to rest in silence.
 
@@ -154,3 +154,7 @@ The visualization selector groups displays under Cosmos, Organic, Motion, LCD, G
 **Rhizome** pans gently without rotating or zooming as it follows the tip of a branching root. The tip grows continuously along smooth curves in `src/lib/growth.ts`, so motion stays even at any frame rate. Bass and onsets quicken growth and thicken new wood, and onsets trigger forks. New shoots glow, then cool and swell as they age. Fine hairs and grains of soil stay fixed to the root. Only the most recent 3,072 segments are kept. Without WebGL 2, Rhizome uses the earlier line drawing with a cached grain texture.
 
 **Ecdysis** under Organic is a translucent creature shedding its skin. A delayed bass signal travels through its ribs and nerve cord. Treble disperses the peeling mantle into motes. A lighter line version runs without WebGL 2.
+
+**Arc** in Motion suspends two coils in darkness. Bass onsets bridge the gap, midrange lengthens streamers and treble feeds finer forks. The Canvas fallback draws a simpler bass-driven discharge.
+
+**Atomic** in Motion is an artistic interpretation of an atom. The nucleus responds to bass, the surrounding cloud changes shape with sustained energy, and high frequencies illuminate three electron trails.

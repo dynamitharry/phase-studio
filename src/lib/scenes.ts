@@ -154,6 +154,141 @@ vec3 shade(vec2 p){
 }`,
   },
 
+  // Stylised orbital density. Morph the nodal planes, keeping the
+  // particles coherent as the cloud changes from two lobes to four.
+  Atomic: {
+    hues: [-103, 53],
+    trail: .87,
+    glow: .105,
+    expose: 1.14,
+    count: 132000,
+    points: `${orbit}
+void shape(float i){
+  vec3 h=h3(i),g=h3(i+170001.);
+  float t=T*.43, a=h.x*TAU,z=2.*h.y-1.;
+  vec3 n=vec3(sqrt(max(0.,1.-z*z))*vec2(cos(a),sin(a)),z);
+  float unit=mix(1.,min(ext().x,2.4),.15);
+  if(i<11000.){
+    float cell=floor(g.x*15.);
+    float y=(cell-7.)/7.;
+    float phi=cell*2.39996;
+    vec3 centre=vec3(sqrt(1.-y*y)*vec2(cos(phi),sin(phi)),y);
+    P=(.074*centre+n*.043)*(.9+.13*bass+.09*kick);
+    K=mix(C,A,step(.5,g.y))*(.15+.45*h.z+.8*kick);
+    S=1.6;
+  }else if(i<106000.){
+    float morph=.5+.5*sin(t*.91+.75*swell);
+    float field=mix(n.x,2.*n.x*n.y,morph);
+    float density=abs(field);
+    float r=.13+(.53+.11*mid)*density;
+    float shell=pow(g.x,.33);
+    r*=shell+.026*sin(14.*a+t*4.)+.06*(g.z-.5);
+    P=n*r;
+    P.xz=rot(.34*sin(t+r*6.))*P.xz;
+    float edge=pow(shell,15.);
+    K=mix(B,A,smoothstep(-.2,.2,field))*(.016+.16*edge+.08*air*g.y)
+      *(.08+1.5*density)*(.25+.75*h.z);
+    S=1.6+h.z*.8;
+  }else if(i<130000.){
+    float id=floor(h.x*3.);
+    float lag=g.y*g.y;
+    float theta=t*(2.5+.47*id)+id*2.1-TAU*lag;
+    float r=.84+.012*(g.x-.5)+.024*sin(theta*2.+t);
+    P=vec3(r*cos(theta),.83*r*sin(theta),.005*z);
+    P.yz=rot(1.12+.16*sin(t+id))*P.yz;
+    P.xy=rot(id*PI/3.+t*.32)*P.xy;
+    K=pal(id*.5)*(.065+.15*air+1.7*exp(-lag*25.));
+    S=1.12+2.6*exp(-lag*235.);
+  }else{
+    P=n*ext().xyx*(.58+g.z);
+    K=pal(g.x)*(.014+.24*air)*h.z;
+    S=1.1;
+  }
+  turn(.38*sin(t*.77),.28*cos(t*.42));
+  P.x*=unit;
+  aperture=4.4;
+}`,
+  },
+
+  // Suspended induction coils. Each fork samples the trunk at its own
+  // attachment point so the discharge can writhe without breaking apart.
+  Arc: {
+    hues: [-64, 65],
+    trail: .83,
+    glow: .155,
+    expose: 1.15,
+    count: 92000,
+    points: `
+float rough(float u,float seed){
+  float k=floor(u);
+  return mix(h1(seed+k),h1(seed+k+1.),fract(u))-.5;
+}
+vec2 bolt(float u,float seed){
+  float y=0., amp=.43;
+  for(int n=0;n<6;n++){
+    y+=amp*rough(u*6.+T*1.35,seed+float(n)*757.);
+    amp*=.59; u*=2.14;
+  }
+  return vec2(y,.13*sin(u*.12+T+seed)) ;
+}
+vec2 spine(float u,float id){
+  float envelope=sin(PI*u);
+  return envelope*(bolt(u,100.+id*1927.)+vec2(.18*sin(6.*u+T*1.7),0.));
+}
+void shape(float i){
+  vec3 h=h3(i),g=h3(i+97001.);
+  float side=h.y<.5?-1.:1., gap=.68*ext().x;
+  float hit=smoothstep(.08,.58,kick+.22*bass);
+  vec3 tint=side<0.?B:C;
+  if(i<37000.){
+    float a=TAU*h.x, r=.24, ring=floor(g.x*3.);
+    if(ring<1.)r=.184;
+    if(ring>1.)r=.295;
+    float b=TAU*g.y;
+    float wire=.008+.006*ring;
+    vec3 p=vec3(wire*cos(b),(r+wire*sin(b))*vec2(cos(a),sin(a)));
+    p.yz=rot(.36*T*side)*p.yz;
+    p.xy=rot(.21*sin(T*.71+ring)+.12*side)*p.xy;
+    p.xz=rot(.39*side+.24*sin(T*.6+ring*1.7))*p.xz;
+    P=p+vec3(side*gap,0,0);
+    float hot=pow(.5+.5*cos(3.*a+side*T*2.+ring),8.);
+    K=mix(A,tint,.68)*(.048+.35*hot+.06*hit)*(.25+.75*h.z);
+    S=1.5; aperture=5.;
+    return;
+  }
+  float id=floor(g.x*5.);
+  float reach=.22+.14*mid+.055*sin(T*3.+id*7.)+.31*hit;
+  float u=h.x;
+  if(i<58000.){
+    if(i<47000.)id=0.;
+    float d=min(u,1.-u);
+    float gate=1.-smoothstep(reach-.06,reach,d);
+    P=vec3((2.*u-1.)*gap,spine(u,id));
+    P.yz+=(g.yz-.5)*(.005+.022*pow(h.z,6.));
+    K=pal(.98-.96*u)*gate*(id<.5?.24+.67*hit:.065+.07*air);
+    S=1.26+hit*.34;
+  }else if(i<80500.){
+    float branch=floor(g.y*54.);
+    vec3 q=h3(branch+812.);
+    float at=q.x;
+    float dir=q.y<.5?-1.:1.;
+    float len=(.09+.36*q.z)*(.65+.55*air);
+    vec2 off=bolt(u,branch*997.+307.);
+    P=vec3((2.*at-1.)*gap,spine(at,0.));
+    P+=vec3((.5-at)*.53*u+off.x*u,dir*len*u+off.y*u*.47,off.y*u);
+    float gate=1.-smoothstep(reach-.06,reach,min(at,1.-at));
+    K=pal(1.-at)*gate*(1.-u)*(.09+.56*air)*(.45+.44*sin(T*6.+branch));
+    S=1.18;
+  }else{
+    float life=fract(h.x+T*(.22+.42*g.x));
+    float a=h.z*TAU;
+    P=vec3(side*gap,0,0)+vec3(-side*life*life*.46,cos(a)*life,sin(a)*life)*g.z;
+    K=tint*(1.-life)*(.045+.36*hit+.12*air);
+    S=1.+1.8*pow(g.y,9.);
+  }
+}`,
+  },
+
   // A glass animal. The ribs stay attached while the old mantle opens
   // along its seam, curls back and comes apart into drifting filaments.
   Ecdysis: {

@@ -27,7 +27,10 @@ export const visualGroups = [
     ],
   },
   { label: "Oddities", items: ["Receipt", "Watchers", "Sonar"] },
-  { label: "Motion", items: ["Aurora", "Blob", "Fluid", "Ink", "Particles"] },
+  {
+    label: "Motion",
+    items: ["Arc", "Atomic", "Aurora", "Blob", "Fluid", "Ink", "Particles"],
+  },
   { label: "LCD", items: ["Pocket", "Cat Mix", "Dive", "Orbit"] },
   { label: "Geometry", items: ["ASCII", "Prism", "Loom", "Radial", "Terrain"] },
   {
@@ -213,6 +216,66 @@ export function render(
   c.lineWidth = 1;
   switch (mode) {
     // Line versions for browsers without WebGL 2.
+    case "Atomic": {
+      c.translate(w / 2, h / 2);
+      const r = Math.min(w, h) * 0.43;
+      for (let j = 0; j < 3; j++) {
+        c.save();
+        c.rotate((j * Math.PI) / 3 + audioTime * 0.14);
+        const b = r * (0.32 + 0.17 * frames[0][j * 55]);
+        c.beginPath();
+        c.ellipse(0, 0, r, b, 0, 0, Math.PI * 2);
+        c.stroke();
+        const a = audioTime * (1 + j * 0.2) + 2 * j;
+        c.beginPath();
+        c.arc(r * Math.cos(a), b * Math.sin(a), r * 0.04, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+      c.beginPath();
+      c.arc(0, 0, r * (0.09 + 0.08 * frames[0][3]), 0, Math.PI * 2);
+      c.fill();
+      break;
+    }
+    case "Arc": {
+      const bass = frames[0][4],
+        t = audioTime * 4;
+      for (const side of [-1, 1]) {
+        const x = w * (0.5 + side * 0.34);
+        for (let i = 0; i < 3; i++) {
+          c.beginPath();
+          c.ellipse(
+            x,
+            h / 2,
+            h * 0.031,
+            h * (0.09 + i * 0.031),
+            0.24 * Math.sin(t * 0.2 + i),
+            0,
+            Math.PI * 2,
+          );
+          c.stroke();
+        }
+      }
+      for (let j = 0; j < 5; j++) {
+        c.globalAlpha = j ? 0.32 : 0.9;
+        c.beginPath();
+        for (let i = 0; i <= 120; i++) {
+          const u = i / 120;
+          const y =
+            h *
+            (0.5 +
+              Math.sin(Math.PI * u) *
+                (0.09 * Math.sin(t + u * 7 + j) +
+                  0.034 * Math.cos(t * 2 + i * 1.7) +
+                  0.018 * Math.sin(i * 12 + j + t)));
+          const x = w * (0.16 + 0.68 * u);
+          if (Math.abs(u - 0.5) > 0.32 - 0.35 * bass) c.lineTo(x, y);
+          else c.moveTo(x, y);
+        }
+        c.stroke();
+      }
+      break;
+    }
     case "Ecdysis": {
       const t = audioTime * 0.66;
       for (let j = 0; j < 52; j++) {

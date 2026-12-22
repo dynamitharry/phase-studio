@@ -16,10 +16,11 @@ export type Scene = {
   count?: number;
   sim?: string;
   plate?: boolean;
+  grows?: boolean;
 };
 
 export const common = `
-uniform vec2 res; uniform float T,time,bass,mid,air,loud,swell,kick,rows;
+uniform vec2 res,tip; uniform float T,time,bass,mid,air,loud,swell,kick,rows;
 uniform vec3 A,B,C; uniform sampler2D spec,history,plate;
 const float PI=3.14159265, TAU=6.2831853;
 mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
@@ -626,17 +627,50 @@ vec3 shade(vec2 p){ vec2 uv=(p*min(res.x,res.y)/res+1.)*.5; vec4 t=texture(plate
   float a=smoothstep(.12,1.,dot(t.rgb,vec3(.34))*t.a*1.6),n=fbm(vec3(p*1.4,T*.08)),v=band(clamp(n*1.3-.15,0.,1.));
   return backdrop(p)+pal(n*1.9-.45)*a*(.8+1.9*v*v+.4*kick)+mix(B,vec3(1),.3)*a*a*a*.8*v; }`,
   },
+  // Bundled fibres grown by growth.ts. New wood glows, then cools and thickens.
   Rhizome: {
     hues: [58, -45],
-    trail: 0.3,
-    glow: 0.12,
-    expose: 1.2,
-    plate: true,
+    trail: 0.62,
+    glow: 0.13,
+    expose: 1.3,
+    count: 245760,
+    grows: true,
     field: `
-vec3 shade(vec2 p){ vec2 uv=(p*min(res.x,res.y)/res+1.)*.5; vec4 t=texture(plate,uv);
-  vec3 c=pow(t.rgb,vec3(2.2))*t.a*t.a; float l=dot(c,vec3(.3,.6,.1)),d=length(p);
-  vec3 hue=mix(mix(B,vec3(1),.25),mix(A,C,smoothstep(.5,1.4,d)),smoothstep(0.,.6,d));
-  return backdrop(p)*1.6+mix(c,hue*l*2.4,.7)*(1.1+.8*kick)+hue*.035*exp(-d*3.2)*(.3+loud+kick); }`,
+vec3 shade(vec2 p){
+  float d=length(p-tip); vec3 warm=mix(B,vec3(1),.3);
+  return backdrop(p-tip*.5)*1.3+mix(A,B,.5)*exp(-d*4.6)*(.006+.013*loud+.03*kick)
+    +warm*(.00016+.0005*kick)/(d*d+.0006)*(.25+loud);
+}`,
+    points: `
+vec4 cell(int n,int k){ int a=n*3+k; return texelFetch(swarm,ivec2(a%1024,a/1024),0); }
+void shape(float i){
+  int n=int(i)%3072; vec4 a=cell(n,0),b=cell(n,1),c=cell(n,2);
+  if(c.w<0.){ P=vec3(0,0,9); return; }
+  vec3 h=h3(i),g=h3(i+9e6); float gen=floor(c.w),fade=smoothstep(.98,.72,fract(c.w)),id=float(n),age=c.z;
+  // Hermite curve through both ends, matching the heading at each.
+  float u=h.x,u2=u*u,u3=u2*u,L=distance(a.xy,a.zw);
+  vec2 da=vec2(cos(b.x),sin(b.x))*L,db=vec2(cos(b.y),sin(b.y))*L;
+  vec2 p=(2.*u3-3.*u2+1.)*a.xy+(u3-2.*u2+u)*da+(3.*u2-2.*u3)*a.zw+(u3-u2)*db;
+  vec2 fw=normalize(mix(da,db,u)+1e-6),rt=vec2(-fw.y,fw.x); float z=mix(c.x,c.y,u);
+  float ripe=1.-exp(-age*1.6),r=mix(b.z,b.w,u)*(.16+.84*ripe)*(1.+.12*bass*step(gen,.5));
+  float fresh=exp(-age*1.5),v=band(h1(id+3.)); vec3 wood=mix(mix(A,B,fresh*.7),C,(1.-exp(-age*.16))*.75);
+  if(h.y<.74){ // fibres twist around a common core
+    float k=floor(g.x*(gen<1.?11.:5.)),twist=k*2.4+k*k+(g.y-.5)*.34;
+    float w=sin(twist); p+=rt*r*w; z+=r*cos(twist);
+    float rim=.35+.65*abs(w); K=wood*rim*(gen<1.?.42:.24/(1.+.35*gen))*(.55+.7*v+2.2*fresh+.5*kick*fresh);
+    K+=mix(B,vec3(1),.35)*fresh*fresh*(gen<1.?.8:.2)*(.4+loud); S=1.3;
+  } else if(h.y<.9){ // root hairs, finer and longer once the wood is ripe
+    float k=floor(h.z*3.),s=g.x; vec3 e=h3(id*5.+k); if(e.z>.62){ P=vec3(0,0,9); return; }
+    float sd=e.x<.5?-1.:1.,len=(gen<1.?.13:.055)*(.3+e.y)*(1.-exp(-age*.9)); u=e.y;
+    p=mix(a.xy,a.zw,u); vec2 d=normalize(rt*sd+fw*(.9*e.z-.1)); 
+    p+=d*s*len+vec2(-d.y,d.x)*len*(.25*sin(s*3.+e.y*20.)*s+.03*sin(T*1.3+e.x*30.)*s*s); z+=(e.y-.5)*len*s;
+    K=mix(wood,B,.25)*(1.-s*.75)*(.3+.6*v*v+.4*fresh); S=1.1;
+  } else { // soil: grains fixed to the place where the root passed
+    float a_=g.x*TAU,q=.02+.2*g.y*g.y; p+=vec2(cos(a_),sin(a_))*q; z+=(g.z-.5)*.5;
+    float lit=pow(h1(i+77.),5.); K=mix(A,mix(B,C,g.z),g.y)*lit*(.7+2.2*band(g.z)*v+1.*fresh)*(1.-exp(-age*3.))*(gen<2.?1.:.3); S=1.35;
+  }
+  P=vec3(p,z); K*=fade; aperture=7.;
+}`,
   },
   Sonar: {
     hues: [40, -30],

@@ -3,6 +3,7 @@
 // The finished picture is copied to the ordinary 2D canvas, so the caller can
 // fall back to the Canvas renderers whenever WebGL 2 is missing.
 import { scenes, common, type Scene } from "./scenes";
+import { grow as extend, WIDTH, HEIGHT } from "./growth";
 
 const BANDS = 224,
   ROWS = 128,
@@ -126,12 +127,12 @@ const head = `#version 300 es
 precision highp float; precision highp sampler2D;
 `;
 const field = (scene: Scene) => `${head}${common}
-uniform sampler2D past; uniform float keep, zoom; uniform vec2 jitter;
+uniform sampler2D past; uniform float keep, zoom; uniform vec2 jitter,pan;
 out vec4 light;
 ${scene.field ?? "vec3 shade(vec2 p){ return backdrop(p); }"}
 void main(){
   vec2 uv=gl_FragCoord.xy/res;
-  vec3 old=keep>0.?texture(past,(uv-.5)*(1.-zoom)+.5).rgb:vec3(0);
+  vec3 old=keep>0.?texture(past,(uv-.5)*(1.-zoom)+.5+pan).rgb:vec3(0);
   if(keep>=1.){ light=vec4(old,1); return; }
   vec2 p=((gl_FragCoord.xy+jitter)*2.-res)/min(res.x,res.y);
   light=vec4(min(old,60.)*keep+clamp(shade(p),0.,60.)*(1.-keep),1);
@@ -315,6 +316,8 @@ function engine() {
   const paper = document.createElement("canvas");
   const pen = paper.getContext("2d")!;
 
+  let segments: WebGLTexture | undefined,
+    eye: [number, number] = [0, 0];
   let trail: Target[] = [],
     chain: Target[] = [],
     swarm: Target[] = [];
@@ -463,6 +466,24 @@ function engine() {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paper);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     }
+    let root: ReturnType<typeof extend> | undefined,
+      panX = 0,
+      panY = 0;
+    if (scene.grows) {
+      root = extend(dt, ear);
+      if (!segments) {
+        segments = texture(gl.NEAREST);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, WIDTH, HEIGHT);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, segments);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.FLOAT, root.data);
+      // Move old light with the camera, so trails stay put in the world.
+      const unit = Math.min(tw, th) / 2;
+      panX = ((root.eyeX - eye[0]) * unit) / tw;
+      panY = ((root.eyeY - eye[1]) * unit) / th;
+      eye = [root.eyeX, root.eyeY];
+    }
     const colors = palette(accent, scene.hues);
     gl.disable(gl.BLEND);
     if (mover) {
@@ -485,6 +506,8 @@ function engine() {
     audioInputs(colors, tw, th);
     sampler("past", trail[0].tex, 3);
     num("keep", keep);
+    pair("pan", panX, panY);
+    pair("tip", root?.tipX ?? 0, root?.tipY ?? 0);
     num("zoom", (scene.zoom ?? 0) * dt * (1 + 2 * ear.kick));
     pair(
       "jitter",
@@ -497,6 +520,7 @@ function engine() {
       use(cloud);
       audioInputs(colors, tw, th);
       if (scene.sim) sampler("swarm", swarm[0].tex, 3);
+      if (root) sampler("swarm", segments!, 3);
       num("gain", 1 - keep);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);

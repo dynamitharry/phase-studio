@@ -95,3 +95,7 @@ Choose Ink in Master output. Bass expands the shape, mids bend its contours and 
 ## Blob and Particles · 2026-12-22
 
 ASCII is the starting visual for a fresh browser. Existing choices stay in place. Choose Blob for a liquid surface driven by smoothed bass, midrange and treble energy. Particles emits bursts when energy rises across the spectrum. Sustained sounds leave a lighter stream. Both use the audio clock and pause with playback.
+
+## Touch editing in projection mode
+
+On touch devices the projection fills the browser viewport so opening the keyboard can leave the editor mounted. Browser tabs and toolbars may remain visible. The projection follows the visible viewport when the keyboard opens. Use the shrink button to return to the studio.

@@ -1129,10 +1129,10 @@ kbd {
 }
 .monitor.panel.stage {
   position: fixed;
-  inset: 0;
+  inset: var(--stage-top, 0) 0 auto;
   z-index: 30;
   width: 100vw;
-  height: 100dvh;
+  height: var(--stage-height, 100dvh);
   border: 0;
   border-radius: 0;
   background: var(--bg);
@@ -1172,7 +1172,7 @@ kbd {
   text-shadow:0 1px 5px #000;
 }
 .stage-editor {flex:1;min-height:0;}
-.stage-editor .cm-editor {font-size:clamp(15px,1.3vw,23px)}
+.stage-editor .cm-editor {font-size:clamp(16px,1.3vw,23px)}
 .stage-editor .cm-scroller {padding-top:4px;}
 .stage-editor .cm-gutters {color:#b4b8c2}
 .stage-editor .cm-content {caret-color:var(--accent)}

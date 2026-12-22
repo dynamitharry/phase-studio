@@ -20,7 +20,7 @@ for (const wk of [false, true]) {
     const select = p.getByLabel("Visualization");
     assert.equal(await select.inputValue(), "ASCII");
     await p.getByTitle("Play", { exact: true }).click();
-    await p.getByTitle("Fullscreen visuals").click();
+    await p.getByTitle("Fullscreen visuals").tap();
     const canvas = p.locator(".trace canvas").first();
     const pixels = () =>
       canvas.evaluate((el) =>
@@ -45,10 +45,16 @@ for (const wk of [false, true]) {
     }
     await p.getByTitle("Toggle code overlay").click();
     const editor = p.locator(".projection .cm-content");
-    await editor.click();
+    await editor.tap();
+    assert.equal(await p.evaluate(() => !!document.fullscreenElement), false);
+    await p.evaluate(() => document.dispatchEvent(new Event("fullscreenchange")));
+    await p.setViewportSize({width:1280,height:410});
+    await p.waitForFunction(()=>document.querySelector(".stage")?.clientHeight<=410);
+    assert.ok(await editor.isVisible());
     await p.keyboard.press("Control+a");
     await p.keyboard.insertText('Bass: note("a2 c3 e3 g3").s("sine")');
-    await p.getByTitle("Apply code").click();
+    await p.getByTitle("Apply code").tap();
+    await p.setViewportSize({width:1280,height:855});
     await p.waitForTimeout(300);
     assert.equal(await p.locator(".lane").count(), 1);
     assert.ok(await p.getByTitle("Pause visuals playback").isVisible());

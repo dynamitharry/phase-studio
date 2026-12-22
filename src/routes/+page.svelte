@@ -240,10 +240,36 @@
     clearTimeout(hideTimer);
     if(document.fullscreenElement===monitor)document.exitFullscreen().catch(()=>{});
   }
+  let touchLaunch = false;
   function enterStage(){
     fullscreen=true;
     reveal();
-    monitor.requestFullscreen?.().catch(()=>{});
+    // Mobile Safari can dismiss native fullscreen on contenteditable focus.
+    if (!touchLaunch && !navigator.maxTouchPoints && !matchMedia("(any-pointer: coarse)").matches) {
+      monitor.requestFullscreen?.().catch(()=>{});
+    }
+    touchLaunch = false;
+  }
+  $effect(() => {
+    if (!fullscreen) return;
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const fit = () => {
+      monitor.style.setProperty("--stage-height", viewport.height + "px");
+      monitor.style.setProperty("--stage-top", viewport.offsetTop + "px");
+      ed?.requestMeasure();
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+    };
+  });
+  function syncScreen(){
+    // Browser fullscreen and the editor overlay have independent lifetimes.
+    if (fullscreen && !document.fullscreenElement && !overlay) exitStage();
   }
   function chooseVisual(name:string){
     analyzer=name;
@@ -434,7 +460,6 @@
   }
   onMount(() => {
     try{const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
-    const syncScreen=()=>{if(!document.fullscreenElement)exitStage()};
     document.addEventListener("fullscreenchange",syncScreen);
     window.addEventListener("keydown", keys, true);
     let disposed = false;
@@ -1000,7 +1025,7 @@
           <button title={clock.status==="Playing"?"Pause visuals playback":"Start visuals playback"} onclick={toggle}>{clock.status==="Playing"?"Pause":"Play"}</button>
           <button title="Exit fullscreen" onclick={exitStage}><Shrink/></button>
         {:else}
-        <button title="Fullscreen visuals" onclick={enterStage}><Fullscreen/></button>
+        <button title="Fullscreen visuals" onpointerdown={(e)=>touchLaunch=e.pointerType==="touch"} ontouchstart={()=>touchLaunch=true} onclick={enterStage}><Fullscreen/></button>
         <button
           title={expanded ? "Collapse analyzer" : "Expand analyzer"}
           onclick={() => (expanded = !expanded)}

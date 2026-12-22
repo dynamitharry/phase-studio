@@ -280,5 +280,5 @@ export function render(
       break;
   }
   c.restore();
-  if (visualGroups[0].items.includes(mode)) patina(c, w, h);
+  if (visualGroups[0].items.includes(mode)) patina(c, w, h, mode === "Rhizome");
 }

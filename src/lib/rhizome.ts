@@ -16,6 +16,11 @@ let last = -1,
   fork = 0;
 const history: { wood: Path2D; fibres: Path2D; dots: Path2D }[] = [];
 let steps = 0;
+let pulse = 0,
+  baseline = 0,
+  speed = 8,
+  radius = 0.005;
+
 function advance(bass: number, high: number) {
   // Chunk paths by distance, keeping only the local neighbourhood.
   if (steps++ % 20 === 0) {
@@ -52,7 +57,23 @@ function advance(bass: number, high: number) {
     const len = (i ? 0.011 : 0.017) * (0.8 + Math.random() * 0.4);
     const dx = Math.cos(p.angle) * len,
       dy = Math.sin(p.angle) * len;
-    const path = i ? fibres : wood;
+    // Bake the width into the trail so old sections retain their dynamics.
+    if (!i) {
+      const target =
+        0.0022 + 0.004 * bass + 0.006 * pulse + 0.0016 * Math.sin(steps * 0.49);
+      const next = radius + 0.48 * (target - radius);
+      const nx = -dy / len,
+        ny = dx / len;
+      wood.moveTo(p.x - nx * radius, p.y - ny * radius);
+      wood.lineTo(p.x + dx - nx * next, p.y + dy - ny * next);
+      wood.lineTo(p.x + dx + nx * next, p.y + dy + ny * next);
+      wood.lineTo(p.x + nx * radius, p.y + ny * radius);
+      wood.closePath();
+      wood.moveTo(p.x + dx + next, p.y + dy);
+      wood.arc(p.x + dx, p.y + dy, next, 0, Math.PI * 2);
+      radius = next;
+    }
+    const path = fibres;
     path.moveTo(p.x, p.y);
     const offset = (Math.random() - 0.5) * 0.65;
     path.lineTo(p.x + dx * 0.5 - dy * offset, p.y + dy * 0.5 + dx * offset);
@@ -92,13 +113,21 @@ export function rhizome(
     if (i < 48) bass += f[i] / 48;
     if (i >= 128) high += f[i] / 96;
   }
+  if (dt > 0) {
+    const signal = 0.55 * bass + 0.45 * level;
+    const onset = Math.min(1, Math.max(0, signal - baseline) * 4.5);
+    pulse = Math.max(onset, pulse * Math.exp(-dt / 0.16));
+    baseline += (signal - baseline) * (1 - Math.exp(-dt / 0.22));
+    const pace = 4 + level * 8 + bass * 2 + 10 * pulse;
+    speed += (Math.min(22, pace) - speed) * (1 - Math.exp(-dt / 0.1));
+  }
   if (level > 0.01) {
     if (!history.length) {
       for (let i = 0; i < 80; i++) advance(bass, high);
       cameraX = root.x;
       cameraY = root.y;
     }
-    distance += dt * (5 + 12 * level + 5 * bass);
+    distance += dt * speed;
     while (distance >= 1) {
       advance(bass, high);
       distance--;
@@ -122,21 +151,24 @@ export function rhizome(
     c.lineWidth = 0.004;
     c.stroke(fibres);
     c.globalAlpha = 0.17 * fade;
-    c.lineWidth = 0.036;
+    c.lineWidth = 0.014;
     c.stroke(wood);
     c.globalAlpha = 0.95 * fade;
-    c.lineWidth = 0.012;
-    c.stroke(wood);
+    c.fill(wood);
   }
-  c.globalAlpha = 1;
-  c.beginPath();
-  c.arc(root.x, root.y, 0.016 + high * 0.012, 0, Math.PI * 2);
-  c.fill();
+  const tip = 0.013 + 0.008 * high + 0.019 * pulse;
+  for (const size of [2.1, 1.45, 1, 0.43]) {
+    c.globalAlpha = size > 1 ? 0.045 + 0.11 * pulse : 1;
+    if (size < 1) c.fillStyle = "#fff";
+    c.beginPath();
+    c.arc(root.x, root.y, tip * size, 0, Math.PI * 2);
+    c.fill();
+  }
 }
 
 // A static grain tile avoids regenerating noise or reading canvas pixels each frame.
 let grain: CanvasPattern | null = null;
-export function patina(c: Pen, w: number, h: number) {
+export function patina(c: Pen, w: number, h: number, trackRoot = false) {
   if (!grain) {
     const tile = document.createElement("canvas");
     tile.width = tile.height = 192;
@@ -153,7 +185,13 @@ export function patina(c: Pen, w: number, h: number) {
   if (grain) {
     c.save();
     c.fillStyle = grain;
-    c.fillRect(0, 0, w, h);
+    // Match the root's world-to-screen translation, preserving grain size.
+    const scale = Math.min(h, w * 0.74);
+    const x = trackRoot ? (w * 0.5 - cameraX * scale) % 192 : 0;
+    const y = trackRoot ? (h * 0.5 - cameraY * scale) % 192 : 0;
+    if (trackRoot) c.globalAlpha = 0.68;
+    c.translate(x, y);
+    c.fillRect(-x, -y, w, h);
     c.restore();
   }
 }

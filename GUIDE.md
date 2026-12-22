@@ -141,4 +141,4 @@ The visualization selector groups displays under Organic, Motion, LCD, Geometry 
 
 **Oddities** uses the existing master spectrum. Receipt prints normalized lows, mids and highs (00–99) beside a spectrum barcode, newest line first. Watchers assigns seven frequency bands to seven eyelids. Sonar maps bass near the center and treble at the rim, with a rotating trail of recent spectra.
 
-**Rhizome** pans gently without rotating or zooming as it follows the tip of a branching filament. Bass and treble influence the direction at forks, and master energy drives growth. It starts with a short procedurally generated path on first sound and retains only recent branches. Organic displays use a cached grain texture and irregular strokes.
+**Rhizome** pans gently without rotating or zooming as it follows the tip of a branching filament. Bass and treble influence the direction at forks, and rises in master and bass energy pulse the tip, accelerate growth and thicken new segments. It starts with a short procedurally generated path on first sound and retains only recent branches. Organic displays use a cached grain texture and irregular strokes.

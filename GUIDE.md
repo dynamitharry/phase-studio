@@ -138,3 +138,5 @@ Prism, Loom and Peak share the existing spectrum history. Switching displays lea
 The visualization selector groups displays under Organic, Motion, LCD, Geometry and Analysis. Organic includes Fern (unfurling fronds), Bloom (spiral petals) and Spores (floating seeds). Their growth follows master spectrum energy and pauses with the audio clock.
 
 **Hyphae** connects neighboring nodes with growing threads. **Nautilus** draws curved chambers along a rotating logarithmic spiral. **Flock** moves a flock of birds along a travelling wave. All three use the shared Organic band levels and audio-driven motion.
+
+**Oddities** uses the existing master spectrum. Receipt prints normalized lows, mids and highs (00–99) beside a spectrum barcode, newest line first. Watchers assigns seven frequency bands to seven eyelids. Sonar maps bass near the center and treble at the rim, with a rotating trail of recent spectra.

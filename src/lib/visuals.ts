@@ -1,3 +1,4 @@
+import { receipt, watch, sonar } from "./oddities";
 import { garden } from "./garden";
 import { lcd } from "./lcd";
 import { pocket } from "./pocket";
@@ -21,6 +22,7 @@ export const visualGroups = [
       "Medusa",
     ],
   },
+  { label: "Oddities", items: ["Receipt", "Watchers", "Sonar"] },
   { label: "Motion", items: ["Aurora", "Blob", "Fluid", "Ink", "Particles"] },
   { label: "LCD", items: ["Pocket", "Cat Mix", "Dive", "Orbit"] },
   { label: "Geometry", items: ["ASCII", "Prism", "Loom", "Radial", "Terrain"] },
@@ -206,6 +208,15 @@ export function render(
   c.fillStyle = c.strokeStyle = ink;
   c.lineWidth = 1;
   switch (mode) {
+    case "Receipt":
+      receipt(c, w, h, frames);
+      break;
+    case "Watchers":
+      watch(c, w, h, frames[0], ink);
+      break;
+    case "Sonar":
+      sonar(c, w, h, frames, audioTime);
+      break;
     case "Cat Mix":
     case "Dive":
     case "Orbit":

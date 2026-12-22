@@ -1,5 +1,7 @@
+import { drawInk } from "./ink";
 export const modes = [
   "Waterfall",
+  "Ink",
   "Waveform",
   "XY Scope",
   "Spectrogram",
@@ -175,6 +177,9 @@ export function render(
   c.fillStyle = c.strokeStyle = ink;
   c.lineWidth = 1;
   switch (mode) {
+    case "Ink":
+      drawInk(c, w, h, frames, time, ink);
+      break;
     case "XY Scope":
       xy(c, w, h, audioTime);
       break;

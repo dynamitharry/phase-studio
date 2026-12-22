@@ -87,3 +87,7 @@ Open Stereo Lab, play and select XY Scope under Master output. Horizontal motion
 Spectrogram scrolls from right to left with bass at the bottom. Radial uses bass energy for its radius. Terrain connects consecutive spectra in a perspective mesh. ASCII maps frequency levels to columns of characters. These four displays and Waterfall use the master FFT. Waveform shows the mono downmix.
 
 Choose a Terminal palette and optionally enable CRT mode for scanlines, glow and short trails. Palette, CRT and visual mode persist locally. Fullscreen visuals hides controls after inactivity. Move the pointer or tap to reveal them. Code shows the last applied program as a read-only overlay. Exit with Escape or the shrink button. When native fullscreen is unavailable the visual fills the browser viewport.
+
+## Ink · 2026-12-22
+
+Choose Ink in Master output. Bass expands the shape, mids bend its contours and treble adds fine ripples. Each layer samples a recent master spectrum. The flow follows the audio clock and pauses with the transport. Ink uses the current theme and works with fullscreen and Code.

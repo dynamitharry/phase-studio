@@ -40,7 +40,7 @@ button {
   white-space: nowrap;
   transition: background 0.12s;
 }
-button:hover,
+button:not(.backdrop):hover,
 a:hover {
   color: white;
   background: #2c2d37;
@@ -554,7 +554,10 @@ footer a:last-child {
   z-index: 5;
   cursor: default;
 }
+.backdrop,
 .backdrop:hover {
+  transition: none;
+  -webkit-tap-highlight-color: transparent;
   background: none;
 }
 .menu,
@@ -1032,7 +1035,7 @@ kbd {
   }
   &
     :is(
-      button:hover,
+      button:not(.backdrop):hover,
       button.selected,
       button.chosen,
       .menu button[aria-pressed="true"]

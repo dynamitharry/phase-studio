@@ -6,6 +6,8 @@
 
 A browser workstation for live coding with [Strudel](https://strudel.cc/).
 
+**[▶ Open Phase Studio](https://dynamitharry.github.io/phase-studio/)**
+
 [Quick start](#quick-start) · [Demo sessions](#demo-sessions) · [Studio guide](GUIDE.md) · [License](#license)
 
 </div>

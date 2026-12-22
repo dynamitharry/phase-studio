@@ -1,4 +1,4 @@
-export function createSolver(canvas: HTMLCanvasElement): {
+export function createSolver(canvas: HTMLCanvasElement | OffscreenCanvas): {
   splat(
     x: number,
     y: number,

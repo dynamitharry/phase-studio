@@ -333,6 +333,7 @@
   const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
   const message = (e: unknown) =>
     (error = e instanceof Error ? e.message : String(e));
+  let editingUntil=0,visualPaint=-Infinity;
   let frame = 0,
     lastPaint = -100;
   function animate(now: number) {
@@ -359,7 +360,8 @@
       }
     }
     const pos = clock.status === "Stopped" ? -1 : clock.cycle;
-    lanes.querySelectorAll("canvas").forEach((el, i) => {
+    if(now<editingUntil && now-visualPaint<95)return;
+    if(!fullscreen && !expanded)lanes.querySelectorAll("canvas").forEach((el, i) => {
       const t = tracks[i];
       if (t)
         draw(
@@ -373,13 +375,14 @@
           p.mix[t.id].expanded,
         );
     });
-    highlight(
+    if(fullscreen ? overlay : view==="Code")highlight(
       ed,
       dirty ? [] : notes.filter((n) => n.start <= pos && pos < n.end),
       tracks,
     );
     const ink=document.documentElement.style.getPropertyValue("--accent")||"#b49aff";
-    peak = wave(scope,ink);
+    visualPaint=now;
+    if(!fullscreen||analyzer==="Waveform")peak = wave(analyzer==="Waveform"?scope:null,ink);
     waterfall(fft,unavailable?"Ink":analyzer,ink);
     if(analyzer==="Fluid"&&!unavailable)flow?.draw(spectrumFrame(),ctx.currentTime,ink,beatBoost);
   }
@@ -465,7 +468,10 @@
     notes = [];
     error = "";
     ed?.destroy();
-    ed = editor(host, p.code, (code) => (p.code = code));
+    ed = editor(host, p.code, (code) =>{
+      editingUntil=performance.now()+220;
+      p.code=code;
+    });
     if (p.code.trim()) await apply();
     else {
       connect([]);

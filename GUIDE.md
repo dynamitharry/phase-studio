@@ -109,3 +109,9 @@ Phase adapts the fluid solver and shaders from [Pavel Dobryakov’s WebGL Fluid 
 ## Fluid beat response · 2026-12-22
 
 Beat is enabled by default for Fluid. A rise in master energy around 28–155 Hz triggers two fresh streams of dye at a new position while framing and exposure stay fixed. The detector follows audio rather than the BPM grid, so bass notes can also trigger it. Switch Beat off for the original continuous motion. The choice is saved locally and does not change the audio.
+
+## Aurora and live editing
+
+Select Aurora in Master output. Three bands of light trace the current master spectrum and its recent history. Bass is on the left and treble on the right.
+
+While typing, Phase limits timeline and visualizer redraws to roughly ten per second. Playback keeps its own Strudel clock. Phase skips hidden lanes in fullscreen. Fluid uses a worker on browsers with compatible offscreen WebGL and only requests one frame at a time. Other browsers try local WebGL. Both paths share GPU resources with the editor.

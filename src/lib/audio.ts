@@ -65,11 +65,17 @@ export function canvas(el: HTMLCanvasElement, persistence = false) {
   } else c.clearRect(0, 0, w, h);
   return { w, h, c };
 }
-export function wave(el: HTMLCanvasElement, color: string, id?: string) {
+export function wave(el: HTMLCanvasElement | null, color: string, id?: string) {
   const a = id ? channels.get(id) : master;
   if (!a) return 0;
-  const { w, h, c } = canvas(el, !id);
   a.analyser.getFloatTimeDomainData(a.time);
+  if (!el) {
+    let max = 0;
+    for (let i = 0; i < a.time.length; i++)
+      max = Math.max(max, Math.abs(a.time[i]));
+    return max;
+  }
+  const { w, h, c } = canvas(el, !id);
   let peak = 0;
   c.strokeStyle = color;
   c.lineWidth = 1.3;
@@ -86,6 +92,7 @@ const history: Float32Array[] = [];
 export const spectrumFrame = () => history[0];
 let last = -1;
 export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
+  if (!master || mode === "Waveform") return;
   const keep =
     el.dataset.mode === mode &&
     el.dataset.ink === accent &&
@@ -94,8 +101,6 @@ export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
     el.dataset.mode = mode;
     el.dataset.ink = accent;
   }
-  const { w, h, c } = canvas(el, keep);
-  if (!w || !h || !master) return;
   const { analyser, bins } = master;
   if (last < 0 || ctx.currentTime - last >= 0.042) {
     analyser.getByteFrequencyData(bins);
@@ -113,6 +118,9 @@ export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
     if (history.length > 36) history.pop();
     last = ctx.currentTime;
   }
+  if (mode === "Fluid") return;
+  const { w, h, c } = canvas(el, keep);
+  if (!w || !h) return;
   // Keep the entire spectrum visible. Depth shifts the middle bands
   // while both ends stay anchored to the edges of the canvas.
   const point = (u: number, z: number) => {
@@ -120,8 +128,7 @@ export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
     return [w * x, h * (0.56 + 0.32 * x - (0.27 + 0.17 * x) * z)];
   };
   if (mode !== "Waterfall") {
-    if (mode !== "Waveform" && mode !== "Fluid")
-      render(mode, c, w, h, history, last, ctx.currentTime, accent);
+    render(mode, c, w, h, history, last, ctx.currentTime, accent);
     return;
   }
   c.save();

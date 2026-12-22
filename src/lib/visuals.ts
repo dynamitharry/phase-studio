@@ -1,7 +1,9 @@
+import { aurora } from "./aurora";
 import { motion, resetMotion } from "./motion";
 import { drawInk } from "./ink";
 export const modes = [
   "ASCII",
+  "Aurora",
   "Blob",
   "Fluid",
   "Particles",
@@ -182,6 +184,9 @@ export function render(
   c.fillStyle = c.strokeStyle = ink;
   c.lineWidth = 1;
   switch (mode) {
+    case "Aurora":
+      aurora(c, w, h, frames, audioTime, ink);
+      break;
     case "Blob":
     case "Particles":
       motion(mode, c, w, h, frames, audioTime, ink);

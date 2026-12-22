@@ -1,3 +1,4 @@
+import type { Frame } from "./fluid-worker";
 import { bassDetector } from "./beat";
 import { lowSpectrum } from "./audio";
 import { createSolver } from "./fluid-solver";
@@ -16,6 +17,46 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
     broken = true;
     failed();
   };
+  // Keep at most one frame in flight. Drop stale requests rather than
+  // queuing GPU work behind rapid edits or viewport changes.
+  let worker: Worker | undefined;
+  let waiting = false,
+    painted = false;
+  function fallback() {
+    worker?.terminate();
+    worker = undefined;
+    waiting = false;
+    if (painted) lost();
+    last = -1;
+  }
+  if (typeof OffscreenCanvas !== "undefined" && typeof Worker !== "undefined") {
+    try {
+      worker = new Worker(new URL("./fluid-worker.ts", import.meta.url), {
+        type: "module",
+      });
+      worker.onerror = fallback;
+      worker.onmessage = ({ data }: MessageEvent<ImageBitmap | null>) => {
+        waiting = false;
+        if (!data) {
+          fallback();
+          return;
+        }
+        if (
+          worker &&
+          data.width === canvas.width &&
+          data.height === canvas.height
+        ) {
+          const bitmap = canvas.getContext("bitmaprenderer");
+          if (bitmap) bitmap.transferFromImageBitmap(data);
+          else canvas.getContext("2d")!.drawImage(data, 0, 0);
+          painted = true;
+        }
+        data.close();
+      };
+    } catch {
+      fallback();
+    }
+  }
   function drag(e: PointerEvent) {
     if (e.type === "pointerdown") canvas.setPointerCapture(e.pointerId);
     else if (!canvas.hasPointerCapture(e.pointerId)) return;
@@ -40,7 +81,7 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
   canvas.addEventListener("lostpointercapture", end);
   return {
     draw(frame: Float32Array, time: number, accent: string, boost: boolean) {
-      if (broken || !frame || !canvas.clientHeight) return;
+      if (waiting || broken || !frame || !canvas.clientHeight) return;
       try {
         const scale = Math.min(
           devicePixelRatio,
@@ -54,8 +95,8 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
           canvas.width = width;
           canvas.height = height;
         }
-        if (!solver) solver = createSolver(canvas);
-        else if (resized) solver.resize();
+        const jets: Frame["jets"] = [];
+        const splat = (...jet: Frame["jets"][number]) => jets.push(jet);
         const dt = last < 0 ? 0 : Math.min(0.04, Math.max(0, time - last));
         if (!dt && !point && !resized && last >= 0) return;
         last = time;
@@ -92,7 +133,7 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
             const direction = angle + sign * 1.16;
             const x = Math.cos(direction),
               y = Math.sin(direction);
-            solver.splat(
+            splat(
               cx + (0.06 * x * height) / width,
               cy + 0.06 * y,
               x * strength,
@@ -102,7 +143,7 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
           }
         }
         if (point) {
-          solver.splat(point.x, point.y, point.dx, point.dy, { r, g, b });
+          splat(point.x, point.y, point.dx, point.dy, { r, g, b });
           point = undefined;
         }
         if (frame !== previous) {
@@ -124,7 +165,7 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
             const force = energy * 68 + flux * 470;
             const paint = energy * 0.12 + flux * 1.7;
             const [red, green, blue] = colors[k];
-            solver.splat(
+            splat(
               0.5 + 0.24 * Math.cos(a),
               0.5 + 0.25 * Math.sin(a * 1.37),
               force * Math.sin(a * 2.1),
@@ -134,7 +175,15 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
           }
           previous = frame;
         }
-        solver.advance(dt);
+        if (worker) {
+          waiting = true;
+          worker.postMessage({ width, height, dt, jets } satisfies Frame);
+        } else {
+          if (!solver) solver = createSolver(canvas);
+          else if (resized) solver.resize();
+          for (const jet of jets) solver.splat(...jet);
+          solver.advance(dt);
+        }
       } catch (e) {
         console.warn("Fluid unavailable", e);
         lost();
@@ -145,6 +194,7 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
       canvas.removeEventListener("pointerdown", drag);
       canvas.removeEventListener("pointermove", drag);
       canvas.removeEventListener("lostpointercapture", end);
+      worker?.terminate();
       solver?.dispose();
     },
   };

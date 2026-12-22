@@ -592,8 +592,9 @@ export function createSolver(canvas) {
   }
 
   function initFramebuffers() {
-    let simRes = getResolution(config.SIM_RESOLUTION);
-    let dyeRes = getResolution(config.DYE_RESOLUTION);
+    const shortSide = Math.min(canvas.width, canvas.height);
+    let simRes = getResolution(Math.min(config.SIM_RESOLUTION, Math.max(48, Math.round(shortSide * .42))));
+    let dyeRes = getResolution(Math.min(config.DYE_RESOLUTION, Math.max(96, shortSide)));
 
     if (
       velocity?.width === simRes.width &&

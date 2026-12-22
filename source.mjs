@@ -25,6 +25,8 @@ for (const f of [
   "package-lock.json",
   "source.mjs",
   "reference.mjs",
+  "catalog.mjs",
+  "VCSL-LICENSE.txt",
   "svelte.config.js",
   "vite.config.ts",
   "tsconfig.json",

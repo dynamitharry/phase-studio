@@ -114,7 +114,7 @@
     <Search /><input
       placeholder={ref
         ? "Find a function, alias or effect…"
-        : "Search sounds, e.g. piano, 808, bd…"}
+        : "Search sounds, e.g. piano, shaker, bd…"}
       type="search"
       bind:value={query}
       oninput={reset}
@@ -242,7 +242,7 @@
         rel="noreferrer"
       >
         Strudel documentation ↗
-      </a> · Examples run only after Update{:else}Tap a name to insert it or +
+      </a> · Examples run only after Update{:else}<a href="https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/LICENSE" target="_blank" rel="noreferrer">VCSL · CC0 ↗</a> Tap a name to insert it or +
       to add a track. Press Update to apply.{/if}
   </small>
 </aside>

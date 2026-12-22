@@ -1,18 +1,8 @@
-import {
-  soundAlias,
-  soundMap,
-  samples,
-  getSampleBuffer,
-  superdough,
-} from "@strudel/web";
-import dirt from "./dirt.json";
-import drums from "./drums.json";
+import { soundMap, samples, getSampleBuffer, superdough } from "@strudel/web";
+import vcsl from "./vcsl.json";
 import { ctx } from "./engine";
 export async function registerLibrary() {
-  for (const { _base, ...bank } of [dirt, drums]) {
-    await samples(bank, _base);
-  }
-  soundAlias("808oh", "oh");
+  await samples(vcsl);
 }
 export function instruments() {
   return Object.entries<any>(soundMap.get())
@@ -21,11 +11,9 @@ export function instruments() {
       const bank = sound.data?.samples;
       const kind = !bank
         ? "Synths"
-        : sound.data.baseUrl === drums._base
-          ? "Machines"
-          : sound.data.baseUrl === dirt._base
-            ? "Dirt"
-            : "Custom";
+        : sound.data.baseUrl === vcsl._base
+          ? "VCSL"
+          : "Custom";
       return { name, kind, bank, count: Array.isArray(bank) ? bank.length : 1 };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

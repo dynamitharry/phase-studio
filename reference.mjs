@@ -18,7 +18,7 @@ for (const pkg of ["core", "pattern", "tonal", "mini", "edo", "webaudio"]) {
         .split(/(?:^|\n)@example\b/)
         .slice(1)
         .map((s) => s.split(/\n@/)[0].trim())
-        .filter(Boolean);
+        .filter((s) => s && !/\bsamples\s*\(/.test(s));
       if (!description && !examples.length) continue;
       const tags = body.match(/@tags +(.+)/)?.[1] || pkg;
       const params = [

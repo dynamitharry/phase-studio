@@ -29,6 +29,7 @@ const bundle = await build({
   stdin: {
     contents: [
       "engine",
+      "library",
       "projects",
       "evaluate",
       "performance",
@@ -57,6 +58,23 @@ const api = await import(
   "data:text/javascript;base64," + Buffer.from(src).toString("base64")
 );
 await api.init(console.error);
+await api.registerLibrary();
+const catalogSounds = api.instruments().filter((s) => s.kind === "VCSL");
+for (const name of ["bd", "sd", "hh", "oh", "cp", "piano", "cb", "shaker"])
+  assert.ok(
+    catalogSounds.some((s) => s.name === name),
+    name,
+  );
+const urls = new Set(
+  catalogSounds.flatMap((s) => Object.values(s.bank).flat()),
+);
+assert.equal(urls.size, 4231);
+for (const url of urls)
+  assert.ok(
+    url.startsWith(
+      "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/",
+    ),
+  );
 const [p, q] = api.examples();
 for (const scene of api.performanceDemo().scenes) {
   const result = await api.evaluate(api.imported(scene));

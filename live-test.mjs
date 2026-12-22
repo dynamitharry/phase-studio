@@ -76,6 +76,19 @@ for (const url of urls)
     ),
   );
 const [p, q] = api.examples();
+for (const [i, scene] of api.stackDemo().scenes.entries()) {
+  const result = await api.evaluate(api.imported(scene));
+  assert.equal(result.tracks.length, 2);
+  const haps = result.pattern.queryArc(0, 1);
+  for (const sound of ["sbd", "sawtooth", "square"]) {
+    const hits = haps.filter((h) => h.value.s === sound);
+    assert.ok(hits.length, sound);
+    const filtered =
+      sound === "sawtooth" ? i > 0 : sound === "square" && i === 1;
+    for (const hit of hits)
+      assert.equal(hit.value.cutoff, filtered ? 800 : undefined, sound);
+  }
+}
 for (const demo of api.sessions()) {
   assert.equal(demo.scenes.length, 4);
   for (const scene of demo.scenes) {

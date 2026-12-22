@@ -60,7 +60,7 @@ header {
   padding: 0 22px;
   gap: 10px;
   border-bottom: 1px solid var(--line);
-  background: #0d0e12;
+  background: var(--surface);
 }
 .brand {
   font-size: 23px;
@@ -117,7 +117,7 @@ footer,
 .badge,
 .tempo {
   border: 1px solid #353640;
-  background: #14151c;
+  background: var(--surface);
 }
 .transport {
   height: 78px;
@@ -134,7 +134,7 @@ footer,
 }
 .play,
 .play:hover {
-  background: #b89aff;
+  background: var(--accent);
   color: #191428;
   min-width: 91px;
 }
@@ -161,7 +161,7 @@ footer,
   height: 37px;
   gap: 7px;
   padding: 0 6px 0 10px;
-  background: #121319;
+  background: var(--surface);
 }
 .tempo input {
   appearance: textfield;
@@ -249,7 +249,7 @@ main {
 }
 .code {
   width: var(--split);
-  background: #0e0f14;
+  background: var(--surface);
   overflow: hidden;
 }
 .bar {
@@ -258,7 +258,7 @@ main {
   padding: 0 14px 0 18px;
   border-bottom: 1px solid var(--line);
   gap: 9px;
-  background: #13141a;
+  background: var(--surface);
   border-radius: 11px 11px 0 0;
 }
 .bar > svg,
@@ -270,7 +270,7 @@ main {
   padding: 3px 6px;
   border-radius: 5px;
   border: none;
-  background: #21222a;
+  background: var(--raised);
 }
 .bar button:not(.mode, .menu button) {
   padding: 6px;
@@ -401,7 +401,7 @@ i.warn {
 }
 .lane .head {
   position: relative;
-  background: #131419;
+  background: var(--surface);
 }
 .lane .head:before {
   content: "";
@@ -429,7 +429,7 @@ i.warn {
 }
 .controls button {
   font: 11px var(--mono);
-  background: #1c1d24;
+  background: var(--raised);
   border: 1px solid #353640;
   width: 22px;
   height: 22px;
@@ -449,7 +449,7 @@ i.warn {
   margin-left: 5px;
 }
 .gridbg {
-  background-color: #0e0f14;
+  background-color: var(--surface);
   background-image:
     linear-gradient(90deg, #2b2c35 1px, transparent 1px),
     linear-gradient(90deg, #1c1d24 1px, transparent 1px);
@@ -562,7 +562,7 @@ footer a:last-child {
   position: absolute;
   z-index: 6;
   top: calc(100% + 6px);
-  background: #1c1d24;
+  background: var(--raised);
   padding: 7px;
   border: 1px solid #393a46;
   box-shadow: 0 15px 40px #0007;
@@ -708,7 +708,7 @@ kbd {
   gap: 0;
   overflow: hidden;
   padding: 0;
-  background: #0d0e12;
+  background: var(--surface);
 }
 .analyzer-head {
   padding: 7px 12px 0 16px;
@@ -719,8 +719,8 @@ kbd {
   color: #9697a9;
 }
 .analyzer-head button.chosen {
-  color: #d0bcff;
-  background: #2c273a;
+  color: var(--accent);
+  background: var(--tint);
 }
 .analyzer-head button svg {
   width: 15px;
@@ -824,8 +824,8 @@ kbd {
 }
 .selected,
 .tabs button.selected {
-  background: #282236;
-  color: #c7afff;
+  background: var(--tint);
+  color: var(--accent);
 }
 .rackwrap:not([hidden]) {
   display: flex;
@@ -956,3 +956,15 @@ kbd {
     font-size: 11px;
   }
 }
+
+:root {
+  --surface: color-mix(in srgb, var(--panel) 95%, white);
+  --raised: color-mix(in srgb, var(--panel) 91%, white);
+  --tint: color-mix(in srgb, var(--panel) 83%, var(--accent));
+}
+:root[data-theme="Midnight"] {
+  --surface: #101117;
+  --raised: #1c1d24;
+  --tint: #282236;
+}
+.cm-editor .cm-content { caret-color: var(--accent); }

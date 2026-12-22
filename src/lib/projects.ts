@@ -86,6 +86,7 @@ Line: note("a2 c3 e3 <g3 b3>")
 }
 export type Library = {
   sessionsV1?: boolean;
+  stackLab?: boolean;
   liveDemo?: boolean;
   list: Project[];
   id: string;
@@ -102,6 +103,10 @@ export async function restore(): Promise<Library> {
     for (const demo of sessions())
       if (!db.list.some((p) => p.name === demo.name)) db.list.push(demo);
     db.sessionsV1 = true;
+  }
+  if (!db.stackLab) {
+    if (!db.list.some((p) => p.name === "Stack Lab")) db.list.push(stackDemo());
+    db.stackLab = true;
   }
   for (const p of db.list) {
     p.controls ??= controls();
@@ -183,5 +188,29 @@ Bass: note("<e2 c2 g1 d2>*1").struct("x ~ x [~ x]")
   ]) {
     demo.scenes.push(snapshot(project(name, code, 116), name));
   }
+  return demo;
+}
+
+export function stackDemo() {
+  const pulse = 'Kick: s("sbd*4").gain(.65)';
+  const bass = 'note("a1 ~ a2 e2 ~ g2 c2 e2").s("sawtooth").gain(.22)';
+  const keys =
+    'note("e4 a4 [c5 b4] ~ g4 e4 ~ b4").s("square")\n    .decay(.14).sustain(.04).gain(.11)';
+  const filter = ".lpf(slider(800, 100, 5000, 10))";
+  const layers = (inner: string) =>
+    "Layers: stack(\n  " + bass + inner + ",\n  " + keys + "\n)";
+  const base = pulse + "\n\n" + layers("");
+  const demo = project(
+    "Stack Lab",
+    "// Live → + Slider filters both Layers voices.\n// Kick stays dry. Compare the three scenes.\n\n" +
+      base,
+    108,
+  );
+  for (const [name, code] of [
+    ["Dry", demo.code],
+    ["Both", pulse + "\n\n" + layers("") + "\n  " + filter],
+    ["Bass only", pulse + "\n\n" + layers("\n    " + filter)],
+  ])
+    demo.scenes.push(snapshot(project(name, code, 108), name));
   return demo;
 }

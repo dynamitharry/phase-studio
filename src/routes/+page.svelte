@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Themes from "../lib/Themes.svelte";
   import { base } from "$app/paths";
   import "../style.css";
   import { onMount } from "svelte";
@@ -107,7 +108,8 @@
   }
   function addSlider() {
     show("Code");
-    const line = ed.state.doc.toString().trimEnd().length;
+    const code = ed.state.doc.toString().trimEnd();
+    const line = code.endsWith(";") ? code.length - 1 : code.length;
     ed.dispatch({
       changes: { from: line, insert: "\n  .lpf(slider(800, 100, 5000, 10))" },
       scrollIntoView: true,
@@ -564,6 +566,7 @@
     <AudioLines />Sounds
   </button>
   <span class="save flex items-center gap-2"><Check />{saved}</span>
+  <Themes open={menu === "themes"} toggle={() => popup("themes")} />
   <button
     title="Keyboard shortcuts"
     aria-label="Keyboard shortcuts"

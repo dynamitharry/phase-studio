@@ -258,7 +258,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    background: #14151c;
+    background: var(--surface);
     border: 1px solid #393943;
     border-radius: 12px;
     padding: 14px;
@@ -269,7 +269,7 @@
     align-items: center;
     gap: 9px;
     padding: 10px 12px;
-    background: #0a0b10;
+    background: var(--panel);
     border-radius: 6px;
     color: #9596a0;
   }
@@ -311,12 +311,12 @@
   button.chosen,
   .preview,
   .more {
-    background: #332d47;
+    background: var(--tint);
     color: #cfbaff;
   }
   select {
     font: 11px var(--mono);
-    background: #23232f;
+    background: var(--raised);
     border-radius: 5px;
     padding: 7px;
   }
@@ -329,7 +329,7 @@
   pre,
   .param {
     white-space: pre-wrap;
-    background: #0a0b10;
+    background: var(--panel);
     color: #b9e8d3;
     padding: 10px;
     border-radius: 6px;

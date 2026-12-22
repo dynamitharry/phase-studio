@@ -107,6 +107,7 @@
     <div class="title">
       <strong>Live controls</strong>{#if !performance}<button
           disabled={locked || !tracks.length || !p.code.trim()}
+          title="Add a low-pass filter to the final expression. A final stack shares the filter."
           onclick={addSlider}
         >
           <Plus />Slider
@@ -260,7 +261,7 @@
   }
   .pad {
     padding: 4px;
-    background: #191a22;
+    background: var(--raised);
     border-radius: 7px;
   }
   .launch {
@@ -276,7 +277,7 @@
   }
   .launch:hover,
   .learn {
-    background: #302842;
+    background: var(--tint);
     color: #d9caff;
   }
   .pick {
@@ -305,7 +306,7 @@
   }
   select {
     max-width: 65%;
-    background: #21212b;
+    background: var(--raised);
     color: #deddeb;
     border-radius: 5px;
     padding: 9px;

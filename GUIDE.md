@@ -57,3 +57,9 @@ Open Night Signals, press Play and select Perform. Its four scene pads demonstra
 * Record WAV from the transport to capture stereo post-master output including auditions. Stop recording or stop transport, then select WAV ↓. Recordings use a separate AudioWorklet, stereo 16-bit PCM at the device rate, HTTPS and up to 10 minutes per take. Download the file before leaving the page or finishing another take. Memory limits on mobile devices may require shorter takes. Pausing suspends the audio clock.
 * MIDI → Connect MIDI requests Web MIDI input access. Play velocity-sensitive one-shot notes, or select a target, choose Learn MIDI CC and turn a hardware controller. Bindings use channel and CC number across connected inputs. This version does not send MIDI, implement MIDI clock or sustain notes until note-off. Use a supported desktop Chromium browser. Web MIDI may be unavailable in Safari, iPadOS or embedded contexts.
 * Run npm run test:live to exercise the Strudel evaluator, scene boundaries, control values, simulated CC messages, completion sources, worklet sample processing and WAV encoding. This Node test uses an audio context stub. It does not validate device I/O, browser permissions or the rendered interface.
+
+## Stack Lab and themes · 2026-12-22
+
+Open Stack Lab and press Play. In Live, + Slider appends a low-pass filter to the last expression and applies the code. In this example the final expression is Layers, so both voices share one cutoff control. The kick has its own lane. Return to Live and drag the cutoff vertically. In Scenes, compare Dry, Both and Bass only. The last scene puts the filter inside the first argument of stack. Use separate labels for separate mixer lanes.
+
+Use the palette button in the header to choose Midnight, Lagoon, Ember, Glacier or Graphite. This browser remembers the choice across projects. Track colors stay consistent.

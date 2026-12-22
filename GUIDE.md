@@ -96,6 +96,14 @@ Choose Ink in Master output. Bass expands the shape, mids bend its contours and 
 
 ASCII is the starting visual for a fresh browser. Existing choices stay in place. Choose Blob for a liquid surface driven by smoothed bass, midrange and treble energy. Particles emits bursts when energy rises across the spectrum. Sustained sounds leave a lighter stream. Both use the audio clock and pause with playback.
 
+## Cinema · 2026-12-22
+
+Nineteen displays are rendered as light through a shared WebGL 2 lens: Aurora, Blob, Ink, Particles, Prism, Loom, Radial, Terrain, Sonar and everything under Organic. `src/lib/scenes.ts` holds one short GLSL scene per display. `src/lib/cinema.ts` follows the music and adds light trails, depth of field, bloom, a film curve and fine grain.
+
+Each frequency band is measured against its own recent floor and ceiling, so quiet and loud mixes both use the full range. Bass onsets swell softly instead of flashing. Long passages steer slow changes such as how far Bloom opens. Motion follows the audio clock, freezes on pause and settles to rest in silence.
+
+Every scene builds its colors around the theme accent. Terminal palettes keep the companion hues close to the accent. Scenes run at up to 60 frames per second outside the timeline's own pace and lower their internal resolution if the computer cannot keep up. Shaders compile in the background where the browser supports it. Without WebGL 2 and float render targets Phase uses the original Canvas drawings described below.
+
 ## Touch editing in projection mode
 
 On touch devices the projection fills the browser viewport so opening the keyboard can leave the editor mounted. Browser tabs and toolbars may remain visible. The projection follows the visible viewport when the keyboard opens. Use the shrink button to return to the studio.

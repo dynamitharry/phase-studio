@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 for (const wk of [false, true]) {
   const b = await (wk
     ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
-    : chromium.launch({ executablePath: "/usr/bin/chromium" }));
+    : chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium" }));
   try {
     const p = await b.newPage({
       hasTouch: true,
@@ -27,9 +27,9 @@ for (const wk of [false, true]) {
         el
           .getContext("2d")
           .getImageData(0, 0, el.width, el.height)
-          .data.reduce((s, n, i) => s + (i % 4 === 3 ? n : 0), 0),
+          .data.reduce((s, n, i) => s + n, 0),
       );
-    for (const mode of ["Blob", "Particles", "Flock", "Rhizome"]) {
+    for (const mode of ["Blob", "Particles", "Flock", "Medusa", "Aurora", "Rhizome"]) {
       await select.selectOption(mode);
       await p.waitForTimeout(1400);
       const a = await pixels();

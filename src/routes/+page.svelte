@@ -1,6 +1,7 @@
 <script lang="ts">
   import {shiftControls} from "../lib/slider";
   import {visualGroups, modes as visualModes} from "$lib/visuals";
+  import {cinematic, restless} from "$lib/cinema";
   import {Fullscreen, Shrink} from "lucide-svelte";
   import Themes from "../lib/Themes.svelte";
   import { base } from "$app/paths";
@@ -335,9 +336,17 @@
     (error = e instanceof Error ? e.message : String(e));
   let editingUntil=0,visualPaint=-Infinity;
   let frame = 0,
-    lastPaint = -100;
+    lastPaint = -100,
+    lastArt = -100;
+  const accent=()=>document.documentElement.style.getPropertyValue("--accent")||"#b49aff";
   function animate(now: number) {
     frame = requestAnimationFrame(animate);
+    // Art scenes run at display rate up to 60 fps. The studio keeps its own pace.
+    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>12 &&
+      (clock.status==="Playing" || (clock.status==="Stopped" && restless()))) {
+      lastArt=now;
+      waterfall(fft,analyzer,accent());
+    }
     if (
       !ready ||
       busy ||
@@ -380,10 +389,10 @@
       dirty ? [] : notes.filter((n) => n.start <= pos && pos < n.end),
       tracks,
     );
-    const ink=document.documentElement.style.getPropertyValue("--accent")||"#b49aff";
+    const ink=accent();
     visualPaint=now;
     if(!fullscreen||analyzer==="Waveform")peak = wave(analyzer==="Waveform"?scope:null,ink);
-    waterfall(fft,unavailable?"Ink":analyzer,ink);
+    if(lastArt!==now)waterfall(fft,unavailable?"Ink":analyzer,ink);
     if(analyzer==="Fluid"&&!unavailable)flow?.draw(spectrumFrame(),ctx.currentTime,ink,beatBoost);
   }
   async function apply() {

@@ -1,0 +1,573 @@
+// Light engine for the art scenes. Every scene paints linear HDR light into a
+// half-float buffer, then shares one lens: trails, bloom, film curve and grain.
+// The finished picture is copied to the ordinary 2D canvas, so the caller can
+// fall back to the Canvas renderers whenever WebGL 2 is missing.
+import { scenes, common, type Scene } from "./scenes";
+
+const BANDS = 224,
+  ROWS = 128,
+  SIDE = 256;
+const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+type GL = WebGL2RenderingContext;
+type Target = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number };
+type Program = {
+  id: WebGLProgram;
+  at: Map<string, WebGLUniformLocation | null>;
+};
+type Pending = { id: WebGLProgram; parts: WebGLShader[] };
+
+export const cinematic = (mode: string) => mode in scenes;
+
+// ---------------------------------------------------------------- listening
+// Raw FFT levels sit in a narrow range. Track each band's own floor and
+// ceiling so that quiet and loud mixes both use the full expressive range.
+const spectrum = new Float32Array(BANDS),
+  ceiling = new Float32Array(BANDS).fill(0.3),
+  ground = new Float32Array(BANDS);
+let heard: Float32Array | undefined;
+let prior = new Float32Array(BANDS);
+const ear = {
+  bass: 0,
+  mid: 0,
+  air: 0,
+  loud: 0,
+  swell: 0,
+  kick: 0,
+  flow: 0,
+  hit: 0,
+  usual: 0.02,
+};
+function listen(frame: Float32Array, dt: number) {
+  if (dt <= 0) return;
+  const ease = (rate: number) => 1 - Math.exp(-dt * rate);
+  const up = ease(20),
+    down = ease(4.5),
+    slow = ease(0.12),
+    lift = ease(0.3);
+  let bass = 0,
+    mid = 0,
+    air = 0,
+    level = 0;
+  for (let i = 0; i < BANDS; i++) {
+    const v = frame[i];
+    level += v / BANDS;
+    ceiling[i] = Math.max(v, 0.2, ceiling[i] + (v - ceiling[i]) * slow);
+    ground[i] = Math.min(v, ground[i] + (v - ground[i]) * lift);
+    const floor = ground[i] * 0.7;
+    const n = clamp((v - floor) / (ceiling[i] - floor + 0.06));
+    spectrum[i] += (n - spectrum[i]) * (n > spectrum[i] ? up : down);
+    if (i < 56) bass += spectrum[i] / 56;
+    else if (i < 152) mid += spectrum[i] / 96;
+    else air += spectrum[i] / 72;
+  }
+  ear.bass = bass;
+  ear.mid = mid;
+  ear.air = air;
+  ear.loud += (clamp(level * 2.6) - ear.loud) * ease(level > 0.02 ? 2.4 : 0.9);
+  ear.swell += (ear.loud * (0.5 + 0.5 * mid + 0.4 * bass) - ear.swell) * ease(0.3);
+  // Onsets are judged against the recent average, so busy passages stay calm.
+  if (frame !== heard) {
+    let flux = 0;
+    for (let i = 0; i < 56; i++) flux += Math.max(0, frame[i] - prior[i]) / 56;
+    if (flux > ear.usual * 1.7 && flux > 0.012)
+      ear.hit = Math.max(ear.hit, clamp(0.45 + flux * 5));
+    ear.usual += (flux - ear.usual) * 0.08;
+    prior.set(frame);
+    heard = frame;
+  }
+  ear.hit *= Math.exp(-dt * 3.4);
+  ear.kick += (ear.hit - ear.kick) * ease(24);
+  // Silence brings the motion to rest instead of cutting it.
+  const awake = clamp(ear.loud * 5);
+  ear.flow += dt * awake * (0.42 + 0.5 * ear.loud + 0.35 * mid + 0.5 * ear.kick);
+}
+export const restless = () => ear.loud > 0.004;
+
+// ------------------------------------------------------------------- colour
+// Companion hues are found in OKLCH, keeping equal visual weight per theme.
+function rgb(L: number, C: number, H: number) {
+  const a = C * Math.cos(H),
+    b = C * Math.sin(H);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3,
+    m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3,
+    s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ].map((v) => Math.max(0, v));
+}
+function palette(accent: string, [second, third]: [number, number]) {
+  const [r, g, b] = [1, 3, 5].map(
+    (i) => (parseInt(accent.trim().slice(i, i + 2), 16) / 255 || 0) ** 2.2,
+  );
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b),
+    m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
+    s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const x = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    y = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  const hue = Math.atan2(y, x),
+    chroma = clamp(Math.hypot(x, y) * 1.15, 0.035, 0.17);
+  // Terminal palettes are meant to stay close to a single phosphor.
+  const spread = document.documentElement.dataset.terminal ? 0.22 : 1;
+  const turn = (Math.PI / 180) * spread;
+  return [
+    rgb(0.74, chroma, hue),
+    rgb(0.8, chroma * 0.92, hue + second * turn),
+    rgb(0.56, chroma * 1.05, hue + third * turn),
+  ];
+}
+
+// ------------------------------------------------------------------ shaders
+const quad = `#version 300 es
+void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.-1.,0.,1.); }`;
+const head = `#version 300 es
+precision highp float; precision highp sampler2D;
+`;
+const field = (scene: Scene) => `${head}${common}
+uniform sampler2D past; uniform float keep, zoom; uniform vec2 jitter;
+out vec4 light;
+${scene.field ?? "vec3 shade(vec2 p){ return backdrop(p); }"}
+void main(){
+  vec2 uv=gl_FragCoord.xy/res;
+  vec3 old=keep>0.?texture(past,(uv-.5)*(1.-zoom)+.5).rgb:vec3(0);
+  if(keep>=1.){ light=vec4(old,1); return; }
+  vec2 p=((gl_FragCoord.xy+jitter)*2.-res)/min(res.x,res.y);
+  light=vec4(min(old,60.)*keep+clamp(shade(p),0.,60.)*(1.-keep),1);
+}`;
+// Points are soft discs through a thin lens: energy is conserved as they blur.
+const dots = (scene: Scene) => `${head}${common}
+uniform float gain; uniform sampler2D swarm;
+out vec3 ink; out float blur;
+vec3 P=vec3(0), K=vec3(1); float S=1.5, focus=0., aperture=9.;
+const float D=3.2;
+${scene.points}
+void main(){
+  shape(float(gl_VertexID));
+  float away=D-P.z, scale=D/max(away,.05), unit=min(res.x,res.y)/1080.;
+  float base=S*unit*scale, coc=abs(P.z-focus)*aperture*unit*scale;
+  float s=clamp(sqrt(base*base+coc*coc),.95,46.*unit+1.);
+  gl_Position=away<.25?vec4(9,9,9,1):vec4(P.xy*scale*min(res.x,res.y)/res,0,1);
+  gl_PointSize=s*3.2; blur=smoothstep(4.,14.,s);
+  ink=K*gain*base*base/(s*s);
+}`;
+const disc = `${head}in vec3 ink; in float blur; out vec4 light;
+void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.)discard;
+  float soft=exp(-r*5.)*(1.-r), lens=(1.-smoothstep(.5,.72,r))*(.32+.2*r);
+  light=vec4(ink*mix(soft,lens,blur),1); }`;
+const shrink = `${head}uniform sampler2D src; uniform vec2 res; out vec4 o;
+void main(){ vec2 u=gl_FragCoord.xy/res,d=.5/res;
+  o=vec4((texture(src,u).rgb*4.+texture(src,u+d).rgb+texture(src,u-d).rgb
+   +texture(src,u+vec2(d.x,-d.y)).rgb+texture(src,u+vec2(-d.x,d.y)).rgb)/8.,1); }`;
+const grow = `${head}uniform sampler2D src; uniform vec2 res; uniform float gain; out vec4 o;
+void main(){ vec2 u=gl_FragCoord.xy/res,d=1./res;
+  vec3 c=texture(src,u+vec2(d.x*2.,0)).rgb+texture(src,u-vec2(d.x*2.,0)).rgb
+   +texture(src,u+vec2(0,d.y*2.)).rgb+texture(src,u-vec2(0,d.y*2.)).rgb
+   +2.*(texture(src,u+d).rgb+texture(src,u-d).rgb
+   +texture(src,u+vec2(d.x,-d.y)).rgb+texture(src,u+vec2(-d.x,d.y)).rgb);
+  o=vec4(c/12.*gain,1); }`;
+const lens = `${head}uniform sampler2D src,halo; uniform vec2 res; uniform float glow,expose,seed;
+out vec4 o;
+float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+void main(){
+  vec2 u=gl_FragCoord.xy/res,q=u-.5; float r=dot(q,q);
+  vec2 ca=q*r*.007;
+  vec3 c=vec3(texture(src,u-ca).r,texture(src,u).g,texture(src,u+ca).b);
+  c+=texture(halo,u).rgb*glow;
+  c*=expose*(1.-.95*r*(.6+r));
+  // Let intense light lean towards white, as film does.
+  float l=dot(c,vec3(.25,.6,.15)); c=mix(c,vec3(l),smoothstep(1.2,9.,l)*.55);
+  c=max(c-.0015,0.);
+  c=(c*(6.2*c+.5))/(c*(6.2*c+1.7)+.06);
+  c+=(h(gl_FragCoord.xy+seed)+h(gl_FragCoord.yx+seed+71.)-1.)*(.011+.014*(1.-c));
+  o=vec4(c,1); }`;
+const drift = `${head}${common}
+uniform sampler2D past; uniform float dt,first; out vec4 o;
+${scenes.Particles.sim}
+void main(){ ivec2 at=ivec2(gl_FragCoord.xy);
+  o=step_(texelFetch(past,at,0),float(at.x+at.y*${SIDE})); }`;
+
+// ------------------------------------------------------------------- engine
+function engine() {
+  const canvas = document.createElement("canvas");
+  const gl = canvas.getContext("webgl2", {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    powerPreference: "high-performance",
+  }) as GL;
+  if (!gl || !gl.getExtension("EXT_color_buffer_float")) return;
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  gl.bindVertexArray(gl.createVertexArray());
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.disable(gl.DITHER);
+
+  const built = new Map<string, Program | Pending>();
+  // Compilation runs off the main thread where possible. Strudel schedules
+  // notes on this thread, so a scene change must never stall the music.
+  function program(name: string, vertex: string, fragment: string) {
+    let item = built.get(name);
+    if (!item) {
+      const id = gl.createProgram()!;
+      const parts = [
+        [gl.VERTEX_SHADER, vertex] as const,
+        [gl.FRAGMENT_SHADER, fragment] as const,
+      ].map(([type, source]) => {
+        const shader = gl.createShader(type)!;
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        gl.attachShader(id, shader);
+        return shader;
+      });
+      gl.linkProgram(id);
+      item = { id, parts };
+      built.set(name, item);
+      if (parallel) return;
+    }
+    if ("at" in item) return item;
+    if (
+      parallel &&
+      !gl.getProgramParameter(item.id, parallel.COMPLETION_STATUS_KHR)
+    )
+      return;
+    if (!gl.getProgramParameter(item.id, gl.LINK_STATUS))
+      throw new Error(
+        name +
+          ": " +
+          (item.parts.map((s) => gl.getShaderInfoLog(s)).join("\n") ||
+            gl.getProgramInfoLog(item.id)),
+      );
+    for (const shader of item.parts) gl.deleteShader(shader);
+    const ready: Program = { id: item.id, at: new Map() };
+    built.set(name, ready);
+    return ready;
+  }
+  let using: Program;
+  function use(p: Program) {
+    using = p;
+    gl.useProgram(p.id);
+  }
+  function uniform(name: string) {
+    let at = using.at.get(name);
+    if (at === undefined)
+      using.at.set(name, (at = gl.getUniformLocation(using.id, name)));
+    return at;
+  }
+  const num = (name: string, v: number) => gl.uniform1f(uniform(name), v);
+  const pair = (name: string, x: number, y: number) =>
+    gl.uniform2f(uniform(name), x, y);
+  function sampler(name: string, tex: WebGLTexture, unit: number) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(uniform(name), unit);
+  }
+  function texture(filter: number, wrap: number = gl.CLAMP_TO_EDGE) {
+    const tex = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    return tex;
+  }
+  function target(w: number, h: number, format: number, filter: number): Target {
+    const tex = texture(filter);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      tex,
+      0,
+    );
+    return { tex, fbo, w, h };
+  }
+  function free(t: Target) {
+    gl.deleteTexture(t.tex);
+    gl.deleteFramebuffer(t.fbo);
+  }
+  function paint(t: Target | null) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fbo : null);
+    gl.viewport(0, 0, t ? t.w : canvas.width, t ? t.h : canvas.height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  const spec = texture(gl.LINEAR);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16F, BANDS, 1);
+  const past = texture(gl.LINEAR, gl.REPEAT);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16F, BANDS, ROWS);
+  const plate = texture(gl.LINEAR);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA,
+    1,
+    1,
+    0,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    new Uint8Array(4),
+  );
+  const paper = document.createElement("canvas");
+  const pen = paper.getContext("2d")!;
+
+  let trail: Target[] = [],
+    chain: Target[] = [],
+    swarm: Target[] = [];
+  let mode = "",
+    rows = 0,
+    rowClock = 0,
+    lastWall = 0,
+    lastAudio = -1,
+    moved = -1e9,
+    seconds = 0,
+    ticks = 0,
+    fresh = true;
+  // Trade resolution for fluid motion when a machine cannot keep up.
+  let pace = 16,
+    strain = 0;
+  const quality = new Map<string, number>();
+
+  function audioInputs(colors: number[][], w: number, h: number) {
+    pair("res", w, h);
+    num("T", ear.flow);
+    num("time", seconds);
+    num("bass", ear.bass);
+    num("mid", ear.mid);
+    num("air", ear.air);
+    num("loud", ear.loud);
+    num("swell", ear.swell);
+    num("kick", ear.kick);
+    num("rows", rows + rowClock);
+    colors.forEach((c, i) => gl.uniform3fv(uniform("ABC"[i]), c));
+    sampler("spec", spec, 0);
+    sampler("history", past, 1);
+    sampler("plate", plate, 2);
+  }
+
+  function draw(
+    name: string,
+    w: number,
+    h: number,
+    frame: Float32Array,
+    audioTime: number,
+    accent: string,
+    sketch: (pen: CanvasRenderingContext2D, w: number, h: number) => void,
+  ) {
+    if (gl.isContextLost()) throw new Error("Context lost");
+    const scene = scenes[name];
+    const base = program(name, quad, field(scene));
+    const cloud = scene.points
+      ? program(name + "/points", dots(scene), disc)
+      : undefined;
+    const mover = scene.sim ? program("drift", quad, drift) : undefined;
+    const down = program("shrink", quad, shrink),
+      up = program("grow", quad, grow),
+      finish = program("lens", quad, lens);
+    if (
+      !base ||
+      !down ||
+      !up ||
+      !finish ||
+      (scene.points && !cloud) ||
+      (scene.sim && !mover)
+    )
+      return;
+
+    // The audio clock can hold still for a few callbacks on large buffers.
+    // Use it only to know whether sound is running, and wall time for motion.
+    const wall = performance.now();
+    if (audioTime !== lastAudio) {
+      if (lastAudio >= 0) moved = wall;
+      lastAudio = audioTime;
+    }
+    const gap = wall - lastWall;
+    lastWall = wall;
+    const dt = wall - moved < 90 ? Math.min(0.07, gap / 1000) : 0;
+    if (mode !== name) {
+      mode = name;
+      fresh = true;
+      pace = 16;
+      strain = 0;
+    } else if (dt > 0 && gap < 70) {
+      pace += (gap - pace) * 0.06;
+      strain = pace > 23 ? strain + 1 : 0;
+      if (strain > 45) {
+        quality.set(name, Math.max(0.45, (quality.get(name) ?? 1) * 0.8));
+        strain = 0;
+        pace = 16;
+      }
+    }
+    seconds += dt;
+    ticks++;
+    listen(frame, dt);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, spec);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, BANDS, 1, gl.RED, gl.FLOAT, spectrum);
+    rowClock += dt * 18;
+    while (rowClock >= 1) {
+      rowClock--;
+      rows = (rows + 1) % (ROWS * 1000);
+      gl.bindTexture(gl.TEXTURE_2D, past);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        rows % ROWS,
+        BANDS,
+        1,
+        gl.RED,
+        gl.FLOAT,
+        spectrum,
+      );
+    }
+
+    const fit = Math.min(1, Math.sqrt(2.6e6 / (w * h)));
+    const width = Math.max(2, Math.round(w * fit)),
+      height = Math.max(2, Math.round(h * fit));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const detail = (scene.scale ?? 1) * (quality.get(name) ?? 1);
+    const tw = Math.max(2, Math.round(width * detail)),
+      th = Math.max(2, Math.round(height * detail));
+    if (!trail.length || trail[0].w !== tw || trail[0].h !== th) {
+      [...trail, ...chain].forEach(free);
+      trail = [0, 1].map(() => target(tw, th, gl.RGBA16F, gl.LINEAR));
+      chain = [];
+      for (let i = 1; i < 8; i++) {
+        const cw = tw >> i,
+          ch = th >> i;
+        if (cw < 4 || ch < 4) break;
+        chain.push(target(cw, ch, gl.RGBA16F, gl.LINEAR));
+      }
+      fresh = true;
+    }
+    if (scene.plate) {
+      if (paper.width !== tw || paper.height !== th) {
+        paper.width = tw;
+        paper.height = th;
+      }
+      const s = tw / w;
+      pen.setTransform(s, 0, 0, s, 0, 0);
+      pen.clearRect(0, 0, w, h);
+      sketch(pen, w, h);
+      gl.bindTexture(gl.TEXTURE_2D, plate);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paper);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    }
+    const colors = palette(accent, scene.hues);
+    gl.disable(gl.BLEND);
+    if (mover) {
+      const born = !swarm.length;
+      if (born)
+        swarm = [0, 1].map(() => target(SIDE, SIDE, gl.RGBA32F, gl.NEAREST));
+      if (born || dt > 0) {
+        use(mover);
+        audioInputs(colors, tw, th);
+        sampler("past", swarm[0].tex, 3);
+        num("dt", dt);
+        num("first", born ? 1 : 0);
+        paint(swarm[1]);
+        swarm.reverse();
+      }
+    }
+    // dt = 0 keeps all old light and adds none, which freezes a paused scene.
+    const keep = fresh ? 0 : scene.trail ** (dt * 60);
+    use(base);
+    audioInputs(colors, tw, th);
+    sampler("past", trail[0].tex, 3);
+    num("keep", keep);
+    num("zoom", (scene.zoom ?? 0) * dt * (1 + 2 * ear.kick));
+    pair(
+      "jitter",
+      ((ticks * 0.7548776662) % 1) - 0.5,
+      ((ticks * 0.5698402909) % 1) - 0.5,
+    );
+    paint(trail[1]);
+    trail.reverse();
+    if (cloud && keep < 1) {
+      use(cloud);
+      audioInputs(colors, tw, th);
+      if (scene.sim) sampler("swarm", swarm[0].tex, 3);
+      num("gain", 1 - keep);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.drawArrays(gl.POINTS, 0, scene.count!);
+      gl.disable(gl.BLEND);
+    }
+    fresh = false;
+
+    use(down);
+    let source = trail[0];
+    for (const level of chain) {
+      pair("res", level.w, level.h);
+      sampler("src", source.tex, 0);
+      paint(level);
+      source = level;
+    }
+    use(up);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    for (let i = chain.length - 1; i > 0; i--) {
+      pair("res", chain[i - 1].w, chain[i - 1].h);
+      num("gain", 0.82);
+      sampler("src", chain[i].tex, 0);
+      paint(chain[i - 1]);
+    }
+    gl.disable(gl.BLEND);
+    use(finish);
+    pair("res", width, height);
+    sampler("src", trail[0].tex, 0);
+    sampler("halo", (chain[0] ?? trail[0]).tex, 1);
+    num("glow", (scene.glow ?? 0.1) * (1 + 0.5 * ear.kick));
+    num("expose", scene.expose ?? 1);
+    num("seed", Math.floor(seconds * 24) % 97);
+    paint(null);
+    return canvas;
+  }
+  return draw;
+}
+
+let draw: ReturnType<typeof engine>,
+  tried = false;
+/** Paints a scene, or returns false when the Canvas renderer should do it. */
+export function cinema(
+  c: CanvasRenderingContext2D,
+  mode: string,
+  frame: Float32Array,
+  audioTime: number,
+  accent: string,
+  sketch: (pen: CanvasRenderingContext2D, w: number, h: number) => void,
+) {
+  if (!cinematic(mode)) return false;
+  try {
+    if (!tried) {
+      tried = true;
+      draw = engine();
+    }
+    if (!draw) return false;
+    const { width, height } = c.canvas;
+    const picture = draw(mode, width, height, frame, audioTime, accent, sketch);
+    // While a scene compiles, leave the previous picture on screen.
+    if (picture) {
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalCompositeOperation = "copy";
+      c.drawImage(picture, 0, 0, width, height);
+      c.restore();
+    }
+    return true;
+  } catch (e) {
+    console.warn("Cinema unavailable, using Canvas", e);
+    draw = undefined;
+    return false;
+  }
+}

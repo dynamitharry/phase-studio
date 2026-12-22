@@ -6,31 +6,27 @@ import { vector, lights } from "./light";
 import { aurora } from "./aurora";
 import { motion, resetMotion } from "./motion";
 import { drawInk } from "./ink";
-export const modes = [
-  "ASCII",
-  "Aurora",
-  "Mycelium",
-  "Coral",
-  "Medusa",
-  "Pocket",
-  "Cat Mix",
-  "Dive",
-  "Orbit",
-  "Vector",
-  "Prism",
-  "Loom",
-  "Peak",
-  "Blob",
-  "Fluid",
-  "Particles",
-  "Waterfall",
-  "Ink",
-  "Waveform",
-  "XY Scope",
-  "Spectrogram",
-  "Radial",
-  "Terrain",
+export const visualGroups = [
+  {
+    label: "Organic",
+    items: ["Mycelium", "Fern", "Bloom", "Spores", "Coral", "Medusa"],
+  },
+  { label: "Motion", items: ["Aurora", "Blob", "Fluid", "Ink", "Particles"] },
+  { label: "LCD", items: ["Pocket", "Cat Mix", "Dive", "Orbit"] },
+  { label: "Geometry", items: ["ASCII", "Prism", "Loom", "Radial", "Terrain"] },
+  {
+    label: "Analysis",
+    items: [
+      "Waterfall",
+      "Peak",
+      "Spectrogram",
+      "Waveform",
+      "XY Scope",
+      "Vector",
+    ],
+  },
 ];
+export const modes = visualGroups.flatMap((group) => group.items);
 type Pen = CanvasRenderingContext2D;
 type Frame = Float32Array;
 let left: AnalyserNode, right: AnalyserNode;
@@ -208,6 +204,9 @@ export function render(
     case "Pocket":
       pocket(c, w, h, frames[0]);
       break;
+    case "Fern":
+    case "Bloom":
+    case "Spores":
     case "Coral":
     case "Medusa":
       garden(mode, c, w, h, frames[0], audioTime);

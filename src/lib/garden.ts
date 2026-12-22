@@ -4,7 +4,7 @@ let last = -1,
   growth = 0;
 const energy = new Float32Array(24);
 export function garden(
-  mode: "Coral" | "Medusa",
+  mode: "Coral" | "Medusa" | "Fern" | "Bloom" | "Spores",
   c: Pen,
   w: number,
   h: number,
@@ -22,7 +22,92 @@ export function garden(
   }
   growth += dt * level;
   c.lineCap = "round";
-  if (mode === "Coral") {
+  if (mode === "Fern") {
+    // Each frond unfurls from base to tip along a bending stem.
+    const count = Math.min(9, Math.ceil((w / h) * 2));
+    for (let i = 0; i < count; i++) {
+      const phase = growth * 1.6 + i * 2.4;
+      const length = h * (0.55 + 0.21 * Math.sin(phase) + 0.17 * energy[i]);
+      const bend = Math.sin(phase * 0.7) * 0.32;
+      c.save();
+      c.translate((w * (i + 0.5)) / count, h);
+      c.globalAlpha = 0.75;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(0, -length * 0.5, length * bend, -length);
+      c.stroke();
+      for (let j = 1; j < 25; j++) {
+        const u = j / 25;
+        const v = energy[(j + i) % 24];
+        const reach = Math.sin(u * Math.PI) * length * (0.09 + 0.13 * v);
+        const x = length * bend * u * u,
+          y = -length * u;
+        for (const side of [-1, 1]) {
+          c.globalAlpha = 0.23 + 0.7 * v;
+          c.beginPath();
+          c.moveTo(x, y);
+          c.quadraticCurveTo(
+            x + side * reach * 0.7,
+            y,
+            x + side * reach,
+            y - reach * 0.65,
+          );
+          c.quadraticCurveTo(x + side * reach * 0.5, y - reach * 0.27, x, y);
+          c.stroke();
+        }
+      }
+      c.restore();
+    }
+  } else if (mode === "Bloom") {
+    c.translate(w / 2, h / 2);
+    const size = Math.min(w, h) * 0.47;
+    // Golden-angle spacing, with younger petals opening at the core.
+    for (let i = 88; i >= 0; i--) {
+      const v = energy[i % 24],
+        u = (i + 1) / 89;
+      const len =
+        size *
+        Math.sqrt(u) *
+        (0.58 + 0.32 * v + 0.1 * Math.sin(growth * 3 + u * 5));
+      const width = len * (0.12 + 0.18 * v);
+      c.save();
+      c.rotate(i * 2.399963 + growth * 0.36 + u * 0.36 * Math.sin(growth));
+      c.globalAlpha = 0.16 + 0.55 * v;
+      c.beginPath();
+      c.moveTo(0, len * 0.26);
+      c.bezierCurveTo(-width, len * 0.6, -width, len * 0.76, 0, len);
+      c.bezierCurveTo(width, len * 0.88, width, len * 0.63, 0, len * 0.26);
+      c.stroke();
+      c.beginPath();
+      c.arc(0, len, 1 + v, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+  } else if (mode === "Spores") {
+    // Recycle a fixed set of seeds. Each silk trail follows its seed's path.
+    for (let i = 0; i < 78; i++) {
+      const v = energy[i % 24];
+      const age = (i * 0.618034 + growth * (0.19 + 0.03 * (i % 5))) % 1;
+      const x = w * ((i * 0.75487766) % 1);
+      const drift = (t: number) => x + h * 0.095 * Math.sin(t * 7 + i);
+      const y = h * (1 - age);
+      c.globalAlpha = Math.sin(age * Math.PI) * (0.28 + 0.7 * v);
+      c.beginPath();
+      c.moveTo(drift(age), y);
+      for (let k = 1; k <= 10; k++) {
+        const t = age - k * (0.005 + 0.012 * v);
+        c.lineTo(drift(t), h * (1 - t));
+      }
+      c.stroke();
+      c.beginPath();
+      c.arc(drift(age), y, 1 + v * 3, 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha *= 0.15;
+      c.beginPath();
+      c.arc(drift(age), y, 3 + v * 7, 0, Math.PI * 2);
+      c.fill();
+    }
+  } else if (mode === "Coral") {
     function twig(
       x: number,
       y: number,

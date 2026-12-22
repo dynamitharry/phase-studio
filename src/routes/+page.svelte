@@ -1,6 +1,6 @@
 <script lang="ts">
   import {shiftControls} from "../lib/slider";
-  import {modes as visualModes} from "$lib/visuals";
+  import {visualGroups, modes as visualModes} from "$lib/visuals";
   import {Fullscreen, Shrink} from "lucide-svelte";
   import Themes from "../lib/Themes.svelte";
   import { base } from "$app/paths";
@@ -1039,7 +1039,11 @@
           <button title="Boost bass hits" aria-pressed={beatBoost} class={{chosen:beatBoost}} onclick={toggleBeat}>Beat</button>
         {/if}
         <select aria-label="Visualization" value={analyzer} onchange={(e)=>chooseVisual(e.currentTarget.value)}>
-          {#each visualModes as mode}<option value={mode}>{mode}</option>{/each}
+          {#each visualGroups as group}
+            <optgroup label={group.label}>
+              {#each group.items as mode}<option value={mode}>{mode}</option>{/each}
+            </optgroup>
+          {/each}
         </select>
         {#if fullscreen}
           {#if overlay}

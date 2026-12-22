@@ -97,14 +97,19 @@ export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
     el.dataset.mode === mode &&
     el.dataset.ink === accent &&
     ["Radial", "Terrain", "ASCII", "Waterfall"].includes(mode);
-  if (!keep) {
+  if (el.dataset.mode !== mode || el.dataset.ink !== accent) {
     el.dataset.mode = mode;
     el.dataset.ink = accent;
   }
   const { analyser, bins } = master;
-  if (last < 0 || ctx.currentTime - last >= 0.042) {
+  if (
+    mode !== "Vector" &&
+    mode !== "XY Scope" &&
+    (last < 0 || ctx.currentTime - last >= 0.042)
+  ) {
     analyser.getByteFrequencyData(bins);
-    const frame = new Float32Array(224);
+    const frame =
+      history.length === 36 ? history.pop()! : new Float32Array(224);
     const bin = (i: number) =>
       (30 * 2 ** ((9 * i) / frame.length) * analyser.fftSize) / ctx.sampleRate;
     for (let i = 0; i < frame.length; i++) {
@@ -115,7 +120,7 @@ export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
       frame[i] = v / 255;
     }
     history.unshift(frame);
-    if (history.length > 36) history.pop();
+
     last = ctx.currentTime;
   }
   if (mode === "Fluid") return;

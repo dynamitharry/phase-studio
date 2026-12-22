@@ -1,9 +1,14 @@
+import { vector, lights } from "./light";
 import { aurora } from "./aurora";
 import { motion, resetMotion } from "./motion";
 import { drawInk } from "./ink";
 export const modes = [
   "ASCII",
   "Aurora",
+  "Vector",
+  "Prism",
+  "Loom",
+  "Peak",
   "Blob",
   "Fluid",
   "Particles",
@@ -184,6 +189,16 @@ export function render(
   c.fillStyle = c.strokeStyle = ink;
   c.lineWidth = 1;
   switch (mode) {
+    case "Vector":
+      left.getFloatTimeDomainData(l);
+      right.getFloatTimeDomainData(r);
+      vector(c, w, h, l, r, left.context.sampleRate, audioTime);
+      break;
+    case "Prism":
+    case "Loom":
+    case "Peak":
+      lights(mode, c, w, h, frames);
+      break;
     case "Aurora":
       aurora(c, w, h, frames, audioTime, ink);
       break;

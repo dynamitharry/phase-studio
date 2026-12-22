@@ -115,3 +115,14 @@ Beat is enabled by default for Fluid. A rise in master energy around 28–155 Hz
 Select Aurora in Master output. Three bands of light trace the current master spectrum and its recent history. Bass is on the left and treble on the right.
 
 While typing, Phase limits timeline and visualizer redraws to roughly ten per second. Playback keeps its own Strudel clock. Phase skips hidden lanes in fullscreen. Fluid uses a worker on browsers with compatible offscreen WebGL and only requests one frame at a time. Other browsers try local WebGL. Both paths share GPU resources with the editor.
+
+## Light displays
+
+Choose a display in Master output. Only the selected display draws. Vector and XY Scope skip frequency analysis.
+
+- **Vector** plots left against right with a 3 ms delay on the right and a short phosphor trail. Use XY Scope for stereo width instead.
+- **Prism** reflects the spectrum into twelve facets, with previous frames nested inside.
+- **Loom** weaves recent spectra into crossing threads. Louder frequencies spread farther from the center.
+- **Peak** groups frequencies into segmented columns with falling peak markers.
+
+Prism, Loom and Peak share the existing spectrum history. Switching displays leaves playback untouched.

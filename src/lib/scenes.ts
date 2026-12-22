@@ -49,6 +49,111 @@ void turn(float yaw,float pitch){ P.xz=rot(yaw)*P.xz; P.yz=rot(pitch)*P.yz; }
 `;
 
 export const scenes: Record<string, Scene> = {
+  // A spiral galaxy. Every low note leaves the core as a ring of light and
+  // rolls out through the arms. Now and then a star gives out.
+  Galaxy: {
+    hues: [68, -48],
+    trail: 0.66,
+    glow: 0.12,
+    expose: 1.3,
+    count: 320000,
+    field: `
+vec3 shade(vec2 p){
+  vec2 q=p+vec2(T*.012,-T*.005); float n=fbm(vec3(q*.9,T*.015)),m=fbm(vec3(q*2.1+n*2.,3.));
+  vec3 c=mix(C,A,n)*pow(n*m*2.,3.)*.02*(.5+swell);
+  return c+vec3(.85,.92,1.)*(stars(q,16.)+.55*stars(q+4.,31.)+.3*stars(q+9.,52.))*.75;
+}`,
+    points: `${orbit}
+void place(){
+  float dive=.5-.5*cos(T*.05+.9);
+  turn(T*.03,mix(-1.12,-.3,.5+.5*sin(T*.037+1.9))); P.xy=rot(.32+.12*sin(T*.021))*P.xy;
+  P*=mix(1.,ext().x,.28); P+=vec3(.25*sin(T*.031)*dive,-.1*dive,mix(-.55,1.15,dive)); aperture=6.; focus=mix(0.,.6,dive);
+}
+void shape(float i){
+  vec3 h=h3(i),g=h3(i+11e6); float gauss=(g.x+g.y+g.z-1.5)*1.3;
+  if(i<3600.){ // supernovae: a flash, then a shell that thins as it opens
+    float slot=floor(i/600.),when=T*.17+slot/6.,turnover=floor(when),life=fract(when); vec3 w=h3(slot*31.+turnover*7.+1.);
+    float r=.35+1.2*w.x,a=log(r)*3.1+floor(w.y*2.)*PI-T*.045+.15,z=h.x*2.-1.,b=h.y*TAU;
+    vec3 d=vec3(sqrt(1.-z*z)*vec2(cos(b),sin(b)),z); float grown=.15*(1.-exp(-life*3.5))*(.75+.5*h1(i+4.));
+    P=vec3(cos(a)*r,0,sin(a)*r)+d*grown*(h.z<.5?1.:h.z)*(1.+.18*sin(b*5.+z*7.)); place();
+    K=mix(vec3(1),mix(B,A,h.z*.6),smoothstep(0.,.12,life))*(.13+.45*exp(-life*30.))*pow(1.-life,2.2)*(.4+loud); S=1.35; return;
+  }
+  float kind=h.x,r,a,y,v,spin=-T*.045; vec3 tone; float shine; S=1.15;
+  if(kind<.17){ // bulge
+    r=min(.03/(1.02-pow(h.y,.55))-.028,.95); a=h.z*TAU; float z=g.x*2.-1.,flat_=sqrt(1.-z*z);
+    P=vec3(cos(a+spin)*r*1.2*flat_,r*z*.62,sin(a+spin)*r*flat_); v=hist(.06,r*16.);
+    tone=mix(mix(B,vec3(1.,.8,.55),.6),vec3(1),.5*exp(-r*6.)); shine=(.055+.13*v+.07*kick)*smoothstep(.95,.3,r);
+  } else {
+    r=.16+1.75*pow(h.y,.78); bool arm=kind<.8; float which=floor(h.z*4.),minor=mod(which,2.);
+    a=log(r)*3.1+which*PI*.5+.35*minor; float width=(arm?.26:1.5)*(.55+.4*r)*(1.+.5*minor);
+    float off=arm?(gauss*.62+gauss*gauss*gauss*.5)*width:(g.x*2.-1.)*PI; a+=off/max(r,.25)*(arm?1.:max(r,.25));
+    vec2 flat_=vec2(cos(a),sin(a))*r; float clump=fbm(vec3(flat_*4.2,1.)),lane=smoothstep(.36,.6,fbm(vec3(flat_*7.+3.,5.)));
+    a+=spin; y=(h1(i+21.)+h1(i+22.)+h1(i+23.)-1.5)*.085*(1.+r*.5)+.035*sin(a*2.+r*3.)*r; P=vec3(cos(a)*r,y,sin(a)*r);
+    float ring=hist(.05+.05*g.z,r*24.),own=hist(.2+.75*h1(i+5.),r*24.); v=ring*ring;
+    tone=mix(mix(mix(B,vec3(1),.35),A,smoothstep(.15,.75,r)),C,smoothstep(.7,1.75,r)*.85);
+    shine=(arm?.07:.016)*(.12+2.2*clump*lane)+(arm?.3:.05)*v*(.12+1.3*clump*lane)+.07*own*own;
+    shine*=smoothstep(1.95,1.35,r);
+    if(arm&&g.z>.955&&clump>.4){ // nurseries: broad, soft and coloured
+      S=11.+16.*h1(i+3.); shine=.0022*(.2+1.2*lane)*(1.+2.5*v); tone=mix(B,A,h1(i+8.)); }
+    else if(h1(i+2.)>.992){ shine*=9.; tone=mix(tone,vec3(1),.55); S=1.5; }
+  }
+  place(); K=tone*shine*(.45+.8*loud);
+}`,
+  },
+
+  // A black hole. Each ray is bent step by step by the Schwarzschild geodesic,
+  // so the far side of the disc really does appear above and below the shadow.
+  Singularity: {
+    hues: [48, -62],
+    trail: 0.62,
+    glow: 0.07,
+    expose: 0.95,
+    scale: 0.7,
+    field: `
+float swirl(float r,float a,float t){
+  // Inner gas orbits faster. Two staggered phases hide the endless winding.
+  float w=2.6/pow(r,1.5),s=0.;
+  for(int i=0;i<2;i++){ float ph=fract(t*.045+float(i)*.5),b=a+w*(ph-.5)*22.+t*.05; vec2 d=vec2(cos(b),sin(b));
+    float n=noise(vec3(d*2.6,r*2.1+float(i)*9.))*.6+noise(vec3(d*6.5,r*6.+float(i)*5.))*.4; n=mix(n,noise(vec3(d*3.,r*17.)),.38);
+    s+=n*(1.-abs(ph*2.-1.)); }
+  return s;
+}
+vec3 heavens(vec3 d){
+  vec3 c=vec3(0); float n=fbm(d*2.4+vec3(0,T*.01,0)),m=fbm(d*4.8+n*2.);
+  c+=mix(C,A,n)*pow(n*m*2.2,3.)*.075*(.5+swell);
+  for(int i=0;i<2;i++){ float k=i==0?34.:71.; vec3 g=d*k,q=floor(g); float r=hash(q+float(i)*17.);
+    if(r>.975){ vec3 o=vec3(hash(q+1.),hash(q+2.),hash(q+3.))*.6+.2; float e=length(g-q-o); c+=mix(vec3(1),mix(A,C,o.x),.4)*exp(-e*e*60.)*(r-.975)*40.*(i==0?1.2:.6); } }
+  return c;
+}
+vec3 shade(vec2 p){
+  float yaw=T*.022,lift=.16+.13*sin(T*.045),far=14.5-2.*sin(T*.033)-.5*swell; p=rot(-.2+.1*sin(T*.029))*p;
+  vec3 x=vec3(0,sin(lift),-cos(lift))*far,f=-normalize(x),r_=normalize(cross(vec3(0,1,0),f)),u=cross(f,r_);
+  vec3 d=normalize(f*1.62+r_*p.x+u*p.y),light=vec3(0); float pass_=1.,near=99.; bool lost=false;
+  vec3 am=cross(x,d); float h2=dot(am,am);
+  for(int i=0;i<150;i++){
+    float r2=dot(x,x),r=sqrt(r2); near=min(near,r); if(r<1.02){ lost=true; break; } if(r>17.&&dot(x,d)>0.) break;
+    float ds=clamp((r-.9)*.13,.03,1.1); d-=1.5*h2*x/(r2*r2*r)*ds; vec3 n=x+d*ds;
+    if(n.y*x.y<0.){
+      vec3 q=mix(x,n,x.y/(x.y-n.y)); float R=length(q.xz);
+      if(R>2.5&&R<13.){
+        float a=atan(q.z,q.x),g=swirl(R,a+yaw,T),e=(R-2.6)/10.4;
+        float beat_=hist(.05,e*30.),tone=hist(clamp(.12+e*.8,0.,1.),e*14.);
+        float body=smoothstep(2.5,3.1,R)*smoothstep(13.,6.,R)*pow(3./R,2.1);
+        // Gas moving towards us is brighter. The effect is softened for beauty.
+        vec3 way=normalize(vec3(-q.z,0,q.x)); float dop=pow(1.+.52*dot(way,-normalize(d))/sqrt(R*.45),3.);
+        float heat=body*(.04+3.*g*g*g*g)*(.45+.9*loud+1.7*beat_*beat_+.9*tone*tone+.5*kick*exp(-e*6.))*dop;
+        vec3 hue=mix(mix(vec3(1.,.93,.84),mix(B,vec3(1),.15),smoothstep(0.,.13,e)),mix(A,C,smoothstep(.25,.75,e)),smoothstep(.08,.4,e));
+        light+=pass_*hue*heat*2.7; pass_*=1.-.72*smoothstep(0.,.5,body*g*1.6);
+      }
+    }
+    x=n;
+  }
+  if(!lost) light+=pass_*heavens(normalize(vec3(rot(yaw)*d.xz,d.y).xzy));
+  light+=mix(B,vec3(1),.4)*exp(-pow((near-1.52)*9.,2.))*.12*(.4+loud+kick)*(lost?0.:1.);
+  return light;
+}`,
+  },
+
   // A murmuration: one soft body folded through itself by slow waves.
   Flock: {
     hues: [55, -40],

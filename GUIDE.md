@@ -98,7 +98,7 @@ ASCII is the starting visual for a fresh browser. Existing choices stay in place
 
 ## Cinema · 2026-12-22
 
-Nineteen displays are rendered as light through a shared WebGL 2 lens: Aurora, Blob, Ink, Particles, Prism, Loom, Radial, Terrain, Sonar and everything under Organic. `src/lib/scenes.ts` holds one short GLSL scene per display. `src/lib/cinema.ts` follows the music and adds light trails, depth of field, bloom, a film curve and fine grain.
+Twenty-one displays are rendered as light through a shared WebGL 2 lens: Galaxy, Singularity, Aurora, Blob, Ink, Particles, Prism, Loom, Radial, Terrain, Sonar and everything under Organic. `src/lib/scenes.ts` holds one short GLSL scene per display. `src/lib/cinema.ts` follows the music and adds light trails, depth of field, bloom, a film curve and fine grain.
 
 Each frequency band is measured against its own recent floor and ceiling, so quiet and loud mixes both use the full range. Bass onsets swell softly instead of flashing. Long passages steer slow changes such as how far Bloom opens. Motion follows the audio clock, freezes on pause and settles to rest in silence.
 
@@ -143,7 +143,9 @@ Prism, Loom and Peak share the existing spectrum history. Switching displays lea
 
 **Coral** grows branching fans from the bottom of the display. **Medusa** traces three drifting jellyfish whose filaments respond to separate frequency bands. The OUT meter has a dedicated column in normal and expanded views. Fullscreen keeps the entire canvas available.
 
-The visualization selector groups displays under Organic, Motion, LCD, Geometry and Analysis. Organic includes Fern (unfurling fronds), Bloom (spiral petals) and Spores (floating seeds). Their growth follows master spectrum energy and pauses with the audio clock.
+**Galaxy** drifts above and through a spiral of 320,000 points. Low notes leave the core as rings of light that roll out along the arms, and supernovae open at intervals. **Singularity** bends each ray of light around a black hole, so the far side of its disc appears above and below the shadow. Bass travels outward through the gas, and the side turning towards you shines brighter. The camera path in both takes a few minutes. Without WebGL 2 they fall back to simple line drawings.
+
+The visualization selector groups displays under Cosmos, Organic, Motion, LCD, Geometry and Analysis. Organic includes Fern (unfurling fronds), Bloom (spiral petals) and Spores (floating seeds). Their growth follows master spectrum energy and pauses with the audio clock.
 
 **Hyphae** connects neighboring nodes with growing threads. **Nautilus** draws curved chambers along a rotating logarithmic spiral. **Flock** moves 1,536 points in twisting streams that split and rejoin. Bass affects separation while upper bands brighten the swarm. All three use the shared Organic band levels and audio-driven motion.
 

@@ -228,11 +228,13 @@ export function arrangeDemo() {
 // Live → + Slider → Part 2 › Voice 2 → Pan
 
 Journey: arrange(
+  // Intro
   [2, stack(
     s("sbd*4").gain(.65),
     note("d3 a3 f3 e3").s("triangle").gain(.28)
   )],
 
+  // Drive
   [4, stack(
     s("sbd*4").gain(.65),
     note("d2 ~ d2 f2 a1 c2 ~ a1")
@@ -243,6 +245,7 @@ Journey: arrange(
       .decay(.04).sustain(0).gain(.12)
   )],
 
+  // Outro
   [2, stack(
     note("[d3,f3,a3] [c3,e3,g3]")
       .s("triangle").gain(.2).release(.4),

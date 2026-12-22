@@ -69,3 +69,9 @@ Use the palette button in the header to choose Midnight, Lagoon, Ember, Glacier 
 Open Arrange Lab and press Play. Journey repeats three stacks lasting 2, 4 and 2 cycles. Choose Live → + Slider, then pick Journey for every section, Part 2 for the middle four cycles, or Part 2 › Voice 2 for just its bass. Select Pan and Add slider. Move the knob while the middle part plays. Outside that part you can set the position for its next entrance.
 
 The picker finds direct JavaScript calls, including inline stack voices and literal arrange pairs. Definitions of named stacks can affect every use. Computed sections and custom helpers may require manual edits. A new parameter can override an earlier value for the same control. Resonance requires an active low-pass filter. The mixer follows top-level labels, so Journey shares one lane.
+
+## Arrange view · 2026-12-22
+
+Open Arrange Lab. A strip above the timeline shows the entire form. Select a section before Play to start there, or during playback to queue a jump at the next cycle beyond audio lookahead. Loop repeats the active section from its beginning. Choose another section to move the loop. Release Loop to continue, or Stop to reset. While paused, queued changes take effect after resuming. These transport actions affect the whole composition and leave the code unchanged.
+
+Use a top-level `arrange([2, intro], [4, verse], [2, outro])` with positive integer cycle counts. The strip takes names from identifiers or a standalone // comment immediately above a pair. It falls back to Part 1, Part 2 and so on. The overview spans the form independently of timeline zoom. Computed durations, nested arrangements, time transformations around arrange and conflicting section lengths across tracks are outside the supported view. Strudel still plays the code.

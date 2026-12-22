@@ -30,6 +30,7 @@ const bundle = await build({
     contents: [
       "engine",
       "slider",
+      "arrangement",
       "library",
       "projects",
       "evaluate",
@@ -197,4 +198,30 @@ for (const cycle of [0, 1, 2, 5, 6, 7, 8, 10]) {
     assert.equal(h.value.pan, h.value.s === "sawtooth" ? 0.75 : undefined);
 }
 console.log("PASS arrangement timing and scoped slider");
+const sections = api.arrangement(song.code);
+assert.deepEqual(
+  sections.map((s) => s.start),
+  [0, 2, 6],
+);
+assert.deepEqual(api.arrangement('a: arrange([foo, s("hh")])'), []);
+const loopMove = { at: 3, from: 2, loop: sections[1] };
+const looped = api.transportPattern(arr.pattern, loopMove);
+const jumped = api.transportPattern(arr.pattern, {
+  at: 1,
+  from: 6,
+  loop: null,
+});
+assert.equal(api.position(7, loopMove), 2);
+const staged = api.stage(arr.pattern, looped, 3);
+for (const c of [3, 6, 7, 10, 11]) {
+  const hits = staged.queryArc(c, c + 1);
+  assert.ok(
+    hits.some(
+      (h) => h.value.s === "sawtooth" && h.context.phaseId === "track:Journey",
+    ),
+  );
+  assert.ok(hits.every((h) => h.value.s !== "triangle"));
+}
+assert.ok(jumped.queryArc(1, 2).some((h) => h.value.s === "triangle"));
+console.log("PASS arrangement jump, sections and ribbon loop");
 process.exit();

@@ -62,6 +62,8 @@
   import { cancelPreview, registerLibrary } from "$lib/library";
   import Rack from "$lib/Rack.svelte";
   import { record } from "$lib/recorder";
+  import Arrange from "$lib/Arrange.svelte";
+  import {arrangement,beginning,position,transportPattern,type Position,type Part} from "$lib/arrangement";
   import { stage, type Dial } from "$lib/performance";
   import { midi, disconnect } from "$lib/midi.svelte";
   import type { Scene } from "$lib/projects";
@@ -121,6 +123,35 @@
       ed.dispatch({ changes: { from, to: from + insert.length, insert: "" } });
     }
   }
+  let active = $state("");
+  let sourcePattern:any;
+  let move=$state.raw<Position>(beginning);
+  let parts=$derived(arrangement(active));
+  let total=$derived(parts.reduce((sum,part)=>sum+part.length,0));
+  const localCycle=(cycle:number)=>total?position(cycle,move)%total:cycle;
+
+  function navigate(part:Part, toggleLoop=false){
+    if(pending||busy||!sourcePattern)return;
+    const running=clock.status!=="Stopped";
+    const at=running?Math.floor(repl.scheduler.lastEnd)+1:0;
+    const release=toggleLoop&&move.loop;
+    const next:Position={at,from:release&&running?position(at-1,move)+1:part.start,
+      loop:release?null:(toggleLoop||move.loop?part:null)};
+    const target=transportPattern(sourcePattern,next);
+    const commit=()=>{
+      move=next;
+      pattern=target;
+      repl.scheduler.pattern=target;
+      cache="";
+      queued="";
+      pending=undefined;
+    };
+    if(!running){commit();return;}
+    repl.scheduler.pattern=stage(pattern,target,at);
+    pending={at,commit};
+    queued=(release?"Release loop":(next.loop?"Loop ":"Jump ")+part.name)+" · next cycle";
+  }
+
   async function launch(scene: Scene) {
     if (busy || pending) return;
     if (dirty && !confirm("Discard unapplied edits and launch this scene?"))
@@ -143,6 +174,8 @@
           p.bpm = next.bpm;
           p.master = next.master;
         }
+        move=beginning;
+        sourcePattern=result.pattern;
         pattern = result.pattern;
         tracks = result.tracks;
         dials = result.dials;
@@ -200,7 +233,6 @@
   let ready = $state(false),
     busy = $state(false),
     error = $state(""),
-    active = $state(""),
     saved = $state("Loading");
   let tracks = $state.raw<Track[]>([]),
     pattern: any,
@@ -238,7 +270,7 @@
     tick();
     if (capture) duration = capture.seconds;
     if (pending && clock.cycle >= pending.at) pending.commit();
-    start = Math.floor(clock.cycle / p.zoom) * p.zoom;
+    start = move.at + Math.floor((clock.cycle-move.at) / p.zoom) * p.zoom;
     const key = [start, p.zoom, repl.scheduler.cps].join("/");
     if (pattern && key !== cache) {
       cache = key;
@@ -281,7 +313,11 @@
       const result = await evaluate(p, bank);
       dials = result.dials;
       activeScene = "";
-      pattern = result.pattern;
+      const updated=arrangement(code);
+      if(!updated.length || updated.length!==parts.length || updated.some((part,i)=>part.length!==parts[i].length))move=beginning;
+      sourcePattern=result.pattern;
+      pattern=transportPattern(sourcePattern,move);
+      repl.scheduler.pattern=pattern;
       tracks = result.tracks;
       active = code;
       connect(tracks);
@@ -305,6 +341,9 @@
     }
     cancelPreview();
     stop();
+    move=beginning;
+    if(sourcePattern)repl.scheduler.pattern=pattern=sourcePattern;
+    cache="";
     connect([]);
     reset();
     connect(tracks);
@@ -340,6 +379,7 @@
     midi.learn = "";
     menu = "";
     db.id = next.id;
+    sourcePattern=null;
     pattern = null;
     active = "";
     tracks = [];
@@ -664,7 +704,7 @@
     </span>
   </div>
   <div class="cycle flex items-center gap-2">
-    <small>Cycle</small>{pad(clock.cycle + 1)}
+    <small>Cycle</small>{pad(localCycle(clock.cycle) + 1)}
   </div>
   <div class="grow"></div>
   <button
@@ -822,6 +862,10 @@
           <Plus />
         </button>
       </div>
+      {#if parts.length}
+        <Arrange {parts} cycle={localCycle(clock.cycle)} loop={move.loop}
+          locked={busy || !!queued} jump={(part)=>navigate(part)} toggle={(part)=>navigate(part,true)} />
+      {/if}
       <div
         class="lanes"
         bind:this={lanes}
@@ -834,7 +878,7 @@
           <small class="head">Tracks</small>
           <div class="gridbg flex grow relative">
             {#each Array(p.zoom) as _, i}<span class="flex-1">
-                {start + i + 1}
+                {localCycle(start + i) + 1}
               </span>{/each}
           </div>
         </div>

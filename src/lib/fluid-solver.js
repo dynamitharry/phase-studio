@@ -552,10 +552,70 @@ export function createSolver(canvas) {
     baseVertexShader,
     compileShader(gl.FRAGMENT_SHADER, displayShaderSource, ["SHADING"]),
   );
+  // Reproject around the centre with uniform scale instead of stretching
+  // the existing dye and velocity fields to a different aspect ratio.
+  const transfer = new Program(
+    baseVertexShader,
+    compileShader(
+      gl.FRAGMENT_SHADER,
+      `
+    precision highp float;
+    precision highp sampler2D;
+    varying vec2 vUv;
+    uniform sampler2D source;
+    uniform vec2 crop;
+    uniform float gain;
+    void main () {
+      vec2 uv = (vUv - 0.5) * crop + 0.5;
+      if (any(lessThan(uv,vec2(0.0))) || any(greaterThan(uv,vec2(1.0)))) {
+        gl_FragColor = vec4(0.0);
+        return;
+      }
+      gl_FragColor = texture2D(source, uv) * gain;
+    }
+  `,
+    ),
+  );
+
+  function migrate(old, next, isVelocity) {
+    const scale =
+      Math.min(next.width, next.height) / Math.min(old.width, old.height);
+    transfer.bind();
+    gl.uniform2f(
+      transfer.uniforms.crop,
+      next.width / (old.width * scale),
+      next.height / (old.height * scale),
+    );
+    gl.uniform1f(transfer.uniforms.gain, isVelocity ? scale : 1);
+    gl.uniform1i(transfer.uniforms.source, old.read.attach(0));
+    blit(next.read);
+  }
+
   function initFramebuffers() {
     let simRes = getResolution(config.SIM_RESOLUTION);
     let dyeRes = getResolution(config.DYE_RESOLUTION);
 
+    if (
+      velocity?.width === simRes.width &&
+      velocity.height === simRes.height &&
+      dye.width === dyeRes.width &&
+      dye.height === dyeRes.height
+    )
+      return;
+    const oldDye = dye,
+      oldVelocity = velocity;
+    const retired = dye
+      ? [
+          dye.read,
+          dye.write,
+          velocity.read,
+          velocity.write,
+          pressure.read,
+          pressure.write,
+          divergence,
+          curl,
+        ]
+      : [];
     const texType = ext.halfFloatTexType;
     const rgba = ext.formatRGBA;
     const rg = ext.formatRG;
@@ -602,6 +662,14 @@ export function createSolver(canvas) {
       texType,
       gl.NEAREST,
     );
+    if (oldDye) {
+      migrate(oldDye, dye, false);
+      migrate(oldVelocity, velocity, true);
+      for (const target of retired) {
+        gl.deleteFramebuffer(target.fbo);
+        gl.deleteTexture(target.texture);
+      }
+    }
   }
   function createFBO(w, h, internalFormat, format, type, param) {
     gl.activeTexture(gl.TEXTURE0);
@@ -834,6 +902,7 @@ export function createSolver(canvas) {
   initFramebuffers();
   return {
     splat,
+    resize: initFramebuffers,
     advance(dt) {
       if (dt > 0) step(dt);
       display.bind();

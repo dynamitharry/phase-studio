@@ -50,7 +50,8 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
           canvas.width = width;
           canvas.height = height;
         }
-        solver ??= createSolver(canvas);
+        if (!solver) solver = createSolver(canvas);
+        else if (resized) solver.resize();
         const dt = last < 0 ? 0 : Math.min(0.04, Math.max(0, time - last));
         if (!dt && !point && !resized && last >= 0) return;
         last = time;

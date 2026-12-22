@@ -9,6 +9,7 @@ import { aurora } from "./aurora";
 import { motion, resetMotion } from "./motion";
 import { drawInk } from "./ink";
 export const visualGroups = [
+  { label: "Cosmos", items: ["Galaxy", "Singularity"] },
   {
     label: "Organic",
     items: [
@@ -210,6 +211,13 @@ export function render(
   c.fillStyle = c.strokeStyle = ink;
   c.lineWidth = 1;
   switch (mode) {
+    // Line versions of the Cosmos scenes, for browsers without WebGL 2.
+    case "Galaxy":
+      garden("Nautilus", c, w, h, frames[0], audioTime);
+      break;
+    case "Singularity":
+      radial(c, w, h, frames[0]);
+      break;
     case "Receipt":
       receipt(c, w, h, frames);
       break;
@@ -280,5 +288,5 @@ export function render(
       break;
   }
   c.restore();
-  if (visualGroups[0].items.includes(mode)) patina(c, w, h, mode === "Rhizome");
+  if (visualGroups[1].items.includes(mode)) patina(c, w, h, mode === "Rhizome");
 }

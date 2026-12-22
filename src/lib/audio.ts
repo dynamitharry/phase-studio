@@ -1,4 +1,5 @@
 import { render, stereo } from "./visuals";
+import { cinema, cinematic } from "./cinema";
 import { output, ctx } from "./engine";
 import type { Project } from "./projects";
 import type { Track } from "./tracks";
@@ -124,6 +125,24 @@ export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
     last = ctx.currentTime;
   }
   if (mode === "Fluid") return;
+  if (cinematic(mode)) {
+    const d = devicePixelRatio;
+    const width = Math.round(el.clientWidth * d),
+      height = Math.round(el.clientHeight * d);
+    if (!width || !height) return;
+    if (el.width !== width || el.height !== height) {
+      el.width = width;
+      el.height = height;
+    }
+    const time = ctx.currentTime;
+    const sketch = (pen: CanvasRenderingContext2D, w: number, h: number) => {
+      // The plate is in device pixels. Keep strokes at their CSS weight.
+      pen.scale(d, d);
+      render(mode, pen, w / d, h / d, history, last, time, accent);
+    };
+    if (cinema(el.getContext("2d")!, mode, history[0], time, accent, sketch))
+      return;
+  }
   const { w, h, c } = canvas(el, keep);
   if (!w || !h) return;
   // Keep the entire spectrum visible. Depth shifts the middle bands

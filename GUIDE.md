@@ -62,7 +62,7 @@ Open Night Signals, press Play and select Perform. Its four scene pads demonstra
 
 Open Stack Lab and press Play. In Live, select + Slider → Layers → Cutoff → Add slider. In this example the final expression is Layers, so both voices share one cutoff control. The kick has its own lane. Return to Live and drag the cutoff vertically. In Scenes, compare Dry, Both and Bass only. The last scene puts the filter inside the first argument of stack. Use separate labels for separate mixer lanes.
 
-Use the palette button in the header to choose Midnight, Lagoon, Ember, Glacier or Graphite. This browser remembers the choice across projects. Track colors stay consistent.
+Use the palette button in the header to choose Midnight, Lagoon, Ember, Glacier, Graphite or Terminal. This browser remembers the choice across projects. Track colors stay consistent.
 
 ## Arrange Lab · 2026-12-22
 
@@ -75,3 +75,7 @@ The picker finds direct JavaScript calls, including inline stack voices and lite
 Open Arrange Lab. A strip above the timeline shows the entire form. Select a section before Play to start there, or during playback to queue a jump at the next cycle beyond audio lookahead. Loop repeats the active section from its beginning. Choose another section to move the loop. Release Loop to continue, or Stop to reset. While paused, queued changes take effect after resuming. These transport actions affect the whole composition and leave the code unchanged.
 
 Use a top-level `arrange([2, intro], [4, verse], [2, outro])` with positive integer cycle counts. The strip takes names from identifiers or a standalone // comment immediately above a pair. It falls back to Part 1, Part 2 and so on. The overview spans the form independently of timeline zoom. Computed durations, nested arrangements, time transformations around arrange and conflicting section lengths across tracks are outside the supported view. Strudel still plays the code.
+
+## Terminal · 2026-12-22
+
+Select Terminal from the palette to use a monospace interface with sharp corners and lime accents. The waterfall in all themes now draws finer lines across the full width of the monitor. The newest frame uses the logarithmic frequency scale shown below it. Older frames recede in perspective while retaining both ends of the spectrum.

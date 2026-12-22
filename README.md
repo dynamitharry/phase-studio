@@ -47,6 +47,15 @@ Each of these three pieces has four playable scenes and uses built-in synths, so
 
 **Keep a take.** Press **REC**, play through the scenes, stop recording and download **WAV**. Save a scene snapshot before switching if you want to recall your edits later.
 
+<details>
+<summary>Explore Terminal · a stripped-down monospace theme</summary>
+
+Choose **Themes → Terminal** from the palette in the header. Your choice stays in this browser.
+
+![Terminal theme with live FFT waterfall and five tracks](docs/terminal.png)
+
+</details>
+
 ## At the keyboard
 
 | Action | Shortcut |

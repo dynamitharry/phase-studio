@@ -4,6 +4,7 @@
   let {open,toggle}:{open:boolean;toggle:()=>void}=$props();
   const themes = [
     ["Midnight","#08090c","#0a0b10","#262730","#b69aff"],
+    ["Terminal","#030403","#080a08","#2b302a","#b6ff58"],
     ["Lagoon","#041416","#092124","#234447","#54e2c2"],
     ["Ember","#180f0d","#241815","#49322b","#ffb175"],
     ["Glacier","#071121","#101e34","#2a415f","#84cbff"],

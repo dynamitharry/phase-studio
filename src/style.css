@@ -761,6 +761,9 @@ kbd {
   border-top: 4px solid #6be4bf;
 }
 .output-meter .db {
+  padding: 2px 4px;
+  color: #c9cbd0;
+  background: var(--surface);
   white-space: nowrap;
 }
 .monitor.enlarged {
@@ -967,4 +970,148 @@ kbd {
   --raised: #1c1d24;
   --tint: #282236;
 }
-.cm-editor .cm-content { caret-color: var(--accent); }
+.cm-editor .cm-content {
+  caret-color: var(--accent);
+}
+
+/* Terminal */
+:root[data-theme="Terminal"] {
+  --surface: #0c0f0b;
+  --raised: #161a14;
+  --sub: #a0aa99;
+  --tint: #1b2612;
+  font-family: var(--mono);
+  color: #e3e9df;
+  & :is(button, input, select, strong, .brand) {
+    font-family: var(--mono);
+  }
+  &
+    :is(
+      .panel,
+      .bar,
+      .menu,
+      .help,
+      .tempo,
+      .badge,
+      .rack button,
+      button,
+      select,
+      .library,
+      .track,
+      aside,
+      .picker
+    ) {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  & :is(header, .bar, .analyzer-head, .monitor.panel, .trace, .code) {
+    background: var(--panel);
+  }
+  & header {
+    border-color: var(--line);
+  }
+  & .brand {
+    color: var(--accent);
+    text-transform: lowercase;
+    letter-spacing: -1px;
+    font-size: 21px;
+    gap: 4px;
+  }
+  & .brand svg {
+    display: none;
+  }
+  & .brand::before {
+    content: ">";
+  }
+  & .brand::after {
+    content: "_";
+  }
+  & button {
+    color: #c2cbbd;
+    font-size: 12px;
+  }
+  &
+    :is(
+      button:hover,
+      button.selected,
+      button.chosen,
+      .menu button[aria-pressed="true"]
+    ) {
+    background: var(--tint);
+    color: var(--accent);
+  }
+  &
+    :is(
+      .bar strong,
+      .analyzer-head strong,
+      .rack strong,
+      .transport button,
+      .liblink,
+      .bar .tabs button,
+      .analyzer-head button
+    ) {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 500;
+    font-size: 11px;
+  }
+  &
+    :is(
+      .boxed,
+      .bordered,
+      .badge,
+      .tempo,
+      .divider,
+      .panel,
+      .head,
+      .bar,
+      .brand
+    ) {
+    border-color: var(--line);
+  }
+  & :is(.badge, .bar button.mode) {
+    background: transparent;
+  }
+  & .bar .tabs button.selected {
+    background: none;
+    color: var(--accent);
+    box-shadow: inset 0 -1px var(--accent);
+  }
+  & .play {
+    color: #080a06;
+    background: var(--accent);
+    font-weight: bold;
+  }
+  & :is(.time, .changed, .save svg, .analyzer-head button.chosen, footer a) {
+    color: var(--accent);
+  }
+  & .output-meter {
+    background: linear-gradient(90deg, transparent, #080a08dc 50%, transparent);
+  }
+  & .output-meter .meter div {
+    background: #dfead8;
+    border-color: var(--accent);
+  }
+  & .cm-editor .cm-activeLine {
+    background: #b6ff5809;
+  }
+  & .cm-editor .cm-activeLineGutter {
+    color: var(--accent);
+    background: transparent;
+  }
+  & .cm-editor .cm-cursor {
+    border-color: var(--accent);
+  }
+  & .cm-editor .cm-gutters {
+    color: #767f70;
+  }
+  & .cm-editor .cm-content {
+    color: #e2ecdc;
+  }
+  & .right {
+    gap: 8px;
+  }
+  & .monitor.enlarged {
+    box-shadow: 0 0 0 100vmax #000c;
+  }
+}

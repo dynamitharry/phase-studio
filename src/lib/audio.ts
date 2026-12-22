@@ -91,23 +91,25 @@ export function waterfall(el: HTMLCanvasElement) {
     if (history.length > 36) history.pop();
     last = ctx.currentTime;
   }
-  const width = w * 0.9;
-  const left = w * 0.16;
-  const point = (u: number, z: number) => [
-    left + width * (u + 0.5 * z - 0.22),
-    h * (0.49 + 0.44 * u - 0.48 * z),
-  ];
+  // Keep the entire spectrum visible. Depth shifts the middle bands
+  // while both ends stay anchored to the edges of the canvas.
+  const point = (u: number, z: number) => {
+    const x = u + 0.84 * z * u * (1 - u);
+    return [w * x, h * (0.56 + 0.32 * x - (0.27 + 0.17 * x) * z)];
+  };
+  const terminal = document.documentElement.dataset.theme === "Terminal";
+  const ink = terminal ? "199,255,124" : "233,233,241";
   c.lineJoin = "round";
   for (let j = history.length - 1; j >= 0; j--) {
     const frame = history[j],
       z = j / 35;
     c.beginPath();
     frame.forEach((v, i) => {
-      const [x, y] = point(i / frame.length, z);
+      const [x, y] = point(i / (frame.length - 1), z);
       c.lineTo(x, y - v * h * 0.28);
     });
-    c.strokeStyle = "rgba(233,233,241," + (0.045 + 0.91 * (1 - z) ** 2) + ")";
-    c.lineWidth = (0.88 + 0.68 * (1 - z)) * (h < 170 ? 0.78 : 1);
+    c.strokeStyle = "rgba(" + ink + "," + (0.09 + 0.88 * (1 - z) ** 1.65) + ")";
+    c.lineWidth = (0.48 + 0.34 * (1 - z)) * (h < 170 ? 0.9 : 1);
     c.stroke();
   }
   c.font = "11px monospace";
@@ -121,6 +123,6 @@ export function waterfall(el: HTMLCanvasElement) {
     const [x, y] = point(Math.log2(hz / 30) / 9, 0);
     c.fillStyle = "#95949f";
     c.fillRect(x, y + 5, 1, 5);
-    c.fillText(label, x, y + Math.min(22, h * 0.14));
+    c.fillText(label, x, y + Math.min(22, h * 0.16));
   }
 }

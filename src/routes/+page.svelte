@@ -301,7 +301,7 @@
       dirty ? [] : notes.filter((n) => n.start <= pos && pos < n.end),
       tracks,
     );
-    peak = wave(scope, "#b49aff");
+    peak = wave(scope, document.documentElement.dataset.theme === "Terminal" ? "#b6ff58" : "#b49aff");
     waterfall(fft);
   }
   async function apply() {

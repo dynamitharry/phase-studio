@@ -1,3 +1,4 @@
+import { render, stereo } from "./visuals";
 import { output, ctx } from "./engine";
 import type { Project } from "./projects";
 import type { Track } from "./tracks";
@@ -20,6 +21,7 @@ export function connect(tracks: Track[]) {
     history.length = 0;
     last = -1;
     master = tap(output.output.destinationGain);
+    stereo(master.node);
     master.analyser.smoothingTimeConstant = 0.48;
   }
   for (const t of channels.values()) {
@@ -39,7 +41,7 @@ export function mix(p: Project, tracks: Track[]) {
   }
   master.node.gain.value = p.master / 100;
 }
-export function canvas(el: HTMLCanvasElement) {
+export function canvas(el: HTMLCanvasElement, persistence = false) {
   const w = el.clientWidth,
     h = el.clientHeight,
     d = devicePixelRatio;
@@ -49,13 +51,19 @@ export function canvas(el: HTMLCanvasElement) {
   }
   const c = el.getContext("2d")!;
   c.setTransform(d, 0, 0, d, 0, 0);
-  c.clearRect(0, 0, w, h);
+  if (persistence && document.documentElement.hasAttribute("data-crt")) {
+    c.save();
+    c.globalCompositeOperation = "destination-out";
+    c.fillStyle = "rgba(0,0,0,.78)";
+    c.fillRect(0, 0, w, h);
+    c.restore();
+  } else c.clearRect(0, 0, w, h);
   return { w, h, c };
 }
 export function wave(el: HTMLCanvasElement, color: string, id?: string) {
   const a = id ? channels.get(id) : master;
   if (!a) return 0;
-  const { w, h, c } = canvas(el);
+  const { w, h, c } = canvas(el, !id);
   a.analyser.getFloatTimeDomainData(a.time);
   let peak = 0;
   c.strokeStyle = color;
@@ -71,8 +79,16 @@ export function wave(el: HTMLCanvasElement, color: string, id?: string) {
 // Each ridge is a past FFT frame, oldest at the back. Log-spaced bands.
 const history: Float32Array[] = [];
 let last = -1;
-export function waterfall(el: HTMLCanvasElement) {
-  const { w, h, c } = canvas(el);
+export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
+  const keep =
+    el.dataset.mode === mode &&
+    el.dataset.ink === accent &&
+    ["Radial", "Terrain", "ASCII", "Waterfall"].includes(mode);
+  if (!keep) {
+    el.dataset.mode = mode;
+    el.dataset.ink = accent;
+  }
+  const { w, h, c } = canvas(el, keep);
   if (!w || !h || !master) return;
   const { analyser, bins } = master;
   if (last < 0 || ctx.currentTime - last >= 0.042) {
@@ -97,8 +113,15 @@ export function waterfall(el: HTMLCanvasElement) {
     const x = u + 0.84 * z * u * (1 - u);
     return [w * x, h * (0.56 + 0.32 * x - (0.27 + 0.17 * x) * z)];
   };
-  const terminal = document.documentElement.dataset.theme === "Terminal";
-  const ink = terminal ? "199,255,124" : "233,233,241";
+  if (mode !== "Waterfall") {
+    if (mode !== "Waveform")
+      render(mode, c, w, h, history, last, ctx.currentTime, accent);
+    return;
+  }
+  c.save();
+  c.strokeStyle = document.documentElement.dataset.terminal
+    ? accent
+    : "#e9e9f1";
   c.lineJoin = "round";
   for (let j = history.length - 1; j >= 0; j--) {
     const frame = history[j],
@@ -108,10 +131,11 @@ export function waterfall(el: HTMLCanvasElement) {
       const [x, y] = point(i / (frame.length - 1), z);
       c.lineTo(x, y - v * h * 0.28);
     });
-    c.strokeStyle = "rgba(" + ink + "," + (0.09 + 0.88 * (1 - z) ** 1.65) + ")";
+    c.globalAlpha = 0.09 + 0.88 * (1 - z) ** 1.65;
     c.lineWidth = (0.48 + 0.34 * (1 - z)) * (h < 170 ? 0.9 : 1);
     c.stroke();
   }
+  c.restore();
   c.font = "11px monospace";
   c.textAlign = "center";
   for (const [hz, label] of [

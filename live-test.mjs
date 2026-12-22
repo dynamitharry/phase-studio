@@ -224,4 +224,7 @@ for (const c of [3, 6, 7, 10, 11]) {
 }
 assert.ok(jumped.queryArc(1, 2).some((h) => h.value.s === "triangle"));
 console.log("PASS arrangement jump, sections and ribbon loop");
+const stereoLab = await api.evaluate(api.stereoDemo());
+assert.equal(stereoLab.dials.length, 2);
+assert.ok(stereoLab.pattern.queryArc(0, 1).some((h) => h.value.pan === 0.92));
 process.exit();

@@ -79,3 +79,11 @@ Use a top-level `arrange([2, intro], [4, verse], [2, outro])` with positive inte
 ## Terminal · 2026-12-22
 
 Select Terminal from the palette to use a monospace interface with sharp corners and lime accents. The waterfall in all themes now draws finer lines across the full width of the monitor. The newest frame uses the logarithmic frequency scale shown below it. Older frames recede in perspective while retaining both ends of the spectrum.
+
+## Live visuals · 2026-12-22
+
+Open Stereo Lab, play and select XY Scope under Master output. Horizontal motion is the difference of the two channels and vertical motion is their sum. Both axes share an automatic display gain. Center both pan controls in Live to collapse the figure to a vertical line. The scale changes only the display.
+
+Spectrogram scrolls from right to left with bass at the bottom. Radial uses bass energy for its radius. Terrain connects consecutive spectra in a perspective mesh. ASCII maps frequency levels to columns of characters. These four displays and Waterfall use the master FFT. Waveform shows the mono downmix.
+
+Choose a Terminal palette and optionally enable CRT mode for scanlines, glow and short trails. Palette, CRT and visual mode persist locally. Fullscreen visuals hides controls after inactivity. Move the pointer or tap to reveal them. Code shows the last applied program as a read-only overlay. Exit with Escape or the shrink button. When native fullscreen is unavailable the visual fills the browser viewport.

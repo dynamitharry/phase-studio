@@ -1,5 +1,7 @@
 <script lang="ts">
   import {shiftControls} from "../lib/slider";
+  import {modes as visualModes} from "$lib/visuals";
+  import {Fullscreen, Shrink} from "lucide-svelte";
   import Themes from "../lib/Themes.svelte";
   import { base } from "$app/paths";
   import "../style.css";
@@ -212,6 +214,29 @@
       busy = false;
     }
   }
+  let monitor:HTMLElement;
+  let fullscreen=$state(false), overlay=$state(false), hud=$state(true);
+  let hideTimer:ReturnType<typeof setTimeout>;
+  function reveal(){
+    if(!fullscreen)return;
+    hud=true;
+    clearTimeout(hideTimer);
+    hideTimer=setTimeout(()=>hud=false,3000);
+  }
+  function exitStage(){
+    fullscreen=false;
+    clearTimeout(hideTimer);
+    if(document.fullscreenElement===monitor)document.exitFullscreen().catch(()=>{});
+  }
+  function enterStage(){
+    fullscreen=true;
+    reveal();
+    monitor.requestFullscreen?.().catch(()=>{});
+  }
+  function chooseVisual(name:string){
+    analyzer=name;
+    try{localStorage.setItem("phase-visual",name)}catch{}
+  }
   let expanded = $state(false),
     analyzer = $state("Waterfall");
   function insert(value: string, append: boolean) {
@@ -301,8 +326,9 @@
       dirty ? [] : notes.filter((n) => n.start <= pos && pos < n.end),
       tracks,
     );
-    peak = wave(scope, document.documentElement.dataset.theme === "Terminal" ? "#b6ff58" : "#b49aff");
-    waterfall(fft);
+    const ink=document.documentElement.style.getPropertyValue("--accent")||"#b49aff";
+    peak = wave(scope,ink);
+    waterfall(fft,analyzer,ink);
   }
   async function apply() {
     if (busy || pending) return false;
@@ -395,6 +421,9 @@
     ready = true;
   }
   onMount(() => {
+    try{const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
+    const syncScreen=()=>{if(!document.fullscreenElement)exitStage()};
+    document.addEventListener("fullscreenchange",syncScreen);
     window.addEventListener("keydown", keys, true);
     let disposed = false;
     (async () => {
@@ -412,6 +441,8 @@
       frame = requestAnimationFrame(animate);
     })().catch(message);
     return () => {
+      document.removeEventListener("fullscreenchange",syncScreen);
+      clearTimeout(hideTimer);
       window.removeEventListener("keydown", keys, true);
       disposed = true;
       cancelAnimationFrame(frame);
@@ -511,6 +542,7 @@
     }
     if (e.key === "Escape") {
       if (menu) menu = "";
+      else if(fullscreen)exitStage();
       else expanded = false;
       return;
     }
@@ -941,27 +973,31 @@
           </div>{/if}
       </div>
     </section>
-    <section class={["panel monitor", { enlarged: expanded }]}>
+    <section bind:this={monitor} aria-label="Master visuals" onpointermove={reveal} onpointerdown={reveal} onfocusin={reveal}
+      class={["panel monitor", { enlarged: expanded&&!fullscreen, stage:fullscreen, quiet:fullscreen&&!hud }]}>
       <div class="analyzer-head flex items-center gap-2">
         <Activity /><strong>Master output</strong>
         <div class="grow"></div>
-        {#each ["Waterfall", "Waveform"] as mode}
-          <button
-            class={{ chosen: mode === analyzer }}
-            onclick={() => (analyzer = mode)}
-          >
-            {mode}
-          </button>
-        {/each}
+        <select aria-label="Visualization" value={analyzer} onchange={(e)=>chooseVisual(e.currentTarget.value)}>
+          {#each visualModes as mode}<option value={mode}>{mode}</option>{/each}
+        </select>
+        {#if fullscreen}
+          <button title="Toggle code overlay" aria-pressed={overlay} class={{chosen:overlay}} onclick={()=>overlay=!overlay}><CodeXml/>Code</button>
+          <button title={clock.status==="Playing"?"Pause visuals playback":"Start visuals playback"} onclick={toggle}>{clock.status==="Playing"?"Pause":"Play"}</button>
+          <button title="Exit fullscreen" onclick={exitStage}><Shrink/></button>
+        {:else}
+        <button title="Fullscreen visuals" onclick={enterStage}><Fullscreen/></button>
         <button
           title={expanded ? "Collapse analyzer" : "Expand analyzer"}
           onclick={() => (expanded = !expanded)}
         >
           {#if expanded}<Minimize2 />{:else}<Maximize2 />{/if}
         </button>
+        {/if}
       </div>
       <div class="trace">
-        <canvas style:opacity={analyzer === "Waterfall" ? 1 : 0} bind:this={fft}
+        {#if fullscreen&&overlay}<pre class="projection">{active}</pre>{/if}
+        <canvas style:opacity={analyzer !== "Waveform" ? 1 : 0} bind:this={fft}
         ></canvas>
         <canvas
           style:opacity={analyzer === "Waveform" ? 1 : 0}

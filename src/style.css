@@ -975,11 +975,11 @@ kbd {
 }
 
 /* Terminal */
-:root[data-theme="Terminal"] {
-  --surface: #0c0f0b;
-  --raised: #161a14;
+:root[data-terminal] {
+  --surface: color-mix(in srgb, var(--panel) 97%, var(--accent));
+  --raised: color-mix(in srgb, var(--panel) 92%, var(--accent));
   --sub: #a0aa99;
-  --tint: #1b2612;
+  --tint: color-mix(in srgb, var(--panel) 87%, var(--accent));
   font-family: var(--mono);
   color: #e3e9df;
   & :is(button, input, select, strong, .brand) {
@@ -1093,7 +1093,7 @@ kbd {
     border-color: var(--accent);
   }
   & .cm-editor .cm-activeLine {
-    background: #b6ff5809;
+    background: color-mix(in srgb, var(--accent) 4%, transparent);
   }
   & .cm-editor .cm-activeLineGutter {
     color: var(--accent);
@@ -1114,4 +1114,80 @@ kbd {
   & .monitor.enlarged {
     box-shadow: 0 0 0 100vmax #000c;
   }
+}
+
+.analyzer-head select {
+  font: 12px var(--mono);
+  color: var(--accent);
+  background: var(--tint);
+  border: 1px solid var(--line);
+  padding: 5px;
+  max-width: 38%;
+}
+.monitor.panel.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  width: 100vw;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+}
+.stage .trace {
+  background: var(--bg);
+}
+.stage .output-meter {
+  display: none;
+}
+.stage .analyzer-head {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  padding: 12px 18px;
+  background: linear-gradient(var(--bg), transparent);
+  transition: opacity 0.25s;
+}
+.stage.quiet .analyzer-head:not(:has(:focus-visible)) {
+  opacity: 0;
+}
+.stage.quiet {
+  cursor: none;
+}
+.stage .analyzer-head button {
+  font-size: 13px;
+  padding: 10px;
+}
+.projection {
+  position: absolute;
+  z-index: 1;
+  inset: 9% auto 5% 5%;
+  max-width: 90%;
+  font: clamp(12px, 1.35vw, 25px)/1.52 var(--mono);
+  color: #fff;
+  text-shadow:
+    0 1px 5px black,
+    0 1px 12px black;
+  opacity: 0.8;
+  white-space: pre-wrap;
+  overflow: auto;
+  tab-size: 2;
+}
+:root[data-crt] body::after,
+:root[data-crt] .monitor:fullscreen::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 99;
+  background: repeating-linear-gradient(transparent 0 2px, #0003 2px 3px);
+  box-shadow: inset 0 0 10vmin #0006;
+}
+:root[data-crt] :is(.brand, .time, .cm-content, .projection) {
+  text-shadow: 0 0 6px color-mix(in srgb, currentColor 40%, transparent);
+}
+:root[data-crt] .trace canvas {
+  filter: drop-shadow(
+    0 0 2px color-mix(in srgb, var(--accent) 40%, transparent)
+  );
 }

@@ -88,6 +88,7 @@ export type Library = {
   sessionsV1?: boolean;
   stackLab?: boolean;
   arrangeLab?: boolean;
+  stereoLab?: boolean;
   liveDemo?: boolean;
   list: Project[];
   id: string;
@@ -113,6 +114,11 @@ export async function restore(): Promise<Library> {
     if (!db.list.some((p) => p.name === "Arrange Lab"))
       db.list.push(arrangeDemo());
     db.arrangeLab = true;
+  }
+  if (!db.stereoLab) {
+    if (!db.list.some((p) => p.name === "Stereo Lab"))
+      db.list.push(stereoDemo());
+    db.stereoLab = true;
   }
   for (const p of db.list) {
     p.controls ??= controls();
@@ -254,5 +260,28 @@ Journey: arrange(
   )]
 )`,
     116,
+  );
+}
+
+export function stereoDemo() {
+  return project(
+    "Stereo Lab",
+    `// Master output → XY Scope
+// Live → move both pan dials to 0.5 for mono.
+
+Left: note("<a2 f2 c3 g2>")
+  .s("sine").pan(slider(.08))
+  .attack(.04).release(.1).gain(.4)
+
+Right: note("<e3 a2 g3 d3>")
+  .s("sine").pan(slider(.92))
+  .attack(.04).release(.1).gain(.4)
+
+Pulse: s("sbd ~ sbd [~ sbd]").gain(.4)
+
+Glass: note("a4 e5 ~ c5 e4 ~ <d5 g4> ~")
+  .s("triangle").pan(.5)
+  .decay(.12).sustain(0).gain(.16)`,
+    100,
   );
 }

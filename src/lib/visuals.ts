@@ -1,3 +1,4 @@
+import { garden } from "./garden";
 import { lcd } from "./lcd";
 import { pocket } from "./pocket";
 import { mycelium } from "./mycelium";
@@ -9,6 +10,8 @@ export const modes = [
   "ASCII",
   "Aurora",
   "Mycelium",
+  "Coral",
+  "Medusa",
   "Pocket",
   "Cat Mix",
   "Dive",
@@ -204,6 +207,10 @@ export function render(
       break;
     case "Pocket":
       pocket(c, w, h, frames[0]);
+      break;
+    case "Coral":
+    case "Medusa":
+      garden(mode, c, w, h, frames[0], audioTime);
       break;
     case "Mycelium":
       mycelium(c, w, h, frames[0], audioTime);

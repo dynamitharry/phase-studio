@@ -132,3 +132,5 @@ Prism, Loom and Peak share the existing spectrum history. Switching displays lea
 **Pocket** is an original LCD drummer. Bass and treble move the sticks independently. The sixteen cells show frequency bands in reading order. ENERGY is the average normalized spectrum magnitude, not calibrated loudness.
 
 **Cat Mix**, **Dive** and **Orbit** are original LCD scenes. Bass moves the cat’s head, makes a walking submarine bob and launches bread from a flying toaster. Midrange drives mixer lights, sonar and toaster height. Treble animates the right paw, bubbles and stars. All three use the existing master spectrum and audio clock.
+
+**Coral** grows branching fans from the bottom of the display. **Medusa** traces three drifting jellyfish whose filaments respond to separate frequency bands. The OUT meter has a dedicated column in normal and expanded views. Fullscreen keeps the entire canvas available.

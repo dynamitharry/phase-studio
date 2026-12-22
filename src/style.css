@@ -729,44 +729,43 @@ kbd {
   width: 15px;
   height: 15px;
 }
+.monitor-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
 .trace {
+  min-width: 0;
   flex: 1;
   position: relative;
   min-height: 0;
   background: radial-gradient(ellipse at 42% 65%, #14151b, transparent 71%);
 }
 .output-meter {
-  position: absolute;
-  right: 9px;
-  top: 10%;
-  bottom: 8%;
   display: flex;
+  flex: 0 0 64px;
   flex-direction: column;
   align-items: center;
   gap: 7px;
-  width: 68px;
-  background: linear-gradient(90deg, transparent, #0d0e12ab 45%, transparent);
+  padding: 9px 0;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  font: 10px var(--mono);
+  color: var(--accent);
 }
 .output-meter small {
   letter-spacing: 2px;
 }
 .output-meter .meter {
-  width: 29px;
-  background: #3c3d44;
-  mask-image: repeating-linear-gradient(
-    0deg,
-    #000 0 1.6px,
-    transparent 1.6px 4px
-  );
+  width: 20px;
+  background: var(--line);
+  mask-image: repeating-linear-gradient(0deg,#000 0 2px,transparent 2px 4px);
 }
 .output-meter .meter div {
-  background: #e8e7ed;
-  border-top: 4px solid #6be4bf;
+  background: var(--accent);
 }
 .output-meter .db {
-  padding: 2px 4px;
-  color: #c9cbd0;
-  background: var(--surface);
+  font: 10px var(--mono);
   white-space: nowrap;
 }
 .monitor.enlarged {
@@ -777,15 +776,8 @@ kbd {
   box-shadow: 0 0 0 100vmax #06060ac9;
 }
 .enlarged .output-meter {
-  right: 4%;
-  top: 23%;
-  bottom: 12%;
-}
-.enlarged .meter {
-  width: 44px;
-}
-.enlarged .db {
-  font-size: 15px;
+  flex-basis: 76px;
+  padding: 18px 0;
 }
 @media (max-width: 1250px) {
   header .save {
@@ -1088,13 +1080,6 @@ kbd {
   & :is(.time, .changed, .save svg, .analyzer-head button.chosen, footer a) {
     color: var(--accent);
   }
-  & .output-meter {
-    background: linear-gradient(90deg, transparent, #080a08dc 50%, transparent);
-  }
-  & .output-meter .meter div {
-    background: #dfead8;
-    border-color: var(--accent);
-  }
   & .cm-editor .cm-activeLine {
     background: color-mix(in srgb, var(--accent) 4%, transparent);
   }
@@ -1200,5 +1185,5 @@ kbd {
   );
 }
 .trace .fluid {touch-action:none;cursor:crosshair}
-.trace .output-meter {pointer-events:none}
+
 .fluid-note {position:absolute;bottom:6px;left:8px;background:var(--panel);padding:4px;}

@@ -1058,7 +1058,8 @@
         </button>
         {/if}
       </div>
-      <div class="trace">
+      <div class="monitor-body">
+        <div class="trace">
         {#if fullscreen&&overlay}
           <div class="projection">
             <div class="stage-editor" inert={!!queued} {@attach projectEditor}></div>
@@ -1078,6 +1079,7 @@
             <canvas class="fluid" aria-label="Fluid · drag to stir" {@attach mountFluid}></canvas>
           {/if}
         {/if}
+        </div>
         <div class="output-meter">
           <small>OUT</small>
           <div class="meter">

@@ -11,7 +11,8 @@ const root: Tip = { x: 0, y: 0, angle: 0, turn: 0, life: 0, depth: 0 };
 const tips = [root];
 let last = -1,
   distance = 0,
-  camera = 0,
+  cameraX = 0,
+  cameraY = 0,
   fork = 0;
 const history: { wood: Path2D; fibres: Path2D; dots: Path2D }[] = [];
 let steps = 0;
@@ -73,7 +74,6 @@ function advance(bass: number, high: number) {
       );
     }
   }
-  camera += (root.angle - camera) * 0.037;
 }
 export function rhizome(
   c: Pen,
@@ -93,18 +93,25 @@ export function rhizome(
     if (i >= 128) high += f[i] / 96;
   }
   if (level > 0.01) {
-    if (!history.length) for (let i = 0; i < 80; i++) advance(bass, high);
-    distance += dt * (8 + 40 * level + 14 * bass);
+    if (!history.length) {
+      for (let i = 0; i < 80; i++) advance(bass, high);
+      cameraX = root.x;
+      cameraY = root.y;
+    }
+    distance += dt * (5 + 12 * level + 5 * bass);
     while (distance >= 1) {
       advance(bass, high);
       distance--;
     }
   }
   const s = Math.min(h, w * 0.74);
-  c.translate(w * 0.65, h * 0.5);
+  // Follow in world coordinates. Let the tip turn before the frame pans.
+  const follow = 1 - Math.exp(-dt / 0.42);
+  cameraX += (root.x - cameraX) * follow;
+  cameraY += (root.y - cameraY) * follow;
+  c.translate(w * 0.5, h * 0.5);
   c.scale(s, s);
-  c.rotate(-camera);
-  c.translate(-root.x, -root.y);
+  c.translate(-cameraX, -cameraY);
   c.lineCap = c.lineJoin = "round";
   for (let i = 0; i < history.length; i++) {
     const { wood, fibres, dots } = history[i];

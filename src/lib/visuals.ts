@@ -9,6 +9,7 @@ import { aurora } from "./aurora";
 import { motion, resetMotion } from "./motion";
 import { drawInk } from "./ink";
 export const visualGroups = [
+  {label:"Worlds",items:["Night Drive","Neon District"]},
   { label: "Cosmos", items: ["Galaxy", "Singularity"] },
   {
     label: "Organic",
@@ -216,6 +217,22 @@ export function render(
   c.lineWidth = 1;
   switch (mode) {
     // Line versions for browsers without WebGL 2.
+    case "Night Drive":
+    case "Neon District": {
+      const city=mode==="Neon District";
+      c.translate(w*.5,h*.5);
+      for(let i=0;i<42;i++){
+        const d=1/((i+1-audioTime*(city?1.2:3)%1)*.86+1);
+        for(const side of [-1,1]){
+          c.globalAlpha=.35+frames[0][i*4]*.6;
+          const x=side*d*w*.62,y=d*h*.55;
+          if(city)c.strokeRect(x,-d*h*(1+Math.sin(i*12)*.6),side*d*w*.16,d*h*1.54);
+          c.fillRect(x,-y,d*6+1,d*4+1);
+          c.fillRect(x*.55,y,d*3+1,d*9);
+        }
+      }
+      break;
+    }
     case "Atomic": {
       c.translate(w / 2, h / 2);
       const r = Math.min(w, h) * 0.43;
@@ -382,5 +399,5 @@ export function render(
       break;
   }
   c.restore();
-  if (visualGroups[1].items.includes(mode)) patina(c, w, h, mode === "Rhizome");
+  if (visualGroups.find(g=>g.label==="Organic")?.items.includes(mode)) patina(c, w, h, mode === "Rhizome");
 }

@@ -98,11 +98,11 @@ ASCII is the starting visual for a fresh browser. Existing choices stay in place
 
 ## Cinema · 2026-12-22
 
-Twenty-four displays are rendered as light through a shared WebGL 2 lens: Arc, Atomic, Galaxy, Singularity, Aurora, Blob, Ink, Particles, Prism, Loom, Radial, Terrain, Sonar and everything under Organic. `src/lib/scenes.ts` holds one short GLSL scene per display. `src/lib/cinema.ts` follows the music and adds light trails, depth of field, bloom, a film curve and fine grain.
+Twenty-six displays are rendered as light through a shared WebGL 2 lens: Night Drive, Neon District, Arc, Atomic, Galaxy, Singularity, Aurora, Blob, Ink, Particles, Prism, Loom, Radial, Terrain, Sonar and everything under Organic. `src/lib/scenes.ts` holds one short GLSL scene per display. `src/lib/cinema.ts` follows the music and adds light trails, depth of field, bloom, a film curve and fine grain.
 
 Each frequency band is measured against its own recent floor and ceiling, so quiet and loud mixes both use the full range. Bass onsets swell softly instead of flashing. Long passages steer slow changes such as how far Bloom opens. Motion follows the audio clock, freezes on pause and settles to rest in silence.
 
-Every scene builds its colors around the theme accent. Terminal palettes keep the companion hues close to the accent. Scenes run at up to 60 frames per second outside the timeline's own pace and lower their internal resolution if the computer cannot keep up. Shaders compile in the background where the browser supports it. Without WebGL 2 and float render targets Phase uses the original Canvas drawings described below.
+The **Visual palette** selector beside Visualization lets you choose Neon, Dusk, Ice, Jade, Lava or Mono independently of the editor. Your choice persists locally across projects. Theme restores the original colors. Cinema uses the full palette, while simpler displays use its main accent. Terminal palettes keep the companion hues close to the accent. Scenes run at up to 60 frames per second outside the timeline's own pace and lower their internal resolution if the computer cannot keep up. Shaders compile in the background where the browser supports it. Without WebGL 2 and float render targets Phase uses the original Canvas drawings described below.
 
 ## Touch editing in projection mode
 
@@ -145,7 +145,7 @@ Prism, Loom and Peak share the existing spectrum history. Switching displays lea
 
 **Galaxy** drifts above and through a spiral of 320,000 points. Low notes leave the core as rings of light that roll out along the arms, and supernovae open at intervals. **Singularity** bends each ray of light around a black hole, so the far side of its disc appears above and below the shadow. Bass travels outward through the gas, and the side turning towards you shines brighter. The camera path in both takes a few minutes. Without WebGL 2 they fall back to simple line drawings.
 
-The visualization selector groups displays under Cosmos, Organic, Motion, LCD, Geometry and Analysis. Organic includes Fern (unfurling fronds), Bloom (spiral petals) and Spores (floating seeds). Their growth follows master spectrum energy and pauses with the audio clock.
+The visualization selector groups displays under Worlds, Cosmos, Organic, Motion, LCD, Geometry and Analysis. Organic includes Fern (unfurling fronds), Bloom (spiral petals) and Spores (floating seeds). Their growth follows master spectrum energy and pauses with the audio clock.
 
 **Hyphae** connects neighboring nodes with growing threads. **Nautilus** draws curved chambers along a rotating logarithmic spiral. **Flock** moves 1,536 points in twisting streams that split and rejoin. Bass affects separation while upper bands brighten the swarm. All three use the shared Organic band levels and audio-driven motion.
 
@@ -158,3 +158,7 @@ The visualization selector groups displays under Cosmos, Organic, Motion, LCD, G
 **Arc** in Motion suspends two coils in darkness. Bass onsets bridge the gap, midrange lengthens streamers and treble feeds finer forks. The Canvas fallback draws a simpler bass-driven discharge.
 
 **Atomic** in Motion is an artistic interpretation of an atom. The nucleus responds to bass, the surrounding cloud changes shape with sustained energy, and high frequencies illuminate three electron trails.
+
+## Worlds
+
+**Night Drive** follows a highway toward a moonlit skyline. Try Dusk. **Neon District** runs between illuminated facades on a rain-slick street. Try Neon. Both keep the horizon level. Bass brightens traffic, midrange drives street lighting and treble lights windows. Browsers without Cinema support get a simplified moving road.

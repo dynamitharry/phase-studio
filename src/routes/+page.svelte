@@ -1,5 +1,6 @@
 <script lang="ts">
   import {shiftControls} from "../lib/slider";
+  import {palettes,pickPalette} from "$lib/artPalette";
   import {visualGroups, modes as visualModes} from "$lib/visuals";
   import {cinematic, restless} from "$lib/cinema";
   import {Fullscreen, Shrink} from "lucide-svelte";
@@ -338,7 +339,12 @@
   let frame = 0,
     lastPaint = -100,
     lastArt = -100;
-  const accent=()=>document.documentElement.style.getPropertyValue("--accent")||"#b49aff";
+  let palette=$state(palettes[0]);
+  function setPalette(name:string){
+    palette=pickPalette(name);
+    try{localStorage.setItem("phase-palette",palette.name)}catch{}
+  }
+  const accent=()=>palette.colors[0]||document.documentElement.style.getPropertyValue("--accent")||"#b49aff";
   function animate(now: number) {
     frame = requestAnimationFrame(animate);
     // Art scenes run at display rate up to 60 fps. The studio keeps its own pace.
@@ -489,7 +495,7 @@
     ready = true;
   }
   onMount(() => {
-    try{beatBoost=localStorage.getItem("phase-fluid-beat")!=="false";const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
+    try{palette=pickPalette(localStorage.getItem("phase-palette")||"Theme");beatBoost=localStorage.getItem("phase-fluid-beat")!=="false";const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
     document.addEventListener("fullscreenchange",syncScreen);
     window.addEventListener("keydown", keys, true);
     let disposed = false;
@@ -1047,6 +1053,12 @@
         {#if analyzer==="Fluid"&&!unavailable}
           <button title="Boost bass hits" aria-pressed={beatBoost} class={{chosen:beatBoost}} onclick={toggleBeat}>Beat</button>
         {/if}
+        <label class="art-palette" title={"Visual palette · "+palette.name}>
+          <span style:background={palette.colors.length?"linear-gradient(115deg,"+palette.colors.join(",")+")":"var(--accent)"}></span>
+          <select aria-label="Visual palette" value={palette.name} onchange={(e)=>setPalette(e.currentTarget.value)}>
+            {#each palettes as item}<option value={item.name}>{item.name}</option>{/each}
+          </select>
+        </label>
         <select aria-label="Visualization" value={analyzer} onchange={(e)=>chooseVisual(e.currentTarget.value)}>
           {#each visualGroups as group}
             <optgroup label={group.label}>

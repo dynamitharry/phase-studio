@@ -1,3 +1,4 @@
+import {art} from "./artPalette";
 import { render, stereo } from "./visuals";
 import { cinema, cinematic } from "./cinema";
 import { output, ctx } from "./engine";
@@ -156,7 +157,7 @@ export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
     return;
   }
   c.save();
-  c.strokeStyle = document.documentElement.dataset.terminal
+  c.strokeStyle = art.colors.length || document.documentElement.dataset.terminal
     ? accent
     : "#e9e9f1";
   c.lineJoin = "round";

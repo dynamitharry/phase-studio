@@ -19,6 +19,12 @@ for (const wk of [false, true]) {
     });
     const select = p.getByLabel("Visualization");
     assert.equal(await select.inputValue(), "ASCII");
+    const palette = p.getByLabel("Visual palette");
+    assert.equal(await palette.inputValue(), "Theme");
+    const theme = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent"));
+    const before = await theme();
+    await palette.selectOption("Neon");
+    assert.equal(await theme(), before);
     await p.getByTitle("Play", { exact: true }).click();
     await p.getByTitle("Fullscreen visuals").tap();
     const canvas = p.locator(".trace canvas").first();
@@ -29,7 +35,7 @@ for (const wk of [false, true]) {
           .getImageData(0, 0, el.width, el.height)
           .data.reduce((s, n, i) => s + n, 0),
       );
-    for (const mode of ["Blob", "Particles", "Flock", "Ecdysis", "Arc", "Atomic", "Medusa", "Aurora", "Galaxy", "Singularity", "Rhizome"]) {
+    for (const mode of ["Blob", "Particles", "Flock", "Ecdysis", "Arc", "Atomic", "Night Drive", "Neon District", "Medusa", "Aurora", "Galaxy", "Singularity", "Rhizome"]) {
       await select.selectOption(mode);
       await p.waitForTimeout(1400);
       const a = await pixels();
@@ -80,6 +86,7 @@ for (const wk of [false, true]) {
     await p.reload();
     await p.locator(".lane").first().waitFor();
     assert.equal(await select.inputValue(), "Rhizome");
+    assert.equal(await palette.inputValue(), "Neon");
     assert.deepEqual(errors, []);
   } finally {
     await b.close();

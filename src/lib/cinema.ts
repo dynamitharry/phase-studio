@@ -1,3 +1,4 @@
+import {art, linearColors} from "./artPalette";
 // Light engine for the art scenes. Every scene paints linear HDR light into a
 // half-float buffer, then shares one lens: trails, bloom, film curve and grain.
 // The finished picture is copied to the ordinary 2D canvas, so the caller can
@@ -100,6 +101,7 @@ function rgb(L: number, C: number, H: number) {
   ].map((v) => Math.max(0, v));
 }
 function palette(accent: string, [second, third]: [number, number]) {
+  if (linearColors.length) return linearColors;
   const [r, g, b] = [1, 3, 5].map(
     (i) => (parseInt(accent.trim().slice(i, i + 2), 16) / 255 || 0) ** 2.2,
   );
@@ -352,6 +354,7 @@ function engine() {
     sampler("plate", plate, 2);
   }
 
+  let previousPalette = art;
   function draw(
     name: string,
     w: number,
@@ -391,7 +394,8 @@ function engine() {
     const gap = wall - lastWall;
     lastWall = wall;
     const dt = wall - moved < 90 ? Math.min(0.07, gap / 1000) : 0;
-    if (mode !== name) {
+    if (mode !== name || previousPalette !== art) {
+      previousPalette = art;
       mode = name;
       fresh = true;
       pace = 16;

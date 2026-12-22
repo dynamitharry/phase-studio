@@ -1187,3 +1187,11 @@ kbd {
 .trace .fluid {touch-action:none;cursor:crosshair}
 
 .fluid-note {position:absolute;bottom:6px;left:8px;background:var(--panel);padding:4px;}
+.art-palette {position:relative;display:flex;align-items:center;flex:none}
+.art-palette span {pointer-events:none;position:absolute;left:6px;width:13px;height:13px;border-radius:50%}
+.analyzer-head .art-palette select {padding-left:23px;max-width:none;color:inherit}
+@media(max-width:1100px){
+  .monitor:not(.stage) .art-palette select {width:32px;color:transparent;appearance:none}
+  .monitor:not(.stage) .art-palette span {left:9px}
+  .art-palette option {color:var(--accent);background:var(--surface)}
+}

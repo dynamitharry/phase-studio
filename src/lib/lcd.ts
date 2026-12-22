@@ -1,3 +1,4 @@
+import {art} from "./artPalette";
 const panels = {
   "Cat Mix": ["#e7b075", "#35251c", "02", "SCRATCH"],
   Dive: ["#91c7c9", "#12333d", "03", "SONAR"],
@@ -52,7 +53,8 @@ export function lcd(
   f: Float32Array,
   time: number,
 ) {
-  const [paper, ink, id, label] = panels[mode];
+  const [base, ink, id, label] = panels[mode];
+  const paper=art.colors[0]||base;
   c.fillStyle = paper;
   c.fillRect(0, 0, w, h);
   const s = Math.min(w / 248, h / 90);

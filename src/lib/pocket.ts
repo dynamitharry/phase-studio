@@ -1,3 +1,4 @@
+import {art} from "./artPalette";
 // Fixed LCD coordinates, with a square pixel grid for the drummer.
 const head = [
   "000001100000",
@@ -37,7 +38,7 @@ export function pocket(
   f: Float32Array,
 ) {
   const scale = Math.min(w / 248, h / 90);
-  c.fillStyle = "#b9c597";
+  c.fillStyle = art.colors[0]||"#b9c597";
   c.fillRect(0, 0, w, h);
   c.translate((w - 248 * scale) / 2, (h - 90 * scale) / 2);
   c.scale(scale, scale);

@@ -1,3 +1,4 @@
+import {art} from "./artPalette";
 import type { Frame } from "./fluid-worker";
 import { bassDetector } from "./beat";
 import { lowSpectrum } from "./audio";
@@ -108,7 +109,7 @@ export function fluid(canvas: HTMLCanvasElement, failed: () => void) {
         // A triad around the palette hue keeps quieter bands distinguishable.
         const [r, g, b] = rgb;
         const hue = Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b);
-        const colors = [0, 1.34, -1.34].map((offset) =>
+        const colors = art.colors.length?art.colors.map(hex=>[1,3,5].map(i=>(parseInt(hex.slice(i,i+2),16)/255)**3)):[0, 1.34, -1.34].map((offset) =>
           [0, 1, 2].map(
             (channel) =>
               0.018 +

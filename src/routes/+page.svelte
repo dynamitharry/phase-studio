@@ -214,6 +214,18 @@
       busy = false;
     }
   }
+  // Move the existing view to preserve selections, history and live marks.
+  function projectEditor(node:HTMLElement){
+    const editorView=ed;
+    node.append(editorView.dom);
+    editorView.requestMeasure();
+    return ()=>{
+      if(host && ed===editorView){
+        host.append(editorView.dom);
+        editorView.requestMeasure();
+      }
+    };
+  }
   let monitor:HTMLElement;
   let fullscreen=$state(false), overlay=$state(false), hud=$state(true);
   let hideTimer:ReturnType<typeof setTimeout>;
@@ -238,7 +250,7 @@
     try{localStorage.setItem("phase-visual",name)}catch{}
   }
   let expanded = $state(false),
-    analyzer = $state("Waterfall");
+    analyzer = $state("ASCII");
   function insert(value: string, append: boolean) {
     if (pending) return;
     menu = "";
@@ -530,8 +542,7 @@
   }
   function keys(e: KeyboardEvent) {
     if (
-      view === "Code" &&
-      host.contains(e.target as Node) &&
+      ready && ed.dom.contains(e.target as Node) &&
       (e.ctrlKey || e.metaKey) &&
       e.key === "/"
     ) {
@@ -556,7 +567,7 @@
       e.code === "Space" &&
       (e.ctrlKey ||
         e.metaKey ||
-        (!host.contains(e.target as Node) &&
+        (!ed.dom.contains(e.target as Node) &&
           !(e.target instanceof HTMLButtonElement)))
     ) {
       e.preventDefault();
@@ -974,7 +985,7 @@
       </div>
     </section>
     <section bind:this={monitor} aria-label="Master visuals" onpointermove={reveal} onpointerdown={reveal} onfocusin={reveal}
-      class={["panel monitor", { enlarged: expanded&&!fullscreen, stage:fullscreen, quiet:fullscreen&&!hud }]}>
+      class={["panel monitor", { enlarged: expanded&&!fullscreen, stage:fullscreen, quiet:fullscreen&&!hud&&!overlay }]}>
       <div class="analyzer-head flex items-center gap-2">
         <Activity /><strong>Master output</strong>
         <div class="grow"></div>
@@ -982,7 +993,10 @@
           {#each visualModes as mode}<option value={mode}>{mode}</option>{/each}
         </select>
         {#if fullscreen}
-          <button title="Toggle code overlay" aria-pressed={overlay} class={{chosen:overlay}} onclick={()=>overlay=!overlay}><CodeXml/>Code</button>
+          {#if overlay}
+            <button title="Apply code" class={{chosen:dirty}} disabled={busy||!!queued} onclick={apply}>{busy?"Applying…":dirty?"Update •":"Update"}</button>
+          {/if}
+          <button disabled={!ready} title="Toggle code overlay" aria-pressed={overlay} class={{chosen:overlay}} onclick={()=>overlay=!overlay}><CodeXml/>Code</button>
           <button title={clock.status==="Playing"?"Pause visuals playback":"Start visuals playback"} onclick={toggle}>{clock.status==="Playing"?"Pause":"Play"}</button>
           <button title="Exit fullscreen" onclick={exitStage}><Shrink/></button>
         {:else}
@@ -996,7 +1010,12 @@
         {/if}
       </div>
       <div class="trace">
-        {#if fullscreen&&overlay}<pre class="projection">{active}</pre>{/if}
+        {#if fullscreen&&overlay}
+          <div class="projection">
+            <div class="stage-editor" inert={!!queued} {@attach projectEditor}></div>
+            {#if error}<div class="error" role="alert">{error}</div>{/if}
+          </div>
+        {/if}
         <canvas style:opacity={analyzer !== "Waveform" ? 1 : 0} bind:this={fft}
         ></canvas>
         <canvas

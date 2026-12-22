@@ -1,5 +1,9 @@
+import { motion, resetMotion } from "./motion";
 import { drawInk } from "./ink";
 export const modes = [
+  "ASCII",
+  "Blob",
+  "Particles",
   "Waterfall",
   "Ink",
   "Waveform",
@@ -7,7 +11,6 @@ export const modes = [
   "Spectrogram",
   "Radial",
   "Terrain",
-  "ASCII",
 ];
 type Pen = CanvasRenderingContext2D;
 type Frame = Float32Array;
@@ -23,6 +26,7 @@ let color = "",
   stamp = -1,
   scopeTime = -1;
 export function stereo(node: GainNode) {
+  resetMotion();
   const split = node.context.createChannelSplitter(2);
   node.connect(split);
   left = node.context.createAnalyser();
@@ -177,8 +181,12 @@ export function render(
   c.fillStyle = c.strokeStyle = ink;
   c.lineWidth = 1;
   switch (mode) {
+    case "Blob":
+    case "Particles":
+      motion(mode, c, w, h, frames, audioTime, ink);
+      break;
     case "Ink":
-      drawInk(c, w, h, frames, time, ink);
+      drawInk(c, w, h, frames, audioTime, ink);
       break;
     case "XY Scope":
       xy(c, w, h, audioTime);

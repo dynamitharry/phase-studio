@@ -86,8 +86,12 @@ Open Stereo Lab, play and select XY Scope under Master output. Horizontal motion
 
 Spectrogram scrolls from right to left with bass at the bottom. Radial uses bass energy for its radius. Terrain connects consecutive spectra in a perspective mesh. ASCII maps frequency levels to columns of characters. These four displays and Waterfall use the master FFT. Waveform shows the mono downmix.
 
-Choose a Terminal palette and optionally enable CRT mode for scanlines, glow and short trails. Palette, CRT and visual mode persist locally. Fullscreen visuals hides controls after inactivity. Move the pointer or tap to reveal them. Code shows the last applied program as a read-only overlay. Exit with Escape or the shrink button. When native fullscreen is unavailable the visual fills the browser viewport.
+Choose a Terminal palette and optionally enable CRT mode for scanlines, glow and short trails. Palette, CRT and visual mode persist locally. Fullscreen visuals hides controls after inactivity. Move the pointer or tap to reveal them. Code moves the studio editor into the projection and keeps its controls visible. Edit directly and press Update or Ctrl/Command + Enter. The same document and undo history return to the studio on exit. Exit with Escape or the shrink button. When native fullscreen is unavailable the visual fills the browser viewport.
 
 ## Ink · 2026-12-22
 
 Choose Ink in Master output. Bass expands the shape, mids bend its contours and treble adds fine ripples. Each layer samples a recent master spectrum. The flow follows the audio clock and pauses with the transport. Ink uses the current theme and works with fullscreen and Code.
+
+## Blob and Particles · 2026-12-22
+
+ASCII is the starting visual for a fresh browser. Existing choices stay in place. Choose Blob for a liquid surface driven by smoothed bass, midrange and treble energy. Particles emits bursts when energy rises across the spectrum. Sustained sounds leave a lighter stream. Both use the audio clock and pause with playback.

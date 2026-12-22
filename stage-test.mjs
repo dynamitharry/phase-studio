@@ -1,0 +1,81 @@
+import { chromium, webkit } from "playwright";
+import assert from "node:assert/strict";
+for (const wk of [false, true]) {
+  const b = await (wk
+    ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
+    : chromium.launch({ executablePath: "/usr/bin/chromium" }));
+  try {
+    const p = await b.newPage({
+      hasTouch: true,
+      viewport: { width: 1280, height: 855 },
+    });
+    p.setDefaultTimeout(16000);
+    await p.goto(process.env.URL || "http://localhost:5173/");
+    await p.locator(".lane").nth(4).waitFor();
+    const errors = [];
+    p.on("pageerror", (e) => {
+      errors.push(e.message);
+      console.log(e.message);
+    });
+    const select = p.getByLabel("Visualization");
+    assert.equal(await select.inputValue(), "ASCII");
+    await p.getByTitle("Play", { exact: true }).click();
+    await p.getByTitle("Fullscreen visuals").click();
+    const canvas = p.locator(".trace canvas").first();
+    const pixels = () =>
+      canvas.evaluate((el) =>
+        el
+          .getContext("2d")
+          .getImageData(0, 0, el.width, el.height)
+          .data.reduce((s, n, i) => s + (i % 4 === 3 ? n : 0), 0),
+      );
+    for (const mode of ["Blob", "Particles"]) {
+      await select.selectOption(mode);
+      await p.waitForTimeout(1400);
+      const a = await pixels();
+      await p.waitForTimeout(330);
+      assert.ok(a > 0 && a !== (await pixels()));
+      await p.getByTitle("Pause visuals playback").click();
+      await p.waitForTimeout(350);
+      const frozen = await pixels();
+      await p.waitForTimeout(350);
+      assert.equal(await pixels(), frozen);
+      await p.getByTitle("Start visuals playback").click();
+      console.log(wk, mode, "PASS");
+    }
+    await p.getByTitle("Toggle code overlay").click();
+    const editor = p.locator(".projection .cm-content");
+    await editor.click();
+    await p.keyboard.press("Control+a");
+    await p.keyboard.insertText('Bass: note("a2 c3 e3 g3").s("sine")');
+    await p.getByTitle("Apply code").click();
+    await p.waitForTimeout(300);
+    assert.equal(await p.locator(".lane").count(), 1);
+    assert.ok(await p.getByTitle("Pause visuals playback").isVisible());
+    await editor.click();
+    await p.keyboard.press("Control+a");
+    await p.keyboard.insertText("Bass: note(");
+    await p.keyboard.press("Control+Enter");
+    await p.locator(".projection .error").waitFor();
+    await p.keyboard.press("Control+a");
+    await p.keyboard.insertText('Bass: note("a2 c3 e3 g3").s("sine")');
+    await p.keyboard.press("Control+Enter");
+    await p.locator(".projection .error").waitFor({ state: "detached" });
+    await p.getByTitle("Toggle code overlay").click();
+    await p.getByTitle("Toggle code overlay").click();
+    await editor.waitFor();
+    await p.getByTitle("Exit fullscreen").click();
+    await p.locator(".code .cm-content").waitFor();
+    assert.match(
+      await p.locator(".code .cm-content").innerText(),
+      /a2 c3 e3 g3/,
+    );
+    console.log("EDITOR PASS");
+    await p.reload();
+    await p.locator(".lane").first().waitFor();
+    assert.equal(await select.inputValue(), "Particles");
+    assert.deepEqual(errors, []);
+  } finally {
+    await b.close();
+  }
+}

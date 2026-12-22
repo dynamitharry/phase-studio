@@ -33,6 +33,7 @@ for (const f of [
   "vite.config.ts",
   "tsconfig.json",
   "test.mjs",
+  "stage-test.mjs",
   "live-test.mjs",
 ])
   collect(f);

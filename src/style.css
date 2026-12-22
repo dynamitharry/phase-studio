@@ -1162,19 +1162,24 @@ kbd {
   padding: 10px;
 }
 .projection {
-  position: absolute;
-  z-index: 1;
-  inset: 9% auto 5% 5%;
-  max-width: 90%;
-  font: clamp(12px, 1.35vw, 25px)/1.52 var(--mono);
-  color: #fff;
-  text-shadow:
-    0 1px 5px black,
-    0 1px 12px black;
-  opacity: 0.8;
-  white-space: pre-wrap;
-  overflow: auto;
-  tab-size: 2;
+  position:absolute;
+  z-index:1;
+  inset:62px auto 4% 2%;
+  width:min(64%, 90ch);
+  display:flex;
+  flex-direction:column;
+  background:linear-gradient(90deg,#05060994 0%, #05060960 68%,transparent);
+  text-shadow:0 1px 5px #000;
+}
+.stage-editor {flex:1;min-height:0;}
+.stage-editor .cm-editor {font-size:clamp(15px,1.3vw,23px)}
+.stage-editor .cm-scroller {padding-top:4px;}
+.stage-editor .cm-gutters {color:#b4b8c2}
+.stage-editor .cm-content {caret-color:var(--accent)}
+.stage-editor .cm-activeLine {background:#08090d55}
+@media (max-width: 960px) {
+  .projection {width:86%}
+  .stage .analyzer-head strong {display:none}
 }
 :root[data-crt] body::after,
 :root[data-crt] .monitor:fullscreen::after {

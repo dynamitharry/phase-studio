@@ -423,7 +423,7 @@
     const solo=tracks.some(t=>p.mix[t.id]?.solo);
     setScore({
       voices:tracks.filter(t=>{const m=p.mix[t.id];return m&&!m.mute&&m.volume>0&&(!solo||m.solo)}),
-      notes,start,length:p.zoom,cps:repl.scheduler.cps,playing:clock.status==="Playing",cycle:cycleNow
+      notes,start,length:p.zoom,cps:repl.scheduler.cps,playing:clock.status==="Playing",code:active,cycle:cycleNow
     });
     const pos = clock.status === "Stopped" ? -1 : clock.cycle;
     if(now<editingUntil && now-visualPaint<95)return;

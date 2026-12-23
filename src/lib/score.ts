@@ -9,6 +9,7 @@ type Score = {
   length: number;
   cps: number;
   playing: boolean;
+  code: string; // what is sounding, which note locations refer to
   cycle: () => number;
 };
 export let score: Score = {
@@ -18,6 +19,7 @@ export let score: Score = {
   length: 1,
   cps: 0.5,
   playing: false,
+  code: "",
   cycle: () => 0,
 };
 export function setScore(value: Score) {

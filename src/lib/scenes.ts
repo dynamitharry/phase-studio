@@ -3,6 +3,7 @@ import { specimen, rig as insect } from "./specimen";
 import { leviathan, ghost, rig as whale } from "./leviathan";
 import { cathedral, flock, rig as nave } from "./cathedral";
 import { hart, petals, rig as stag } from "./hart";
+import { monolith, sparks, rig as slabs } from "./monolith";
 import type { Rig } from "./rig";
 // The art scenes, written as light. `field` colours every pixel and `points`
 // places luminous grains in space; both listen to the same few signals:
@@ -57,6 +58,18 @@ void turn(float yaw,float pitch){ P.xz=rot(yaw)*P.xz; P.yz=rot(pitch)*P.yz; }
 `;
 
 export const scenes: Record<string, Scene> = {
+  Monolith: {
+    hues: [0, 0],
+    tones: [[1, 0.035, 0.012], [0.92, 0.88, 0.82], [0.2, 0.22, 0.3]],
+    trail: 0.55,
+    glow: 0.1,
+    expose: 1.35,
+    scale: 0.8,
+    rig: slabs,
+    count: 96000,
+    field: monolith,
+    points: sparks,
+  },
   Cathedral: {
     hues: [0, 0],
     tones: [[1, 0.52, 0.14], [0.14, 0.42, 1], [0.9, 0.05, 0.16]],

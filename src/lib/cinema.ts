@@ -315,6 +315,7 @@ function engine() {
     gl.UNSIGNED_BYTE,
     new Uint8Array(4),
   );
+  let sheet: WebGLTexture | undefined;
   const paper = document.createElement("canvas");
   const pen = paper.getContext("2d")!;
 
@@ -354,7 +355,7 @@ function engine() {
     colors.forEach((c, i) => gl.uniform3fv(uniform("ABC"[i]), c));
     sampler("spec", spec, 0);
     sampler("history", past, 1);
-    sampler("plate", plate, 2);
+    sampler("plate", sheet && scenes[mode].rig?.sheet ? sheet : plate, 2);
   }
 
   function programs(name: string) {
@@ -524,6 +525,17 @@ function engine() {
         ? scene.tones
         : palette(accent, scene.hues);
     if (scene.rig && (dt > 0 || fresh)) scene.rig.live(dt, ear.flow, ear.swell, w, h);
+    const lettering = scene.rig?.sheet;
+    if (lettering) {
+      if (!sheet) {
+        sheet = texture(gl.LINEAR);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG16F, lettering.size, lettering.size);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, sheet);
+      for (const p of lettering.take())
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, p.x, p.y, p.w, p.h, gl.RG, gl.FLOAT, p.data);
+    }
     gl.disable(gl.BLEND);
     if (mover) {
       const born = !swarm.length;

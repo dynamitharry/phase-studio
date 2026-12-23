@@ -10,6 +10,8 @@ export type Rig = {
   label: (c: CanvasRenderingContext2D, w: number, h: number, bands: Float32Array) => void;
   /** Lettering, read as `plate`. New pieces are handed over once. */
   sheet?: { size: number; take: () => Patch[] };
+  /** Called when the scene is entered. */
+  enter?: () => void;
 };
 export type V = [number, number, number];
 export const add = (a: V, b: V, k = 1): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];

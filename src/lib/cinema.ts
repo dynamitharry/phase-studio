@@ -4,6 +4,7 @@ import {art, linearColors} from "./artPalette";
 // The finished picture is copied to the ordinary 2D canvas, so the caller can
 // fall back to the Canvas renderers whenever WebGL 2 is missing.
 import { scenes, common, type Scene } from "./scenes";
+import { loom } from "./cloth";
 import { grow as extend, WIDTH, HEIGHT } from "./growth";
 
 const BANDS = 224,
@@ -316,6 +317,7 @@ function engine() {
     new Uint8Array(4),
   );
   let sheet: WebGLTexture | undefined;
+  const silk = loom(gl, { program, use, uniform, sampler });
   const paper = document.createElement("canvas");
   const pen = paper.getContext("2d")!;
 
@@ -372,7 +374,8 @@ function engine() {
   function prepare(name: string) {
     const scene = scenes[name],
       { base, cloud, mover } = programs(name);
-    return !!base && (!scene.points || !!cloud) && (!scene.sim || !!mover);
+    const dressed = !scene.cloth || silk.prepare();
+    return !!base && (!scene.points || !!cloud) && (!scene.sim || !!mover) && dressed;
   }
 
   function pose(scene: Scene) {
@@ -402,7 +405,8 @@ function engine() {
       !up ||
       !finish ||
       (scene.points && !cloud) ||
-      (scene.sim && !mover)
+      (scene.sim && !mover) ||
+      (scene.cloth && !silk.prepare())
     )
       return;
 
@@ -416,7 +420,9 @@ function engine() {
     const gap = wall - lastWall;
     lastWall = wall;
     const dt = wall - moved < 90 ? Math.min(0.07, gap / 1000) : 0;
-    if (mode !== name || previousPalette !== art) {
+    const entered = mode !== name;
+    if (entered) scene.rig?.enter?.();
+    if (entered || previousPalette !== art) {
       previousPalette = art;
       mode = name;
       fresh = true;
@@ -551,6 +557,17 @@ function engine() {
         swarm.reverse();
       }
     }
+    const jitter: [number, number] = [
+      ((ticks * 0.7548776662) % 1) - 0.5,
+      ((ticks * 0.5698402909) % 1) - 0.5,
+    ];
+    if (scene.cloth && (dt > 0 || fresh)) {
+      silk.weave(dt, scene.rig!, seconds, entered);
+      silk.show(tw, th, jitter, scene.rig!, () => {
+        audioInputs(colors, tw, th);
+        pose(scene);
+      });
+    }
     // dt = 0 keeps all old light and adds none, which freezes a paused scene.
     const keep = fresh ? 0 : scene.trail ** (dt * 60);
     use(base);
@@ -561,11 +578,8 @@ function engine() {
     pair("pan", panX, panY);
     pair("tip", root?.tipX ?? 0, root?.tipY ?? 0);
     num("zoom", (scene.zoom ?? 0) * dt * (1 + 2 * ear.kick));
-    pair(
-      "jitter",
-      ((ticks * 0.7548776662) % 1) - 0.5,
-      ((ticks * 0.5698402909) % 1) - 0.5,
-    );
+    pair("jitter", ...jitter);
+    if (scene.cloth) silk.hang();
     paint(trail[1]);
     trail.reverse();
     if (cloud && keep < 1) {

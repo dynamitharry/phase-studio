@@ -4,6 +4,8 @@ import { leviathan, ghost, rig as whale } from "./leviathan";
 import { cathedral, flock, rig as nave } from "./cathedral";
 import { hart, petals, rig as stag } from "./hart";
 import { monolith, sparks, rig as slabs } from "./monolith";
+import { rig as dancer } from "./dancer";
+import { room, dust } from "./silk";
 import type { Rig } from "./rig";
 // The art scenes, written as light. `field` colours every pixel and `points`
 // places luminous grains in space; both listen to the same few signals:
@@ -25,6 +27,7 @@ export type Scene = {
   plate?: boolean;
   grows?: boolean;
   rig?: Rig; // posed from the tracks
+  cloth?: boolean; // the rig wears a sheet of silk
   tones?: number[][]; // own colours, unless a visual palette is chosen
 };
 
@@ -58,6 +61,18 @@ void turn(float yaw,float pitch){ P.xz=rot(yaw)*P.xz; P.yz=rot(pitch)*P.yz; }
 `;
 
 export const scenes: Record<string, Scene> = {
+  Silk: {
+    hues: [0, 0],
+    tones: [[0.55, 0.008, 0.016], [1, 0.74, 0.46], [0.2, 0.3, 0.55]],
+    trail: 0.4,
+    glow: 0.09,
+    expose: 1.25,
+    rig: dancer,
+    cloth: true,
+    count: 3000,
+    field: room,
+    points: dust,
+  },
   Monolith: {
     hues: [0, 0],
     tones: [[1, 0.035, 0.012], [0.92, 0.88, 0.82], [0.2, 0.22, 0.3]],

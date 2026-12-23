@@ -2,8 +2,9 @@
   import {shiftControls} from "../lib/slider";
   import {palettes,pickPalette} from "$lib/artPalette";
   import {visualGroups, modes as visualModes} from "$lib/visuals";
-  import {cinematic, restless} from "$lib/cinema";
-  import {Fullscreen, Shrink} from "lucide-svelte";
+  import {cinematic, prepared, restless} from "$lib/cinema";
+  import {dealer, intervals, loadDrift, saveDrift, suggested} from "$lib/drift";
+  import {Fullscreen, Shrink, Shuffle} from "lucide-svelte";
   import Themes from "../lib/Themes.svelte";
   import { base } from "$app/paths";
   import "../style.css";
@@ -289,10 +290,52 @@
   function chooseVisual(name:string){
     unavailable=false;
     analyzer=name;
+    shown=0;
+    upNext="";
     try{localStorage.setItem("phase-visual",name)}catch{}
   }
   let expanded = $state(false),
     analyzer = $state("ASCII");
+  // Drift counts playing time, readies the next scene early and changes on a bar.
+  let drift=$state(loadDrift()), driftMenu=$state(false);
+  let driftPlace=$state(""), driftButton:HTMLButtonElement;
+  let veil:HTMLCanvasElement, upNext="", shown=0, lastBar=-1;
+  const deal=dealer();
+  function updateDrift(change:Partial<typeof drift>){
+    drift={...drift,...change};
+    upNext="";
+    saveDrift(drift);
+  }
+  function togglePick(name:string){
+    updateDrift({picks:visualModes.filter(m=>m===name?!drift.picks.includes(m):drift.picks.includes(m))});
+  }
+  function openDrift(){
+    driftMenu=!driftMenu;
+    if(!driftMenu)return;
+    const box=driftButton.getBoundingClientRect();
+    const below=innerHeight-box.bottom>box.top;
+    driftPlace=`right:${Math.max(8,innerWidth-box.right)}px;max-height:${Math.max(160,(below?innerHeight-box.bottom:box.top)-20)}px;`+
+      (below?`top:${box.bottom+6}px`:`bottom:${innerHeight-box.top+6}px`);
+  }
+  function dissolve(){
+    const from=[...monitor.querySelectorAll<HTMLCanvasElement>(".trace canvas:not(.veil)")].findLast(c=>c.width&&c.style.opacity!=="0");
+    if(!from)return;
+    veil.width=from.width;veil.height=from.height;
+    veil.getContext("2d")!.drawImage(from,0,0);
+    veil.getAnimations().forEach(a=>a.cancel());
+    veil.animate([{opacity:1,transform:"scale(1)"},{opacity:0,transform:"scale(1.05)"}],{duration:2600,easing:"cubic-bezier(.4,0,.3,1)"});
+  }
+  function wander(passed:number){
+    const bar=Math.floor(clock.cycle), turned=bar!==lastBar;
+    lastBar=bar;
+    if(!drift.on || clock.status!=="Playing")return;
+    shown+=Math.min(passed,1000)/1000;
+    if(shown<drift.seconds-8)return;
+    upNext||=deal(drift.picks,analyzer)??"";
+    if(!upNext || !prepared(upNext) || shown<drift.seconds || !turned)return;
+    dissolve();
+    chooseVisual(upNext);
+  }
   function insert(value: string, append: boolean) {
     if (pending) return;
     menu = "";
@@ -359,8 +402,10 @@
       now - lastPaint < (clock.status === "Playing" ? 30 : 125)
     )
       return;
+    const passed=now-lastPaint;
     lastPaint = now;
     tick();
+    wander(passed);
     if (capture) duration = capture.seconds;
     if (pending && clock.cycle >= pending.at) pending.commit();
     start = move.at + Math.floor((clock.cycle-move.at) / p.zoom) * p.zoom;
@@ -613,7 +658,8 @@
       return;
     }
     if (e.key === "Escape") {
-      if (menu) menu = "";
+      if (driftMenu) {driftMenu=false;driftButton.focus()}
+      else if (menu) menu = "";
       else if(fullscreen)exitStage();
       else expanded = false;
       return;
@@ -1046,7 +1092,7 @@
       </div>
     </section>
     <section bind:this={monitor} aria-label="Master visuals" onpointermove={reveal} onpointerdown={reveal} onfocusin={reveal}
-      class={["panel monitor", { enlarged: expanded&&!fullscreen, stage:fullscreen, quiet:fullscreen&&!hud&&!overlay }]}>
+      class={["panel monitor", { enlarged: expanded&&!fullscreen, stage:fullscreen, quiet:fullscreen&&!hud&&!overlay&&!driftMenu }]}>
       <div class="analyzer-head flex items-center gap-2">
         <Activity /><strong>Master output</strong>
         <div class="grow"></div>
@@ -1066,6 +1112,7 @@
             </optgroup>
           {/each}
         </select>
+        <button bind:this={driftButton} title="Drift between visuals" aria-expanded={driftMenu} aria-pressed={drift.on} class={{chosen:drift.on}} onclick={openDrift}><Shuffle/><span class="drift-name">Drift</span></button>
         {#if fullscreen}
           {#if overlay}
             <button title="Apply code" class={{chosen:dirty}} disabled={busy||!!queued} onclick={apply}>{busy?"Applying…":dirty?"Update •":"Update"}</button>
@@ -1083,6 +1130,31 @@
         </button>
         {/if}
       </div>
+      {#if driftMenu}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="drift-shade" onclick={()=>driftMenu=false}></div>
+        <div class="drift-menu" role="dialog" aria-label="Drift" style={driftPlace}>
+          <div class="drift-row">
+            <label><input type="checkbox" checked={drift.on} onchange={(e)=>{shown=0;updateDrift({on:e.currentTarget.checked})}}/><strong>Change visuals automatically</strong></label>
+            <select aria-label="Change every" value={String(drift.seconds)} onchange={(e)=>updateDrift({seconds:+e.currentTarget.value})}>
+              {#each intervals as item}<option value={String(item.seconds)}>{item.label}</option>{/each}
+            </select>
+          </div>
+          <div class="drift-row">
+            <small>{drift.picks.length<2?"Pick at least two":drift.picks.length+" selected"}</small>
+            <button onclick={()=>updateDrift({picks:[...suggested]})}>Suggested</button>
+            <button onclick={()=>updateDrift({picks:[...visualModes]})}>All</button>
+            <button onclick={()=>updateDrift({picks:[]})}>None</button>
+          </div>
+          {#each visualGroups as group}
+            <fieldset><legend>{group.label}</legend>
+              {#each group.items as mode}
+                <label><input type="checkbox" checked={drift.picks.includes(mode)} onchange={()=>togglePick(mode)}/>{mode}</label>
+              {/each}
+            </fieldset>
+          {/each}
+        </div>
+      {/if}
       <div class="monitor-body">
         <div class="trace">
         {#if fullscreen&&overlay}
@@ -1104,6 +1176,7 @@
             <canvas class="fluid" aria-label="Fluid · drag to stir" {@attach mountFluid}></canvas>
           {/if}
         {/if}
+        <canvas class="veil" aria-hidden="true" bind:this={veil}></canvas>
         </div>
         <div class="output-meter">
           <small>OUT</small>

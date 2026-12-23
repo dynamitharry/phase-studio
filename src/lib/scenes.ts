@@ -1,4 +1,4 @@
-import {street,lights} from "./worlds";
+import { street } from "./worlds";
 // The art scenes, written as light. `field` colours every pixel and `points`
 // places luminous grains in space; both listen to the same few signals:
 //   T flow time (runs faster with the music, rests in silence) · time seconds
@@ -50,8 +50,8 @@ void turn(float yaw,float pitch){ P.xz=rot(yaw)*P.xz; P.yz=rot(pitch)*P.yz; }
 `;
 
 export const scenes: Record<string, Scene> = {
-  "Night Drive": {hues:[-57,61],trail:.52,glow:.17,scale:.82,count:52000,field:street(false),points:lights(false)},
-  "Neon District": {hues:[-58,64],trail:.48,glow:.15,scale:.76,count:52000,field:street(true),points:lights(true)},
+  "Night Drive": { hues: [-57, 61], trail: 0.6, glow: 0.13, expose: 1.35, scale: 0.72, field: street(false) },
+  "Neon District": { hues: [-58, 64], trail: 0.58, glow: 0.13, expose: 1.35, scale: 0.72, field: street(true) },
   // A spiral galaxy. Every low note leaves the core as a ring of light and
   // rolls out through the arms. Now and then a star gives out.
   Galaxy: {

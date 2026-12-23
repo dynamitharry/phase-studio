@@ -8,12 +8,14 @@ import { vector, lights } from "./light";
 import { aurora } from "./aurora";
 import { motion, resetMotion } from "./motion";
 import { drawInk } from "./ink";
+import { outline } from "./specimen";
 export const visualGroups = [
   {label:"Worlds",items:["Night Drive","Neon District"]},
   { label: "Cosmos", items: ["Galaxy", "Singularity"] },
   {
     label: "Organic",
     items: [
+      "Specimen",
       "Ecdysis",
       "Mycelium",
       "Rhizome",
@@ -323,6 +325,9 @@ export function render(
       }
       break;
     }
+    case "Specimen":
+      outline(c, w, h, audioTime, frames[0]);
+      break;
     case "Galaxy":
       garden("Nautilus", c, w, h, frames[0], audioTime);
       break;

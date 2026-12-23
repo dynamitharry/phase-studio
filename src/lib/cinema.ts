@@ -4,6 +4,7 @@ import {art, linearColors} from "./artPalette";
 // The finished picture is copied to the ordinary 2D canvas, so the caller can
 // fall back to the Canvas renderers whenever WebGL 2 is missing.
 import { scenes, common, type Scene } from "./scenes";
+import { live, label, pose } from "./specimen";
 import { grow as extend, WIDTH, HEIGHT } from "./growth";
 
 const BANDS = 224,
@@ -334,7 +335,10 @@ function engine() {
     fresh = true;
   // Trade resolution for fluid motion when a machine cannot keep up.
   let pace = 16,
-    strain = 0;
+    strain = 0,
+    cuts = 0,
+    slowest = 0,
+    rested = 0;
   const quality = new Map<string, number>();
 
   function audioInputs(colors: number[][], w: number, h: number) {
@@ -412,12 +416,22 @@ function engine() {
       mode = name;
       fresh = true;
       pace = 16;
-      strain = 0;
+      strain = cuts = 0;
     } else if (dt > 0 && gap < 70) {
       pace += (gap - pace) * 0.06;
       strain = pace > 23 ? strain + 1 : 0;
       if (strain > 45) {
-        quality.set(name, Math.max(0.45, (quality.get(name) ?? 1) * 0.8));
+        // A browser saving power caps the rate itself. If three steps down do
+        // not help, resolution is not the cause, so give the sharpness back.
+        if (!cuts) slowest = pace;
+        if (cuts === 3 && pace > slowest * 0.9) {
+          quality.delete(name);
+          rested = wall + 60000;
+          cuts = 0;
+        } else if (wall > rested) {
+          quality.set(name, Math.max(0.45, (quality.get(name) ?? 1) * 0.8));
+          cuts++;
+        }
         strain = 0;
         pace = 16;
       }
@@ -501,7 +515,11 @@ function engine() {
       panY = ((root.eyeY - eye[1]) * unit) / th;
       eye = [root.eyeX, root.eyeY];
     }
-    const colors = palette(accent, scene.hues);
+    const colors =
+      scene.tones && !linearColors.length
+        ? scene.tones
+        : palette(accent, scene.hues);
+    if (scene.rig && (dt > 0 || fresh)) live(dt, ear.flow, ear.swell, w, h);
     gl.disable(gl.BLEND);
     if (mover) {
       const born = !swarm.length;
@@ -523,6 +541,16 @@ function engine() {
     audioInputs(colors, tw, th);
     sampler("past", trail[0].tex, 3);
     num("keep", keep);
+    if (scene.rig) {
+      gl.uniform3fv(uniform("bone"), pose.bones);
+      gl.uniform3fv(uniform("feel"), pose.feel);
+      gl.uniform3fv(uniform("axes"), pose.axes);
+      gl.uniform3fv(uniform("cam"), pose.cam);
+      gl.uniform4fv(uniform("ring"), pose.rings);
+      num("open", pose.open);
+      num("chew", pose.chew);
+      num("glow", pose.glow);
+    }
     pair("pan", panX, panY);
     pair("tip", root?.tipX ?? 0, root?.tipY ?? 0);
     num("zoom", (scene.zoom ?? 0) * dt * (1 + 2 * ear.kick));
@@ -616,6 +644,12 @@ export function cinema(
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.globalCompositeOperation = "copy";
       c.drawImage(picture, 0, 0, width, height);
+      if (scenes[mode].rig) {
+        const d = devicePixelRatio;
+        c.globalCompositeOperation = "source-over";
+        c.scale(d, d);
+        label(c, width / d, height / d, spectrum);
+      }
       c.restore();
     }
     return true;

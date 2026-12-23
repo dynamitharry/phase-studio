@@ -50,7 +50,8 @@
   import { editor, highlight } from "$lib/editor";
   import { init, repl, reset, ctx } from "$lib/engine";
   import { evaluate } from "$lib/evaluate";
-  import { clock, play, pause, stop, tick } from "$lib/playback.svelte";
+  import { clock, cycleNow, play, pause, stop, tick } from "$lib/playback.svelte";
+  import {setScore} from "$lib/score";
   import { events, type EventNote } from "$lib/events";
   import {fluid} from "$lib/fluid";
   import { connect, mix, waterfall, wave, spectrumFrame } from "$lib/audio";
@@ -419,6 +420,11 @@
         message(e);
       }
     }
+    const solo=tracks.some(t=>p.mix[t.id]?.solo);
+    setScore({
+      voices:tracks.filter(t=>{const m=p.mix[t.id];return m&&!m.mute&&m.volume>0&&(!solo||m.solo)}),
+      notes,start,length:p.zoom,cps:repl.scheduler.cps,playing:clock.status==="Playing",cycle:cycleNow
+    });
     const pos = clock.status === "Stopped" ? -1 : clock.cycle;
     if(now<editingUntil && now-visualPaint<95)return;
     if(!fullscreen && !expanded)lanes.querySelectorAll("canvas").forEach((el, i) => {

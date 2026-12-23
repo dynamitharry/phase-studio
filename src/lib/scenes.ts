@@ -1,4 +1,5 @@
 import { street } from "./worlds";
+import { specimen } from "./specimen";
 // The art scenes, written as light. `field` colours every pixel and `points`
 // places luminous grains in space; both listen to the same few signals:
 //   T flow time (runs faster with the music, rests in silence) · time seconds
@@ -18,6 +19,8 @@ export type Scene = {
   sim?: string;
   plate?: boolean;
   grows?: boolean;
+  rig?: boolean; // posed from the tracks by specimen.ts
+  tones?: number[][]; // own colours, unless a visual palette is chosen
 };
 
 export const common = `
@@ -50,6 +53,16 @@ void turn(float yaw,float pitch){ P.xz=rot(yaw)*P.xz; P.yz=rot(pitch)*P.yz; }
 `;
 
 export const scenes: Record<string, Scene> = {
+  Specimen: {
+    hues: [0, 0],
+    tones: [[0.72, 0.22, 0.045], [0.42, 0.66, 0.76], [0.36, 0.04, 0.02]],
+    trail: 0.52,
+    glow: 0.08,
+    expose: 1.35,
+    scale: 0.62,
+    rig: true,
+    field: specimen,
+  },
   "Night Drive": { hues: [-57, 61], trail: 0.6, glow: 0.13, expose: 1.35, scale: 0.72, field: street(false) },
   "Neon District": { hues: [-58, 64], trail: 0.58, glow: 0.13, expose: 1.35, scale: 0.72, field: street(true) },
   // A spiral galaxy. Every low note leaves the core as a ring of light and

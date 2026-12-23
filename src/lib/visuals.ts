@@ -9,12 +9,14 @@ import { aurora } from "./aurora";
 import { motion, resetMotion } from "./motion";
 import { drawInk } from "./ink";
 import { outline } from "./specimen";
+import { outline as whale } from "./leviathan";
 export const visualGroups = [
   {label:"Worlds",items:["Night Drive","Neon District"]},
   { label: "Cosmos", items: ["Galaxy", "Singularity"] },
   {
     label: "Organic",
     items: [
+      "Leviathan",
       "Specimen",
       "Ecdysis",
       "Mycelium",
@@ -325,6 +327,9 @@ export function render(
       }
       break;
     }
+    case "Leviathan":
+      whale(c, w, h, audioTime, frames[0]);
+      break;
     case "Specimen":
       outline(c, w, h, audioTime, frames[0]);
       break;

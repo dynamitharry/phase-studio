@@ -1,5 +1,7 @@
 import { street } from "./worlds";
-import { specimen } from "./specimen";
+import { specimen, rig as insect } from "./specimen";
+import { leviathan, ghost, rig as whale } from "./leviathan";
+import type { Rig } from "./rig";
 // The art scenes, written as light. `field` colours every pixel and `points`
 // places luminous grains in space; both listen to the same few signals:
 //   T flow time (runs faster with the music, rests in silence) · time seconds
@@ -19,7 +21,7 @@ export type Scene = {
   sim?: string;
   plate?: boolean;
   grows?: boolean;
-  rig?: boolean; // posed from the tracks by specimen.ts
+  rig?: Rig; // posed from the tracks
   tones?: number[][]; // own colours, unless a visual palette is chosen
 };
 
@@ -53,6 +55,18 @@ void turn(float yaw,float pitch){ P.xz=rot(yaw)*P.xz; P.yz=rot(pitch)*P.yz; }
 `;
 
 export const scenes: Record<string, Scene> = {
+  Leviathan: {
+    hues: [0, 0],
+    tones: [[1, 0.56, 0.16], [0.3, 0.62, 0.9], [0.1, 0.16, 0.5]],
+    trail: 0.62,
+    glow: 0.12,
+    expose: 1.3,
+    scale: 0.8,
+    rig: whale,
+    count: 130000,
+    field: leviathan,
+    points: ghost,
+  },
   Specimen: {
     hues: [0, 0],
     tones: [[0.72, 0.22, 0.045], [0.42, 0.66, 0.76], [0.36, 0.04, 0.02]],
@@ -60,7 +74,7 @@ export const scenes: Record<string, Scene> = {
     glow: 0.08,
     expose: 1.35,
     scale: 0.62,
-    rig: true,
+    rig: insect,
     field: specimen,
   },
   "Night Drive": { hues: [-57, 61], trail: 0.6, glow: 0.13, expose: 1.35, scale: 0.72, field: street(false) },

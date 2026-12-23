@@ -4,7 +4,6 @@ import {art, linearColors} from "./artPalette";
 // The finished picture is copied to the ordinary 2D canvas, so the caller can
 // fall back to the Canvas renderers whenever WebGL 2 is missing.
 import { scenes, common, type Scene } from "./scenes";
-import { live, label, pose } from "./specimen";
 import { grow as extend, WIDTH, HEIGHT } from "./growth";
 
 const BANDS = 224,
@@ -375,6 +374,11 @@ function engine() {
     return !!base && (!scene.points || !!cloud) && (!scene.sim || !!mover);
   }
 
+  function pose(scene: Scene) {
+    for (const [name, size, data] of scene.rig?.uniforms() ?? [])
+      gl[`uniform${size}fv`](uniform(name), data);
+  }
+
   let previousPalette = art;
   function draw(
     name: string,
@@ -519,7 +523,7 @@ function engine() {
       scene.tones && !linearColors.length
         ? scene.tones
         : palette(accent, scene.hues);
-    if (scene.rig && (dt > 0 || fresh)) live(dt, ear.flow, ear.swell, w, h);
+    if (scene.rig && (dt > 0 || fresh)) scene.rig.live(dt, ear.flow, ear.swell, w, h);
     gl.disable(gl.BLEND);
     if (mover) {
       const born = !swarm.length;
@@ -541,16 +545,7 @@ function engine() {
     audioInputs(colors, tw, th);
     sampler("past", trail[0].tex, 3);
     num("keep", keep);
-    if (scene.rig) {
-      gl.uniform3fv(uniform("bone"), pose.bones);
-      gl.uniform3fv(uniform("feel"), pose.feel);
-      gl.uniform3fv(uniform("axes"), pose.axes);
-      gl.uniform3fv(uniform("cam"), pose.cam);
-      gl.uniform4fv(uniform("ring"), pose.rings);
-      num("open", pose.open);
-      num("chew", pose.chew);
-      num("glow", pose.glow);
-    }
+    pose(scene);
     pair("pan", panX, panY);
     pair("tip", root?.tipX ?? 0, root?.tipY ?? 0);
     num("zoom", (scene.zoom ?? 0) * dt * (1 + 2 * ear.kick));
@@ -566,6 +561,7 @@ function engine() {
       audioInputs(colors, tw, th);
       if (scene.sim) sampler("swarm", swarm[0].tex, 3);
       if (root) sampler("swarm", segments!, 3);
+      pose(scene);
       num("gain", 1 - keep);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
@@ -648,7 +644,7 @@ export function cinema(
         const d = devicePixelRatio;
         c.globalCompositeOperation = "source-over";
         c.scale(d, d);
-        label(c, width / d, height / d, spectrum);
+        scenes[mode].rig!.label(c, width / d, height / d, spectrum);
       }
       c.restore();
     }

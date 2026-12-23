@@ -35,7 +35,7 @@ for (const wk of [false, true]) {
           .getImageData(0, 0, el.width, el.height)
           .data.reduce((s, n, i) => s + n, 0),
       );
-    for (const mode of ["Blob", "Particles", "Flock", "Silk", "Hart", "Leviathan", "Specimen", "Ecdysis", "Arc", "Atomic", "Monolith", "Cathedral", "Night Drive", "Neon District", "Medusa", "Aurora", "Galaxy", "Singularity", "Rhizome"]) {
+    for (const mode of ["Blob", "Particles", "Flock", "Silk", "Regina", "Hart", "Leviathan", "Specimen", "Ecdysis", "Arc", "Atomic", "Monolith", "Cathedral", "Night Drive", "Neon District", "Medusa", "Aurora", "Galaxy", "Singularity", "Rhizome"]) {
       await select.selectOption(mode);
       await p.waitForTimeout(1400);
       const a = await pixels();

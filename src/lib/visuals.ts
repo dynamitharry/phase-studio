@@ -10,8 +10,9 @@ import { motion, resetMotion } from "./motion";
 import { drawInk } from "./ink";
 import { outline } from "./specimen";
 import { outline as whale } from "./leviathan";
+import { outline as nave } from "./cathedral";
 export const visualGroups = [
-  {label:"Worlds",items:["Night Drive","Neon District"]},
+  {label:"Worlds",items:["Cathedral","Night Drive","Neon District"]},
   { label: "Cosmos", items: ["Galaxy", "Singularity"] },
   {
     label: "Organic",
@@ -327,6 +328,9 @@ export function render(
       }
       break;
     }
+    case "Cathedral":
+      nave(c, w, h, audioTime, frames[0]);
+      break;
     case "Leviathan":
       whale(c, w, h, audioTime, frames[0]);
       break;

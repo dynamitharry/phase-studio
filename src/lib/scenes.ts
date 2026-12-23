@@ -1,6 +1,7 @@
 import { street } from "./worlds";
 import { specimen, rig as insect } from "./specimen";
 import { leviathan, ghost, rig as whale } from "./leviathan";
+import { cathedral, flock, rig as nave } from "./cathedral";
 import type { Rig } from "./rig";
 // The art scenes, written as light. `field` colours every pixel and `points`
 // places luminous grains in space; both listen to the same few signals:
@@ -55,6 +56,18 @@ void turn(float yaw,float pitch){ P.xz=rot(yaw)*P.xz; P.yz=rot(pitch)*P.yz; }
 `;
 
 export const scenes: Record<string, Scene> = {
+  Cathedral: {
+    hues: [0, 0],
+    tones: [[1, 0.52, 0.14], [0.14, 0.42, 1], [0.9, 0.05, 0.16]],
+    trail: 0.55,
+    glow: 0.13,
+    expose: 1.3,
+    scale: 0.66,
+    rig: nave,
+    count: 76000,
+    field: cathedral,
+    points: flock,
+  },
   Leviathan: {
     hues: [0, 0],
     tones: [[1, 0.56, 0.16], [0.3, 0.62, 0.9], [0.1, 0.16, 0.5]],

@@ -11,6 +11,7 @@ import { drawInk } from "./ink";
 import { outline } from "./specimen";
 import { outline as whale } from "./leviathan";
 import { outline as slabs } from "./monolith";
+import { outline as dancer } from "./dancer";
 import { outline as stag } from "./hart";
 import { outline as nave } from "./cathedral";
 export const visualGroups = [
@@ -38,7 +39,7 @@ export const visualGroups = [
   { label: "Oddities", items: ["Receipt", "Watchers", "Sonar"] },
   {
     label: "Motion",
-    items: ["Arc", "Atomic", "Aurora", "Blob", "Fluid", "Ink", "Particles"],
+    items: ["Silk", "Arc", "Atomic", "Aurora", "Blob", "Fluid", "Ink", "Particles"],
   },
   { label: "LCD", items: ["Pocket", "Cat Mix", "Dive", "Orbit"] },
   { label: "Geometry", items: ["ASCII", "Prism", "Loom", "Radial", "Terrain"] },
@@ -331,6 +332,9 @@ export function render(
       }
       break;
     }
+    case "Silk":
+      dancer(c, w, h, audioTime, frames[0]);
+      break;
     case "Monolith":
       slabs(c, w, h, audioTime);
       break;

@@ -1,11 +1,15 @@
 import { score, type Voice } from "./score";
 // What the creatures have in common: who plays which part, and the labels.
+/** Part of a texture sheet: two values for each pixel. */
+export type Patch = { x: number; y: number; w: number; h: number; data: Float32Array };
 /** A creature solved on the processor and drawn by the shader. */
 export type Rig = {
   live: (dt: number, flow: number, swell: number, w: number, h: number) => void;
   /** Uniform name, components per item and values. */
   uniforms: () => [string, 1 | 3 | 4, Float32Array][];
   label: (c: CanvasRenderingContext2D, w: number, h: number, bands: Float32Array) => void;
+  /** Lettering, read as `plate`. New pieces are handed over once. */
+  sheet?: { size: number; take: () => Patch[] };
 };
 export type V = [number, number, number];
 export const add = (a: V, b: V, k = 1): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];

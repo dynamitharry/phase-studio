@@ -9,6 +9,7 @@ export const intervals = [
 ];
 /** Suggested first selection: the scenes made to be left running. */
 export const suggested = [
+  "Monolith",
   "Cathedral",
   "Night Drive",
   "Neon District",

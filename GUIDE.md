@@ -98,7 +98,7 @@ ASCII is the starting visual for a fresh browser. Existing choices stay in place
 
 ## Cinema · 2026-12-22
 
-Thirty displays are rendered as light through a shared WebGL 2 lens: Night Drive, Neon District, Arc, Atomic, Galaxy, Singularity, Aurora, Blob, Ink, Particles, Prism, Loom, Radial, Terrain, Sonar and everything under Organic. `src/lib/scenes.ts` holds one short GLSL scene per display. `src/lib/cinema.ts` follows the music and adds light trails, depth of field, bloom, a film curve and fine grain.
+Thirty-one displays are rendered as light through a shared WebGL 2 lens: Night Drive, Neon District, Arc, Atomic, Galaxy, Singularity, Aurora, Blob, Ink, Particles, Prism, Loom, Radial, Terrain, Sonar and everything under Organic. `src/lib/scenes.ts` holds one short GLSL scene per display. `src/lib/cinema.ts` follows the music and adds light trails, depth of field, bloom, a film curve and fine grain.
 
 Each frequency band is measured against its own recent floor and ceiling, so quiet and loud mixes both use the full range. Bass onsets swell softly instead of flashing. Long passages steer slow changes such as how far Bloom opens. Motion follows the audio clock, freezes on pause and settles to rest in silence.
 
@@ -152,6 +152,8 @@ The visualization selector groups displays under Worlds, Cosmos, Organic, Motion
 **Oddities** uses the existing master spectrum. Receipt prints normalized lows, mids and highs (00–99) beside a spectrum barcode, newest line first. Watchers assigns seven frequency bands to seven eyelids. Sonar maps bass near the center and treble at the rim, with a rotating trail of recent spectra.
 
 **Rhizome** pans gently without rotating or zooming as it follows the tip of a branching root. The tip grows continuously along smooth curves in `src/lib/growth.ts`, so motion stays even at any frame rate. Bass and onsets quicken growth and thicken new wood, and onsets trigger forks. New shoots glow, then cool and swell as they age. Fine hairs and grains of soil stay fixed to the root. Only the most recent 3,072 segments are kept. Without WebGL 2, Rhizome uses the earlier line drawing with a cached grain texture.
+
+**Monolith** under Worlds turns the song's own words into architecture. Track names stand as black slabs along an avenue towards a red sun, and rename themselves when the tracks do. Their letters are keys: a note pushes one forward and fills it with light, by pitch, while the first track strikes its whole word. The floor is the code, lit at the very characters that sound. The sun shows the first note of the longest held track, and quick notes appear as letters of sparks. Words are drawn with a heavy system typeface, so their shapes differ a little between computers. `src/lib/type.ts` turns them into distance fields, one piece a frame while music plays. Without WebGL 2 it becomes a line drawing.
 
 **Cathedral** under Worlds is a flooded Gothic nave that drifts by at the pace of the music. Tracks take turns owning the stained glass windows: a note lights the panes at its pitch, and the sun carries the colours through the room, over the stone and into the water. The rose window is a memory, with sound born in the middle and travelling outwards. Organ pipes beside it show the spectrum, the first track makes rings on the water and bass runs along the ribs of the vault. Notes leave the water as birds. Now and then the vault dissolves and Leviathan swims past among the stars. Without WebGL 2 it becomes a line drawing.
 

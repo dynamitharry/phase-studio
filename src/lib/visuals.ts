@@ -10,10 +10,11 @@ import { motion, resetMotion } from "./motion";
 import { drawInk } from "./ink";
 import { outline } from "./specimen";
 import { outline as whale } from "./leviathan";
+import { outline as slabs } from "./monolith";
 import { outline as stag } from "./hart";
 import { outline as nave } from "./cathedral";
 export const visualGroups = [
-  {label:"Worlds",items:["Cathedral","Night Drive","Neon District"]},
+  {label:"Worlds",items:["Monolith","Cathedral","Night Drive","Neon District"]},
   { label: "Cosmos", items: ["Galaxy", "Singularity"] },
   {
     label: "Organic",
@@ -330,6 +331,9 @@ export function render(
       }
       break;
     }
+    case "Monolith":
+      slabs(c, w, h, audioTime);
+      break;
     case "Cathedral":
       nave(c, w, h, audioTime, frames[0]);
       break;

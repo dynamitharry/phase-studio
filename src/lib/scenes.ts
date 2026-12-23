@@ -2,6 +2,7 @@ import { street } from "./worlds";
 import { specimen, rig as insect } from "./specimen";
 import { leviathan, ghost, rig as whale } from "./leviathan";
 import { cathedral, flock, rig as nave } from "./cathedral";
+import { hart, petals, rig as stag } from "./hart";
 import type { Rig } from "./rig";
 // The art scenes, written as light. `field` colours every pixel and `points`
 // places luminous grains in space; both listen to the same few signals:
@@ -67,6 +68,18 @@ export const scenes: Record<string, Scene> = {
     count: 76000,
     field: cathedral,
     points: flock,
+  },
+  Hart: {
+    hues: [0, 0],
+    tones: [[1, 0.4, 0.42], [0.36, 0.58, 0.95], [0.1, 0.14, 0.42]],
+    trail: 0.55,
+    glow: 0.12,
+    expose: 1.3,
+    scale: 0.75,
+    rig: stag,
+    count: 84000,
+    field: hart,
+    points: petals,
   },
   Leviathan: {
     hues: [0, 0],

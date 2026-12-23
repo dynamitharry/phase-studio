@@ -5,6 +5,7 @@ import {art, linearColors} from "./artPalette";
 // fall back to the Canvas renderers whenever WebGL 2 is missing.
 import { scenes, common, type Scene } from "./scenes";
 import { loom } from "./cloth";
+import { forge } from "./forge";
 import { grow as extend, WIDTH, HEIGHT } from "./growth";
 
 const BANDS = 224,
@@ -317,7 +318,8 @@ function engine() {
     new Uint8Array(4),
   );
   let sheet: WebGLTexture | undefined;
-  const silk = loom(gl, { program, use, uniform, sampler });
+  const tools = { program, use, uniform, sampler };
+  const solids = { cloth: loom(gl, tools), machine: forge(gl, tools) };
   const paper = document.createElement("canvas");
   const pen = paper.getContext("2d")!;
 
@@ -374,7 +376,7 @@ function engine() {
   function prepare(name: string) {
     const scene = scenes[name],
       { base, cloud, mover } = programs(name);
-    const dressed = !scene.cloth || silk.prepare();
+    const dressed = !scene.solid || solids[scene.solid].prepare();
     return !!base && (!scene.points || !!cloud) && (!scene.sim || !!mover) && dressed;
   }
 
@@ -406,7 +408,7 @@ function engine() {
       !finish ||
       (scene.points && !cloud) ||
       (scene.sim && !mover) ||
-      (scene.cloth && !silk.prepare())
+      (scene.solid && !solids[scene.solid].prepare())
     )
       return;
 
@@ -561,9 +563,10 @@ function engine() {
       ((ticks * 0.7548776662) % 1) - 0.5,
       ((ticks * 0.5698402909) % 1) - 0.5,
     ];
-    if (scene.cloth && (dt > 0 || fresh)) {
-      silk.weave(dt, scene.rig!, seconds, entered);
-      silk.show(tw, th, jitter, scene.rig!, () => {
+    const solid = scene.solid && solids[scene.solid];
+    if (solid && (dt > 0 || fresh)) {
+      solid.weave(dt, scene.rig!, seconds, entered);
+      solid.show(tw, th, jitter, scene.rig!, () => {
         audioInputs(colors, tw, th);
         pose(scene);
       });
@@ -579,7 +582,7 @@ function engine() {
     pair("tip", root?.tipX ?? 0, root?.tipY ?? 0);
     num("zoom", (scene.zoom ?? 0) * dt * (1 + 2 * ear.kick));
     pair("jitter", ...jitter);
-    if (scene.cloth) silk.hang();
+    solid?.hang();
     paint(trail[1]);
     trail.reverse();
     if (cloud && keep < 1) {

@@ -6,6 +6,8 @@ import { hart, petals, rig as stag } from "./hart";
 import { monolith, sparks, rig as slabs } from "./monolith";
 import { rig as dancer } from "./dancer";
 import { room, dust } from "./silk";
+import { rig as regent } from "./regina";
+import { macro, sparks as arcs } from "./board";
 import type { Rig } from "./rig";
 // The art scenes, written as light. `field` colours every pixel and `points`
 // places luminous grains in space; both listen to the same few signals:
@@ -27,7 +29,7 @@ export type Scene = {
   plate?: boolean;
   grows?: boolean;
   rig?: Rig; // posed from the tracks
-  cloth?: boolean; // the rig wears a sheet of silk
+  solid?: "cloth" | "machine"; // drawn as a mesh first
   tones?: number[][]; // own colours, unless a visual palette is chosen
 };
 
@@ -68,7 +70,7 @@ export const scenes: Record<string, Scene> = {
     glow: 0.09,
     expose: 1.25,
     rig: dancer,
-    cloth: true,
+    solid: "cloth",
     count: 3000,
     field: room,
     points: dust,
@@ -96,6 +98,18 @@ export const scenes: Record<string, Scene> = {
     count: 76000,
     field: cathedral,
     points: flock,
+  },
+  Regina: {
+    hues: [0, 0],
+    tones: [[1, 0.36, 0.05], [1, 0.9, 0.78], [0.12, 0.62, 0.72]],
+    trail: 0.45,
+    glow: 0.12,
+    expose: 1.25,
+    rig: regent,
+    solid: "machine",
+    count: 9000,
+    field: macro,
+    points: arcs,
   },
   Hart: {
     hues: [0, 0],

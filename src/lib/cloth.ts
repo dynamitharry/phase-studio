@@ -1,4 +1,5 @@
 import type { Rig } from "./rig";
+import { darkroom, type Page, type Tools } from "./film";
 import { BONES, LAMP, WAVES, ZOOM } from "./dancer";
 import { common } from "./scenes";
 import { silk } from "./silk";
@@ -147,42 +148,16 @@ precision highp float; precision highp int; precision highp sampler2D;
 ${common}${silk}`],
 };
 
-type Tools<P> = {
-  program: (name: string, vertex: string, fragment: string) => P | undefined;
-  use: (p: P) => void;
-  uniform: (name: string) => WebGLUniformLocation | null | undefined;
-  sampler: (name: string, tex: WebGLTexture, unit: number) => void;
-};
 /** Coarse to fine: long threads carry the news of a pull across the sheet at once. */
 const order = [32, 16, 8, 4, 2, 1, 8, 4, 2, 1, 2, 1, 1];
 
 export function loom<P>(gl: WebGL2RenderingContext, tools: Tools<P>) {
   const { program, use, uniform, sampler } = tools;
   const num = (name: string, v: number) => gl.uniform1f(uniform(name) ?? null, v);
-  type Page = { tex: WebGLTexture; fbo: WebGLFramebuffer };
+  const { page, screen, films } = darkroom(gl);
   let state:
     | { now: Page; next: Page; was: Page; going: Page; facing: Page; shade: Page; fresh: boolean; count: number }
     | undefined;
-  type Film = { w: number; h: number; many: WebGLFramebuffer; parts: WebGLRenderbuffer[]; one: Page };
-  // What the eye sees, and what the polished floor sees.
-  const films: (Film | undefined)[] = [];
-
-  function page(w: number, h: number, format: number, filter: number, depth = false): Page {
-    const tex = gl.createTexture()!,
-      fbo = gl.createFramebuffer()!;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, filter);
-    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, depth ? gl.DEPTH_ATTACHMENT : gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    if (depth) {
-      gl.drawBuffers([gl.NONE]);
-      gl.readBuffer(gl.NONE);
-    }
-    return { tex, fbo };
-  }
   function begin() {
     const grid = () => page(AROUND, HIGH, gl.RGBA32F, gl.NEAREST);
     const cells: number[] = [];
@@ -281,31 +256,6 @@ export function loom<P>(gl: WebGL2RenderingContext, tools: Tools<P>) {
       run(p.settle, s.going);
       normals();
     }
-  }
-
-  function screen(k: number, w: number, h: number) {
-    const film = films[k];
-    if (film?.w === w && film.h === h) return film;
-    if (film) {
-      gl.deleteFramebuffer(film.many);
-      gl.deleteFramebuffer(film.one.fbo);
-      gl.deleteTexture(film.one.tex);
-      film.parts.forEach((r) => gl.deleteRenderbuffer(r));
-    }
-    const samples = k ? 0 : Math.min(4, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) as Int32Array).slice(0, 1));
-    const many = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, many);
-    const parts = [
-      [gl.RGBA16F, gl.COLOR_ATTACHMENT0] as const,
-      [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT] as const,
-    ].map(([format, to]) => {
-      const r = gl.createRenderbuffer()!;
-      gl.bindRenderbuffer(gl.RENDERBUFFER, r);
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, to, gl.RENDERBUFFER, r);
-      return r;
-    });
-    return (films[k] = { w, h, many, parts, one: page(w, h, gl.RGBA16F, k ? gl.LINEAR : gl.NEAREST) });
   }
 
   /** Draws the lamp's view and then the eye's. `inputs` sets what every scene shares. */

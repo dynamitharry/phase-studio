@@ -13,6 +13,7 @@ export const suggested = [
   "Neon District",
   "Galaxy",
   "Singularity",
+  "Leviathan",
   "Specimen",
   "Rhizome",
   "Medusa",

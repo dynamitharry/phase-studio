@@ -1195,3 +1195,20 @@ kbd {
   .monitor:not(.stage) .art-palette span {left:9px}
   .art-palette option {color:var(--accent);background:var(--surface)}
 }
+
+.trace {overflow:hidden}
+.trace .veil {opacity:0;pointer-events:none}
+.drift-shade {position:fixed;inset:0;z-index:40}
+.drift-menu {
+  position:fixed;z-index:41;width:min(430px,calc(100vw - 16px));overflow:auto;overscroll-behavior:contain;
+  padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:0 14px 44px #000a;font-size:12px;
+  & label {display:flex;align-items:center;gap:7px;padding:4px 0;cursor:pointer}
+  & input {accent-color:var(--accent);margin:0}
+  & fieldset {border:0;border-top:1px solid var(--line);margin:8px 0 0;padding:6px 0 0;display:grid;grid-template-columns:repeat(3,1fr);column-gap:8px}
+  & legend {float:left;grid-column:1/-1;padding:0;opacity:.6}
+  & select {font:12px var(--mono);color:var(--accent);background:var(--tint);border:1px solid var(--line);padding:5px}
+  & button {padding:4px 8px;border:1px solid var(--line);border-radius:5px}
+}
+.drift-row {display:flex;align-items:center;gap:8px;padding:2px 0}
+.drift-row > :first-child {flex:1}
+@media(max-width:1100px){.monitor:not(.stage) .drift-name {display:none}}

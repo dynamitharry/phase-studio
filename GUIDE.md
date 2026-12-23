@@ -159,6 +159,10 @@ The visualization selector groups displays under Worlds, Cosmos, Organic, Motion
 
 **Atomic** in Motion is an artistic interpretation of an atom. The nucleus responds to bass, the surrounding cloud changes shape with sustained energy, and high frequencies illuminate three electron trails.
 
+## Drift
+
+**Drift** beside Visualization changes display by itself while music plays. Tick the displays it may use and choose 30 seconds, 1, 2 or 5 minutes. The next scene is prepared in advance and fades in on the first beat of a cycle. Each choice is shown once before any returns. Picking a display by hand restarts the wait. Your selection is saved in the browser. `src/lib/drift.ts` holds the starting selection.
+
 ## Worlds
 
-**Night Drive** crosses a suspension bridge toward a moonlit skyline. Bass pulses travel along the cables. Try Dusk. **Neon District** passes through a rainy city at elevated train level, with traffic below and spectrum-driven signs on the towers. Try Neon. Both keep the horizon level. Browsers without Cinema support get a simplified moving road.
+**Night Drive** follows a low sports car across a wet suspension bridge towards the moon. Road, car and lamps mirror each other because the whole scene is ray traced in metres. Bass runs outward along the cables and lights the tail lamps, and the skyline fills like a slow spectrum. Try Dusk. **Neon District** follows a flying car between rainy towers. Bass climbs the corners of the buildings, and some signs show the live spectrum. Try Neon. Both live in `src/lib/worlds.ts`. Browsers without Cinema support get a simplified moving road.

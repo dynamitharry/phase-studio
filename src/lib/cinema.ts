@@ -354,6 +354,23 @@ function engine() {
     sampler("plate", plate, 2);
   }
 
+  function programs(name: string) {
+    const scene = scenes[name];
+    return {
+      base: program(name, quad, field(scene)),
+      cloud: scene.points
+        ? program(name + "/points", dots(scene), disc)
+        : undefined,
+      mover: scene.sim ? program("drift", quad, drift) : undefined,
+    };
+  }
+  /** Compiles ahead of time. True once the scene can appear without a wait. */
+  function prepare(name: string) {
+    const scene = scenes[name],
+      { base, cloud, mover } = programs(name);
+    return !!base && (!scene.points || !!cloud) && (!scene.sim || !!mover);
+  }
+
   let previousPalette = art;
   function draw(
     name: string,
@@ -366,11 +383,7 @@ function engine() {
   ) {
     if (gl.isContextLost()) throw new Error("Context lost");
     const scene = scenes[name];
-    const base = program(name, quad, field(scene));
-    const cloud = scene.points
-      ? program(name + "/points", dots(scene), disc)
-      : undefined;
-    const mover = scene.sim ? program("drift", quad, drift) : undefined;
+    const { base, cloud, mover } = programs(name);
     const down = program("shrink", quad, shrink),
       up = program("grow", quad, grow),
       finish = program("lens", quad, lens);
@@ -561,11 +574,24 @@ function engine() {
     paint(null);
     return canvas;
   }
-  return draw;
+  return { draw, prepare };
 }
 
-let draw: ReturnType<typeof engine>,
+let studio: ReturnType<typeof engine>,
   tried = false;
+/** Readies a scene in the background. Always true for the Canvas displays. */
+export function prepared(mode: string) {
+  if (!cinematic(mode)) return true;
+  try {
+    if (!tried) {
+      tried = true;
+      studio = engine();
+    }
+    return studio ? studio.prepare(mode) : true;
+  } catch {
+    return true;
+  }
+}
 /** Paints a scene, or returns false when the Canvas renderer should do it. */
 export function cinema(
   c: CanvasRenderingContext2D,
@@ -579,11 +605,11 @@ export function cinema(
   try {
     if (!tried) {
       tried = true;
-      draw = engine();
+      studio = engine();
     }
-    if (!draw) return false;
+    if (!studio) return false;
     const { width, height } = c.canvas;
-    const picture = draw(mode, width, height, frame, audioTime, accent, sketch);
+    const picture = studio.draw(mode, width, height, frame, audioTime, accent, sketch);
     // While a scene compiles, leave the previous picture on screen.
     if (picture) {
       c.save();
@@ -595,7 +621,7 @@ export function cinema(
     return true;
   } catch (e) {
     console.warn("Cinema unavailable, using Canvas", e);
-    draw = undefined;
+    studio = undefined;
     return false;
   }
 }

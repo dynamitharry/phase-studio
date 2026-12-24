@@ -23,14 +23,20 @@ export type Line = {
   key?: Key;
   /** Already carries real pitches, so no scale is added later. */
   pitched?: boolean;
+  /** Has a drum machine in it, so a pump can listen for the kick alone. */
+  drums?: boolean;
+  /** Silent hits that press the whole channel down. Written where it ends. */
+  pumps?: string[];
 };
 export type Sweep = (low: number, high: number, log?: boolean) => string;
+/** Turn a value into what Strudel wants, and say whether it moves in ratios. */
+export type As = { to?: (v: number) => number; log?: boolean };
 export type Writer = {
   v: Values;
   key: Key;
   input: (port: string) => Line | undefined;
   /** A parameter as code: its number, or the modulation patched into it. */
-  value: (param: string) => string;
+  value: (param: string, as?: As) => string;
   patched: (param: string) => boolean;
 };
 export type Module = {
@@ -124,6 +130,20 @@ export const instrumentNames: Record<string, string> = {
   organ: "pipeorgan_quiet",
   "wine glass": "wineglass",
 };
+/** One drum at a time. Tuned in semitones, all made by Strudel itself. */
+const up = (hz: number) => ({ to: (t: number) => hz * 2 ** (t / 12), log: true });
+export const hits: Record<string, { length: number; code: (tune: (as: As) => string, length: string) => string }> = {
+  kick: { length: 0.5, code: (tune, d) => `s("sbd").note(${tune({ to: (t) => 29 + t })}).decay(${d})` },
+  tom: { length: 0.35, code: (tune, d) => `s("sine").note(${tune({ to: (t) => 45 + t })}).penv(9).pattack(0.001).pdecay(0.07).psustain(0).panchor(0).decay(${d}).sustain(0)` },
+  snare: { length: 0.14, code: (tune, d) => `s("pink").hpf(${tune(up(900))}).decay(${d}).sustain(0)` },
+  clap: { length: 0.1, code: (tune, d) => `s("pink").bpf(${tune(up(1500))}).bpq(2).decay(${d}).sustain(0)` },
+  rim: { length: 0.03, code: (tune, d) => `s("triangle").note(${tune({ to: (t) => 81 + t })}).fm(2).decay(${d}).sustain(0)` },
+  bell: { length: 0.22, code: (tune, d) => `s("square").note(${tune({ to: (t) => 77 + t })}).fm(1.5).bpf(2600).decay(${d}).sustain(0)` },
+  hat: { length: 0.04, code: (tune, d) => `s("white").hpf(${tune(up(8000))}).decay(${d}).sustain(0)` },
+  shaker: { length: 0.07, code: (tune, d) => `s("white").bpf(${tune(up(5200))}).attack(0.02).decay(${d}).sustain(0)` },
+};
+const seconds = (v: number) => (v < 1 ? Math.round(v * 1000) + "ms" : num(+v.toFixed(1)) + "s");
+const waves: Record<string, string> = { sine: "sine", triangle: "tri", square: "sqr", sawtooth: "saw", supersaw: "super" };
 const strudelMode = (key: Key) => key.mode.replace(" ", ":");
 
 /** Notes reach an instrument as scale degrees. Here they become pitches. */
@@ -160,13 +180,20 @@ const list: Module[] = [
     inputs: [],
     out: "rhythm",
     params: [
-      { key: "pulses", label: "hits", min: 1, max: 24, step: 1 },
+      { key: "pulses", label: "hits", min: 1, max: 24, step: 1, mod: true },
       { key: "steps", label: "steps", min: 2, max: 24, step: 1 },
       { key: "turn", label: "turn", min: 0, max: 23, step: 1 },
     ],
     defaults: { pulses: 5, steps: 8, turn: 0 },
-    write: ({ v }) => {
+    write: ({ v, patched, value }) => {
       const turn = v.turn % v.steps;
+      // One count for each bar, so the circle is never redrawn halfway round.
+      if (patched("pulses"))
+        return {
+          head: '"x"',
+          calls: [`.euclidRot(${value("pulses", { to: (n) => Math.min(n, v.steps) })}.round().segment(1), ${v.steps}, ${turn})`],
+          kind: "rhythm",
+        };
       return {
         head: `"x(${Math.min(v.pulses, v.steps)},${v.steps}${turn ? "," + turn : ""})"`,
         calls: [],
@@ -230,6 +257,7 @@ const list: Module[] = [
             : "stack(\n  " + voices.join(",\n  ") + "\n)",
         calls: [],
         kind: "sound",
+        drums: true,
       };
       return more(
         line,
@@ -255,9 +283,9 @@ const list: Module[] = [
     title: "Steps",
     group: "Melody",
     blurb: "A melody you draw, always in key",
-    hint: "Draw across the grid. Tap a note to make it rest.",
+    hint: "Draw across the grid, tap a note to rest. Below: drag for how hard a step lands, tap to hold the note before it.",
     w: 336,
-    h: 168,
+    h: 200,
     inputs: [],
     out: "notes",
     params: [
@@ -268,18 +296,27 @@ const list: Module[] = [
       length: 8,
       bars: 1,
       notes: [0, null, 2, 4, null, 7, 4, 2, 0, null, 2, 4, null, 7, 4, 2],
+      holds: Array(16).fill(0),
+      force: Array(16).fill(1),
     },
-    write: ({ v }) => ({
-      head:
-        'n("' +
-        v.notes
-          .slice(0, v.length)
-          .map((d: number | null) => (d === null ? "~" : d))
-          .join(" ") +
-        '")',
-      calls: [slower(v.bars)].filter(Boolean),
-      kind: "notes",
-    }),
+    write: ({ v }) => {
+      const held = tied(v),
+        force = v.force.slice(0, v.length) as number[],
+        sounding = force.filter((_, i) => !held[i] && v.notes[i] !== null);
+      return {
+        head:
+          'n("' +
+          v.notes
+            .slice(0, v.length)
+            .map((d: number | null, i: number) => (held[i] ? "_" : d === null ? "~" : d))
+            .join(" ") +
+          '")',
+        calls: [
+          (sounding.some((f) => f !== 1) ? `.velocity("${force.map(num).join(" ")}")` : "") + slower(v.bars),
+        ].filter(Boolean),
+        kind: "notes",
+      };
+    },
     mutate: (v, amount) => ({
       ...v,
       notes: v.notes.map((d: number | null, i: number) => {
@@ -288,6 +325,8 @@ const list: Module[] = [
         if (i && maybe(0.25)) return null;
         return Math.max(0, Math.min(12, d + pick([-2, -1, 1, 2])));
       }),
+      holds: v.holds.map((h: number, i: number) => (i && maybe(amount * 0.12) ? 1 - h : h)),
+      force: v.force.map((f: number) => (maybe(amount * 0.25) ? pick([0.4, 0.6, 0.8, 1]) : f)),
     }),
   },
   {
@@ -431,15 +470,17 @@ const list: Module[] = [
     inputs: thru,
     out: "same",
     params: [
-      { key: "keep", label: "keep", min: 0, max: 1, step: 0.01, show: percent },
+      { key: "keep", label: "keep", min: 0, max: 1, step: 0.01, mod: true, show: percent },
       { key: "seed", label: "seed", min: 0, max: 99, step: 1 },
     ],
     defaults: { keep: 0.6, seed: 0 },
     write: (w) =>
       more(
         w.input("in"),
-        w.v.keep < 1 ? `.degradeBy(${num(1 - w.v.keep)})` : "",
-        w.v.keep < 1 && w.v.seed ? `.seed(${w.v.seed})` : "",
+        w.patched("keep")
+          ? `.degradeBy(${w.value("keep", { to: (v) => 1 - v })}.segment(8))`
+          : w.v.keep < 1 ? `.degradeBy(${num(1 - w.v.keep)})` : "",
+        (w.patched("keep") || w.v.keep < 1) && w.v.seed ? `.seed(${w.v.seed})` : "",
       ),
     mutate: (v) => ({ ...v, seed: Math.floor(Math.random() * 100) }),
   },
@@ -492,9 +533,11 @@ const list: Module[] = [
     ],
     out: "sound",
     params: [
-      { key: "wave", label: "wave", options: ["sine", "triangle", "square", "sawtooth", "supersaw"] },
+      { key: "wave", label: "wave", options: ["sine", "triangle", "square", "sawtooth", "supersaw"], show: (v) => waves[v] },
       { key: "octave", label: "octave", min: 1, max: 7, step: 1 },
       { key: "fm", label: "metal", min: 0, max: 8, step: 0.1, mod: true },
+      { key: "attack", label: "attack", min: 0.001, max: 2, step: 0.001, log: true, mod: true, show: seconds },
+      { key: "release", label: "release", min: 0.01, max: 4, step: 0.001, log: true, mod: true, show: seconds },
       { key: "level", label: "level", min: 0, max: 1, step: 0.01, mod: true, show: percent },
     ],
     defaults: { wave: "triangle", octave: 4, fm: 0, level: 0.4, attack: 0.01, decay: 0.2, sustain: 0.3, release: 0.2 },
@@ -504,7 +547,7 @@ const list: Module[] = [
         w,
         `.s("${v.wave}")`,
         w.patched("fm") || v.fm ? `.fm(${w.value("fm")})` : "",
-        `.attack(${num(v.attack)}).decay(${num(v.decay)}).sustain(${num(v.sustain)}).release(${num(v.release)})`,
+        `.attack(${w.value("attack")}).decay(${num(v.decay)}).sustain(${num(v.sustain)}).release(${w.value("release")})`,
         `.gain(${w.value("level")})`,
       );
     },
@@ -534,17 +577,96 @@ const list: Module[] = [
     params: [
       { key: "sound", label: "instrument", options: Object.keys(instrumentNames) },
       { key: "octave", label: "octave", min: 1, max: 7, step: 1 },
-      { key: "ring", label: "ring", min: 0.2, max: 8, step: 0.1, show: (v) => "×" + num(v) },
+      { key: "ring", label: "ring", min: 0.2, max: 8, step: 0.1, mod: true, show: (v) => "×" + num(v) },
       { key: "level", label: "level", min: 0, max: 1, step: 0.01, mod: true, show: percent },
     ],
     defaults: { sound: "fm piano", octave: 4, ring: 4, level: 0.7 },
     write: (w) =>
       voice(
         w,
-        `.s("${instrumentNames[w.v.sound]}").clip(${num(w.v.ring)}).release(0.2)`,
+        `.s("${instrumentNames[w.v.sound]}").clip(${w.value("ring")}).release(0.2)`,
         `.gain(${w.value("level")})`,
       ),
     mutate: (v) => ({ ...v, sound: pick(Object.keys(instrumentNames)) }),
+  },
+  {
+    type: "drum",
+    title: "Drum",
+    called: (v) => v.voice[0].toUpperCase() + v.voice.slice(1),
+    group: "Instruments",
+    blurb: "One drum that plays any rhythm you patch into it",
+    hint: "Drag sideways to tune it, up to let it ring. Tap for another drum.",
+    w: 240,
+    h: 132,
+    inputs: [{ port: "rhythm", label: "rhythm", kinds: ["rhythm"], many: true }],
+    out: "sound",
+    params: [
+      { key: "voice", label: "drum", options: Object.keys(hits) },
+      { key: "tune", label: "tune", min: -12, max: 12, step: 1, mod: true, show: signed },
+      { key: "length", label: "length", min: 0.2, max: 4, step: 0.05, log: true, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
+      { key: "level", label: "level", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+    ],
+    defaults: { voice: "kick", tune: 0, length: 1, level: 0.8 },
+    write: (w) => {
+      const rhythm = w.input("rhythm"),
+        hit = hits[w.v.voice];
+      if (!rhythm) return;
+      const [head, ...rest] = hit.code((as) => w.value("tune", as), w.value("length", { to: (v) => v * hit.length, log: true })).split(/(?<=^s\("\w+"\))/);
+      return {
+        head,
+        calls: [`.struct(${inline(rhythm)})`, rest.join("") + `.gain(${w.value("level")})`],
+        kind: "sound",
+      };
+    },
+    mutate: (v, amount) => ({
+      ...v,
+      tune: Math.round(near(v.tune, amount * 0.3, -12, 12, 1)),
+      length: near(v.length, amount * 0.25, 0.3, 3, 0.05),
+    }),
+  },
+  {
+    type: "own",
+    title: "Sample",
+    called: (v) => (v.sound ? v.sound.replace(/^own_/, "").replaceAll("_", " ") : "Sample"),
+    group: "Instruments",
+    blurb: "Your own recording, from a file on this device",
+    hint: "Drag sideways to choose where it starts. Drop a sound file anywhere on the patch to add one.",
+    w: 288,
+    h: 154,
+    inputs: [
+      { port: "in", label: "notes", kinds: ["notes"], many: true },
+      { port: "rhythm", label: "rhythm", kinds: ["rhythm"] },
+    ],
+    out: "sound",
+    params: [
+      { key: "bars", label: "plays", options: [0, 1, 2, 4, 8], show: (v) => (v ? v + (v === 1 ? " bar" : " bars") : "once") },
+      { key: "octave", label: "octave", min: 0, max: 5, step: 1 },
+      { key: "start", label: "start", min: 0, max: 0.95, step: 0.01, mod: true, show: percent },
+      { key: "speed", label: "speed", min: 0.25, max: 4, step: 0.05, log: true, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
+      { key: "level", label: "level", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+    ],
+    defaults: { sound: "", bars: 0, octave: 2, start: 0, speed: 1, level: 0.8 },
+    write: (w) => {
+      // The name becomes code, so nothing but a plain name is let through.
+      if (!/^\w+$/.test(w.v.sound)) return;
+      const notes = w.input("in"),
+        rhythm = w.input("rhythm");
+      const tail = [
+        w.patched("start") || w.v.start ? `.begin(${w.value("start")})` : "",
+        `.gain(${w.value("level")})`,
+      ];
+      const speed = w.patched("speed") || w.v.speed !== 1 ? `.speed(${w.value("speed")})` : "";
+      if (notes) return voice(w, `.s("${w.v.sound}")`, speed, ...tail);
+      return {
+        head: `s("${w.v.sound}")`,
+        // Alone it is a loop, stretched to a number of bars. A rhythm cuts it.
+        calls: rhythm
+          ? [`.struct(${inline(rhythm)})`, speed + tail.join("")]
+          : [w.v.bars ? `.loopAt(${w.v.bars})` : speed, tail.join("")].filter(Boolean),
+        kind: "sound",
+      };
+    },
+    mutate: (v, amount) => ({ ...v, start: near(v.start, amount * 0.3, 0, 0.9) }),
   },
   {
     type: "filter",
@@ -560,7 +682,7 @@ const list: Module[] = [
       { key: "shape", label: "keeps", options: ["low", "band", "high"] },
       { key: "cutoff", label: "tone", min: 60, max: 12000, step: 1, log: true, mod: true, show: hertz },
       { key: "bite", label: "bite", min: 0, max: 24, step: 0.5, mod: true },
-      { key: "snap", label: "snap", min: 0, max: 6, step: 0.25 },
+      { key: "snap", label: "snap", min: 0, max: 6, step: 0.25, mod: true },
     ],
     defaults: { shape: "low", cutoff: 1200, bite: 4, snap: 0 },
     write: (w) => {
@@ -569,7 +691,7 @@ const list: Module[] = [
         w.input("in"),
         `.${f}f(${w.value("cutoff")})`,
         w.patched("bite") || w.v.bite ? `.${f}q(${w.value("bite")})` : "",
-        w.v.snap ? `.${f}env(${num(w.v.snap)}).${f}decay(0.16).${f}sustain(0)` : "",
+        w.patched("snap") || w.v.snap ? `.${f}env(${w.value("snap")}).${f}decay(0.16).${f}sustain(0)` : "",
       );
     },
     mutate: (v, amount) => ({
@@ -590,15 +712,15 @@ const list: Module[] = [
     inputs: audio,
     out: "sound",
     params: [
-      { key: "time", label: "time", options: [1 / 16, 1 / 8, 3 / 16, 1 / 4, 3 / 8, 1 / 2], show: fraction },
-      { key: "repeats", label: "repeats", min: 0.05, max: 0.9, step: 0.01, show: percent },
+      { key: "time", label: "time", options: [1 / 16, 1 / 8, 3 / 16, 1 / 4, 3 / 8, 1 / 2], mod: true, show: fraction },
+      { key: "repeats", label: "repeats", min: 0.05, max: 0.9, step: 0.01, mod: true, show: percent },
       { key: "amount", label: "amount", min: 0, max: 1, step: 0.01, mod: true, show: percent },
     ],
     defaults: { time: 3 / 16, repeats: 0.5, amount: 0.4 },
     write: (w) =>
       more(
         w.input("in"),
-        `.delay(${w.value("amount")}).delaysync(${fraction(w.v.time)}).delayfeedback(${num(w.v.repeats)})`,
+        `.delay(${w.value("amount")}).delaysync(${w.patched("time") ? w.value("time") : fraction(w.v.time)}).delayfeedback(${w.value("repeats")})`,
       ),
     mutate: (v, amount) => ({
       time: pick([1 / 8, 3 / 16, 1 / 4, 3 / 8]),
@@ -639,14 +761,14 @@ const list: Module[] = [
     out: "sound",
     params: [
       { key: "amount", label: "drive", min: 0, max: 4, step: 0.05, mod: true },
-      { key: "bits", label: "bits", min: 2, max: 16, step: 1, show: (v) => (v === 16 ? "clean" : String(v)) },
+      { key: "bits", label: "bits", min: 2, max: 16, step: 1, mod: true, show: (v) => (v === 16 ? "clean" : String(v)) },
       { key: "trim", label: "out", min: 0.1, max: 1, step: 0.01, show: percent },
     ],
     defaults: { amount: 1, bits: 16, trim: 0.5 },
     write: (w) =>
       more(
         w.input("in"),
-        w.v.bits < 16 ? `.crush(${w.v.bits})` : "",
+        w.patched("bits") || w.v.bits < 16 ? `.crush(${w.value("bits")})` : "",
         w.patched("amount") || w.v.amount ? `.distort(${w.value("amount")}).distortvol(${num(w.v.trim)})` : "",
       ),
     mutate: (v, amount) => ({
@@ -679,6 +801,129 @@ const list: Module[] = [
           : `.juxBy(${num(w.v.width)}, ${mirrors[w.v.twin]})`,
       ),
     mutate: (v) => ({ ...v, place: near(v.place, 0.3, 0.1, 0.9), twin: pick(["none", ...Object.keys(mirrors)]) }),
+  },
+  {
+    type: "pump",
+    title: "Pump",
+    group: "Effects",
+    blurb: "The kick pushes everything in this chain down",
+    hint: "Drag up to push harder, sideways for how slowly it comes back.",
+    w: 256,
+    h: 132,
+    inputs: [
+      { port: "in", label: "sound", kinds: ["sound"], many: true },
+      { port: "key", label: "pushed by", kinds: ["sound", "rhythm"] },
+    ],
+    out: "sound",
+    params: [
+      { key: "push", label: "push", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+      { key: "back", label: "back in", min: 0.03, max: 1.5, step: 0.01, log: true, mod: true, show: seconds },
+    ],
+    defaults: { push: 0.8, back: 0.25 },
+    write: (w) => {
+      const line = w.input("in"),
+        key = w.input("key");
+      if (!line) return;
+      const by = !key ? '"x*4"' : inline(key) + (key.drums ? `.filterValues(v => v.s === "sbd" || v.s === "bd")` : "");
+      const hit = `s("sbd").struct(${by}).gain(0)\n  .duckdepth(${w.value("push")}).duckattack(${w.value("back")})`;
+      return { ...line, pumps: [...(line.pumps ?? []), hit] };
+    },
+    mutate: (v, amount) => ({ push: near(v.push, amount * 0.2, 0.3, 1), back: near(v.back, amount * 0.15, 0.08, 0.6) }),
+  },
+  {
+    type: "chorus",
+    title: "Chorus",
+    group: "Effects",
+    blurb: "A second player, never quite in tune with the first",
+    hint: "Drag up for more drift between the two, sideways for how fast.",
+    w: 240,
+    h: 124,
+    inputs: audio,
+    out: "sound",
+    params: [
+      { key: "drift", label: "drift", min: 0.02, max: 1, step: 0.01, mod: true, show: (v) => num(+v.toFixed(2)) },
+      { key: "rate", label: "rate", min: 0.1, max: 8, step: 0.1, log: true, mod: true, show: (v) => num(+v.toFixed(1)) + "Hz" },
+      { key: "amount", label: "second", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+    ],
+    defaults: { drift: 0.2, rate: 0.7, amount: 0.8 },
+    write: (w) =>
+      more(
+        w.input("in"),
+        `.superimpose(x => x.vib(${w.value("rate")}).vibmod(${w.value("drift")}).late(0.008).mul(velocity(${w.value("amount")})))`,
+      ),
+    mutate: (v, amount) => ({ ...v, drift: near(v.drift, amount * 0.2, 0.05, 0.5), rate: near(v.rate, amount * 0.2, 0.2, 5, 0.1) }),
+  },
+  {
+    type: "phaser",
+    title: "Phaser",
+    group: "Effects",
+    blurb: "A notch that sweeps through the sound and back",
+    hint: "Drag sideways to place the notch, up to make it deeper.",
+    w: 240,
+    h: 132,
+    inputs: audio,
+    out: "sound",
+    params: [
+      { key: "rate", label: "rate", min: 0.1, max: 12, step: 0.1, log: true, mod: true, show: (v) => num(+v.toFixed(1)) + "Hz" },
+      { key: "centre", label: "centre", min: 200, max: 6000, step: 1, log: true, mod: true, show: hertz },
+      { key: "depth", label: "depth", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+    ],
+    defaults: { rate: 0.5, centre: 1000, depth: 0.75 },
+    write: (w) => more(w.input("in"), `.phaser(${w.value("rate")}).phasercenter(${w.value("centre")}).phaserdepth(${w.value("depth")})`),
+    mutate: (v, amount) => ({
+      rate: near(v.rate, amount * 0.2, 0.1, 6, 0.1),
+      centre: Math.round(Math.max(250, Math.min(5000, v.centre * 2 ** ((Math.random() * 2 - 1) * 2 * amount)))),
+      depth: near(v.depth, amount * 0.3, 0.3, 1),
+    }),
+  },
+  {
+    type: "tremolo",
+    title: "Tremolo",
+    group: "Effects",
+    blurb: "Turns the volume up and down in time with the bar",
+    hint: "Drag sideways for how often, up for how much. Tap for another shape.",
+    w: 240,
+    h: 116,
+    inputs: audio,
+    out: "sound",
+    params: [
+      { key: "times", label: "per bar", min: 1, max: 32, step: 1 },
+      { key: "depth", label: "depth", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+      { key: "shape", label: "shape", options: ["sine", "tri", "square", "saw", "ramp"] },
+    ],
+    defaults: { times: 8, depth: 0.7, shape: "sine" },
+    write: (w) => more(w.input("in"), `.tremolosync(${w.v.times}).tremolodepth(${w.value("depth")}).tremoloshape("${w.v.shape}")`),
+    mutate: (v, amount) => ({ ...v, times: pick([3, 4, 6, 8, 12, 16]), depth: near(v.depth, amount * 0.3, 0.2, 1) }),
+  },
+  {
+    type: "bend",
+    title: "Bend",
+    group: "Effects",
+    blurb: "Notes slide into place, and tremble once they are there",
+    hint: "Drag up or down for where each note comes from, sideways for how long it takes.",
+    w: 240,
+    h: 132,
+    inputs: audio,
+    out: "sound",
+    params: [
+      { key: "from", label: "from", min: -12, max: 12, step: 0.5, mod: true, show: signed },
+      { key: "time", label: "takes", min: 0.01, max: 1, step: 0.01, log: true, mod: true, show: seconds },
+      { key: "wobble", label: "tremble", min: 0, max: 2, step: 0.05, mod: true, show: (v) => num(+v.toFixed(2)) },
+      { key: "rate", label: "rate", min: 1, max: 12, step: 0.5, mod: true, show: (v) => num(+v.toFixed(1)) + "Hz" },
+    ],
+    defaults: { from: -5, time: 0.08, wobble: 0, rate: 5 },
+    write: (w) =>
+      more(
+        w.input("in"),
+        w.patched("from") || w.v.from ? `.penv(${w.value("from", { to: (v) => -v })}).pattack(${w.value("time")})` : "",
+        w.patched("wobble") || w.v.wobble ? `.vib(${w.value("rate")}).vibmod(${w.value("wobble")})` : "",
+      ),
+    mutate: (v, amount) => ({
+      ...v,
+      from: maybe(amount) ? pick([-12, -7, -5, -2, 2, 5, 12]) : v.from,
+      time: near(v.time, amount * 0.15, 0.03, 0.4),
+      wobble: maybe(amount * 0.4) ? pick([0, 0.1, 0.25, 0.5]) : v.wobble,
+    }),
   },
   {
     type: "lfo",
@@ -720,6 +965,26 @@ const list: Module[] = [
     params: [],
     defaults: { value: 0.5 },
     sweep: () => (low, high, log) => `.${log ? "rangex" : "range"}(${num(low)}, ${num(high)})`,
+  },
+  {
+    type: "screen",
+    title: "Picture",
+    group: "Picture",
+    blurb: "Choose what the music does to the picture",
+    hint: "This is the picture itself. Drag sideways to turn its colours, up to come closer.",
+    w: 320,
+    h: 216,
+    inputs: [{ port: "flash", label: "strikes", kinds: ["rhythm", "sound", "notes"], many: true }],
+    out: "none",
+    params: [
+      { key: "hue", label: "colour", min: 0, max: 1, step: 0.01, mod: true, show: (v) => Math.round(v * 360) + "°" },
+      { key: "near", label: "closer", min: 1, max: 3, step: 0.01, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
+      { key: "speed", label: "speed", min: 0, max: 3, step: 0.05, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
+      { key: "force", label: "force", min: 0, max: 2, step: 0.05, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
+      { key: "glow", label: "light", min: 0.1, max: 2.5, step: 0.05, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
+    ],
+    defaults: { scene: "Aurora", hue: 0, near: 1, speed: 1, force: 1, glow: 1 },
+    mutate: (v, amount) => ({ ...v, hue: near(v.hue, amount, 0, 1), near: near(v.near, amount * 0.2, 1, 2) }),
   },
   {
     type: "code",
@@ -769,10 +1034,16 @@ const list: Module[] = [
   },
 ];
 export const modules: Record<string, Module> = Object.fromEntries(list.map((m) => [m.type, m]));
-export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "Custom"];
+export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "Picture", "Custom"];
 export const catalog = list.filter((m) => m.type !== "mixer");
 
 const rootNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+/** Steps that really hold a note: one that sounds, or is held, comes before. */
+export function tied(v: Values): boolean[] {
+  const out: boolean[] = [];
+  for (let i = 0; i < v.length; i++) out.push(i > 0 && !!v.holds[i] && (out[i - 1] || v.notes[i - 1] !== null));
+  return out;
+}
 function slower(bars: number) {
   return bars === 1 ? "" : bars > 1 ? `.slow(${num(bars)})` : `.fast(${num(1 / bars)})`;
 }
@@ -785,6 +1056,9 @@ export function fraction(v: number) {
 }
 export function hertz(v: number) {
   return v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
+}
+function signed(v: number) {
+  return (v > 0 ? "+" : "") + num(+v.toFixed(1));
 }
 function side(v: number) {
   const n = Math.round((v - 0.5) * 200);

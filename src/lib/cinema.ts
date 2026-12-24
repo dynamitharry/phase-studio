@@ -24,6 +24,22 @@ type Pending = { id: WebGLProgram; parts: WebGLShader[] };
 
 export const cinematic = (mode: string) => mode in scenes;
 
+/** What a patch asks of the picture. At rest it changes nothing. */
+export const direct = {
+  /** Strikes come from the patch and not from listening for the bass. */
+  led: false,
+  strike: 0,
+  hue: 0,
+  near: 1,
+  speed: 1,
+  force: 1,
+  glow: 1,
+};
+let canvasSeen: HTMLCanvasElement | undefined;
+/** Where the picture is painted, for showing it in a second place. */
+export const shownOn = () => canvasSeen;
+export const showing = (el: HTMLCanvasElement) => (canvasSeen = el);
+
 // ---------------------------------------------------------------- listening
 // Raw FFT levels sit in a narrow range. Track each band's own floor and
 // ceiling so that quiet and loud mixes both use the full expressive range.
@@ -60,7 +76,7 @@ function listen(frame: Float32Array, dt: number) {
     ceiling[i] = Math.max(v, 0.2, ceiling[i] + (v - ceiling[i]) * slow);
     ground[i] = Math.min(v, ground[i] + (v - ground[i]) * lift);
     const floor = ground[i] * 0.7;
-    const n = clamp((v - floor) / (ceiling[i] - floor + 0.06));
+    const n = clamp(((v - floor) / (ceiling[i] - floor + 0.06)) * direct.force);
     spectrum[i] += (n - spectrum[i]) * (n > spectrum[i] ? up : down);
     if (i < 56) bass += spectrum[i] / 56;
     else if (i < 152) mid += spectrum[i] / 96;
@@ -69,23 +85,27 @@ function listen(frame: Float32Array, dt: number) {
   ear.bass = bass;
   ear.mid = mid;
   ear.air = air;
-  ear.loud += (clamp(level * 2.6) - ear.loud) * ease(level > 0.02 ? 2.4 : 0.9);
+  ear.loud += (clamp(level * 2.6 * direct.force) - ear.loud) * ease(level > 0.02 ? 2.4 : 0.9);
   ear.swell += (ear.loud * (0.5 + 0.5 * mid + 0.4 * bass) - ear.swell) * ease(0.3);
   // Onsets are judged against the recent average, so busy passages stay calm.
   if (frame !== heard) {
     let flux = 0;
     for (let i = 0; i < 56; i++) flux += Math.max(0, frame[i] - prior[i]) / 56;
-    if (flux > ear.usual * 1.7 && flux > 0.012)
+    if (!direct.led && flux > ear.usual * 1.7 && flux > 0.012)
       ear.hit = Math.max(ear.hit, clamp(0.45 + flux * 5));
     ear.usual += (flux - ear.usual) * 0.08;
     prior.set(frame);
     heard = frame;
   }
+  if (direct.led) {
+    ear.hit = Math.max(ear.hit, direct.strike);
+    direct.strike = 0;
+  }
   ear.hit *= Math.exp(-dt * 3.4);
   ear.kick += (ear.hit - ear.kick) * ease(24);
   // Silence brings the motion to rest instead of cutting it.
   const awake = clamp(ear.loud * 5);
-  ear.flow += dt * awake * (0.42 + 0.5 * ear.loud + 0.35 * mid + 0.5 * ear.kick);
+  ear.flow += dt * direct.speed * awake * (0.42 + 0.5 * ear.loud + 0.35 * mid + 0.5 * ear.kick);
 }
 export const restless = () => ear.loud > 0.004;
 
@@ -173,14 +193,16 @@ void main(){ vec2 u=gl_FragCoord.xy/res,d=1./res;
    +2.*(texture(src,u+d).rgb+texture(src,u-d).rgb
    +texture(src,u+vec2(d.x,-d.y)).rgb+texture(src,u+vec2(-d.x,d.y)).rgb);
   o=vec4(c/12.*gain,1); }`;
-const lens = `${head}uniform sampler2D src,halo; uniform vec2 res; uniform float glow,expose,seed;
+const lens = `${head}uniform sampler2D src,halo; uniform vec2 res; uniform float glow,expose,seed,hue,near;
 out vec4 o;
 float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){
-  vec2 u=gl_FragCoord.xy/res,q=u-.5; float r=dot(q,q);
+  vec2 u=gl_FragCoord.xy/res,q=u-.5; float r=dot(q,q); u=.5+q/near;
   vec2 ca=q*r*.007;
   vec3 c=vec3(texture(src,u-ca).r,texture(src,u).g,texture(src,u+ca).b);
   c+=texture(halo,u).rgb*glow;
+  if(hue!=0.){ float s=sin(hue),k=cos(hue); vec3 n=vec3(.57735);
+    c=max(c*k+cross(n,c)*s+n*dot(n,c)*(1.-k),0.); }
   c*=expose*(1.-.95*r*(.6+r));
   // Let intense light lean towards white, as film does.
   float l=dot(c,vec3(.25,.6,.15)); c=mix(c,vec3(l),smoothstep(1.2,9.,l)*.55);
@@ -450,7 +472,7 @@ function engine() {
         pace = 16;
       }
     }
-    seconds += dt;
+    seconds += dt * direct.speed;
     ticks++;
     listen(frame, dt);
 
@@ -622,8 +644,10 @@ function engine() {
     pair("res", width, height);
     sampler("src", trail[0].tex, 0);
     sampler("halo", (chain[0] ?? trail[0]).tex, 1);
-    num("glow", (scene.glow ?? 0.1) * (1 + 0.5 * ear.kick));
-    num("expose", scene.expose ?? 1);
+    num("glow", (scene.glow ?? 0.1) * (1 + 0.5 * ear.kick) * direct.glow);
+    num("expose", (scene.expose ?? 1) * direct.glow ** 0.7);
+    num("hue", direct.hue * Math.PI * 2);
+    num("near", direct.near);
     num("seed", Math.floor(seconds * 24) % 97);
     paint(null);
     return canvas;

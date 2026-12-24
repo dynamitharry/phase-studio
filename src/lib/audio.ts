@@ -1,7 +1,7 @@
 import {art} from "./artPalette";
 import { render, stereo } from "./visuals";
-import { cinema, cinematic } from "./cinema";
-import { output, ctx } from "./engine";
+import { cinema, cinematic, showing } from "./cinema";
+import { output, ctx, fader } from "./engine";
 import type { Project } from "./projects";
 import type { Track } from "./tracks";
 function tap(node: GainNode) {
@@ -39,12 +39,12 @@ export function connect(tracks: Track[], ringing = false) {
   }
   channels.clear();
   for (const t of tracks)
-    channels.set(t.id, tap(output.getOrbit(t.orbit, [0, 1]).output));
+    channels.set(t.id, tap(fader(t.orbit)));
 }
 /** Set the level of tracks that are not in the mixer, or not only there. */
 export function levels(tracks: Track[], at: (t: Track) => number) {
   for (const t of tracks) {
-    const { gain } = output.getOrbit(t.orbit, [0, 1]).output;
+    const { gain } = fader(t.orbit);
     gain.cancelScheduledValues(ctx.currentTime);
     gain.setTargetAtTime(at(t), ctx.currentTime, 0.015);
   }
@@ -113,6 +113,7 @@ const history: Float32Array[] = [];
 export const spectrumFrame = () => history[0];
 let last = -1;
 export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
+  showing(el);
   if (!master || mode === "Waveform") return;
   const keep =
     el.dataset.mode === mode &&

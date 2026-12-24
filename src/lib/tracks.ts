@@ -41,11 +41,37 @@ export function discover() {
 export function route(pattern: any) {
   if (!tracks.length) add("Main");
   const group = tracks;
-  return pattern.withHap((h: any) => {
+  // Every track has an orbit of its own here. What the code calls them is
+  // remembered, so that one track can still duck another.
+  const written = new Map<number, Set<Track>>();
+  const known = pattern.withHaps((haps: any[]) => {
+    for (const h of haps) {
+      const t = group.find((t) => t.id === h.context.phaseId) || group[0],
+        orbit = Number(h.value?.orbit ?? 1);
+      if (!written.get(orbit)?.has(t)) written.set(orbit, (written.get(orbit) ?? new Set()).add(t));
+    }
+    return haps;
+  });
+  const ducked = (v: any) => {
+    if (v.duckorbit == null) return {};
+    const out: Record<string, number[]> = { duckorbit: [], duckdepth: [], duckattack: [], duckonset: [] };
+    [v.duckorbit].flat().forEach((orbit: any, i) => {
+      for (const t of written.get(Number(orbit)) ?? []) {
+        out.duckorbit.push(t.orbit);
+        for (const k of ["duckdepth", "duckattack", "duckonset"]) {
+          const list = [v[k]].flat();
+          out[k].push(list[i] ?? list[0]);
+        }
+      }
+    });
+    // Strudel's own defaults apply where nothing was asked for.
+    return Object.fromEntries(Object.entries(out).map(([k, list]) => [k, list.length && list.every((n) => n !== undefined) ? list : undefined]));
+  };
+  return known.withHap((h: any) => {
     const t = group.find((t) => t.id === h.context.phaseId) || group[0];
     h = h.withContext((c: any) => ({ ...c, phaseId: t.id }));
     h.ensureObjectValue();
-    return h.withValue((v: any) => ({ ...v, orbit: t.orbit }));
+    return h.withValue((v: any) => ({ ...v, ...ducked(v), orbit: t.orbit }));
   });
 }
 export function settings(p: Project, t: Track) {

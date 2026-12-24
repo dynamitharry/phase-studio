@@ -16,6 +16,8 @@ export function events(
 ): EventNote[] {
   return pattern
     .queryArc(start, end, { _cps: cps, propagateExceptions: true })
+    // The hits that only make a pump press down are not notes.
+    .filter((h: any) => !(h.value?.duckorbit != null && h.value.gain === 0))
     .map((h: any) => {
       const span = h.whole ?? h.part,
         v = h.value;

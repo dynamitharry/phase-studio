@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import {
     Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Download, Lock, LockOpen, Maximize, PackageOpen, Pencil, Plus, Power,
-    Redo2, Save, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X,
+    Redo2, Save, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
   import { position } from "$lib/arrangement";
@@ -13,14 +13,17 @@
   import type { Dial } from "$lib/performance";
   import {
     FOOT, HEAD, MIXER, ROW, STRIP, accepts, blank, channel, clone, connected, copy, find, heard, inputs, kindOf,
-    modes, placeIn, roots, same, size, socket, tidy, title, uid,
+    modes, pictured, pinned, placeIn, reformed, roots, turned, turnsOf, same, size, socket, tidy, title, uid,
     box, closed, grouped, instruments, kept, knob, opened, outside, pieces, shell, shifted, through,
     type Cable, type Group, type Knob, type Node, type Patch, type Piece, type Values,
   } from "./graph";
   import { compile, type Compiled } from "./compile";
-  import { modules, type Kind } from "./modules";
+  import { modules, type Kind, type Param } from "./modules";
+  import { direct, prepared } from "$lib/cinema";
+  import { adopt, forget, own } from "$lib/own.svelte";
+  import Sheet from "./Sheet.svelte";
   import { examples, starter } from "./examples";
-  import { faces, passage, warm, type Pen, type Touch } from "./faces";
+  import { faces, passage, renewed, warm, type Pen, type Touch } from "./faces";
   import { listener, trial, type Ev } from "./live";
   import Readout from "./Readout.svelte";
   import Mixer from "./Mixer.svelte";
@@ -40,6 +43,8 @@
     open,
     leave,
     exported,
+    pictures,
+    picture,
   }: {
     p: Project;
     visible: boolean;
@@ -56,6 +61,9 @@
     open: (project: Project) => void;
     leave: () => void;
     exported: () => { code: string; save: () => void; link: () => string };
+    /** The pictures a patch can steer, and a way to change to one. */
+    pictures: string[];
+    picture: (name: string) => void;
   } = $props();
 
   const hues: Record<string, string> = { rhythm: "#ffb02e", notes: "#57a0ff", mod: "#2fe0b5", sound: "var(--accent)" };
@@ -99,7 +107,7 @@
     live.follow(made).then(() => {
       stale = true;
       for (const n of graph.nodes)
-        if (n.type === "sampler") warm(n.values, Array.from({ length: 8 }, (_, i) => live.local(n.id, i)).flat());
+        if (n.type === "sampler" || n.type === "own") warm(n.values, Array.from({ length: 8 }, (_, i) => live.local(n.id, i)).flat());
     });
     stale = true;
     if (tell) waiting = true;
@@ -108,6 +116,7 @@
   $effect(() => {
     const id = p.id,
       patch = p.patch;
+    if (!patch) owner = "";
     if (!patch || (id === owner && patch.code === seen)) return;
     untrack(() => {
       const fresh = id !== owner;
@@ -326,7 +335,7 @@
     released: ReturnType<typeof setTimeout>;
   function finger(e: PointerEvent) {
     if (e.pointerType !== "touch") return;
-    if (!(e.target as HTMLElement).closest(".actions, .knobs")) {
+    if (!(e.target as HTMLElement).closest(".actions, .knobs, .sheet")) {
       // Tools that turn up under a finger would be pressed when it lifts.
       clearTimeout(released);
       pressing = true;
@@ -362,7 +371,7 @@
     pinch = 0;
   }
   function wheel(e: WheelEvent) {
-    if ((e.target as HTMLElement).closest(".drawer, .palette")) return;
+    if ((e.target as HTMLElement).closest(".drawer, .palette, .knobs, .sheet")) return;
     e.preventDefault();
     const q = local(e);
     if (e.ctrlKey || e.metaKey) zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.01)), q.x, q.y);
@@ -656,7 +665,10 @@
   /** The one instrument that is chosen, if that is all there is. */
   const played = $derived((graph.groups ?? []).find((g) => !g.open && g.members.length === chosen.length && chosen.every((n) => g.members.includes(n.id))));
   const mergeable = $derived(chosen.length > 1 && !played && !(graph.groups ?? []).some((g) => g.members.length === chosen.length && chosen.every((n) => g.members.includes(n.id))));
-  let choosing = $state(false);
+  let choosing = $state(false),
+    tuning = $state(false);
+  /** Beside the module, on whichever side has room. */
+  const sheetX = (x: number, w: number) => (x + w + 14 + 372 < room.w ? x + w + 14 : x - 386 > 0 ? x - 386 : Math.max(12, room.w - 384));
   function merge() {
     const last = chosen.find((n) => modules[n.type].group === "Instruments") ?? chosen[0];
     const name = prompt("Name this instrument", title(last))?.trim().slice(0, 40);
@@ -698,10 +710,51 @@
       ...graph,
       nodes: graph.nodes.map((n) => {
         const change = modules[n.type].mutate;
-        return change && !n.lock && (!ids?.length || ids.includes(n.id)) ? { ...n, values: change(n.values, amount) } : n;
+        return change && !n.lock && (!ids?.length || ids.includes(n.id)) ? { ...n, values: pinned(n, change(n.values, amount)) } : n;
       }),
     });
   }
+  // --- sounds of your own --------------------------------------------------
+  let notice = $state(""),
+    noticed: ReturnType<typeof setTimeout>;
+  function tell(text: string) {
+    notice = text;
+    clearTimeout(noticed);
+    noticed = setTimeout(() => (notice = ""), 6000);
+  }
+  async function take(files: Iterable<File>, to?: string, q?: { x: number; y: number }) {
+    let at = q && world(q);
+    for (const file of files) {
+      try {
+        const sound = await adopt(file);
+        renewed(sound);
+        if (to) return edit({ ...graph, nodes: graph.nodes.map((n) => (n.id === to ? { ...n, values: { ...n.values, sound } } : n)) });
+        // A file on its own is heard at once, and can be patched afterwards.
+        const n = fresh("own", at);
+        n.values.sound = sound;
+        const next = { ...graph, nodes: [...graph.nodes, n] };
+        edit(connected(next, { from: n.id, to: MIXER, port: "in" }) ?? next);
+        picked = [n.id];
+        if (at) at = { x: at.x, y: at.y + size(graph, n).h + 44 };
+      } catch (e) {
+        tell(e instanceof Error ? e.message : String(e));
+      }
+    }
+  }
+  function browse(to: string) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aif,.aiff";
+    input.onchange = () => take(input.files ?? [], to);
+    input.click();
+  }
+  async function discard(name: string) {
+    if (!confirm(`Remove ${name.replace(/^own_/, "")} from this browser? Every patch that uses it goes silent there.`)) return;
+    await forget(name).catch(() => tell("The sound could not be removed"));
+    renewed(name);
+    stale = true;
+  }
+
   type Block = { name: string; nodes: Node[]; cables: Cable[]; groups?: Group[] };
   let blocks = $state.raw<Block[]>([]);
   function keep(list: Block[]) {
@@ -792,6 +845,53 @@
     }
   }
 
+  // --- the picture ---------------------------------------------------------
+  /** A value as it is this moment: moved by a cable, or by the section. */
+  function current(n: Node, a: Param, cycle: number, song: number) {
+    const c = inputs(graph, n.id, a.key)[0],
+      u = c && !find(graph, c.from)?.off ? live.level(c.from, cycle) : undefined;
+    if (u === undefined) return a.mod && !a.options && !c ? turned(graph, n, a, song) : n.values[a.key];
+    const low = a.min ?? (a.options![0] as number),
+      high = a.max ?? (a.options!.at(-1) as number);
+    return a.log ? low * (high / low) ** u : low + u * (high - low);
+  }
+  let look = "",
+    struck = 0,
+    steering = false;
+  function steer() {
+    const n = p.patch && !detached ? pictured(graph) : undefined;
+    if (!n || n.off) {
+      if (steering) Object.assign(direct, { led: false, strike: 0, hue: 0, near: 1, speed: 1, force: 1, glow: 1 });
+      steering = false;
+      look = "";
+      return;
+    }
+    steering = true;
+    const stopped = clock.status === "Stopped",
+      cycle = stopped ? 0 : cycleNow(),
+      song = stopped ? 0 : position(cycle, move),
+      { index } = placeIn(graph.sections, song);
+    for (const a of modules.screen.params) (direct as any)[a.key] = current(n, a, cycle, song);
+    const from = inputs(graph, n.id, "flash");
+    direct.led = from.length > 0;
+    if (!stopped && cycle > struck && cycle - struck < 0.5)
+      for (const c of from)
+        if (awake[index]?.has(c.from))
+          for (const e of live.around(c.from, cycle))
+            if (e.s > struck && e.s <= cycle) direct.strike = Math.max(direct.strike, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1)));
+    struck = cycle;
+    const next = (graph.sections.length > 1 && n.looks?.[index]) || n.values.scene;
+    if (next !== look) {
+      look = next;
+      if (next) picture(next);
+    }
+  }
+  /** Pictures that are coming are made ready, so none is waited for. */
+  function rehearse() {
+    const n = steering && pictured(graph);
+    if (n) for (const name of new Set(n.looks)) if (pictures.includes(name) && !prepared(name)) return;
+  }
+
   // --- drawing -------------------------------------------------------------
   const canvases = new Map<string, HTMLCanvasElement>();
   const face = (id: string) => (el: HTMLCanvasElement) => {
@@ -837,7 +937,8 @@
       if (!events.has(id)) events.set(id, live.around(id, cycle));
       return events.get(id)!;
     };
-    const fed = (id: string) => inputs(graph, id, "in").flatMap((c) => around(c.from));
+    const heads: Record<string, string> = { pump: "key", screen: "flash" };
+    const fed = (n: Node) => inputs(graph, n.id, heads[n.type] ?? "in").flatMap((c) => around(c.from));
     const res = Math.min(3, devicePixelRatio * Math.max(0.5, Math.ceil(view.z * 4) / 4));
 
     for (const n of graph.nodes) {
@@ -856,20 +957,14 @@
         h = m.h,
         on = !stopped && sounding.has(n.id) && !n.off;
       const kind = kindOf(graph, n.id);
-      const value = (param: string) => {
-        const a = m.params.find((b) => b.key === param)!,
-          c = inputs(graph, n.id, param)[0],
-          u = c && !find(graph, c.from)?.off ? live.level(c.from, cycle) : undefined;
-        if (u === undefined) return n.values[param];
-        return a.log ? a.min! * (a.max! / a.min!) ** u : a.min! + u * (a.max! - a.min!);
-      };
+      const value = (param: string) => current(n, m.params.find((b) => b.key === param)!, cycle, song);
       const pen: Pen = {
         c: surface(el, w, h, res),
         w, h, v: n.values, key: graph.key, cps,
         now: on ? cycle : -1,
         song: on ? song : 0,
         out: on ? around(n.id) : [],
-        in: on ? fed(n.id) : [],
+        in: on ? fed(n) : [],
         cycle: (k, of = "out") => (of === "out" ? live.local(n.id, k) : inputs(graph, n.id, "in").flatMap((c) => live.local(c.from, k))),
         at: value,
         level: (k) => live.value(n.id, k) ?? 0,
@@ -1084,9 +1179,15 @@
           .map((b) => ({ ...b, groups: instruments({ ...blank(), nodes: b.nodes }, b.groups) }));
     } catch {}
     let frame = 0,
-      last = 0;
+      last = 0,
+      ready = 0;
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
+      steer();
+      if (now - ready > 700) {
+        ready = now;
+        rehearse();
+      }
       if (!visible) {
         if (waiting && !detached) flush();
         return;
@@ -1105,6 +1206,8 @@
       cancelAnimationFrame(gliding);
       clearTimeout(press);
       clearTimeout(released);
+      clearTimeout(noticed);
+      Object.assign(direct, { led: false, strike: 0, hue: 0, near: 1, speed: 1, force: 1, glow: 1 });
       window.removeEventListener("keydown", keys);
       if (waiting && !detached) flush();
     };
@@ -1218,6 +1321,15 @@
         onpointermove={fingers}
         onpointerup={lift}
         onpointercancel={lift}
+        ondragover={(e) => {
+          if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+        }}
+        ondrop={(e) => {
+          if (!e.dataTransfer?.files.length) return;
+          e.preventDefault();
+          const over = (e.target as HTMLElement).closest<HTMLElement>("[data-own]")?.dataset.own;
+          take([...e.dataTransfer.files], over, local(e));
+        }}
         ondblclick={(e) => {
           if (e.target !== stage && !(e.target as HTMLElement).classList.contains("ground")) return;
           const q = local(e),
@@ -1245,6 +1357,7 @@
             <div
               class={["module", n.type, { picked: picked.includes(n.id), off: n.off, silent: !awake.some((a) => a.has(n.id)) && n.id !== MIXER }]}
               data-module={n.type}
+              data-own={n.type === "own" ? n.id : undefined}
               style:left={n.x + "px"}
               style:top={n.y + "px"}
               style:width={s.w + "px"}
@@ -1271,14 +1384,7 @@
                   {begin}
                   {end}
                   set={(id, change) => show({ ...graph, channels: { ...graph.channels, [id]: { ...channel(graph, id), ...change } } })}
-                  form={(sections, moved) =>
-                    show({
-                      ...graph,
-                      sections,
-                      channels: moved
-                        ? Object.fromEntries(Object.entries(graph.channels).map(([id, c]) => [id, { ...c, rests: c.rests.map(moved).filter((k) => k !== undefined) }]))
-                        : graph.channels,
-                    })}
+                  form={(sections, moved) => show(reformed(graph, sections, moved))}
                   jump={(i) => jump(part(i), false)}
                   repeat={(i) => jump(part(i), true)}
                 />
@@ -1286,6 +1392,25 @@
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))}>
                   <canvas {@attach face(n.id)}></canvas>
+                  {#if n.type === "screen" || n.type === "own"}
+                    <!-- svelte-ignore a11y_no_static_element_interactions -->
+                    <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
+                      {#if n.type === "screen"}
+                        <select aria-label="Which picture" value={n.values.scene} onchange={(e) => (begin(), values(n.id, { scene: e.currentTarget.value }), end())}>
+                          <option value="">whichever is chosen</option>
+                          {#each pictures as name}<option>{name}</option>{/each}
+                        </select>
+                      {:else}
+                        <select aria-label="Which sound" value={n.values.sound} onchange={(e) => (begin(), values(n.id, { sound: e.currentTarget.value }), end())}>
+                          <option value="" disabled>{own.names.length ? "choose a sound" : "no sounds yet"}</option>
+                          {#if n.values.sound && !own.names.includes(n.values.sound)}<option value={n.values.sound}>{n.values.sound.replace(/^own_/, "")} (missing)</option>{/if}
+                          {#each own.names as name}<option value={name}>{name.replace(/^own_/, "")}</option>{/each}
+                        </select>
+                        <button title="Choose a file" onclick={() => browse(n.id)}><FolderOpen />File</button>
+                        {#if own.names.includes(n.values.sound)}<button title="Remove this sound from the browser" onclick={() => discard(n.values.sound)}><Trash2 /></button>{/if}
+                      {/if}
+                    </div>
+                  {/if}
                   {#if n.type === "code"}
                     <textarea
                       aria-label="Strudel code"
@@ -1312,6 +1437,8 @@
                         param={a}
                         value={n.values[a.key]}
                         moved={!!a.mod && inputs(graph, n.id, a.key).length > 0}
+                        turned={!!turnsOf(graph, n, a.key)}
+                        pinned={!!n.pins?.includes(a.key)}
                         {begin}
                         {end}
                         change={(v) => values(n.id, { [a.key]: v })}
@@ -1404,6 +1531,8 @@
                     param={{ ...knob(graph, a)!, label: caption(o.knobs, a) }}
                     value={n.values[a.key]}
                     moved={n.type !== "macro" && inputs(graph, a.node, a.key).length > 0}
+                    turned={n.type !== "macro" && !!turnsOf(graph, n, a.key)}
+                    pinned={!!n.pins?.includes(a.key)}
                     {begin}
                     {end}
                     change={(v) => values(a.node, { [a.key]: v })}
@@ -1437,6 +1566,7 @@
                 <button title="Rename" onclick={() => renameGroup(g)}><Pencil /></button>
                 <button title="Take apart" onclick={() => split(g)}><Ungroup /></button>
               {:else if chosen.length === 1}
+                {#if modules[chosen[0].type].params.length}<button title="Each value, section by section" aria-pressed={tuning} onclick={() => (tuning = !tuning)}><SlidersVertical />Values</button>{/if}
                 <button title="Rename" onclick={() => rename(chosen[0])}><Pencil /></button>
               {/if}
               <button title="Mutate" onclick={() => mutate(picked)}><Dices /></button>
@@ -1468,6 +1598,23 @@
             </div>
           </div>
         {/if}
+        {#if tuning && chosen.length === 1 && !played && !pull && modules[chosen[0].type].params.length}
+          {const n = $derived(chosen[0])}
+          {const s = $derived(size(graph, n))}
+          <div class="sheet" style:--hue={hues[kindOf(graph, n.id)] ?? "var(--ink)"} style:left={sheetX(n.x * view.z + view.x, s.w * view.z) + "px"} style:top={Math.max(12, Math.min(room.h - 400, n.y * view.z + view.y)) + "px"}>
+            <Sheet
+              {graph}
+              node={n}
+              {here}
+              looks={pictures}
+              {begin}
+              {end}
+              set={(change) => show({ ...graph, nodes: graph.nodes.map((k) => (k.id === n.id ? { ...k, ...change } : k)) })}
+              grow={() => edit({ ...graph, sections: [...graph.sections, { name: "ABCDEFGHIJKLMNOP"[graph.sections.length] ?? "Part", length: graph.sections.at(-1)!.length }] })}
+              close={() => (tuning = false)}
+            />
+          </div>
+        {/if}
         {#if graph.cables.length === 0}<p class="hint">Double-click, or press and hold, to add a module. Then drag from one socket to another.</p>{/if}
         <canvas class="map" aria-label="Overview" bind:this={map} onpointerdown={travelTo}></canvas>
         <button class="percent" title="Actual size" onclick={() => zoom(1 / view.z)}>{Math.round(view.z * 100)}%</button>
@@ -1475,7 +1622,7 @@
           <Palette
             x={ask.x}
             y={ask.y}
-            offer={ask.offer}
+            offer={(type) => (type !== "screen" || !pictured(graph)) && ask!.offer(type)}
             heading={ask.heading}
             {hues}
             {blocks}
@@ -1496,6 +1643,8 @@
             <button onclick={leave}>Stay with the code</button>
             <button class="strong" onclick={() => { seen = ""; made = compile(graph, heading()); send({ ...copy(graph), code: made.code }).then((ok) => { if (ok) seen = made.code; }); }}>Go back to the patch</button>
           </div>
+        {:else if notice}
+          <div class="banner" role="status"><p>{notice}</p></div>
         {:else if error}
           <div class="banner" role="alert"><p>{error}</p></div>
         {/if}
@@ -1512,7 +1661,10 @@
           </div>
           <pre>{out.code}</pre>
           <p>
-            This is all that plays, and it needs nothing from Phase.
+            {#if graph.nodes.some((n) => n.type === "own" && n.values.sound)}
+              This is all that plays. <b>Your own sounds are only in this browser, so load them with samples() anywhere else.</b>
+            {:else}This is all that plays, and it needs nothing from Phase.{/if}
+            {#if pictured(graph)}<b>The picture is not in the code.</b>{/if}
             {#if Object.values(p.controls.fx).some((f) => Object.keys(f).length)}<b>The FX you set on LIVE are not in the code.</b>{/if}
           </p>
         </aside>
@@ -1726,6 +1878,36 @@
     color: var(--bg);
     background: var(--ink);
     border-color: var(--ink);
+  }
+  .sheet {
+    position: absolute;
+    z-index: 6;
+    width: 372px;
+    max-width: calc(100% - 24px);
+  }
+  .choice {
+    position: absolute;
+    inset: auto 0 0;
+    height: 32px;
+    display: flex;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+    cursor: default;
+  }
+  .choice select {
+    flex: 1;
+    min-width: 0;
+    background-color: transparent;
+    font: 12px var(--ui);
+    padding: 0 24px 0 10px;
+  }
+  .choice button {
+    font: 12px var(--ui);
+    padding: 0 10px;
+    border-left: 1px solid var(--line);
+  }
+  .far .choice {
+    visibility: hidden;
   }
   .title {
     display: flex;

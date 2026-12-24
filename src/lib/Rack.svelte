@@ -297,8 +297,8 @@
     height: 50px;
     justify-content: start;
     overflow: hidden;
-    font: 13px var(--mono);
-    color: #ede8ff;
+    font: 13px var(--ui);
+    color: var(--ink);
   }
   .launch small {
     color: var(--accent);
@@ -306,7 +306,7 @@
   .launch:hover,
   .learn {
     background: var(--tint);
-    color: #d9caff;
+    color: var(--ink);
   }
   .pick {
     color: var(--accent);
@@ -325,18 +325,19 @@
   }
   p,
   label {
-    color: #abaabb;
-    font: 12px/1.6 var(--mono);
+    color: var(--sub);
+    font: 13px/1.55 var(--ui);
     margin: 10px 0;
   }
   code {
-    color: #c6a9ff;
+    font-family: var(--mono);
+    color: var(--accent);
   }
   select {
     max-width: 65%;
-    background: var(--raised);
-    color: #deddeb;
-    border-radius: 5px;
-    padding: 9px;
+    background-color: var(--raised);
+    color: var(--ink);
+    border-radius: var(--nook);
+    padding: 9px 26px 9px 10px;
   }
 </style>

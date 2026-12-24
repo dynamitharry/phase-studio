@@ -10,6 +10,7 @@ import {
 mkdirSync("static", { recursive: true });
 copyFileSync("LICENSE", "static/LICENSE.txt");
 copyFileSync("src/lib/fluid-license.txt","static/fluid-license.txt");
+copyFileSync("node_modules/@fontsource-variable/spline-sans/LICENSE","static/font-license.txt");
 const files = {};
 function collect(path, name = path) {
   if (statSync(path).isDirectory()) {
@@ -36,6 +37,9 @@ for (const f of [
   "test.mjs",
   "stage-test.mjs",
   "live-test.mjs",
+  "patch-test.mjs",
+  "drift-test.mjs",
+  "static/favicon.svg",
 ])
   collect(f);
 for (const dep of ["@strudel", "superdough"])

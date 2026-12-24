@@ -120,7 +120,7 @@
   }
   small {
     display: block;
-    font: 9px/1 var(--mono);
+    font: 10px/1 var(--ui);
     letter-spacing: 0.04em;
     color: var(--sub);
     white-space: nowrap;
@@ -131,7 +131,7 @@
     display: block;
     margin-top: 5px;
     font: 12px/1.2 var(--mono);
-    color: #e9e8f0;
+    color: var(--ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

@@ -80,7 +80,7 @@
   }
   .head button {
     padding: 3px 6px;
-    font: 11px var(--mono);
+    font: 11px var(--ui);
     gap: 4px;
     margin-left: -5px;
   }
@@ -114,7 +114,7 @@
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
-    font: 12px var(--mono);
+    font: 12px var(--ui);
   }
   small {
     font-size: 10px;

@@ -40,7 +40,7 @@ const TAU = Math.PI * 2;
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 function text(p: Pen, s: string, x: number, y: number, size = 10, color = p.dim, align: CanvasTextAlign = "left") {
-  p.c.font = `${size}px "SFMono-Regular", Consolas, monospace`;
+  p.c.font = `${size}px "Spline Sans Mono Variable", ui-monospace, monospace`;
   p.c.textAlign = align;
   p.c.textBaseline = "middle";
   p.c.fillStyle = color;

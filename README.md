@@ -32,7 +32,7 @@ Open the local URL printed by Vite. Choose **Last Metro** from the folder menu a
 
 ## Demo sessions
 
-Each of these three pieces has four playable scenes and uses built-in synths, so you can start without downloading samples. Open **Perform** to see the scene pads. While playing, a queued scene enters on a cycle boundary.
+Each of these three pieces has four playable scenes and uses built-in synths, so you can start without downloading samples. Open **Live** to see the scene pads. While playing, a queued scene enters on a cycle boundary.
 
 | Session | BPM | Try this arrangement |
 | :--- | ---: | :--- |
@@ -40,7 +40,7 @@ Each of these three pieces has four playable scenes and uses built-in synths, so
 | **Still Water** · Ambient | 72 | Give **Fog** eight cycles. Switch to **Lake**, let the glass melody reverse, then add **Rain**. Leave **Reflection** ringing out. |
 | **Relay Club** · Broken beat | 136 | Start with **Count**. Hear five rim hits against three kicks. Alternate **Relay** and **Sprint**, then drop the bass with **Cut**. |
 
-| Still Water · Performance | Relay Club · Steps |
+| Still Water · Live | Relay Club · Steps |
 | :--- | :--- |
 | [![Still Water with four scene pads, three live controls and track effects](docs/water.png)](docs/water.png) | [![Relay Club showing the interlocking kick and rim patterns in the step view](docs/relay.png)](docs/relay.png) |
 | Drag a knob vertically. Hold Shift for finer moves. | Solo the rim and kick to hear how their accents line up. |
@@ -59,6 +59,8 @@ Choose **Themes → Terminal** from the palette in the header. Your choice stays
 ## Patch
 
 Choose **Patch** in the header to build music by connecting modules instead of writing it. Start from one of six patches or a single synth. Drag from a port to connect it, or let go over empty space to see what fits there. Everything you build is ordinary Strudel: open **Code** to read it, save it as `.strudel` or open it in strudel.cc. See [Patch in the studio guide](GUIDE.md#patch).
+
+![A patch with chords, chimes and a bass running through effects into the mixer](docs/patch.png)
 
 ## At the keyboard
 

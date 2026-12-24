@@ -980,8 +980,8 @@
   /** A picture of an example, drawn from its real modules and cables. */
   const portrait = (make: () => Patch) => (el: HTMLCanvasElement) => {
     const g = make(),
-      w = 260,
-      h = 118,
+      w = 340,
+      h = 150,
       c = surface(el, w, h, devicePixelRatio);
     let a = Infinity, b = Infinity, x2 = -Infinity, y2 = -Infinity;
     for (const n of g.nodes) {
@@ -1007,13 +1007,19 @@
       c.globalAlpha = 1;
       c.fillStyle = "#0b0c11";
       c.fillRect(X(n.x), Y(n.y), s.w * k, s.h * k);
-      c.strokeStyle = n.id === MIXER ? "#e9e8f0" : tint(kindOf(g, n.id));
+      c.strokeStyle = c.fillStyle = n.id === MIXER ? "#e9e8f0" : tint(kindOf(g, n.id));
+      c.globalAlpha = 0.16;
+      c.fillRect(X(n.x), Y(n.y), s.w * k, s.h * k);
+      c.globalAlpha = 1;
       c.strokeRect(X(n.x) + 0.5, Y(n.y) + 0.5, s.w * k - 1, s.h * k - 1);
     }
   };
 
   $effect(() => {
-    if (visible) stale = true;
+    if (!visible) return;
+    stale = true;
+    // Knobs may have been turned on LIVE. Do not wait for the next frame.
+    untrack(followDials);
   });
   onMount(() => {
     try {
@@ -1367,13 +1373,13 @@
     gap: 3px;
     height: 40px;
     flex-shrink: 0;
-    font: 12px var(--mono);
+    font: 12px var(--ui);
     position: relative;
   }
   .tools button {
-    font: 12px var(--mono);
+    font: 12px var(--ui);
     padding: 7px 8px;
-    border-radius: 3px;
+    border-radius: var(--nook);
   }
   .tools .add {
     color: var(--accent);
@@ -1386,11 +1392,11 @@
     gap: 6px;
   }
   .tools select {
-    background: var(--surface);
+    background-color: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 3px;
-    padding: 5px 4px;
-    font: 12px var(--mono);
+    border-radius: var(--nook);
+    padding: 5px 24px 5px 8px;
+    font: 12px var(--ui);
   }
   .gap {
     width: 12px;
@@ -1407,15 +1413,15 @@
     display: flex;
     margin-left: 14px;
     border: 1px solid var(--line);
-    border-radius: 3px;
+    border-radius: var(--nook);
   }
   .slots button {
     padding: 5px 9px;
     border-radius: 0;
-    color: #686a79;
+    color: var(--faint);
   }
   .slots .full {
-    color: #dcdbe5;
+    color: var(--ink);
   }
   .slots .chosen {
     color: var(--accent);
@@ -1431,6 +1437,8 @@
     min-height: 0;
     display: flex;
     border: 1px solid var(--line);
+    border-radius: var(--round);
+    overflow: hidden;
   }
   .stage {
     position: relative;
@@ -1467,7 +1475,7 @@
   .module {
     position: absolute;
     background: var(--panel);
-    border-radius: 3px;
+    border-radius: var(--nook);
     box-shadow:
       0 0 0 1px var(--line),
       0 10px 28px #0007;
@@ -1491,12 +1499,12 @@
     gap: 8px;
     height: 28px;
     padding: 0 10px;
-    font: 12px var(--mono);
+    font: 500 13px var(--ui);
     cursor: move;
     touch-action: none;
-    color: #e9e8f0;
+    color: var(--ink);
     background: linear-gradient(var(--hue), var(--hue)) 0 0/100% 2px no-repeat;
-    border-radius: 3px 3px 0 0;
+    border-radius: var(--nook) 3px 0 0;
   }
   .title span {
     white-space: nowrap;
@@ -1534,7 +1542,7 @@
     resize: none;
     outline: none;
     font: 13px/1.55 var(--mono);
-    color: #e9e8f0;
+    color: var(--ink);
     user-select: text;
     -webkit-user-select: text;
     cursor: text;
@@ -1543,9 +1551,9 @@
     position: absolute;
     inset: auto 0 0;
     padding: 7px 10px;
-    background: #321f27;
-    color: #ffa3a1;
-    font: 11px/1.4 var(--mono);
+    background: color-mix(in srgb, var(--panel) 84%, #ff5a5f);
+    color: var(--bad);
+    font: 11px/1.4 var(--ui);
   }
   .socket {
     position: absolute;
@@ -1608,7 +1616,7 @@
   }
   .name span {
     display: block;
-    font: 11px var(--mono);
+    font: 11px var(--ui);
     font-size: calc(11px / var(--z));
     line-height: 1.2;
     color: #fff;
@@ -1632,15 +1640,15 @@
     transform: translate(-50%, -100%);
     display: flex;
     background: var(--raised);
-    border: 1px solid #44454f;
-    border-radius: 3px;
+    border: 1px solid var(--edge);
+    border-radius: var(--nook);
     box-shadow: 0 8px 24px #0009;
     cursor: default;
   }
   .actions button {
     padding: 7px 8px;
     border-radius: 0;
-    font: 11px var(--mono);
+    font: 11px var(--ui);
   }
   .actions button[aria-pressed="true"] {
     color: var(--accent);
@@ -1668,7 +1676,7 @@
     position: absolute;
     left: 188px;
     bottom: 12px;
-    font: 11px var(--mono);
+    font: 11px var(--ui);
     color: var(--sub);
     padding: 5px 7px;
     z-index: 4;
@@ -1678,7 +1686,7 @@
     left: 50%;
     top: 24px;
     transform: translateX(-50%);
-    font: 12px var(--mono);
+    font: 12px var(--ui);
     color: var(--sub);
     pointer-events: none;
   }
@@ -1694,17 +1702,17 @@
     max-width: 92%;
     padding: 10px 12px;
     background: var(--raised);
-    border: 1px solid #6a5a35;
-    font: 12px/1.5 var(--mono);
+    border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--panel));
+    font: 12px/1.5 var(--ui);
     cursor: default;
   }
   .banner button {
     border: 1px solid var(--line);
-    font: 12px var(--mono);
+    font: 12px var(--ui);
   }
   .banner .strong {
     background: var(--accent);
-    color: #14101f;
+    color: var(--on);
   }
   .drawer {
     width: 380px;
@@ -1713,7 +1721,7 @@
     flex-direction: column;
     border-left: 1px solid var(--line);
     background: var(--panel);
-    font: 12px var(--mono);
+    font: 12px var(--ui);
   }
   .drawer .head {
     width: auto;
@@ -1727,9 +1735,9 @@
     border-bottom: 1px solid var(--line);
   }
   .drawer .head :is(button, a) {
-    font: 11px var(--mono);
+    font: 11px var(--ui);
     padding: 7px;
-    color: #c3c4d0;
+    color: var(--soft);
   }
   pre {
     flex: 1;
@@ -1737,8 +1745,9 @@
     padding: 14px;
     white-space: pre-wrap;
     word-break: break-all;
+    font-family: var(--mono);
     line-height: 1.65;
-    color: #d9d7e6;
+    color: var(--ink);
     user-select: text;
     -webkit-user-select: text;
   }
@@ -1749,7 +1758,7 @@
     line-height: 1.5;
   }
   .drawer b {
-    color: #ffbf78;
+    color: var(--warn);
     font-weight: normal;
   }
   .welcome {
@@ -1757,15 +1766,15 @@
     gap: clamp(24px, 4vw, 64px);
     padding: clamp(18px, 4vh, 48px) clamp(12px, 3vw, 48px);
     overflow: auto;
-    font: 13px/1.6 var(--mono);
+    font: 14px/1.55 var(--ui);
   }
   .intro {
     width: 280px;
     flex-shrink: 0;
   }
   h1 {
-    font: 600 38px/1 Arial, sans-serif;
-    letter-spacing: -1.5px;
+    font: 600 40px/1 var(--ui);
+    letter-spacing: -0.035em;
     margin-bottom: 18px;
   }
   .note {
@@ -1774,20 +1783,20 @@
   }
   .begin {
     background: var(--accent);
-    color: #14101f;
+    color: var(--on);
     padding: 10px 14px;
-    border-radius: 3px;
-    font: 13px var(--mono);
+    border-radius: var(--nook);
+    font: 13px var(--ui);
   }
   .begin:hover:hover {
-    color: #14101f;
+    color: var(--on);
     background: var(--accent);
     filter: brightness(1.1);
   }
   .gallery {
     flex: 1;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(max(230px, 30%), 1fr));
     gap: 26px 20px;
     align-content: start;
   }
@@ -1801,7 +1810,7 @@
     align-content: start;
     justify-content: stretch;
     border-radius: 0;
-    font: 12px/1.5 var(--mono);
+    font: 13px/1.45 var(--ui);
   }
   .gallery button:hover:hover {
     background: none;
@@ -1809,18 +1818,17 @@
   .portrait {
     grid-column: 1/-1;
     position: relative;
-    height: 118px;
+    height: clamp(118px, 17vh, 176px);
     width: 100%;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
+    border-radius: var(--nook);
+    transition: border-color 0.12s;
     border: 1px solid var(--line);
     background: color-mix(in srgb, var(--bg) 80%, black);
     overflow: hidden;
   }
   .portrait canvas {
-    width: 260px;
-    height: 118px;
-    left: 50%;
-    transform: translateX(-50%);
+    object-fit: contain;
   }
   .gallery button:hover .portrait {
     border-color: var(--accent);

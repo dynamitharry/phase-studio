@@ -5,6 +5,7 @@
   import {cinematic, prepared, restless} from "$lib/cinema";
   import {dealer, intervals, loadDrift, saveDrift, suggested} from "$lib/drift";
   import {Fullscreen, Shrink, Shuffle} from "lucide-svelte";
+  import Logo from "../lib/Logo.svelte";
   import Themes from "../lib/Themes.svelte";
   import { base } from "$app/paths";
   import "../style.css";
@@ -602,6 +603,8 @@
     }
     ready = true;
   }
+  // The editor measures its letters, so it has to look again once they arrive.
+  onMount(() => void document.fonts?.ready.then(() => ed?.requestMeasure()));
   onMount(() => {
     try{palette=pickPalette(localStorage.getItem("phase-palette")||"Theme");beatBoost=localStorage.getItem("phase-fluid-beat")!=="false";const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
     document.addEventListener("fullscreenchange",syncScreen);
@@ -751,6 +754,7 @@
       else toggle();
     }
   }
+  const mac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
   function popup(name: string) {
     menu = menu === name ? "" : name;
   }
@@ -767,7 +771,7 @@
 </script>
 
 <svelte:head>
-  <title>Phase — Strudel Studio</title><link rel="icon" href="data:," />
+  <title>Phase — Strudel Studio</title><link rel="icon" type="image/svg+xml" href={base + "/favicon.svg"} />
 </svelte:head>
 <svelte:window
   onpointermove={resize}
@@ -781,14 +785,7 @@
   ></button>{/if}
 <header class="flex items-center">
   <div class="brand flex items-center">
-    <svg width="35" height="32" viewBox="0 0 35 32" aria-hidden="true">
-      <path
-        d="M3 19V13M10 25V7M17 29V3M24 22V10M31 18V14"
-        stroke="currentColor"
-        stroke-width="4"
-        stroke-linecap="round"
-      />
-    </svg>Phase
+<Logo cycle={clock.cycle} />Phase
   </div>
   <div class="relative">
     <button
@@ -986,16 +983,14 @@
   {/if}
   <section class="panel code">
     <div class="bar">
-      {#if view === "Perform"}<AudioLines /><strong>Performance</strong>
-        <div class="grow"></div>
-        <button onclick={() => show("Code")}>Back to code</button>
+      {#if view === "Perform"}<AudioLines /><strong>Live</strong>
       {:else}
         <nav class="tabs">
           {#each ["Code", "FX", "Live", "Scenes", "MIDI"] as tab}<button
               class={{ selected: tab === view }}
               onclick={() => show(tab)}
             >
-              {tab}
+              {tab === "Live" ? "Knobs" : tab}
             </button>{/each}
         </nav>
         <div class="grow"></div>
@@ -1046,7 +1041,7 @@
               : "Initializing…"}
       <div class="grow"></div>
       {queued ||
-        (view === "Code" ? "Ctrl + Enter to update" : activeScene || "Phase")}
+        (view === "Code" ? mac ? "⌘ Enter to update" : "Ctrl + Enter to update" : activeScene || "Phase")}
     </div>
   </section>
   <button
@@ -1291,35 +1286,40 @@
     Powered by Strudel
   </a><span class="divider"></span><a href={base + "/LICENSE.txt"} target="_blank">
     AGPL-3.0+
-  </a><a href={base + "/fluid-license.txt"} target="_blank">Fluid MIT</a><a href={base + "/source.zip"} download>Source</a>
+  </a><a href={base + "/fluid-license.txt"} target="_blank">Fluid MIT</a><a href={base + "/font-license.txt"} target="_blank">Fonts OFL</a><a href={base + "/source.zip"} download>Source</a>
 </footer>
+{#snippet keycaps(keys: string)}
+  <kbd>{#each keys.split(" ") as key}{#if key === "/" && keys.includes(" / ")}<b>/</b>{:else}<span>{mac && key === "Ctrl" && !keys.includes("Space") ? "⌘" : key}</span>{/if}{/each}</kbd>
+{/snippet}
 {#if menu === "help"}<div class="help panel">
     <div class="bar">
       <Keyboard />Keyboard shortcuts
       <div class="grow"></div>
       <button onclick={() => (menu = "")}><X /></button>
     </div>
-    <p>Autocomplete <kbd>Ctrl /</kbd></p>
-    <p>
-      REC captures up to 10 minutes. Finish recording and download WAV before
-      leaving.
-    </p>
-    <p>Play / pause <kbd>Ctrl Space</kbd></p>
-    <p>Stop <kbd>Ctrl Shift Space</kbd></p>
-    <p>Update <kbd>Ctrl Enter</kbd></p>
-    <p>Undo / redo <kbd>Ctrl Z / Ctrl Shift Z</kbd></p>
-    <p>
-      Phase © 2026 Phase contributors. Strudel © Strudel contributors.
-      AGPL-3.0-or-later, without warranty.
-    </p>
-    <p>On Mac, use ⌘ in place of Ctrl.</p>
+    <p>Play / pause {@render keycaps("Ctrl Space")}</p>
+    <p>Stop {@render keycaps("Ctrl Shift Space")}</p>
+    <p>Update {@render keycaps("Ctrl Enter")}</p>
+    <p>Undo / redo {@render keycaps("Ctrl Z / Ctrl Shift Z")}</p>
+    <p>Autocomplete {@render keycaps("Ctrl /")}</p>
+    <h4>In Patch</h4>
+    <p>Add a module {@render keycaps("A")}</p>
+    <p>Show everything {@render keycaps("F")}</p>
+    <p>Mutate / bypass {@render keycaps("M / B")}</p>
+    <p>Duplicate {@render keycaps("Ctrl D")}</p>
+    <hr />
     <p>
       One cycle spans four beats. Name tracks with labels like Bass: or use $:
-      for anonymous tracks.
+      for anonymous tracks. REC captures up to 10 minutes. Finish recording and
+      download WAV before leaving.
     </p>
     <p>
       Only run trusted JavaScript. Built-in synths are available offline after
       loading. Load sample banks with samples().
+    </p>
+    <p>
+      Phase © 2026 Phase contributors. Strudel © Strudel contributors.
+      AGPL-3.0-or-later, without warranty.
     </p>
   </div>{/if}
 

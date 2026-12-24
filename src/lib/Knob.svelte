@@ -65,8 +65,8 @@
     justify-items: center;
     gap: 7px;
     min-width: 0;
-    font: 12px var(--mono);
-    color: #c6c5d0;
+    font: 13px var(--ui);
+    color: var(--soft);
   }
   span {
     max-width: 100%;
@@ -74,6 +74,8 @@
     text-overflow: ellipsis;
   }
   .ring {
+    /* Tailwind has a class of the same name. */
+    box-shadow: none;
     position: relative;
     width: clamp(46px, 5.2vw, 82px);
     aspect-ratio: 1;
@@ -81,31 +83,34 @@
     background: conic-gradient(
       from 225deg,
       var(--accent) var(--rot),
-      #373842 var(--rot) 270deg,
+      var(--rail) var(--rot) 270deg,
       transparent 270deg
     );
   }
   .ring:before {
     content: "";
     position: absolute;
-    inset: 4px;
+    inset: 7px;
     border-radius: 50%;
-    background: linear-gradient(#30313a, #191a22);
-    box-shadow: 0 2px 6px #0007;
-    border: 2px solid #101116;
+    background: linear-gradient(var(--lift), var(--panel));
+    box-shadow:
+      0 0 0 3px var(--surface),
+      inset 0 1px 0 color-mix(in srgb, var(--ink) 12%, transparent),
+      0 5px 12px #0008;
   }
   .ring:after {
     content: "";
     position: absolute;
-    inset: 14% 48% 50%;
+    inset: 17% 48.5% 58%;
     background: var(--accent);
     border-radius: 4px;
-    transform-origin: 50% 100%;
+    transform-origin: 50% 132%;
     transform: rotate(calc(var(--rot) - 135deg));
     pointer-events: none;
   }
   .ring:focus-within {
-    outline: 1px solid #777;
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .ring input[type="range"] {
     position: absolute;
@@ -118,7 +123,7 @@
   }
   button {
     color: var(--accent);
-    font: 11px var(--mono);
+    font: 12px var(--mono);
     padding: 3px 6px;
   }
   button:disabled {

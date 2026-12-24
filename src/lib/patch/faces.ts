@@ -1000,3 +1000,38 @@ export const faces: Record<string, Face> = {
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
   synth, sampler, filter, delay, space, drive, stereo, lfo, macro, code,
 };
+
+/** The face of an instrument: what is about to sound comes in from the left,
+ *  lights up in the middle and leaves to the right. */
+export function passage(c: CanvasRenderingContext2D, w: number, h: number, now: number, events: Ev[], color: string, line: string) {
+  const mid = w / 2;
+  c.fillStyle = line;
+  for (let i = 1; i < 8; i++) if (i !== 4) c.fillRect((i / 8) * w, 12, 1, h - 24);
+  c.globalAlpha = 0.5;
+  c.fillStyle = color;
+  c.fillRect(mid, 10, 1, h - 20);
+  c.globalAlpha = 1;
+  if (now < 0) return;
+  const heights = events.map((e) => {
+    const n = e.v?.note ?? e.v?.n ?? e.v;
+    if (typeof n === "number") return n;
+    const m = typeof n === "string" && /^([a-g])([#bs]?)(-?\d)?$/i.exec(n);
+    if (m) return 12 * (+(m[3] ?? 3) + 1) + [9, 11, 0, 2, 4, 5, 7]["abcdefg".indexOf(m[1].toLowerCase())] + (m[2] === "b" ? -1 : m[2] ? 1 : 0);
+    // Drums have no pitch. Each sound keeps a height of its own.
+    return [...String(e.v?.s ?? "")].reduce((a, k) => (a * 31 + k.charCodeAt(0)) % 24, 7);
+  });
+  const low = Math.min(...heights),
+    span = Math.max(12, Math.max(...heights) - low);
+  events.slice(0, 160).forEach((e, i) => {
+    const x = mid + (now - e.s) * mid,
+      long = Math.max(3, (e.e - e.s) * mid - 2),
+      y = h - 18 - ((heights[i] - low) / span) * (h - 36);
+    if (x < 0 || x - long > w) return;
+    const on = now >= e.s && now < e.e,
+      past = Math.max(0, now - e.e);
+    c.globalAlpha = on ? 1 : now < e.s ? 0.3 + 0.3 * Math.max(0, 1 - (e.s - now)) : Math.max(0, 0.6 - past * 0.7);
+    c.fillStyle = on ? "#fff" : color;
+    c.fillRect(x - long, y - 1.5, long, on ? 4 : 3);
+  });
+  c.globalAlpha = 1;
+}

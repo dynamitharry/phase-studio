@@ -7,6 +7,7 @@
   import { midi, disconnect, enable } from "./midi.svelte";
   import { clock } from "./playback.svelte";
   import Knob from "./Knob.svelte";
+  import type { Snippet } from "svelte";
   import { Plus, Trash2, Pencil, RotateCcw } from "lucide-svelte";
   let {
     p,
@@ -18,6 +19,8 @@
     locked,
     addSlider,
     activeScene,
+    glide,
+    glideTo,
   }: {
     p: Project;
     tracks: Track[];
@@ -28,6 +31,9 @@
     locked: boolean;
     addSlider: (from:number,method:string) => void;
     activeScene: string;
+    /** The surface between two scenes. */
+    glide: Snippet;
+    glideTo?: (at: number) => void;
   } = $props();
   let picking = $state(false);
   let routes = $derived(picking ? destinations(p.code) : []);
@@ -36,7 +42,7 @@
   let performance = $derived(view === "Perform");
   let selected = $state(""),
     track = $derived(tracks.find((t) => t.id === selected) ?? tracks[0]);
-  let choices = $derived(targets(p, tracks, dials)),
+  let choices = $derived(targets(p, tracks, dials, glideTo)),
     target = $state("master");
   function capture() {
     const name = prompt(
@@ -107,6 +113,10 @@
         </div>
       {:else}<p>Capture your first snapshot to create a scene.</p>{/each}
     </div>
+    {#if performance && p.scenes.length}
+      <div class="title"><strong>Glide</strong></div>
+      {@render glide()}
+    {/if}
   {/if}
   {#if performance || view === "Live"}
     <div class="title">

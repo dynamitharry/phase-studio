@@ -196,6 +196,7 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 * A **Macro** also appears as a knob in Live and can be mapped to MIDI.
 * **Code** is a module for your own Strudel. Code that does not run is refused, and the music goes on.
 * Selected modules can be saved as a building block and used in other patches.
+* Select two or more modules and press **Instrument** (or G) to play them as one. Choose under **Knobs** which values stay on the outside. **Open**, or a double-click on the title, shows the modules again. The code is the same either way. Save an instrument as a building block to use it in every patch.
 
 | Key | Action |
 | :--- | :--- |
@@ -203,18 +204,35 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 | F | Show the selection, or everything |
 | M | Mutate |
 | B | Bypass the selection |
+| G | Make an instrument of the selection |
 | Delete | Remove the selection and join the chain around it |
 | Arrows, with Shift for longer steps | Move the selection |
 | Ctrl / ⌘ + C, V, D, A | Copy, paste, duplicate, select all |
 | Ctrl / ⌘ + Z, with Shift to redo | Undo |
 
-On a touch screen, pinch to zoom, drag the background to move and hold on it to add a module.
+On a touch screen, pinch to zoom, drag the background to move and hold on it to add a module. Tap the dashed square in the toolbar to select several modules, one tap each. Double-tap a value to reset it.
 
 If you edit the code of a patch by hand, Phase plays your code and asks whether to stay with it or go back to the patch. Edited code cannot be turned back into modules.
 
 The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit.
 
 Recordings are fetched from jsDelivr instead of GitHub, because Chrome refuses GitHub's reply for files with a comma in their name, such as the piano.
+
+While you edit a patch the picture in the corner runs at half the frame rate. Enlarged or in fullscreen it runs at the full rate and the patch behind it rests.
+
+## Glide
+
+Scenes in **Live** can be glided between as well as launched. Choose a scene at the free end and drag the handle toward it. Let go anywhere and the music stays there, for as long as you like. At the far end the scene has taken over, and the end you left keeps what you came from, so you can go back. **Glide** makes the journey by itself over the number of cycles you choose. The handle can be mapped to a MIDI controller as *Glide between scenes*.
+
+If the two scenes have the same code apart from the values in `slider()`, the knobs, volumes and effects themselves travel, and only one piece plays. If the code differs, both play in time with each other, one gives way to the other, and knobs with the same name and range meet on the way. Tempo and master volume are left alone. `src/lib/glide.ts` holds the arithmetic.
+
+## First minute
+
+A new visitor meets the logo and one instruction. One press starts the patch First Light and Rhizome in fullscreen, and after a while three ways in are offered. It is shown once per browser. **Play the first minute again** is under the keyboard symbol. Existing projects are never replaced.
+
+## Tablet
+
+On an iPad, choose Share → Add to Home Screen to open Phase without the browser around it. Buttons are larger under a finger, a value you drag is shown above it, and sound returns when you come back from another app. `first-test.mjs` covers the first minute, gliding and a tablet-sized touch screen in both browser engines. That is not the same as an iPad, where sound interruptions and the feel of the gestures still have to be tried by hand.
 
 ## Look
 

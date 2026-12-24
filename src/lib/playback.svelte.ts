@@ -1,4 +1,4 @@
-import { ctx, repl } from "./engine";
+import { ctx, repl, tuned } from "./engine";
 export const clock = $state({ status: "Stopped", seconds: 0, cycle: 0 });
 let origin = 0;
 /** Audible position right now, finer than the clock's own updates. */
@@ -17,16 +17,28 @@ export function tick() {
 }
 export async function play() {
   await ctx.resume();
+  await tuned();
   if (clock.status === "Stopped") {
     await repl.start();
     origin = repl.scheduler.checkpoint.seconds + repl.scheduler.latency;
   }
   clock.status = "Playing";
 }
+let pausing = false;
 export async function pause() {
-  await ctx.suspend();
-  tick();
-  clock.status = "Paused";
+  pausing = true;
+  try {
+    await ctx.suspend();
+    tick();
+    clock.status = "Paused";
+  } finally {
+    pausing = false;
+  }
+}
+/** Safari puts the sound to sleep behind a dialog or another app. */
+export function wake() {
+  if (!document.hidden && !pausing && clock.status === "Playing" && ctx.state !== "running")
+    ctx.resume().catch(() => {});
 }
 export function stop() {
   repl.stop();

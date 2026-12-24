@@ -1,6 +1,6 @@
 // The patch itself: modules, cables, a song form and a key. Plain data, so it
 // can be saved, undone, shared and compiled without anything else running.
-import { modules, type Kind } from "./modules";
+import { modules, type Kind, type Param } from "./modules";
 
 export type Key = { root: string; mode: string };
 export type Values = Record<string, any>;
@@ -14,6 +14,20 @@ export type Node = {
   off?: boolean;
   lock?: boolean;
   fold?: boolean;
+  /** Stands in for a closed instrument while the layout is worked out. */
+  box?: { w: number; h: number };
+};
+export type Knob = { node: string; key: string };
+/** Several modules played as one. Only a way to see and touch them: the cables
+ *  and the code are the same whether it is open or closed. */
+export type Group = {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  open?: boolean;
+  members: string[];
+  knobs: Knob[];
 };
 export type Cable = { from: string; to: string; port: string };
 export type Section = { name: string; length: number };
@@ -31,6 +45,7 @@ export type Patch = {
   cables: Cable[];
   sections: Section[];
   channels: Record<string, Channel>;
+  groups?: Group[];
   /** The code this patch last wrote. If the project differs, someone edited it. */
   code: string;
 };
@@ -137,7 +152,144 @@ export function heard(p: Patch, section?: number): Set<string> {
   return found;
 }
 
+// --- instruments ----------------------------------------------------------
+const FACE = 104;
+export const shell = (p: Patch, id: string) =>
+  p.groups?.find((g) => !g.open && g.members.includes(id));
+/** What a knob on an instrument turns. A macro is a knob in itself. */
+export function knob(p: Patch, k: Knob): Param | undefined {
+  const n = find(p, k.node);
+  if (!n) return;
+  if (n.type === "macro" && k.key === "value")
+    return { key: "value", label: title(n), min: 0, max: 1, step: 0.01, show: (v) => Math.round(v * 100) + "%" };
+  return modules[n.type].params.find((a) => a.key === k.key);
+}
+/** The outside of an instrument: its sockets, its knobs and its size. */
+export function outside(p: Patch, g: Group) {
+  const has = (id: string) => g.members.includes(id),
+    nodes = p.nodes.filter((n) => has(n.id));
+  const outs = nodes
+    .filter((n) => {
+      const next = p.cables.filter((c) => c.from === n.id);
+      return modules[n.type].out !== "none" && (!next.length || next.some((c) => !has(c.to)));
+    })
+    .map((n) => n.id);
+  const ins = nodes.flatMap((n) =>
+    modules[n.type].inputs
+      .filter((i) => {
+        const from = inputs(p, n.id, i.port);
+        return !from.length || from.some((c) => !has(c.from));
+      })
+      .map((i) => ({ node: n.id, key: i.port })),
+  );
+  // Whatever is moved from outside needs a socket, chosen as a knob or not.
+  const moved = p.cables
+    .filter((c) => has(c.to) && !has(c.from) && modules[find(p, c.to)!.type].params.some((a) => a.key === c.port))
+    .map((c) => ({ node: c.to, key: c.port }))
+    .filter((k) => !g.knobs.some((a) => a.node === k.node && a.key === k.key));
+  const knobs = [...g.knobs.filter((k) => knob(p, k)), ...moved];
+  const face = Math.max(FACE, 24 + 34 * Math.max(ins.length, outs.length));
+  return { ins, outs, knobs, face, w: Math.max(200, knobs.length * 64), h: HEAD + face + (knobs.length ? FOOT : 0) };
+}
+/** Where a module's socket comes out on the instrument it sits in. */
+export function through(p: Patch, g: Group, id: string, port: string) {
+  const o = outside(p, g);
+  if (port === "out") {
+    const i = Math.max(0, o.outs.indexOf(id));
+    return modules[find(p, id)!.type].out === "mod"
+      ? { x: (o.w * (i + 1)) / (o.outs.length + 1), y: 0, dx: 0, dy: -1 }
+      : { x: o.w, y: HEAD + 24 + i * 34, dx: 1, dy: 0 };
+  }
+  const i = o.ins.findIndex((k) => k.node === id && k.key === port);
+  if (i >= 0) return { x: 0, y: HEAD + 24 + i * 34, dx: -1, dy: 0 };
+  const k = o.knobs.findIndex((a) => a.node === id && a.key === port);
+  return { x: ((Math.max(0, k) + 0.5) * o.w) / Math.max(1, o.knobs.length), y: o.h, dx: 0, dy: 1 };
+}
+export type Piece = { id: string; x: number; y: number; w: number; h: number; ids: string[]; node?: Node; group?: Group };
+/** Everything that can be seen: loose modules, and instruments that are closed. */
+export function pieces(p: Patch): Piece[] {
+  return [
+    ...p.nodes.filter((n) => !shell(p, n.id)).map((n) => ({ id: n.id, x: n.x, y: n.y, ...size(p, n), ids: [n.id], node: n })),
+    ...(p.groups ?? [])
+      .filter((g) => !g.open)
+      .map((g) => {
+        const { w, h } = outside(p, g);
+        return { id: g.id, x: g.x, y: g.y, w, h, ids: g.members, group: g };
+      }),
+  ];
+}
+export function box(list: { x: number; y: number; w: number; h: number }[]) {
+  const x = Math.min(...list.map((a) => a.x)),
+    y = Math.min(...list.map((a) => a.y));
+  return { x, y, w: Math.max(...list.map((a) => a.x + a.w)) - x, h: Math.max(...list.map((a) => a.y + a.h)) - y };
+}
+/** Move modules, and any closed instrument they fill. */
+export function shifted(p: Patch, ids: string[], dx: number, dy: number): Patch {
+  return {
+    ...p,
+    nodes: p.nodes.map((n) => (ids.includes(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)),
+    ...(p.groups ? { groups: p.groups.map((g) => (g.members.every((id) => ids.includes(id)) ? { ...g, x: g.x + dx, y: g.y + dy } : g)) } : {}),
+  };
+}
+/** An instrument made of these modules, with a few likely knobs brought out. */
+export function grouped(p: Patch, ids: string[], name: string): Patch {
+  const members = p.nodes.filter((n) => ids.includes(n.id) && n.id !== MIXER);
+  if (!members.length) return p;
+  const at = box(members.map((n) => ({ x: n.x, y: n.y, ...size(p, n) })));
+  const likely = members.map((n) =>
+    n.type === "macro"
+      ? [{ node: n.id, key: "value" }]
+      : modules[n.type].params
+          .filter((a) => !a.options && !inputs(p, n.id, a.key).length)
+          .sort((a, b) => +!!b.mod - +!!a.mod)
+          .map((a) => ({ node: n.id, key: a.key })),
+  );
+  // Macros were made to be played, so they come first. Then one from each.
+  const knobs = [...members.flatMap((n, i) => (n.type === "macro" ? likely[i] : []))];
+  for (let k = 0; k < 2; k++)
+    members.forEach((n, i) => n.type !== "macro" && likely[i][k] && knobs.push(likely[i][k]));
+  const g: Group = { id: uid(), name, x: at.x, y: at.y, members: members.map((n) => n.id), knobs: knobs.slice(0, 4) };
+  return kept({
+    ...p,
+    groups: [...(p.groups ?? []).map((o) => ({ ...o, members: o.members.filter((id) => !g.members.includes(id)) })), g],
+  });
+}
+/** Show what is inside, where the closed instrument stood. */
+export function opened(p: Patch, id: string): Patch {
+  const g = p.groups?.find((a) => a.id === id);
+  if (!g) return p;
+  const at = box(p.nodes.filter((n) => g.members.includes(n.id)).map((n) => ({ x: n.x, y: n.y, ...size(p, n) })));
+  const next = shifted(p, g.members, g.x - at.x, g.y - at.y);
+  next.groups = next.groups!.map((a) => (a.id === id ? { ...g, open: true } : a));
+  const all = pieces(next),
+    mine = { x: g.x, y: g.y, w: at.w, h: at.h };
+  const hit = all.some((a) => !g.members.includes(a.id) && a.x < mine.x + mine.w && a.x + a.w > mine.x && a.y < mine.y + mine.h && a.y + a.h > mine.y);
+  return hit ? tidy(next) : next;
+}
+export function closed(p: Patch, id: string): Patch {
+  const g = p.groups?.find((a) => a.id === id);
+  if (!g) return p;
+  const at = box(p.nodes.filter((n) => g.members.includes(n.id)).map((n) => ({ x: n.x, y: n.y, ...size(p, n) })));
+  return { ...p, groups: p.groups!.map((a) => (a.id === id ? { ...a, open: false, x: at.x, y: at.y } : a)) };
+}
+/** Instruments forget modules that are gone, and disappear with the last one. */
+export function kept(p: Patch): Patch {
+  if (!p.groups) return p;
+  const whole = p.groups.every((g) => g.members.length && g.members.every((id) => find(p, id)) && g.knobs.every((k) => g.members.includes(k.node)));
+  if (whole) return p;
+  return {
+    ...p,
+    groups: p.groups
+      .map((g) => {
+        const members = g.members.filter((id) => find(p, id));
+        return { ...g, members, knobs: g.knobs.filter((k) => members.includes(k.node)) };
+      })
+      .filter((g) => g.members.length),
+  };
+}
+
 export function size(p: Patch, n: Node) {
+  if (n.box) return n.box;
   const m = modules[n.type];
   if (n.type === MIXER)
     return {
@@ -179,12 +331,41 @@ export function socket(p: Patch, n: Node, port: string, from?: string) {
 
 /** Lay chains out left to right into the mixer, modulation beneath its target. */
 export function tidy(p: Patch): Patch {
+  const shut = (p.groups ?? []).filter((g) => !g.open);
+  if (!shut.length) return spread(p);
+  // A closed instrument takes part as one module of its own size.
+  const own = (id: string) => shell(p, id)?.id ?? id;
+  const cables: Cable[] = [];
+  for (const c of p.cables) {
+    const k = { from: own(c.from), to: own(c.to), port: c.port };
+    if (k.from !== k.to && !cables.some((a) => same(a, k))) cables.push(k);
+  }
+  const laid = spread({
+    ...p,
+    cables,
+    nodes: [
+      ...p.nodes.filter((n) => !shell(p, n.id)),
+      ...shut.map((g) => {
+        const o = outside(p, g);
+        return { ...find(p, o.outs[0] ?? g.members[0])!, id: g.id, x: g.x, y: g.y, box: { w: o.w, h: o.h } };
+      }),
+    ],
+  });
+  let next = { ...p, nodes: p.nodes.map((n) => find(laid, n.id) ?? n) };
+  for (const g of shut) {
+    const at = find(laid, g.id)!;
+    next = shifted(next, g.members, at.x - g.x, at.y - g.y) as typeof next;
+  }
+  return next;
+}
+function spread(p: Patch): Patch {
   const next = copy(p),
     done = new Set<string>(),
     depth = new Map<string, number>();
   const isMod = (n: Node) => modules[n.type].out === "mod";
   const measure = (id: string, d: number) => {
-    if ((depth.get(id) ?? -1) >= d) return;
+    // Seen from outside, two instruments may feed each other.
+    if ((depth.get(id) ?? -1) >= d || d > next.nodes.length) return;
     depth.set(id, d);
     for (const c of inputs(next, id)) {
       const n = find(next, c.from);
@@ -258,7 +439,7 @@ export function tidy(p: Patch): Patch {
 }
 
 /** Copies of some modules and the cables between them, with new identities. */
-export function clone(nodes: Node[], cables: Cable[], dx: number, dy: number) {
+export function clone(nodes: Node[], cables: Cable[], dx: number, dy: number, groups: Group[] = []) {
   const ids = new Map(nodes.map((n) => [n.id, uid()]));
   return {
     nodes: copy(nodes).map((n) => ({
@@ -270,6 +451,16 @@ export function clone(nodes: Node[], cables: Cable[], dx: number, dy: number) {
     cables: cables
       .filter((c) => ids.has(c.from) && ids.has(c.to))
       .map((c) => ({ ...c, from: ids.get(c.from)!, to: ids.get(c.to)! })),
+    groups: groups
+      .filter((g) => g.members.every((id) => ids.has(id)))
+      .map((g) => ({
+        ...g,
+        id: uid(),
+        x: g.x + dx,
+        y: g.y + dy,
+        members: g.members.map((id) => ids.get(id)!),
+        knobs: g.knobs.filter((k) => ids.has(k.node)).map((k) => ({ ...k, node: ids.get(k.node)! })),
+      })),
   };
 }
 
@@ -317,8 +508,32 @@ export function cleaned(raw: any): Patch | undefined {
         solo: !!c?.solo,
         rests: Array.isArray(c?.rests) ? c.rests.filter(Number.isInteger) : [],
       };
+  const groups = instruments(next, raw.groups);
+  if (groups.length) next.groups = groups;
   next.code = typeof raw.code === "string" ? raw.code : "";
   return next;
+}
+export function instruments(p: Patch, raw: any): Group[] {
+  const taken = new Set([MIXER]),
+    list: Group[] = [];
+  for (const g of Array.isArray(raw) ? raw : []) {
+    if (typeof g?.id !== "string" || find(p, g.id) || list.some((a) => a.id === g.id)) continue;
+    const members: string[] = (Array.isArray(g.members) ? g.members : []).filter((id: any, i: number, all: any[]) => find(p, id) && !taken.has(id) && all.indexOf(id) === i);
+    if (!members.length) continue;
+    members.forEach((id) => taken.add(id));
+    list.push({
+      id: g.id,
+      name: String(g.name ?? "").slice(0, 40) || "Instrument",
+      x: Number.isFinite(g.x) ? g.x : find(p, members[0])!.x,
+      y: Number.isFinite(g.y) ? g.y : find(p, members[0])!.y,
+      ...(g.open ? { open: true } : {}),
+      members,
+      knobs: (Array.isArray(g.knobs) ? g.knobs : [])
+        .map((k: any) => ({ node: String(k?.node), key: String(k?.key) }))
+        .filter((k: Knob, i: number, all: Knob[]) => members.includes(k.node) && knob(p, k) && all.findIndex((a) => a.node === k.node && a.key === k.key) === i),
+    });
+  }
+  return list;
 }
 function restored(type: string, raw: any): Values {
   const base = copy(modules[type].defaults),

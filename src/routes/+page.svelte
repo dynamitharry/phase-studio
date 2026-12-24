@@ -51,15 +51,18 @@
   import { editor, highlight } from "$lib/editor";
   import { init, repl, reset, ctx } from "$lib/engine";
   import { evaluate } from "$lib/evaluate";
-  import { clock, cycleNow, play, pause, stop, tick } from "$lib/playback.svelte";
+  import { clock, cycleNow, play, pause, stop, tick, wake } from "$lib/playback.svelte";
   import {setScore} from "$lib/score";
   import { events, type EventNote } from "$lib/events";
   import {fluid} from "$lib/fluid";
-  import { connect, mix, waterfall, wave, spectrumFrame } from "$lib/audio";
+  import { connect, lend, levels, mix, waterfall, wave, spectrumFrame } from "$lib/audio";
   import { draw } from "$lib/timeline";
   import {
     restore,
     project,
+    snapshot,
+    patched,
+    newcomer,
     save,
     imported,
     type Project,
@@ -70,9 +73,14 @@
   import { cancelPreview, registerLibrary } from "$lib/library";
   import Rack from "$lib/Rack.svelte";
   import { record } from "$lib/recorder";
+  import Intro from "$lib/Intro.svelte";
+  import { examples as patches } from "$lib/patch/examples";
+  import Glide from "$lib/Glide.svelte";
+  import { alike, between, effectsBetween, loudness, pairs, share, type Ends } from "$lib/glide";
   import Arrange from "$lib/Arrange.svelte";
   import {arrangement,beginning,position,transportPattern,type Position,type Part} from "$lib/arrangement";
   import { stage, type Dial } from "$lib/performance";
+  import { stack } from "@strudel/web";
   import PatchView from "$lib/patch/Patch.svelte";
   import type { Patch } from "$lib/patch/graph";
   import { code2hash } from "@strudel/web";
@@ -125,6 +133,7 @@
   }
   async function addSlider(from: number, method: string) {
     if (busy || pending || ed.state.doc.toString() !== p.code) return;
+    letGo();
     const insert = "." + method;
     const before = JSON.parse(JSON.stringify(p.controls));
     const previousDials = dials;
@@ -153,6 +162,7 @@
 
   function navigate(part:Part, toggleLoop=false){
     if(pending||busy||!sourcePattern)return;
+    letGo();
     const running=clock.status!=="Stopped";
     const at=running?Math.floor(repl.scheduler.lastEnd)+1:0;
     const release=toggleLoop&&move.loop;
@@ -173,8 +183,177 @@
     queued=(release?"Release loop":(next.loop?"Loop ":"Jump ")+part.name)+" · next cycle";
   }
 
+  /** The project becomes the scene that was launched, or glided to. */
+  function arrive(copy: Scene, next: Project, result: Awaited<ReturnType<typeof evaluate>>, other: number, ringing = false) {
+    for (const [control, key] of Object.entries(p.controls.bindings)) if (key === "glide") next.controls.bindings[control] = key;
+    bank = other;
+    p.code = copy.code;
+    p.mix = next.mix;
+    p.controls = next.controls;
+    p.patch = copy.patch;
+    move=beginning;
+    sourcePattern=result.pattern;
+    pattern = result.pattern;
+    tracks = result.tracks;
+    dials = result.dials;
+    repl.scheduler.pattern = pattern;
+    ed.dispatch({
+      changes: { from: 0, to: ed.state.doc.length, insert: p.code },
+    });
+    active = p.code;
+    cache = "";
+    activeScene = copy.name;
+    queued = "";
+    pending = undefined;
+    connect(tracks, ringing);
+    mix(p, tracks);
+  }
+
+  // --- glide ---------------------------------------------------------------
+  // Two ends, like a crossfader. The project is always the scene at one of
+  // them, its home. The other end can be exchanged for any scene.
+  let home = $state(0),
+    glideAt = $state(0),
+    farName = $state(""),
+    left = $state.raw<Scene>(),
+    auto = $state.raw<{ from: number; to: number; start: number; cycles: number }>();
+  type Trip = Ends & { far: Scene; next: Project; result: Awaited<ReturnType<typeof evaluate>>; other: number; tracks: Track[]; start: Scene; pairs: ReturnType<typeof pairs> };
+  let trip: Trip | undefined, preparing: Promise<void> | undefined;
+  const farScenes = $derived.by(() => [...p.scenes.filter((s) => s.name !== activeScene), ...(left && !p.scenes.some((s) => s.name === left!.name) ? [left] : [])]);
+  const away = $derived(farScenes.find((s) => s.name === farName) ?? farScenes[0]);
+  const glideNote = $derived.by(() => (dirty ? "Update your code first, then glide" : ""));
+  function glideTo(at: number) {
+    if (!away || !ready || dirty || pending || (busy && !preparing)) return;
+    glideAt = at;
+    if (trip) travel();
+    else if (Math.abs(at - home) > 0.002) preparing ??= prepare(away).finally(() => (preparing = undefined));
+  }
+  async function prepare(scene: Scene) {
+    if (working) await working;
+    if (busy) return;
+    const far = JSON.parse(JSON.stringify(scene)) as Scene,
+      start = snapshot(p, activeScene || "Before");
+    let next = $state<Project>({ ...p, ...far, name: p.name });
+    const id = p.id,
+      other = bank === 0 ? 1024 : 0,
+      cps = repl.scheduler.cps;
+    busy = true;
+    error = "";
+    try {
+      const result = await evaluate(next, other);
+      repl.scheduler.pattern = pattern;
+      repl.setCps(cps);
+      if (p.id !== id) return;
+      const same = alike(far.code, start.code);
+      const ends: Ends = { a: start, b: JSON.parse(JSON.stringify({ mix: next.mix, controls: next.controls })), from: dials, to: result.dials, same };
+      trip = { ...ends, far, start, next, result, other, tracks, pairs: pairs(ends) };
+      levels(result.tracks, () => 0);
+      lend(true);
+      // Different music plays side by side, on tracks of its own. Nothing is
+      // asked of the side that cannot be heard.
+      if (!same) {
+        const mine = trip;
+        repl.scheduler.pattern = stack(
+          pattern.filterHaps(() => trip !== mine || distance() < 0.998),
+          result.pattern.filterHaps(() => trip === mine && distance() > 0.002),
+        );
+      }
+      travel();
+    } catch (e) {
+      repl.scheduler.pattern = pattern;
+      repl.setCps(cps);
+      glideAt = home;
+      auto = undefined;
+      message(e);
+    } finally {
+      busy = false;
+    }
+    if (trip && !gripping && !auto) settle();
+  }
+  const distance = () => Math.abs(glideAt - home);
+  function travel() {
+    if (!trip) return;
+    const t = distance(),
+      { a, b, same, next, result } = trip;
+    for (const [d, e] of trip.pairs) {
+      const v = between(a.controls.values[d.key], b.controls.values[e.key], t, d);
+      p.controls.values[d.key] = v;
+      next.controls.values[e.key] = v;
+    }
+    for (const id of new Set([...Object.keys(a.controls.fx), ...Object.keys(b.controls.fx)]))
+      if (same || (a.mix[id] && b.mix[id] && trip.tracks.some((x) => x.id === id) && result.tracks.some((x) => x.id === id))) {
+        const f = effectsBetween(a.controls.fx[id], b.controls.fx[id], t);
+        p.controls.fx[id] = f;
+        next.controls.fx[id] = { ...f };
+      }
+    const [out, into] = share(t);
+    levels(trip.tracks, (x) => {
+      const from = loudness(a, trip!.tracks, x.id);
+      return same ? from + (loudness(b, result.tracks, x.id) - from) * t : from * out;
+    });
+    if (!same) levels(result.tracks, (x) => loudness(b, result.tracks, x.id) * into);
+  }
+  let gripping = false;
+  /** The hand is gone. At an end the glide is over, in between it stays. */
+  function settle() {
+    if (!trip) {
+      if (!preparing) glideAt = home;
+      return;
+    }
+    const t = distance();
+    if (t < 0.01) letGo();
+    else if (t > 0.99) {
+      const { far, next, result, other, start, pairs: matched } = trip;
+      glideAt = 1 - home;
+      travel();
+      trip = undefined;
+      lend(false);
+      left = start;
+      farName = start.name;
+      home = 1 - home;
+      // Exactly the scene, not a value that is very nearly there.
+      for (const d of result.dials) next.controls.values[d.key] = far.controls.values[d.key] ?? Number(d.key.split(":")[1]);
+      next.controls.fx = JSON.parse(JSON.stringify(far.controls.fx));
+      for (const [control, key] of Object.entries(p.controls.bindings)) next.controls.bindings[control] = matched.find(([d]) => d.key === key)?.[1].key ?? key;
+      arrive(far, next, result, other, true);
+    }
+  }
+  /** Back to where the glide began. */
+  function letGo() {
+    auto = undefined;
+    glideAt = home;
+    if (!trip) return;
+    travel();
+    levels(trip.result.tracks, () => 0);
+    // The sliders read this very object, so it is filled and not replaced.
+    Object.assign(p.controls.values, trip.start.controls.values);
+    p.controls.fx = JSON.parse(JSON.stringify(trip.start.controls.fx));
+    trip = undefined;
+    lend(false);
+    repl.scheduler.pattern = pattern;
+    mix(p, tracks);
+  }
+  function ride(cycles?: number) {
+    if (!cycles) return void (auto = undefined);
+    auto = { from: glideAt, to: 1 - home, start: clock.cycle, cycles };
+    glideTo(glideAt === home ? home + (home ? -0.003 : 0.003) : glideAt);
+  }
+  function carryOn() {
+    if (!auto || clock.status !== "Playing" || !trip) return;
+    const { from, to, start, cycles } = auto,
+      k = Math.min(1, Math.max(0, (clock.cycle - start) / cycles));
+    glideAt = from + (to - from) * k;
+    travel();
+    if (k === 1) {
+      auto = undefined;
+      gripping = false;
+      settle();
+    }
+  }
+
   async function launch(scene: Scene) {
     if (busy || pending) return;
+    letGo();
     if (dirty && !confirm("Discard unapplied edits and launch this scene?"))
       return;
     const copy = JSON.parse(JSON.stringify(scene)) as Scene;
@@ -187,31 +366,11 @@
     try {
       const result = await evaluate(next, other);
       const commit = () => {
-        bank = other;
-        p.code = copy.code;
-        p.mix = next.mix;
-        p.controls = next.controls;
-        p.patch = copy.patch;
+        arrive(copy, next, result, other);
         if (!playing) {
           p.bpm = next.bpm;
           p.master = next.master;
         }
-        move=beginning;
-        sourcePattern=result.pattern;
-        pattern = result.pattern;
-        tracks = result.tracks;
-        dials = result.dials;
-        repl.scheduler.pattern = pattern;
-        ed.dispatch({
-          changes: { from: 0, to: ed.state.doc.length, insert: p.code },
-        });
-        active = p.code;
-        cache = "";
-        activeScene = scene.name;
-        queued = "";
-        pending = undefined;
-        connect(tracks);
-        mix(p, tracks);
       };
       if (playing) {
         repl.setCps(cps);
@@ -407,7 +566,7 @@
   function animate(now: number) {
     frame = requestAnimationFrame(animate);
     // Art scenes run at display rate up to 60 fps. The studio keeps its own pace.
-    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>12 &&
+    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>(view==="Patch" && !fullscreen && !expanded ? 30 : 12) &&
       (clock.status==="Playing" || (clock.status==="Stopped" && restless()))) {
       lastArt=now;
       waterfall(fft,analyzer,accent());
@@ -421,6 +580,7 @@
     const passed=now-lastPaint;
     lastPaint = now;
     tick();
+    carryOn();
     wander(passed);
     if (capture) duration = capture.seconds;
     if (pending && clock.cycle >= pending.at) pending.commit();
@@ -464,7 +624,7 @@
     const ink=accent();
     visualPaint=now;
     if(!fullscreen||analyzer==="Waveform")peak = wave(analyzer==="Waveform"?scope:null,ink);
-    if(lastArt!==now)waterfall(fft,unavailable?"Ink":analyzer,ink);
+    if(lastArt!==now && !(cinematic(analyzer) && now-lastArt<30))waterfall(fft,unavailable?"Ink":analyzer,ink);
     if(analyzer==="Fluid"&&!unavailable)flow?.draw(spectrumFrame(),ctx.currentTime,ink,beatBoost);
   }
   // A patch rewrites the code many times a second while a knob is turned.
@@ -503,6 +663,7 @@
   async function apply(quiet = false) {
     if (busy || pending) return false;
     if (!quiet && working) await working;
+    letGo();
     busy = !quiet;
     error = "";
     const code = p.code;
@@ -538,6 +699,7 @@
   function halt() {
     if (!repl) return;
     if (capture) recording();
+    letGo();
     if (pending) {
       pending = undefined;
       queued = "";
@@ -578,6 +740,9 @@
   }
   async function open(next: Project) {
     if (ready) halt();
+    left = undefined;
+    farName = "";
+    home = glideAt = 0;
     bank = 0;
     dials = [];
     activeScene = "";
@@ -609,6 +774,9 @@
     try{palette=pickPalette(localStorage.getItem("phase-palette")||"Theme");beatBoost=localStorage.getItem("phase-fluid-beat")!=="false";const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
     document.addEventListener("fullscreenchange",syncScreen);
     window.addEventListener("keydown", keys, true);
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("focus", wake);
+    ctx.addEventListener("statechange", wake);
     let disposed = false;
     (async () => {
       await init(message);
@@ -621,11 +789,17 @@
         db = { list: [project("Untitled")], id: "" };
       }
       if (disposed) return;
-      await open(p);
+      let met=false;
+      try{met=!!localStorage.getItem("phase-met")}catch{}
+      if (newcomer && !met) await welcome();
+      else await open(p);
       frame = requestAnimationFrame(animate);
     })().catch(message);
     return () => {
       document.removeEventListener("fullscreenchange",syncScreen);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("focus", wake);
+      ctx.removeEventListener("statechange", wake);
       clearTimeout(hideTimer);
       window.removeEventListener("keydown", keys, true);
       disposed = true;
@@ -660,6 +834,30 @@
   $effect(() => {
     if (ready) mix(p, tracks);
   });
+  // The first minute. A patch is ready before anyone has pressed anything.
+  let intro = $state(false);
+  async function welcome() {
+    intro = true;
+    menu = "";
+    const [first] = patches;
+    let next = db.list.find((x) => x.name === first.name && x.patch);
+    if (!next) db.list.push((next = patched(first.name, first.bpm, first.make())));
+    analyzer = "Rhizome";
+    prepared(analyzer);
+    await open(next);
+  }
+  function begin() {
+    fullscreen = true;
+    hud = false;
+    toggle();
+  }
+  function enter(where?: string) {
+    intro = false;
+    try{localStorage.setItem("phase-met","1")}catch{}
+    if (where === "Stay") return;
+    exitStage();
+    show(where ?? "Code");
+  }
   function add(next: Project) {
     db.list.push(next);
     open(next);
@@ -729,6 +927,7 @@
     if (e.key === "Escape") {
       if (driftMenu) {driftMenu=false;driftButton.focus()}
       else if (menu) menu = "";
+      else if(intro)enter();
       else if(fullscreen)exitStage();
       else expanded = false;
       return;
@@ -968,6 +1167,7 @@
   {#if patchOpen && ready}
     <PatchView
       visible={view === "Patch"}
+      covered={fullscreen || expanded}
       {p}
       {dials}
       {move}
@@ -1024,6 +1224,8 @@
           {launch}
           {queued}
           {activeScene}
+          {glide}
+          glideTo={away ? (at) => (glideTo(at), settle()) : undefined}
           {addSlider}
           locked={busy || !!queued}
         />
@@ -1288,6 +1490,27 @@
     AGPL-3.0+
   </a><a href={base + "/fluid-license.txt"} target="_blank">Fluid MIT</a><a href={base + "/font-license.txt"} target="_blank">Fonts OFL</a><a href={base + "/source.zip"} download>Source</a>
 </footer>
+{#if intro}<Intro {ready} playing={clock.status === "Playing"} {begin} {enter} />{/if}
+{#snippet glide()}
+  {#if away}
+    <Glide
+      travel={{ home, at: glideAt, here: activeScene, away, scenes: farScenes, auto: !!auto }}
+      locked={!ready || !!queued || dirty}
+      note={glideNote}
+      choose={(name) => (farName = name)}
+      move={glideTo}
+      grab={() => {
+        auto = undefined;
+        gripping = true;
+      }}
+      settle={() => {
+        gripping = false;
+        settle();
+      }}
+      {ride}
+    />
+  {/if}
+{/snippet}
 {#snippet keycaps(keys: string)}
   <kbd>{#each keys.split(" ") as key}{#if key === "/" && keys.includes(" / ")}<b>/</b>{:else}<span>{mac && key === "Ctrl" && !keys.includes("Space") ? "⌘" : key}</span>{/if}{/each}</kbd>
 {/snippet}
@@ -1307,7 +1530,9 @@
     <p>Show everything {@render keycaps("F")}</p>
     <p>Mutate / bypass {@render keycaps("M / B")}</p>
     <p>Duplicate {@render keycaps("Ctrl D")}</p>
+    <p>Make an instrument {@render keycaps("G")}</p>
     <hr />
+    <button class="bordered" disabled={!ready} onclick={welcome}><Play />Play the first minute again</button>
     <p>
       One cycle spans four beats. Name tracks with labels like Bass: or use $:
       for anonymous tracks. REC captures up to 10 minutes. Finish recording and

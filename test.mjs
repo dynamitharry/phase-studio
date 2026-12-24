@@ -23,6 +23,7 @@ try {
     if (m.type() === "error" || m.type() === "warning")
       console.log(m.text().slice(0, 250));
   });
+  await page.addInitScript(() => localStorage.setItem("phase-met", "1"));
   await page.goto(process.env.URL || "http://localhost:5173");
   await page.locator(".lane").nth(4).waitFor();
   await page.waitForTimeout(280);

@@ -10,6 +10,7 @@ for (const wk of [false, true]) {
       viewport: { width: 1280, height: 855 },
     });
     p.setDefaultTimeout(16000);
+    await p.addInitScript(() => localStorage.setItem("phase-met", "1"));
     await p.goto(process.env.URL || "http://localhost:5173/");
     await p.locator(".lane").nth(4).waitFor();
     const errors = [];

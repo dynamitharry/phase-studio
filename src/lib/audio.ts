@@ -23,7 +23,7 @@ export function lowSpectrum() {
   return { bins: bassBins, hzPerBin: ctx.sampleRate / master.analyser.fftSize };
 }
 const channels = new Map<string, Tap>();
-export function connect(tracks: Track[]) {
+export function connect(tracks: Track[], ringing = false) {
   if (!master || master.node !== output.output.destinationGain) {
     history.length = 0;
     last = -1;
@@ -33,17 +33,36 @@ export function connect(tracks: Track[]) {
   }
   for (const t of channels.values()) {
     t.node.disconnect(t.analyser);
-    t.node.gain.value = 0;
+    // After a glide the last notes ring out. Everything else is cut at once.
+    if (ringing) t.node.gain.setTargetAtTime(0, ctx.currentTime + 3, 1);
+    else t.node.gain.value = 0;
   }
   channels.clear();
   for (const t of tracks)
     channels.set(t.id, tap(output.getOrbit(t.orbit, [0, 1]).output));
 }
+/** Set the level of tracks that are not in the mixer, or not only there. */
+export function levels(tracks: Track[], at: (t: Track) => number) {
+  for (const t of tracks) {
+    const { gain } = output.getOrbit(t.orbit, [0, 1]).output;
+    gain.cancelScheduledValues(ctx.currentTime);
+    gain.setTargetAtTime(at(t), ctx.currentTime, 0.015);
+  }
+}
+let given = false;
+/** While a glide has the faders, the mixer leaves them alone. */
+export const lend = (on: boolean) => (given = on);
 export function mix(p: Project, tracks: Track[]) {
+  if (given) {
+    master.node.gain.value = p.master / 100;
+    return;
+  }
   const solo = tracks.some((t) => p.mix[t.id].solo);
   for (const t of tracks) {
-    const m = p.mix[t.id];
-    channels.get(t.id)!.node.gain.value =
+    const m = p.mix[t.id],
+      { gain } = channels.get(t.id)!.node;
+    gain.cancelScheduledValues(ctx.currentTime);
+    gain.value =
       m.mute || (solo && !m.solo) ? 0 : m.volume / 100;
   }
   master.node.gain.value = p.master / 100;

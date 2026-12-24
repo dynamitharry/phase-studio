@@ -55,7 +55,7 @@
 </div>
 {#each rows as c, r (c.from)}
   {const m = $derived(channel(graph, c.from))}
-  {const name = $derived(title(origin(graph, c.from)))}
+  {const name = $derived(graph.groups?.find((g) => g.members.includes(c.from))?.name ?? title(origin(graph, c.from)))}
   <div class={["row", { mute: m.mute }]} style:height={ROW + "px"}>
     <span class="name" title={name}>{name}</span>
     <button aria-label={"Mute " + name} aria-pressed={!!m.mute} class={{ on: m.mute }} onclick={() => (begin(), set(c.from, { mute: !m.mute }), end())}>M</button>

@@ -22,8 +22,9 @@
   const index = $derived(list ? list.indexOf(value) : 0);
   let from = 0,
     origin = 0,
-    held = false,
+    last = 0,
     dragged = false;
+  let held = $state("");
   // Work in 0 to 1, so a frequency feels as even as a percentage.
   const place = (v: number) =>
     param.log
@@ -58,7 +59,7 @@
     if (e.button) return;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
-    held = true;
+    held = e.pointerType;
     dragged = false;
     origin = e.clientX - e.clientY;
     from = list ? index : place(value);
@@ -72,11 +73,16 @@
   }}
   onpointerup={() => {
     if (held && !dragged && list) change(list[(index + 1) % list.length]);
-    held = false;
+    // A finger does not always give a double click.
+    if (held === "touch" && !dragged && !list) {
+      if (performance.now() - last < 350) reset();
+      last = performance.now();
+    }
+    held = "";
     end();
   }}
   onpointercancel={() => {
-    held = false;
+    held = "";
     end();
   }}
   ondblclick={(e) => {
@@ -93,6 +99,7 @@
 >
   <small>{param.label}</small>
   <b>{moved ? "∿" : shown(param, value)}</b>
+  {#if held && held !== "mouse"}<output>{shown(param, value)}</output>{/if}
   {#if !list && !moved}<i style:width={place(value) * 100 + "%"}></i>{/if}
 </div>
 
@@ -135,6 +142,21 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* Above the finger, where it can be read. */
+  output {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 18px);
+    transform: translateX(-50%);
+    z-index: 6;
+    padding: 9px 14px;
+    border-radius: var(--nook);
+    background: var(--ink);
+    color: var(--bg);
+    font: 500 20px/1 var(--mono);
+    white-space: nowrap;
+    pointer-events: none;
   }
   .moved b {
     color: #63d6b4;

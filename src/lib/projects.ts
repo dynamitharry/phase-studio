@@ -12,6 +12,7 @@ export type Scene = {
 };
 import { get, set } from "idb-keyval";
 import { cleaned, type Patch } from "./patch/graph";
+import { compile } from "./patch/compile";
 export type Mix = {
   mute: boolean;
   solo: boolean;
@@ -97,9 +98,13 @@ export type Library = {
   list: Project[];
   id: string;
 };
+/** Nobody has been here before, as far as this browser knows. */
+export let newcomer = false;
 export async function restore(): Promise<Library> {
   const list = examples();
-  const db: Library = (await get("phase-v1")) ?? { list, id: list[0].id };
+  const known: Library | undefined = await get("phase-v1");
+  newcomer = !known;
+  const db: Library = known ?? { list, id: list[0].id };
   if (!db.liveDemo) {
     if (!db.list.some((p) => p.name === "Night Signals"))
       db.list.push(performanceDemo());
@@ -129,6 +134,13 @@ export async function restore(): Promise<Library> {
     p.scenes ??= [];
   }
   return db;
+}
+/** A project whose code is written by a patch. */
+export function patched(name: string, bpm: number, patch: Patch) {
+  const next = project(name, "", bpm);
+  next.patch = { ...patch, code: compile(patch, name + " · patched in Phase").code };
+  next.code = next.patch.code;
+  return next;
 }
 export const save = (data: Library) => set("phase-v1", data);
 export function imported(raw: any) {

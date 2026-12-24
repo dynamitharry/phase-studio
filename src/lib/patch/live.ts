@@ -4,7 +4,7 @@ import { transpiler } from "@strudel/web";
 import type { Compiled } from "./compile";
 
 export type Ev = { s: number; e: number; v: any };
-type Asked = { pattern: any; cycles: Map<number, Ev[]> };
+type Asked = { pattern: any; cycles: Map<number, Ev[]>; curve: Map<number, number | undefined> };
 
 async function run(code: string): Promise<any> {
   const { output } = (transpiler as any)(code, { wrapAsync: false });
@@ -42,7 +42,7 @@ export function listener() {
       }
       try {
         const pattern = await run(code);
-        if (pattern?.queryArc) made.set(id, { pattern, cycles: new Map() });
+        if (pattern?.queryArc) made.set(id, { pattern, cycles: new Map(), curve: new Map() });
       } catch {
         // The studio reports what is wrong with the code. Here it stays dark.
       }
@@ -90,10 +90,18 @@ export function listener() {
   function value(id: string, t: number): number | undefined {
     const a = asked.get(id);
     if (!a) return;
+    // Asking Strudel is slow and a curve is drawn from hundreds of points, so
+    // each is asked for once.
+    const at = Math.round(t * 512);
+    if (a.curve.has(at)) return a.curve.get(at);
+    let v: number | undefined;
     try {
-      const v = Number(a.pattern.queryArc(t, t)[0]?.value ?? a.pattern.queryArc(t, t + 1e-4)[0]?.value);
-      return Number.isFinite(v) ? v : undefined;
+      const n = Number(a.pattern.queryArc(at / 512, at / 512)[0]?.value ?? a.pattern.queryArc(at / 512, (at + 1) / 512)[0]?.value);
+      if (Number.isFinite(n)) v = n;
     } catch {}
+    if (a.curve.size > 40000) a.curve.clear();
+    a.curve.set(at, v);
+    return v;
   }
   return {
     follow,
@@ -102,7 +110,16 @@ export function listener() {
     around,
     level,
     value,
-    knob: (id: string, value: number) => macros.set(id, value),
+    knob(id: string, value: number) {
+      if (macros.get(id) === value) return;
+      macros.set(id, value);
+      // Only what listens to this macro has to be asked again.
+      for (const [other, a] of asked)
+        if (known[other]?.includes(`phaseMacro('${id}')`)) {
+          a.curve.clear();
+          a.cycles.clear();
+        }
+    },
     placed: (fn: (cycle: number) => number) => (place = fn),
     song: (cycle: number) => place(cycle),
   };

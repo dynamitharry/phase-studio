@@ -86,8 +86,9 @@ export function stage(old: any, next: any, boundary: number) {
     next.filterHaps((h: any) => onset(h) >= boundary),
   );
 }
-export function targets(p: Project, tracks: Track[], dials: Dial[]) {
+export function targets(p: Project, tracks: Track[], dials: Dial[], glide?: (at: number) => void) {
   return [
+    ...(glide ? [{ key: "glide", label: "Glide between scenes", set: glide }] : []),
     {
       key: "master",
       label: "Master",

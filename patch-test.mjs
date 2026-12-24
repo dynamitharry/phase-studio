@@ -19,6 +19,7 @@ async function open(size = { width: 1440, height: 900 }) {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on("pageerror", (e) => failures.push(e.message));
+  await page.addInitScript(() => localStorage.setItem("phase-met", "1"));
   await page.goto(url);
   await page.locator(".lane").nth(3).waitFor({ timeout: 30000 });
   await page.getByRole("button", { name: "Patch", exact: true }).click();
@@ -245,8 +246,88 @@ async function knobs() {
   return "knobs";
 }
 
+// Several modules become one, and nothing about the music changes.
+async function instrument() {
+  const t = await open(),
+    { page } = t;
+  page.on("dialog", (d) => d.accept("Dust"));
+  await page.locator(".gallery button", { hasText: "First Light" }).click();
+  await page.locator(".tools button", { hasText: "Code" }).click();
+  await t.module("chords").waitFor();
+  await t.wait(500);
+  const before = await t.code(),
+    count = await t.count();
+  await page.getByTitle("Select by dragging").click();
+  for (const type of ["chords", "synth", "filter"]) await t.module(type).locator(".title").click({ position: { x: 20, y: 6 } });
+  assert.equal(await page.locator(".module.picked").count(), 3);
+  await page.getByTitle("Make one instrument of these").click();
+  assert.equal(await t.count(), count - 2);
+  assert.equal(await t.code(), before, "the code is the same");
+  const panel = page.locator(".knobs");
+  while (await panel.locator("p button[aria-pressed=true]").count()) await panel.locator("p button[aria-pressed=true]").first().click();
+  await panel.getByRole("button", { name: "octave", exact: true }).click();
+  await panel.getByTitle("Done").click();
+  // The knob outside turns the module inside. A value moved by a cable stays.
+  const face = t.module("instrument");
+  assert.deepEqual(await face.locator(".readout small").allTextContents(), ["octave", "tone"]);
+  // Values are only there up close.
+  await page.getByTitle("Actual size").click();
+  await face.locator(".readout").first().focus();
+  await page.keyboard.press("ArrowUp");
+  assert.notEqual(await t.code(), before);
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await t.code(), before);
+  // Out and in again, by hand and by undo, and tidied on the way.
+  await page.getByTitle("Tidy up the layout").click();
+  await t.wait(450);
+  await face.locator(".title").dblclick();
+  assert.equal(await t.count(), count);
+  await page.locator(".frame button").click();
+  assert.equal(await t.count(), count - 2);
+  // It is kept as a building block, and comes back whole.
+  await page.getByTitle("Keep as a building block").click();
+  await page.locator(".tools .add").click();
+  await page.locator(".own button", { hasText: "Dust" }).first().click();
+  assert.equal(await page.locator(".instrument").count(), 2);
+  await page.getByTitle("Undo").click();
+  assert.equal(await page.locator(".instrument").count(), 1);
+  await t.wait(900);
+  await page.reload();
+  await page.locator(".workspaces button", { hasText: "Patch" }).click();
+  await face.waitFor();
+  assert.deepEqual(await face.locator(".readout small").allTextContents(), ["octave", "tone"]);
+  await page.context().close();
+  return "instrument";
+}
+// Drawing must not ask Strudel the same thing over and over.
+async function smooth() {
+  const t = await open(),
+    { page } = t;
+  await page.locator(".gallery button", { hasText: "First Light" }).click();
+  await page.getByTitle("Play", { exact: true }).click();
+  await t.wait(2500);
+  const slow = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const gaps = [];
+        let last = performance.now();
+        const step = (now) => {
+          gaps.push(now - last);
+          last = now;
+          gaps.length < 90 ? requestAnimationFrame(step) : done(gaps.sort((a, b) => a - b)[45]);
+        };
+        requestAnimationFrame(step);
+      }),
+  );
+  console.log("   median frame", slow.toFixed(1), "ms");
+  assert.ok(slow < 34, "the patch keeps moving: " + slow);
+  await page.context().close();
+  return "smooth";
+}
+
 try {
-  for (const name of await Promise.all([flow(), song(), knobs()])) console.log("ok", name);
+  for (const name of await Promise.all([flow(), song(), knobs(), instrument()])) console.log("ok", name);
+  console.log("ok", await smooth());
   assert.deepEqual(failures, []);
 } finally {
   await b.close();

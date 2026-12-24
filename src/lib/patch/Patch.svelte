@@ -1,0 +1,1846 @@
+<script lang="ts">
+  import { onMount, untrack } from "svelte";
+  import {
+    Braces, Copy, CopyPlus, Dices, ExternalLink, Download, Lock, LockOpen, Maximize, Plus, Power,
+    Redo2, Save, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, X,
+  } from "lucide-svelte";
+  import type { Part, Position } from "$lib/arrangement";
+  import { position } from "$lib/arrangement";
+  import { clock, cycleNow } from "$lib/playback.svelte";
+  import { repl } from "$lib/engine";
+  import { wave } from "$lib/audio";
+  import { project, type Project } from "$lib/projects";
+  import type { Dial } from "$lib/performance";
+  import {
+    FOOT, HEAD, MIXER, ROW, STRIP, accepts, blank, channel, clone, connected, copy, find, heard, inputs, kindOf,
+    modes, placeIn, roots, same, size, socket, tidy, title, uid,
+    type Cable, type Node, type Patch, type Values,
+  } from "./graph";
+  import { compile, type Compiled } from "./compile";
+  import { modules, type Kind } from "./modules";
+  import { examples, starter } from "./examples";
+  import { faces, warm, type Pen, type Touch } from "./faces";
+  import { listener, trial, type Ev } from "./live";
+  import Readout from "./Readout.svelte";
+  import Mixer from "./Mixer.svelte";
+  import Palette from "./Palette.svelte";
+
+  let {
+    p,
+    visible,
+    dials,
+    move,
+    locked,
+    queued,
+    error,
+    send,
+    jump,
+    open,
+    leave,
+    exported,
+  }: {
+    p: Project;
+    visible: boolean;
+    dials: Dial[];
+    move: Position;
+    locked: boolean;
+    queued: string;
+    error: string;
+    /** Hand the patch and its code to the studio. False means: ask again. */
+    send: (patch: Patch) => Promise<boolean>;
+    jump: (part: Part, loop: boolean) => void;
+    open: (project: Project) => void;
+    leave: () => void;
+    exported: () => { code: string; save: () => void; link: () => string };
+  } = $props();
+
+  const hues: Record<string, string> = { rhythm: "#e6b05f", notes: "#7fb4ff", mod: "#63d6b4", sound: "var(--accent)" };
+  let accent = "#b69aff";
+  const solid = (kind: string) => (kind === "sound" ? accent : (hues[kind] ?? "#8d8f9f"));
+
+  // The patch being worked on is plain, immutable data. The project gets a copy.
+  let graph = $state.raw<Patch>(blank());
+  let made: Compiled = compile(blank());
+  let awake = $state.raw<Set<string>[]>([]);
+  let seen = "";
+  const detached = $derived(!!p.patch && p.code !== p.patch.code);
+  const live = listener();
+  live.placed((cycle) => position(cycle, move));
+
+  let waiting = false,
+    sending = false;
+  const heading = () => p.name + " · patched in Phase";
+  async function flush() {
+    if (sending || !waiting) return;
+    takeDials();
+    sending = true;
+    waiting = false;
+    const next = { ...copy(graph), code: made.code };
+    try {
+      if (await send(next)) {
+        seen = next.code;
+        for (const n of next.nodes) if (n.type === "macro") dialSeen.set(n.id, n.values.value);
+      } else waiting = true;
+    } finally {
+      sending = false;
+    }
+  }
+  function show(next: Patch, tell = true) {
+    graph = next;
+    made = compile(next, heading());
+    awake = next.sections.map((_, i) => heard(next, i));
+    for (const n of next.nodes) if (n.type === "macro") live.knob(n.id, n.values.value);
+    live.follow(made).then(() => {
+      stale = true;
+      for (const n of graph.nodes)
+        if (n.type === "sampler") warm(n.values, Array.from({ length: 8 }, (_, i) => live.local(n.id, i)).flat());
+    });
+    stale = true;
+    if (tell) waiting = true;
+  }
+  let owner = "";
+  $effect(() => {
+    const id = p.id,
+      patch = p.patch;
+    if (!patch || (id === owner && patch.code === seen)) return;
+    untrack(() => {
+      const fresh = id !== owner;
+      owner = id;
+      seen = patch.code;
+      show(copy($state.snapshot(patch)) as Patch, false);
+      if (fresh) {
+        past = [];
+        future = [];
+        picked = [];
+        slots = {};
+        slot = "A";
+        dialSeen.clear();
+        requestAnimationFrame(() => fit(false));
+      }
+    });
+  });
+
+  // --- history -----------------------------------------------------------
+  let past = $state.raw<Patch[]>([]),
+    future = $state.raw<Patch[]>([]);
+  let before: Patch | undefined;
+  function begin() {
+    before = graph;
+  }
+  function end() {
+    if (before && before !== graph) {
+      past = [...past.slice(-99), before];
+      future = [];
+    }
+    before = undefined;
+  }
+  function edit(next: Patch | undefined) {
+    if (!next || next === graph) return;
+    begin();
+    show(next);
+    end();
+  }
+  function back(from: "past" | "future") {
+    const list = from === "past" ? past : future;
+    if (!list.length) return;
+    const next = list.at(-1)!;
+    if (from === "past") {
+      past = past.slice(0, -1);
+      future = [...future, graph];
+    } else {
+      future = future.slice(0, -1);
+      past = [...past, graph];
+    }
+    picked = picked.filter((id) => find(next, id));
+    wire = undefined;
+    show(next);
+  }
+  const values = (id: string, change: Values) => {
+    show({ ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, values: { ...n.values, ...change } } : n)) });
+    // A macro is live: the knob is heard before the code has been rewritten.
+    if ("value" in change && find(graph, id)?.type === "macro") {
+      const dial = dials.find((d) => d.label === made.macros[id]);
+      if (dial) {
+        p.controls.values[dial.key] = change.value;
+        dialSeen.set(id, change.value);
+      }
+    }
+  };
+  // The same knobs exist on LIVE and on MIDI. Follow them when they are moved.
+  const dialSeen = new Map<string, number>();
+  function followDials() {
+    if (!before && !waiting && !sending && !detached) takeDials();
+  }
+  function takeDials() {
+    for (const n of graph.nodes) {
+      if (n.type !== "macro") continue;
+      const dial = dials.find((d) => d.label === made.macros[n.id]);
+      const v = dial && p.controls.values[dial.key];
+      if (v === undefined) continue;
+      const known = dialSeen.get(n.id);
+      dialSeen.set(n.id, v);
+      if (v !== n.values.value && v !== known) values(n.id, { value: +v.toFixed(3) });
+    }
+  }
+  const tweak = (ids: string[], change: (n: Node) => Partial<Node>) =>
+    edit({ ...graph, nodes: graph.nodes.map((n) => (ids.includes(n.id) && n.id !== MIXER ? { ...n, ...change(n) } : n)) });
+
+  // --- view --------------------------------------------------------------
+  let view = $state.raw({ x: 0, y: 0, z: 0.8 });
+  let stage = $state<HTMLElement>()!;
+  let room = $state({ w: 1000, h: 600 });
+  const far = $derived(view.z < 0.5);
+  const limit = (z: number) => Math.max(0.16, Math.min(2.2, z));
+  function zoom(by: number, x = room.w / 2, y = room.h / 2) {
+    const z = limit(view.z * by),
+      k = z / view.z;
+    view = { z, x: x - (x - view.x) * k, y: y - (y - view.y) * k };
+    stale = true;
+  }
+  let gliding = 0;
+  function fit(smooth = true, ids?: string[]) {
+    const nodes = graph.nodes.filter((n) => !ids?.length || ids.includes(n.id));
+    if (!nodes.length || !stage) return;
+    if (stage.clientWidth) room = { w: stage.clientWidth, h: stage.clientHeight };
+    const box = bounds(nodes),
+      z = Math.min(1.1, limit(Math.min((room.w - 56) / box.w, (room.h - 84) / box.h)));
+    const goal = { z, x: (room.w - box.w * z) / 2 - box.x * z, y: Math.min(56, (room.h - box.h * z) / 2 + 8) - box.y * z };
+    cancelAnimationFrame(gliding);
+    if (!smooth || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      view = goal;
+      stale = true;
+      return;
+    }
+    const from = view,
+      start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / 320),
+        k = 1 - (1 - t) ** 3;
+      view = { x: from.x + (goal.x - from.x) * k, y: from.y + (goal.y - from.y) * k, z: from.z + (goal.z - from.z) * k };
+      stale = true;
+      if (t < 1) gliding = requestAnimationFrame(step);
+    };
+    gliding = requestAnimationFrame(step);
+  }
+  function bounds(nodes: Node[]) {
+    let a = Infinity,
+      b = Infinity,
+      c = -Infinity,
+      d = -Infinity;
+    for (const n of nodes) {
+      const s = size(graph, n);
+      a = Math.min(a, n.x);
+      b = Math.min(b, n.y);
+      c = Math.max(c, n.x + s.w);
+      d = Math.max(d, n.y + s.h);
+    }
+    return { x: a, y: b, w: c - a, h: d - b };
+  }
+  const local = (e: { clientX: number; clientY: number }) => {
+    const box = stage.getBoundingClientRect();
+    return { x: e.clientX - box.left, y: e.clientY - box.top };
+  };
+  const world = (q: { x: number; y: number }) => ({ x: (q.x - view.x) / view.z, y: (q.y - view.y) / view.z });
+
+  // --- selection, moving, panning ----------------------------------------
+  let picked = $state.raw<string[]>([]),
+    wire = $state.raw<Cable>();
+  let marking = $state(false),
+    marquee = $state.raw<{ x: number; y: number; w: number; h: number }>();
+  const touches = new Map<number, { x: number; y: number }>();
+  let pinch = 0,
+    press: ReturnType<typeof setTimeout>;
+  function drag(e: PointerEvent, moved: (dx: number, dy: number, e: PointerEvent) => void, done?: (moved: boolean) => void) {
+    const x = e.clientX,
+      y = e.clientY,
+      id = e.pointerId;
+    let went = false;
+    const go = (m: PointerEvent) => {
+      if (m.pointerId !== id) return;
+      if (!went && Math.hypot(m.clientX - x, m.clientY - y) < 4) return;
+      went = true;
+      if (touches.size < 2) moved(m.clientX - x, m.clientY - y, m);
+    };
+    const stop = (m: PointerEvent) => {
+      if (m.pointerId !== id) return;
+      window.removeEventListener("pointermove", go);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      done?.(went);
+    };
+    window.addEventListener("pointermove", go);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  }
+  function ground(e: PointerEvent) {
+    if (e.target !== stage && !(e.target as HTMLElement).classList.contains("ground")) return;
+    if (e.button === 2) return;
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    stage.focus({ preventScroll: true });
+    const q = local(e),
+      from = view;
+    const hit = nearCable(q);
+    if (hit) {
+      wire = hit;
+      picked = [];
+      return;
+    }
+    if (e.shiftKey || marking) {
+      const kept = e.shiftKey ? picked : [];
+      drag(
+        e,
+        (dx, dy) => {
+          marquee = { x: Math.min(q.x, q.x + dx), y: Math.min(q.y, q.y + dy), w: Math.abs(dx), h: Math.abs(dy) };
+          const a = world(marquee),
+            w = marquee.w / view.z,
+            h = marquee.h / view.z;
+          picked = [
+            ...new Set([
+              ...kept,
+              ...graph.nodes
+                .filter((n) => {
+                  const s = size(graph, n);
+                  return n.x < a.x + w && n.x + s.w > a.x && n.y < a.y + h && n.y + s.h > a.y;
+                })
+                .map((n) => n.id),
+            ]),
+          ];
+        },
+        () => {
+          marquee = undefined;
+          marking = false;
+        },
+      );
+      return;
+    }
+    clearTimeout(press);
+    if (e.pointerType !== "mouse") press = setTimeout(() => touches.size === 1 && add(q), 520);
+    drag(
+      e,
+      (dx, dy) => {
+        clearTimeout(press);
+        view = { ...from, z: view.z, x: from.x + dx, y: from.y + dy };
+        stale = true;
+      },
+      (went) => {
+        clearTimeout(press);
+        if (!went) {
+          picked = [];
+          wire = undefined;
+        }
+      },
+    );
+  }
+  // Two fingers move and scale the whole patch, wherever they land.
+  function finger(e: PointerEvent) {
+    if (e.pointerType !== "touch") return;
+    touches.set(e.pointerId, local(e));
+    pinch = 0;
+  }
+  function fingers(e: PointerEvent) {
+    if (!touches.has(e.pointerId)) return;
+    const old = [...touches.values()];
+    touches.set(e.pointerId, local(e));
+    if (touches.size !== 2) return;
+    clearTimeout(press);
+    const [a, b] = [...touches.values()],
+      [c, d] = old;
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      was = { x: (c.x + d.x) / 2, y: (c.y + d.y) / 2 };
+    const apart = Math.hypot(a.x - b.x, a.y - b.y);
+    view = { ...view, x: view.x + mid.x - was.x, y: view.y + mid.y - was.y };
+    if (pinch) zoom(apart / pinch, mid.x, mid.y);
+    pinch = apart;
+    stale = true;
+  }
+  function lift(e: PointerEvent) {
+    touches.delete(e.pointerId);
+    pinch = 0;
+  }
+  function wheel(e: WheelEvent) {
+    if ((e.target as HTMLElement).closest(".drawer, .palette")) return;
+    e.preventDefault();
+    const q = local(e);
+    if (e.ctrlKey || e.metaKey) zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.01)), q.x, q.y);
+    else view = { ...view, x: view.x - e.deltaX, y: view.y - e.deltaY };
+    stale = true;
+  }
+  function carry(e: PointerEvent, n: Node) {
+    if (e.button) return;
+    e.stopPropagation();
+    wire = undefined;
+    stage.focus({ preventScroll: true });
+    if (e.shiftKey) {
+      picked = picked.includes(n.id) ? picked.filter((id) => id !== n.id) : [...picked, n.id];
+      return;
+    }
+    const alone = !picked.includes(n.id);
+    if (alone) picked = [n.id];
+    const start = new Map(graph.nodes.filter((m) => picked.includes(m.id)).map((m) => [m.id, m]));
+    begin();
+    drag(
+      e,
+      (dx, dy) => {
+        const x = Math.round((n.x + dx / view.z) / 8) * 8 - n.x,
+          y = Math.round((n.y + dy / view.z) / 8) * 8 - n.y;
+        graph = { ...graph, nodes: graph.nodes.map((m) => (start.has(m.id) ? { ...m, x: start.get(m.id)!.x + x, y: start.get(m.id)!.y + y } : m)) };
+        stale = true;
+      },
+      (went) => {
+        if (went) waiting = true;
+        else if (!alone) picked = [n.id];
+        end();
+      },
+    );
+  }
+
+  // --- faces -------------------------------------------------------------
+  function touch(e: PointerEvent, n: Node) {
+    if (e.button) return;
+    e.stopPropagation();
+    wire = undefined;
+    if (!picked.includes(n.id)) picked = [n.id];
+    stage.focus({ preventScroll: true });
+    const face = faces[n.type];
+    if (!face.grab) return;
+    const el = e.currentTarget as HTMLElement,
+      box = el.getBoundingClientRect(),
+      x = e.clientX,
+      y = e.clientY;
+    const at = (m: { clientX: number; clientY: number }, tap: boolean): Touch => ({
+      x: (m.clientX - box.left) / view.z,
+      y: (m.clientY - box.top) / view.z,
+      w: box.width / view.z,
+      h: box.height / view.z,
+      dx: (m.clientX - x) / view.z,
+      dy: (m.clientY - y) / view.z,
+      tap,
+    });
+    const change = face.grab(find(graph, n.id)!.values, at(e, true));
+    if (!change) return;
+    begin();
+    const put = (t: Touch) => {
+      const next = change(t);
+      if (next && Object.keys(next).length) values(n.id, next);
+    };
+    drag(
+      e,
+      (_dx, _dy, m) => put(at(m, false)),
+      (went) => {
+        if (!went && touches.size < 2) put(at(e, true));
+        end();
+      },
+    );
+  }
+
+  // --- cables ------------------------------------------------------------
+  type Pull = { node: string; port: string; back: boolean; x: number; y: number; fits: Cable[]; to?: Cable; lost?: Cable };
+  let pull = $state.raw<Pull>();
+  const spot = (id: string, port: string, from?: string) => {
+    const n = find(graph, id)!,
+      s = socket(graph, n, port, from);
+    return { x: (n.x + s.x) * view.z + view.x, y: (n.y + s.y) * view.z + view.y, dx: s.dx, dy: s.dy };
+  };
+  const ports = (n: Node) => [...modules[n.type].inputs.map((i) => i.port), ...modules[n.type].params.filter((a) => a.mod).map((a) => a.key)];
+  function options(g: Patch, node: string, port: string, back: boolean): Cable[] {
+    return back
+      ? g.nodes.map((n) => ({ from: n.id, to: node, port })).filter((c) => c.from !== MIXER && connected(g, c))
+      : g.nodes.flatMap((n) => ports(n).map((k) => ({ from: node, to: n.id, port: k }))).filter((c) => connected(g, c));
+  }
+  function plug(e: PointerEvent, n: Node, port: string, from?: string) {
+    if (e.button) return;
+    e.stopPropagation();
+    e.preventDefault();
+    wire = undefined;
+    begin();
+    const q = local(e);
+    // A cable already here comes loose in your hand.
+    const lost = port === "out" ? undefined : graph.cables.findLast((c) => c.to === n.id && c.port === port && (!from || c.from === from));
+    let node = n.id,
+      side = port,
+      back = port !== "out";
+    drag(
+      e,
+      (_dx, _dy, m) => {
+        if (!pull) {
+          let g = graph;
+          if (lost) {
+            g = { ...graph, cables: graph.cables.filter((c) => c !== lost) };
+            graph = g;
+            node = lost.from;
+            side = "out";
+            back = false;
+          }
+          pull = { node, port: side, back, x: q.x, y: q.y, fits: options(g, node, side, back), lost };
+        }
+        const a = local(m);
+        let to: Cable | undefined,
+          best = m.pointerType === "mouse" ? 30 : 46;
+        for (const c of pull.fits) {
+          const s = back ? spot(c.from, "out") : spot(c.to, c.port),
+            d = Math.hypot(s.x - a.x, s.y - a.y);
+          if (d < best) [best, to] = [d, c];
+        }
+        // Dropped anywhere on a module, it finds the socket that fits.
+        if (!to) {
+          const w = world(a),
+            over = graph.nodes.findLast((k) => {
+              const s = size(graph, k);
+              return w.x > k.x && w.x < k.x + s.w && w.y > k.y && w.y < k.y + s.h;
+            });
+          if (over) to = pull.fits.find((c) => (back ? c.from : c.to) === over.id);
+        }
+        pull = { ...pull, x: a.x, y: a.y, to };
+        stale = true;
+      },
+      (went) => {
+        const held = pull;
+        pull = undefined;
+        stale = true;
+        if (!went) {
+          before = undefined;
+          if (!lost) suggest(node, side, back, q);
+          return;
+        }
+        if (held?.to) show(connected(graph, held.to) ?? graph);
+        else if (held?.lost) show(graph);
+        end();
+        const box = { x: held!.x, y: held!.y };
+        const over = document.elementFromPoint(box.x + stage.getBoundingClientRect().left, box.y + stage.getBoundingClientRect().top);
+        if (!held?.to && !held?.lost && over?.closest(".ground, .stage") && !over.closest(".module")) suggest(node, side, back, box);
+      },
+    );
+  }
+  const curve = (a: ReturnType<typeof spot>, b: ReturnType<typeof spot>) => {
+    const k = Math.max(26 * view.z, Math.min(190 * view.z, Math.hypot(a.x - b.x, a.y - b.y) * 0.42));
+    return [a.x, a.y, a.x + a.dx * k, a.y + a.dy * k, b.x + b.dx * k, b.y + b.dy * k, b.x, b.y];
+  };
+  const along = (q: number[], t: number) => {
+    const u = 1 - t;
+    const f = (i: number) => u * u * u * q[i] + 3 * u * u * t * q[i + 2] + 3 * u * t * t * q[i + 4] + t * t * t * q[i + 6];
+    return { x: f(0), y: f(1) };
+  };
+  const shape = (c: Cable) => curve(spot(c.from, "out"), spot(c.to, c.port, c.from));
+  function nearCable(q: { x: number; y: number }) {
+    let best = matchMedia("(pointer: coarse)").matches ? 16 : 8,
+      hit: Cable | undefined;
+    for (const c of graph.cables) {
+      const s = shape(c);
+      for (let i = 0; i <= 40; i++) {
+        const a = along(s, i / 40),
+          d = Math.hypot(a.x - q.x, a.y - q.y);
+        if (d < best) [best, hit] = [d, c];
+      }
+    }
+    return hit;
+  }
+
+  // --- adding ------------------------------------------------------------
+  type Ask = { x: number; y: number; at: { x: number; y: number }; heading: string; offer: (t: string) => boolean; done: (n: Node, g: Patch) => Patch };
+  let ask = $state.raw<Ask>();
+  const fresh = (type: string, at = { x: 0, y: 0 }): Node => ({ id: uid(), type, x: Math.round(at.x / 8) * 8, y: Math.round(at.y / 8) * 8, values: copy(modules[type].defaults) });
+  function panel(q: { x: number; y: number }) {
+    return { x: Math.max(12, Math.min(room.w - 350, q.x)), y: Math.max(12, Math.min(room.h - 400, q.y)) };
+  }
+  function add(q?: { x: number; y: number }) {
+    // Without a place of its own a new module goes below everything else.
+    const box = bounds(graph.nodes);
+    ask = { ...panel(q ?? { x: 0, y: 0 }), at: q ? world(q) : { x: box.x, y: box.y + box.h + 48 }, heading: "", offer: () => true, done: (_n, g) => g };
+  }
+  /** The first way a new module can join on to a socket, if there is one. */
+  function join(g: Patch, n: Node, node: string, port: string, back: boolean): Patch | undefined {
+    if (back) return connected(g, { from: n.id, to: node, port });
+    for (const k of ports(n)) {
+      const next = connected(g, { from: node, to: n.id, port: k });
+      if (next) return next;
+    }
+  }
+  function suggest(node: string, port: string, back: boolean, q: { x: number; y: number }) {
+    const n = find(graph, node)!;
+    ask = {
+      ...panel(q),
+      at: world(q),
+      heading: back ? `Goes into ${title(n)}` : `Follows ${title(n)}`,
+      offer: (type) => {
+        const m = fresh(type);
+        return !!join({ ...graph, nodes: [...graph.nodes, m] }, m, node, port, back);
+      },
+      done: (m, g) => {
+        const s = size(g, m),
+          mod = modules[m.type].out === "mod";
+        const placed = { ...m, x: back ? m.x - (mod ? s.w / 2 : s.w) : m.x, y: m.y - (mod && back ? 0 : HEAD + 24) };
+        const next = { ...g, nodes: g.nodes.map((k) => (k.id === m.id ? placed : k)) };
+        return join(next, placed, node, port, back) ?? next;
+      },
+    };
+  }
+  /** Put a module in the middle of a cable. */
+  function splice(c: Cable) {
+    const q = along(shape(c), 0.5);
+    const into = (g: Patch, m: Node) => {
+      const cut = { ...g, cables: g.cables.filter((k) => !same(k, c)) };
+      const first = join(cut, m, c.from, "out", false);
+      const next = first && connected(first, { from: m.id, to: c.to, port: c.port });
+      if (next && c.to === MIXER) {
+        // Keep the channel, its level and its rests in the same place.
+        next.cables = next.cables.filter((k) => k.from !== m.id);
+        next.cables.splice(g.cables.findIndex((k) => same(k, c)), 0, { ...c, from: m.id });
+        next.channels = { ...next.channels, [m.id]: channel(g, c.from) };
+      }
+      return next;
+    };
+    ask = {
+      ...panel(q),
+      at: world(q),
+      heading: `Between ${title(find(graph, c.from)!)} and ${title(find(graph, c.to)!)}`,
+      offer: (type) => {
+        const m = fresh(type);
+        return !!into({ ...graph, nodes: [...graph.nodes, m] }, m);
+      },
+      done: (m, g) => tidy(into(g, m) ?? g),
+    };
+  }
+  function choose(type: string) {
+    if (!ask) return;
+    const n = fresh(type, ask.at);
+    edit(ask.done(n, { ...graph, nodes: [...graph.nodes, n] }));
+    ask = undefined;
+    wire = undefined;
+    picked = [n.id];
+    stage.focus({ preventScroll: true });
+    const put = find(graph, n.id)!,
+      s = size(graph, put),
+      x = put.x * view.z + view.x,
+      y = put.y * view.z + view.y;
+    if (x < 0 || y < 0 || x + s.w * view.z > room.w || y + s.h * view.z > room.h) fit();
+  }
+
+  // --- editing the selection ---------------------------------------------
+  const chosen = $derived(graph.nodes.filter((n) => picked.includes(n.id) && n.id !== MIXER));
+  const inside = (ids: string[]) => ({
+    nodes: graph.nodes.filter((n) => ids.includes(n.id) && n.id !== MIXER),
+    cables: graph.cables.filter((c) => ids.includes(c.from) && ids.includes(c.to) && c.to !== MIXER),
+  });
+  function remove() {
+    if (wire) {
+      const gone = wire;
+      edit({ ...graph, cables: graph.cables.filter((c) => !same(c, gone)) });
+      wire = undefined;
+      return;
+    }
+    const ids = chosen.map((n) => n.id);
+    if (!ids.length) return;
+    let next: Patch = { ...graph, nodes: graph.nodes.filter((n) => !ids.includes(n.id)), cables: graph.cables.filter((c) => !ids.includes(c.from) && !ids.includes(c.to)) };
+    // Heal the chain where a module was taken out of the middle.
+    if (ids.length === 1)
+      for (const a of inputs(graph, ids[0], "in"))
+        for (const b of graph.cables.filter((c) => c.from === ids[0])) next = connected(next, { ...b, from: a.from }) ?? next;
+    edit(next);
+    picked = [];
+  }
+  let clip: { nodes: Node[]; cables: Cable[] } | undefined;
+  function paste(from = clip, dx = 32, dy = 32) {
+    if (!from?.nodes.length) return;
+    const made = clone(from.nodes, from.cables, dx, dy);
+    edit({ ...graph, nodes: [...graph.nodes, ...made.nodes], cables: [...graph.cables, ...made.cables] });
+    picked = made.nodes.map((n) => n.id);
+  }
+  let amount = $state(0.5);
+  function mutate(ids?: string[]) {
+    edit({
+      ...graph,
+      nodes: graph.nodes.map((n) => {
+        const change = modules[n.type].mutate;
+        return change && !n.lock && (!ids?.length || ids.includes(n.id)) ? { ...n, values: change(n.values, amount) } : n;
+      }),
+    });
+  }
+  type Block = { name: string; nodes: Node[]; cables: Cable[] };
+  let blocks = $state.raw<Block[]>([]);
+  function keep(list: Block[]) {
+    blocks = list;
+    try {
+      localStorage.setItem("phase-blocks", JSON.stringify(list));
+    } catch {}
+  }
+  function store() {
+    const part = inside(picked);
+    const name = prompt("Name this building block", chosen.length === 1 ? title(chosen[0]) : "My block")?.trim();
+    if (name && part.nodes.length) keep([...blocks.filter((b) => b.name !== name), { name, ...copy(part) }]);
+  }
+  function rename(n: Node) {
+    const name = prompt("Name", title(n));
+    if (name !== null) tweak([n.id], () => ({ name: name.trim().slice(0, 40) || undefined }));
+  }
+
+  // --- versions to compare -------------------------------------------------
+  let slots = $state.raw<Record<string, Patch>>({}),
+    slot = $state("A");
+  function version(name: string) {
+    if (name === slot) return;
+    slots = { ...slots, [slot]: graph };
+    slot = name;
+    const next = slots[name];
+    if (next) {
+      picked = [];
+      edit(next);
+    }
+  }
+
+  // --- code ----------------------------------------------------------------
+  let drawer = $state(false),
+    copied = $state(false);
+  let drafts = $state<Record<string, string>>({}),
+    wrong = $state<Record<string, string>>({});
+  async function commit(n: Node) {
+    const draft = drafts[n.id];
+    if (draft === undefined) return;
+    const next = { ...graph, nodes: graph.nodes.map((m) => (m.id === n.id ? { ...m, values: { code: draft } } : m)) };
+    const text = draft.trim(),
+      feeds = inputs(graph, n.id, "in").length > 0;
+    let problem = "";
+    if (text.startsWith(".") && !feeds) problem = "Patch something in: a line that starts with a dot changes what arrives";
+    else if (text && !text.startsWith(".") && feeds) problem = "Start with a dot to change what comes in";
+    else if (!next.cables.every((c) => c.from !== n.id || accepts(find(next, c.to)!.type, c.port).includes(kindOf(next, n.id) as Kind)))
+      problem = "This makes something else than the cable after it can carry";
+    else if (text) problem = await trial(compile(next).probes[n.id] ?? "silence");
+    wrong = { ...wrong, [n.id]: problem };
+    if (problem) return;
+    const { [n.id]: _, ...rest } = drafts;
+    drafts = rest;
+    edit(next);
+  }
+
+  function keys(e: KeyboardEvent) {
+    if (!visible) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("input, textarea, select, .palette") || ask) return;
+    const mod = e.metaKey || e.ctrlKey,
+      key = e.key.toLowerCase();
+    const act = () => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    if (mod && key === "z") (act(), back(e.shiftKey ? "future" : "past"));
+    else if (mod && key === "d") (act(), paste(inside(picked)));
+    else if (mod && key === "c" && chosen.length) (act(), (clip = copy(inside(picked))));
+    else if (mod && key === "v") (act(), paste());
+    else if (mod && key === "a") (act(), (picked = graph.nodes.map((n) => n.id)));
+    else if (mod) return;
+    else if (key === "delete" || key === "backspace") (act(), remove());
+    else if (key === "a" || key === "/") (act(), add());
+    else if (key === "f") (act(), fit(true, picked));
+    else if (key === "b" && chosen.length) (act(), tweak(picked, (n) => ({ off: !n.off })));
+    else if (key === "m") (act(), mutate(picked));
+    else if (key === "escape") ((picked = []), (wire = undefined), (marking = false));
+    else if (key.startsWith("arrow") && chosen.length) {
+      act();
+      const by = e.shiftKey ? 40 : 8;
+      tweak(picked, (n) => ({ x: n.x + (key === "arrowleft" ? -by : key === "arrowright" ? by : 0), y: n.y + (key === "arrowup" ? -by : key === "arrowdown" ? by : 0) }));
+    }
+  }
+
+  // --- drawing -------------------------------------------------------------
+  const canvases = new Map<string, HTMLCanvasElement>();
+  const face = (id: string) => (el: HTMLCanvasElement) => {
+    canvases.set(id, el);
+    stale = true;
+    return () => {
+      canvases.delete(id);
+    };
+  };
+  let cables = $state<HTMLCanvasElement>()!,
+    over = $state<HTMLCanvasElement>()!,
+    map = $state<HTMLCanvasElement>();
+  let stale = true,
+    painted = 0,
+    here = $state(-1);
+  const curves = new Map<string, number[]>();
+  function surface(el: HTMLCanvasElement, w: number, h: number, scale: number) {
+    const a = Math.round(w * scale),
+      b = Math.round(h * scale);
+    if (el.width !== a || el.height !== b) [el.width, el.height] = [a, b];
+    const c = el.getContext("2d")!;
+    c.setTransform(scale, 0, 0, scale, 0, 0);
+    c.clearRect(0, 0, w, h);
+    return c;
+  }
+  function paint(now: number) {
+    if (!stage || !p.patch) return;
+    const playing = clock.status === "Playing";
+    if (!stale && now - painted < (playing ? 14 : 200)) return;
+    painted = now;
+    stale = false;
+    const css = getComputedStyle(document.documentElement);
+    accent = css.getPropertyValue("--accent").trim() || accent;
+    const cps = repl.scheduler.cps || 0.5,
+      stopped = clock.status === "Stopped" || detached,
+      cycle = stopped ? -1 : cycleNow(),
+      song = stopped ? 0 : position(cycle, move);
+    const at = placeIn(graph.sections, song);
+    here = stopped ? -1 : at.index;
+    const sounding = awake[stopped ? 0 : at.index] ?? new Set<string>();
+    const events = new Map<string, Ev[]>();
+    const around = (id: string) => {
+      if (!events.has(id)) events.set(id, live.around(id, cycle));
+      return events.get(id)!;
+    };
+    const fed = (id: string) => inputs(graph, id, "in").flatMap((c) => around(c.from));
+    const res = Math.min(3, devicePixelRatio * Math.max(0.5, Math.ceil(view.z * 4) / 4));
+
+    for (const n of graph.nodes) {
+      const el = canvases.get(n.id);
+      if (!el) continue;
+      const s = size(graph, n),
+        x = n.x * view.z + view.x,
+        y = n.y * view.z + view.y;
+      if (x > room.w || y > room.h || x + s.w * view.z < 0 || y + s.h * view.z < 0) continue;
+      if (n.id === MIXER) {
+        desk(surface(el, s.w, s.h, res), cycle, song, cps, sounding);
+        continue;
+      }
+      const m = modules[n.type],
+        w = m.w,
+        h = m.h,
+        on = !stopped && sounding.has(n.id) && !n.off;
+      const kind = kindOf(graph, n.id);
+      const value = (param: string) => {
+        const a = m.params.find((b) => b.key === param)!,
+          c = inputs(graph, n.id, param)[0],
+          u = c && !find(graph, c.from)?.off ? live.level(c.from, cycle) : undefined;
+        if (u === undefined) return n.values[param];
+        return a.log ? a.min! * (a.max! / a.min!) ** u : a.min! + u * (a.max! - a.min!);
+      };
+      const pen: Pen = {
+        c: surface(el, w, h, res),
+        w, h, v: n.values, key: graph.key, cps,
+        now: on ? cycle : -1,
+        song: on ? song : 0,
+        out: on ? around(n.id) : [],
+        in: on ? fed(n.id) : [],
+        cycle: (k, of = "out") => (of === "out" ? live.local(n.id, k) : inputs(graph, n.id, "in").flatMap((c) => live.local(c.from, k))),
+        at: value,
+        level: (k) => live.value(n.id, k) ?? 0,
+        accent: solid(kind), ink: "#f4f2fb", dim: "#7c7e8f", line: css.getPropertyValue("--line").trim() || "#262730",
+      };
+      faces[n.type].draw(pen);
+    }
+
+    // Cables: a note leaves early enough to arrive exactly when it is heard.
+    const c = surface(cables, room.w, room.h, devicePixelRatio);
+    c.lineCap = "round";
+    const travel = 0.32 * cps,
+      width = Math.max(0.7, Math.min(1.6, view.z * 1.7));
+    curves.clear();
+    for (const k of graph.cables) {
+      const q = shape(k),
+        kind = kindOf(graph, k.from),
+        color = solid(kind),
+        on = !stopped && sounding.has(k.from) && (k.to === MIXER || sounding.has(k.to)) && !find(graph, k.from)!.off;
+      const level = kind === "mod" && on ? (live.level(k.from, cycle) ?? 0) : 0,
+        selected = wire && same(wire, k);
+      c.beginPath();
+      c.moveTo(q[0], q[1]);
+      c.bezierCurveTo(q[2], q[3], q[4], q[5], q[6], q[7]);
+      c.strokeStyle = "#050609";
+      c.globalAlpha = 0.9;
+      c.lineWidth = width + 3;
+      c.stroke();
+      c.strokeStyle = selected ? "#fff" : color;
+      c.globalAlpha = selected ? 1 : on ? 0.5 + 0.5 * level : 0.34;
+      c.lineWidth = selected ? width + 1 : width + level * 1.4;
+      c.stroke();
+      if (!on) continue;
+      if (kind === "mod") {
+        const a = along(q, level);
+        c.globalAlpha = 1;
+        c.fillStyle = color;
+        c.beginPath();
+        c.arc(a.x, a.y, 3 * Math.max(0.7, view.z), 0, 7);
+        c.fill();
+        continue;
+      }
+      let drawn = 0;
+      for (const e of around(k.from)) {
+        const t = 1 - (e.s - cycle) / travel;
+        if (t <= 0 || t > 1.5 || ++drawn > 40) continue;
+        const r = 2.6 * Math.max(0.7, view.z);
+        if (t <= 1) {
+          c.fillStyle = color;
+          for (let i = 0; i < 5; i++) {
+            const a = along(q, Math.max(0, t - i * 0.022));
+            c.globalAlpha = 0.85 * (1 - i / 5) ** 2;
+            c.beginPath();
+            c.arc(a.x, a.y, r * (1 - i * 0.13), 0, 7);
+            c.fill();
+          }
+          c.fillStyle = "#fff";
+          c.globalAlpha = 0.9;
+          const a = along(q, t);
+          c.beginPath();
+          c.arc(a.x, a.y, r * 0.55, 0, 7);
+          c.fill();
+        } else {
+          c.strokeStyle = color;
+          c.lineWidth = 1.2;
+          c.globalAlpha = 1.5 - t;
+          c.beginPath();
+          c.arc(q[6], q[7], r + (t - 1) * 26 * view.z, 0, 7);
+          c.stroke();
+        }
+      }
+    }
+    c.globalAlpha = 1;
+    const o = surface(over, room.w, room.h, devicePixelRatio);
+    if (pull) {
+      const a = pull.back ? spot(pull.node, pull.port) : spot(pull.node, "out"),
+        end = pull.to ? (pull.back ? spot(pull.to.from, "out") : spot(pull.to.to, pull.to.port)) : { x: pull.x, y: pull.y, dx: 0, dy: 0 },
+        q = curve(a, end);
+      o.beginPath();
+      o.moveTo(q[0], q[1]);
+      o.bezierCurveTo(q[2], q[3], q[4], q[5], q[6], q[7]);
+      o.strokeStyle = solid(pull.back ? accepts(find(graph, pull.node)!.type, pull.port)[0] : kindOf(graph, pull.node));
+      o.lineWidth = 2;
+      if (!pull.to) o.setLineDash([5, 5]);
+      o.stroke();
+    }
+    if (map) chart(map, sounding, !stopped);
+  }
+  const LANE = 520 - 12 - 236;
+  function desk(c: CanvasRenderingContext2D, cycle: number, song: number, cps: number, sounding: Set<string>) {
+    const at = placeIn(graph.sections, song),
+      rows = inputs(graph, MIXER);
+    rows.forEach((k, r) => {
+      const y = HEAD + STRIP + r * ROW,
+        m = channel(graph, k.from);
+      const level = cycle < 0 ? 0 : wave(null, "", "track:" + made.labels[k.from]),
+        db = Math.max(0, Math.min(1, 1 + (20 * Math.log10(level * m.level || 1e-6)) / 48));
+      c.fillStyle = "#ffffff14";
+      c.fillRect(161, y + 8, 4, ROW - 16);
+      c.fillStyle = accent;
+      c.fillRect(161, y + ROW - 8 - (ROW - 16) * db, 4, (ROW - 16) * db);
+      if (cycle < 0 || !sounding.has(k.from)) return;
+      for (const e of live.around(k.from, cycle)) {
+        const g = e.s > cycle ? 0 : Math.exp(-(cycle - e.s) / cps / 0.5);
+        if (g < 0.04) continue;
+        c.globalAlpha = g;
+        c.fillStyle = "#fff";
+        c.fillRect(LANE + ((at.at - (cycle - e.s) + at.total) % at.total / at.total) * 236, y + 8, 1.5, ROW - 16);
+      }
+      c.globalAlpha = 1;
+    });
+    if (cycle >= 0) {
+      c.fillStyle = "#fff";
+      c.globalAlpha = 0.75;
+      c.fillRect(LANE + (at.at / at.total) * 236, HEAD + 4, 1, STRIP + rows.length * ROW - 8);
+      c.globalAlpha = 1;
+    }
+  }
+  let chartBox = { x: 0, y: 0, k: 1 };
+  function chart(el: HTMLCanvasElement, sounding: Set<string>, playing: boolean) {
+    const w = 168,
+      h = 104,
+      c = surface(el, w, h, devicePixelRatio);
+    const box = bounds(graph.nodes),
+      k = Math.min((w - 16) / box.w, (h - 16) / box.h);
+    chartBox = { x: box.x - (w / k - box.w) / 2, y: box.y - (h / k - box.h) / 2, k };
+    const put = (x: number, y: number) => [(x - chartBox.x) * k, (y - chartBox.y) * k] as const;
+    for (const n of graph.nodes) {
+      const s = size(graph, n);
+      c.globalAlpha = playing && sounding.has(n.id) ? 0.95 : 0.45;
+      c.fillStyle = n.id === MIXER ? "#d8d6e2" : solid(kindOf(graph, n.id));
+      c.fillRect(...put(n.x, n.y), Math.max(2, s.w * k), Math.max(2, s.h * k));
+    }
+    c.globalAlpha = 0.8;
+    c.strokeStyle = "#fff";
+    c.lineWidth = 1;
+    const a = put(-view.x / view.z, -view.y / view.z);
+    c.strokeRect(a[0], a[1], (room.w / view.z) * k, (room.h / view.z) * k);
+    c.globalAlpha = 1;
+  }
+  function travelTo(e: PointerEvent) {
+    e.stopPropagation();
+    const go = (m: PointerEvent) => {
+      const b = map!.getBoundingClientRect();
+      const x = (m.clientX - b.left) / chartBox.k + chartBox.x,
+        y = (m.clientY - b.top) / chartBox.k + chartBox.y;
+      view = { ...view, x: room.w / 2 - x * view.z, y: room.h / 2 - y * view.z };
+      stale = true;
+    };
+    go(e);
+    drag(e, (_x, _y, m) => go(m));
+  }
+  function start(make: () => Patch, name: string, bpm: number) {
+    const next = project(name, "", bpm);
+    next.patch = make();
+    next.patch.code = compile(next.patch, name + " · patched in Phase").code;
+    next.code = next.patch.code;
+    open(next);
+  }
+  /** A picture of an example, drawn from its real modules and cables. */
+  const portrait = (make: () => Patch) => (el: HTMLCanvasElement) => {
+    const g = make(),
+      w = 260,
+      h = 118,
+      c = surface(el, w, h, devicePixelRatio);
+    let a = Infinity, b = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (const n of g.nodes) {
+      const s = size(g, n);
+      a = Math.min(a, n.x); b = Math.min(b, n.y); x2 = Math.max(x2, n.x + s.w); y2 = Math.max(y2, n.y + s.h);
+    }
+    const k = Math.min((w - 24) / (x2 - a), (h - 24) / (y2 - b)),
+      X = (x: number) => (w - (x2 - a) * k) / 2 + (x - a) * k,
+      Y = (y: number) => (h - (y2 - b) * k) / 2 + (y - b) * k;
+    const color = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || accent;
+    const tint = (kind: string) => (kind === "sound" ? color : (hues[kind] ?? "#8d8f9f"));
+    for (const q of g.cables) {
+      const f = find(g, q.from)!, t = find(g, q.to)!, s = socket(g, f, "out"), e = socket(g, t, q.port, q.from);
+      c.beginPath();
+      c.moveTo(X(f.x + s.x), Y(f.y + s.y));
+      c.lineTo(X(t.x + e.x), Y(t.y + e.y));
+      c.strokeStyle = tint(kindOf(g, q.from));
+      c.globalAlpha = 0.7;
+      c.stroke();
+    }
+    for (const n of g.nodes) {
+      const s = size(g, n);
+      c.globalAlpha = 1;
+      c.fillStyle = "#0b0c11";
+      c.fillRect(X(n.x), Y(n.y), s.w * k, s.h * k);
+      c.strokeStyle = n.id === MIXER ? "#e9e8f0" : tint(kindOf(g, n.id));
+      c.strokeRect(X(n.x) + 0.5, Y(n.y) + 0.5, s.w * k - 1, s.h * k - 1);
+    }
+  };
+
+  $effect(() => {
+    if (visible) stale = true;
+  });
+  onMount(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("phase-blocks") || "[]");
+      if (Array.isArray(raw)) blocks = raw.filter((b) => b?.name && b.nodes?.every((n: Node) => Object.hasOwn(modules, n.type) && n.values));
+    } catch {}
+    let frame = 0,
+      last = 0;
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop);
+      if (!visible) {
+        if (waiting && !detached) flush();
+        return;
+      }
+      paint(now);
+      if (now - last > 80) {
+        last = now;
+        followDials();
+        if (!detached) flush();
+      }
+    };
+    frame = requestAnimationFrame(loop);
+    window.addEventListener("keydown", keys);
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(gliding);
+      clearTimeout(press);
+      window.removeEventListener("keydown", keys);
+      if (waiting && !detached) flush();
+    };
+  });
+  $effect(() => {
+    if (!stage) return;
+    const el = stage;
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth) room = { w: el.clientWidth, h: el.clientHeight };
+      stale = true;
+    });
+    watch.observe(el);
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      watch.disconnect();
+      el.removeEventListener("wheel", wheel);
+    };
+  });
+  const part = (i: number): Part => ({ name: graph.sections[i].name, length: graph.sections[i].length, start: graph.sections.slice(0, i).reduce((n, s) => n + s.length, 0) }) as Part;
+  const bar = $derived.by(() => {
+    // Tools for the selection sit right above it.
+    if (wire) {
+      const q = along(shape(wire), 0.5);
+      return { x: q.x, y: q.y - 24 };
+    }
+    if (!chosen.length || pull) return;
+    void graph;
+    const b = bounds(chosen);
+    return { x: Math.max(150, Math.min(room.w - 150, (b.x + b.w / 2) * view.z + view.x)), y: Math.max(38, b.y * view.z + view.y - (chosen.some((n) => modules[n.type].out === "mod") ? 24 : 12)) };
+  });
+  const lights = (n: Node, port: string, back: boolean) =>
+    pull ? (pull.fits.some((c) => (back ? c.from === n.id && port === "out" : c.to === n.id && c.port === port) && pull!.back === back) ? "fits" : "dull") : "";
+</script>
+
+{#if !p.patch}
+  <section class="welcome" hidden={!visible}>
+    <div class="intro">
+      <h1>Patch</h1>
+      <p>
+        Build music by connecting small machines. Everything you see moving is really playing, and all of it is
+        Strudel code you can read and take with you.
+      </p>
+      <p class="note">
+        {p.code.trim() ? `“${p.name}” is written in code and stays as it is. A patch opens as a project of its own.` : "Start from one of these, or from almost nothing."}
+      </p>
+      <button class="begin" onclick={() => start(starter, "New patch", 112)}><Plus />Start with one synth</button>
+    </div>
+    <div class="gallery">
+      {#each examples as e}
+        <button onclick={() => start(e.make, e.name, e.bpm)}>
+          <div class="portrait"><canvas {@attach portrait(e.make)}></canvas></div>
+          <strong>{e.name}</strong><em>{e.bpm} bpm</em>
+          <span>{e.blurb}</span>
+        </button>
+      {/each}
+    </div>
+  </section>
+{:else}
+  <section class="patch" hidden={!visible}>
+    <div class="tools">
+      <button class="add" onclick={() => add()}><Plus />Add</button>
+      <button title="Undo" disabled={!past.length} onclick={() => back("past")}><Undo2 /></button>
+      <button title="Redo" disabled={!future.length} onclick={() => back("future")}><Redo2 /></button>
+      <span class="gap"></span>
+      <label title="The key everything is in">
+        <small>key</small>
+        <select aria-label="Root" value={graph.key.root} onchange={(e) => edit({ ...graph, key: { ...graph.key, root: e.currentTarget.value } })}>
+          {#each roots as r}<option>{r}</option>{/each}
+        </select>
+        <select aria-label="Scale" value={graph.key.mode} onchange={(e) => edit({ ...graph, key: { ...graph.key, mode: e.currentTarget.value } })}>
+          {#each Object.keys(modes) as m}<option>{m}</option>{/each}
+        </select>
+      </label>
+      <span class="gap"></span>
+      <button title={chosen.length ? "Mutate the selection" : "Mutate everything that is not locked"} onclick={() => mutate(chosen.length ? picked : undefined)}><Dices />Mutate</button>
+      <input type="range" class="amount" aria-label="How much mutation changes" min="0.1" max="1" step="0.05" bind:value={amount} style:--v={((amount - 0.1) / 0.9) * 100 + "%"} />
+      <div class="slots" role="group" aria-label="Versions to compare">
+        {#each ["A", "B", "C", "D"] as name}
+          <button aria-pressed={slot === name} class={{ chosen: slot === name, full: !!slots[name] }} title={slots[name] ? "Hear version " + name : slot === name ? "Version " + name : "Keep going as version " + name} onclick={() => version(name)}>{name}</button>
+        {/each}
+      </div>
+      <span class="grow"></span>
+      {#if queued}<small class="queued">{queued}</small>{/if}
+      <button title="Select by dragging" aria-pressed={marking} class={{ chosen: marking }} onclick={() => (marking = !marking)}><SquareDashedMousePointer /></button>
+      <button title="Tidy up the layout" onclick={() => (edit(tidy(graph)), fit())}><WandSparkles /></button>
+      <button title="See everything" onclick={() => fit()}><Maximize /></button>
+      <button aria-pressed={drawer} class={{ chosen: drawer }} onclick={() => (drawer = !drawer)}><Braces />Code</button>
+    </div>
+    <div class="desk">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div
+        class={["stage", { far, pulling: !!pull, marking }]}
+        role="application"
+        aria-label="Patch"
+        tabindex="0"
+        bind:this={stage}
+        style:--z={view.z}
+        style:background-position={`${view.x}px ${view.y}px`}
+        style:background-size={`${32 * view.z * (view.z < 0.4 ? 4 : 1)}px ${32 * view.z * (view.z < 0.4 ? 4 : 1)}px`}
+        onpointerdown={ground}
+        onpointerdowncapture={finger}
+        onpointermove={fingers}
+        onpointerup={lift}
+        onpointercancel={lift}
+        ondblclick={(e) => {
+          if (e.target !== stage && !(e.target as HTMLElement).classList.contains("ground")) return;
+          const q = local(e),
+            hit = nearCable(q);
+          if (hit) splice(hit);
+          else add(q);
+        }}
+      >
+        <canvas class="cables ground" bind:this={cables}></canvas>
+        <div class="world" style:transform={`translate(${view.x}px,${view.y}px) scale(${view.z})`}>
+          {#each graph.nodes as n (n.id)}
+            {const m = $derived(modules[n.type])}
+            {const s = $derived(size(graph, n))}
+            {const kind = $derived(kindOf(graph, n.id))}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class={["module", n.type, { picked: picked.includes(n.id), off: n.off, silent: !awake.some((a) => a.has(n.id)) && n.id !== MIXER }]}
+              data-module={n.type}
+              style:left={n.x + "px"}
+              style:top={n.y + "px"}
+              style:width={s.w + "px"}
+              style:height={s.h + "px"}
+              style:--hue={n.id === MIXER ? "var(--accent)" : (hues[kind] ?? "#8d8f9f")}
+              onpointerdown={(e) => {
+                if (n.id === MIXER && (e.target as HTMLElement).closest("button, input")) e.stopPropagation();
+                else carry(e, n);
+              }}
+            >
+              <div class="title" title={m.blurb + ". " + m.hint}>
+                <span role="heading" aria-level="3" ondblclick={() => n.id !== MIXER && rename(n)}>{title(n)}</span>
+                {#if n.name && n.name !== m.title}<small>{m.title}</small>{/if}
+                {#if n.lock}<Lock />{/if}
+                {#if n.off}<small>bypassed</small>{/if}
+              </div>
+              {#if n.id === MIXER}
+                <canvas class="meters" {@attach face(n.id)}></canvas>
+                <Mixer
+                  {graph}
+                  {here}
+                  {locked}
+                  loop={move.loop}
+                  {begin}
+                  {end}
+                  set={(id, change) => show({ ...graph, channels: { ...graph.channels, [id]: { ...channel(graph, id), ...change } } })}
+                  form={(sections, moved) =>
+                    show({
+                      ...graph,
+                      sections,
+                      channels: moved
+                        ? Object.fromEntries(Object.entries(graph.channels).map(([id, c]) => [id, { ...c, rests: c.rests.map(moved).filter((k) => k !== undefined) }]))
+                        : graph.channels,
+                    })}
+                  jump={(i) => jump(part(i), false)}
+                  repeat={(i) => jump(part(i), true)}
+                />
+              {:else if !n.fold}
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))}>
+                  <canvas {@attach face(n.id)}></canvas>
+                  {#if n.type === "code"}
+                    <textarea
+                      aria-label="Strudel code"
+                      spellcheck="false"
+                      value={drafts[n.id] ?? n.values.code}
+                      onpointerdown={(e) => e.stopPropagation()}
+                      oninput={(e) => (drafts = { ...drafts, [n.id]: e.currentTarget.value })}
+                      onblur={() => commit(n)}
+                      onkeydown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                          e.preventDefault();
+                          commit(n);
+                        }
+                      }}
+                    ></textarea>
+                    {#if wrong[n.id]}<p class="wrong" role="alert">{wrong[n.id]}</p>{/if}
+                  {/if}
+                </div>
+                {#if m.params.length}
+                  <div class="values" style:height={FOOT + "px"}>
+                    {#each m.params as a (a.key)}
+                      <Readout
+                        param={a}
+                        value={n.values[a.key]}
+                        moved={!!a.mod && inputs(graph, n.id, a.key).length > 0}
+                        {begin}
+                        {end}
+                        change={(v) => values(n.id, { [a.key]: v })}
+                        reset={() => (begin(), values(n.id, { [a.key]: copy(m.defaults[a.key]) }), end())}
+                      />
+                    {/each}
+                  </div>
+                {/if}
+              {/if}
+              <div class="name" aria-hidden="true"><span>{title(n)}</span></div>
+              {#each ports(n) as port (port)}
+                {#each port === "in" && n.id === MIXER ? [...inputs(graph, MIXER).map((c) => c.from), undefined] : [undefined] as from}
+                  {const q = $derived(socket(graph, n, port, from))}
+                  {const kinds = $derived(accepts(n.type, port))}
+                  <button
+                    class={["socket", lights(n, port, false), { full: !!from || (n.id !== MIXER && inputs(graph, n.id, port).length > 0) }]}
+                    data-port={port}
+                    aria-label={(m.inputs.find((i) => i.port === port)?.label ?? m.params.find((a) => a.key === port)?.label) + " into " + title(n)}
+                    title={kinds.length > 1 ? "in" : (m.inputs.find((i) => i.port === port)?.label ?? "move " + m.params.find((a) => a.key === port)?.label)}
+                    style:left={q.x + "px"}
+                    style:top={q.y + "px"}
+                    style:--plug={kinds.length > 1 ? (hues[kind] ?? "#8d8f9f") : hues[kinds[0]]}
+                    onpointerdown={(e) => plug(e, n, port, from)}
+                    onkeydown={(e) => e.key === "Enter" && suggest(n.id, port, true, spot(n.id, port))}
+                  ></button>
+                {/each}
+              {/each}
+              {#if m.out !== "none"}
+                {const q = $derived(socket(graph, n, "out"))}
+                <button
+                  class={["socket", "out", lights(n, "out", true), { full: graph.cables.some((c) => c.from === n.id) }]}
+                  data-port="out"
+                  aria-label={"Out of " + title(n)}
+                  title={"out · " + kind}
+                  style:left={q.x + "px"}
+                  style:top={q.y + "px"}
+                  style:--plug={hues[kind] ?? "#8d8f9f"}
+                  onpointerdown={(e) => plug(e, n, "out")}
+                  onkeydown={(e) => e.key === "Enter" && suggest(n.id, "out", false, spot(n.id, "out"))}
+                ></button>
+              {/if}
+            </div>
+          {/each}
+        </div>
+        <canvas class="over" bind:this={over}></canvas>
+        {#if marquee}<div class="marquee" style:left={marquee.x + "px"} style:top={marquee.y + "px"} style:width={marquee.w + "px"} style:height={marquee.h + "px"}></div>{/if}
+        {#if bar}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div class="actions" style:left={bar.x + "px"} style:top={bar.y + "px"} onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+            {#if wire}
+              <button title="Put a module in this cable" onclick={() => wire && splice(wire)}><Plus />Insert</button>
+              <button title="Pull out this cable" onclick={remove}><Scissors /></button>
+            {:else}
+              <button title="Mutate" onclick={() => mutate(picked)}><Dices /></button>
+              <button title={chosen.every((n) => n.lock) ? "Unlock" : "Lock against mutation"} aria-pressed={chosen.every((n) => n.lock)} onclick={() => { const on = !chosen.every((n) => n.lock); tweak(picked, () => ({ lock: on })); }}>
+                {#if chosen.every((n) => n.lock)}<Lock />{:else}<LockOpen />{/if}
+              </button>
+              <button title="Bypass" aria-pressed={chosen.every((n) => n.off)} onclick={() => { const on = !chosen.every((n) => n.off); tweak(picked, () => ({ off: on })); }}><Power /></button>
+              <button title="Fold" aria-pressed={chosen.every((n) => n.fold)} onclick={() => { const on = !chosen.every((n) => n.fold); tweak(picked, () => ({ fold: on })); }}><ChevronsDownUp /></button>
+              <button title="Duplicate" onclick={() => paste(inside(picked))}><CopyPlus /></button>
+              <button title="Keep as a building block" onclick={store}><Save /></button>
+              <button title="Delete" onclick={remove}><Trash2 /></button>
+            {/if}
+          </div>
+        {/if}
+        {#if graph.cables.length === 0}<p class="hint">Double-click, or press and hold, to add a module. Then drag from one socket to another.</p>{/if}
+        <canvas class="map" aria-label="Overview" bind:this={map} onpointerdown={travelTo}></canvas>
+        <button class="percent" title="Actual size" onclick={() => zoom(1 / view.z)}>{Math.round(view.z * 100)}%</button>
+        {#if ask}
+          <Palette
+            x={ask.x}
+            y={ask.y}
+            offer={ask.offer}
+            heading={ask.heading}
+            {hues}
+            {blocks}
+            {choose}
+            insert={(b) => {
+              const at = ask!.at,
+                first = b.nodes[0];
+              ask = undefined;
+              paste(b as Block, at.x - first.x, at.y - first.y);
+            }}
+            forget={(b) => keep(blocks.filter((k) => k !== b))}
+            close={() => (ask = undefined)}
+          />
+        {/if}
+        {#if detached}
+          <div class="banner" role="alert">
+            <p><strong>The code has been edited by hand.</strong> It plays as written, but this patch no longer describes it.</p>
+            <button onclick={leave}>Stay with the code</button>
+            <button class="strong" onclick={() => { seen = ""; made = compile(graph, heading()); send({ ...copy(graph), code: made.code }).then((ok) => { if (ok) seen = made.code; }); }}>Go back to the patch</button>
+          </div>
+        {:else if error}
+          <div class="banner" role="alert"><p>{error}</p></div>
+        {/if}
+      </div>
+      {#if drawer}
+        {const out = $derived(exported())}
+        <aside class="drawer">
+          <div class="head">
+            <strong>Strudel</strong><span class="grow"></span>
+            <button title="Copy code" onclick={() => navigator.clipboard.writeText(out.code).then(() => { copied = true; setTimeout(() => (copied = false), 1400); })}><Copy />{copied ? "Copied" : "Copy"}</button>
+            <button title="Save as .strudel" onclick={out.save}><Download /></button>
+            <a title="Open in strudel.cc" href={out.link()} target="_blank" rel="noreferrer"><ExternalLink /></a>
+            <button title="Close code" onclick={() => (drawer = false)}><X /></button>
+          </div>
+          <pre>{out.code}</pre>
+          <p>
+            This is all that plays, and it needs nothing from Phase.
+            {#if Object.values(p.controls.fx).some((f) => Object.keys(f).length)}<b>The FX you set on LIVE are not in the code.</b>{/if}
+          </p>
+        </aside>
+      {/if}
+    </div>
+  </section>
+{/if}
+
+<style>
+  .patch,
+  .welcome {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .patch[hidden],
+  .welcome[hidden] {
+    display: none;
+  }
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 40px;
+    flex-shrink: 0;
+    font: 12px var(--mono);
+    position: relative;
+  }
+  .tools button {
+    font: 12px var(--mono);
+    padding: 7px 8px;
+    border-radius: 3px;
+  }
+  .tools .add {
+    color: var(--accent);
+    background: var(--tint);
+    padding-right: 12px;
+  }
+  .tools label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tools select {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 5px 4px;
+    font: 12px var(--mono);
+  }
+  .gap {
+    width: 12px;
+    flex-shrink: 0;
+  }
+  .amount {
+    width: 56px;
+  }
+  .chosen {
+    color: var(--accent);
+    background: var(--tint);
+  }
+  .slots {
+    display: flex;
+    margin-left: 14px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+  }
+  .slots button {
+    padding: 5px 9px;
+    border-radius: 0;
+    color: #686a79;
+  }
+  .slots .full {
+    color: #dcdbe5;
+  }
+  .slots .chosen {
+    color: var(--accent);
+  }
+  .queued {
+    color: var(--accent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .desk {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    border: 1px solid var(--line);
+  }
+  .stage {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    touch-action: none;
+    outline: none;
+    cursor: grab;
+    background-color: color-mix(in srgb, var(--bg) 82%, black);
+    background-image: radial-gradient(circle, #ffffff17 0.8px, transparent 1.1px);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .stage:active {
+    cursor: grabbing;
+  }
+  .stage.marking {
+    cursor: crosshair;
+  }
+  .world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+  }
+  .over {
+    pointer-events: none;
+    z-index: 4;
+  }
+  .module {
+    position: absolute;
+    background: var(--panel);
+    border-radius: 3px;
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 10px 28px #0007;
+    cursor: default;
+  }
+  .module.picked {
+    z-index: 2;
+    box-shadow:
+      0 0 0 1.5px var(--hue),
+      0 14px 40px #000a;
+  }
+  .module.silent .face {
+    opacity: 0.62;
+  }
+  .module.off .face {
+    opacity: 0.25;
+  }
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 10px;
+    font: 12px var(--mono);
+    cursor: move;
+    touch-action: none;
+    color: #e9e8f0;
+    background: linear-gradient(var(--hue), var(--hue)) 0 0/100% 2px no-repeat;
+    border-radius: 3px 3px 0 0;
+  }
+  .title span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .title small {
+    font-size: 10px;
+    margin-left: auto;
+  }
+  .title :global(svg) {
+    width: 11px;
+    height: 11px;
+    color: var(--sub);
+    margin-left: auto;
+  }
+  .face {
+    position: relative;
+    touch-action: none;
+    cursor: crosshair;
+    overflow: hidden;
+  }
+  .meters {
+    pointer-events: none;
+    z-index: 1;
+  }
+  .values {
+    display: flex;
+    border-top: 1px solid var(--line);
+  }
+  textarea {
+    position: absolute;
+    inset: 6px 10px 32px;
+    background: none;
+    resize: none;
+    outline: none;
+    font: 13px/1.55 var(--mono);
+    color: #e9e8f0;
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+  }
+  .wrong {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 7px 10px;
+    background: #321f27;
+    color: #ffa3a1;
+    font: 11px/1.4 var(--mono);
+  }
+  .socket {
+    position: absolute;
+    width: 26px;
+    height: 26px;
+    margin: -13px 0 0 -13px;
+    padding: 0;
+    border-radius: 50%;
+    cursor: crosshair;
+    touch-action: none;
+    z-index: 3;
+    transition: none;
+  }
+  .socket:before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1.5px solid var(--plug);
+    background: #08090c;
+  }
+  .socket.full:before {
+    background: var(--plug);
+  }
+  .socket:hover,
+  .socket:hover:hover {
+    background: color-mix(in srgb, var(--plug) 22%, transparent);
+  }
+  .socket.fits:before {
+    transform: scale(1.5);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--plug) 30%, transparent);
+  }
+  .socket.dull {
+    opacity: 0.15;
+  }
+  @media (pointer: coarse) {
+    .socket {
+      width: 40px;
+      height: 40px;
+      margin: -20px 0 0 -20px;
+    }
+    .socket:before {
+      width: 12px;
+      height: 12px;
+    }
+  }
+  /* From far away a module is its name and its light. */
+  .name {
+    display: none;
+  }
+  .far .name {
+    position: absolute;
+    display: block;
+    left: 0;
+    top: 0;
+    max-width: 100%;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .name span {
+    display: block;
+    font: 11px var(--mono);
+    font-size: calc(11px / var(--z));
+    line-height: 1.2;
+    color: #fff;
+    background: var(--panel);
+    padding: 0 0.4em;
+    white-space: nowrap;
+  }
+  .far .title > :global(*),
+  .far .values {
+    visibility: hidden;
+  }
+  .marquee {
+    position: absolute;
+    border: 1px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    pointer-events: none;
+  }
+  .actions {
+    position: absolute;
+    z-index: 5;
+    transform: translate(-50%, -100%);
+    display: flex;
+    background: var(--raised);
+    border: 1px solid #44454f;
+    border-radius: 3px;
+    box-shadow: 0 8px 24px #0009;
+    cursor: default;
+  }
+  .actions button {
+    padding: 7px 8px;
+    border-radius: 0;
+    font: 11px var(--mono);
+  }
+  .actions button[aria-pressed="true"] {
+    color: var(--accent);
+  }
+  .actions :global(svg) {
+    width: 14px;
+    height: 14px;
+  }
+  @media (pointer: coarse) {
+    .actions button {
+      padding: 12px;
+    }
+  }
+  .map {
+    inset: auto auto 12px 12px;
+    width: 168px;
+    height: 104px;
+    background: #08090cd9;
+    border: 1px solid var(--line);
+    cursor: pointer;
+    z-index: 4;
+    touch-action: none;
+  }
+  .percent {
+    position: absolute;
+    left: 188px;
+    bottom: 12px;
+    font: 11px var(--mono);
+    color: var(--sub);
+    padding: 5px 7px;
+    z-index: 4;
+  }
+  .hint {
+    position: absolute;
+    left: 50%;
+    top: 24px;
+    transform: translateX(-50%);
+    font: 12px var(--mono);
+    color: var(--sub);
+    pointer-events: none;
+  }
+  .banner {
+    position: absolute;
+    z-index: 6;
+    left: 50%;
+    top: 14px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 92%;
+    padding: 10px 12px;
+    background: var(--raised);
+    border: 1px solid #6a5a35;
+    font: 12px/1.5 var(--mono);
+    cursor: default;
+  }
+  .banner button {
+    border: 1px solid var(--line);
+    font: 12px var(--mono);
+  }
+  .banner .strong {
+    background: var(--accent);
+    color: #14101f;
+  }
+  .drawer {
+    width: 380px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid var(--line);
+    background: var(--panel);
+    font: 12px var(--mono);
+  }
+  .drawer .head {
+    width: auto;
+    height: 40px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: start;
+    gap: 2px;
+    padding: 0 8px 0 14px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .drawer .head :is(button, a) {
+    font: 11px var(--mono);
+    padding: 7px;
+    color: #c3c4d0;
+  }
+  pre {
+    flex: 1;
+    overflow: auto;
+    padding: 14px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    line-height: 1.65;
+    color: #d9d7e6;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .drawer p {
+    padding: 10px 14px;
+    border-top: 1px solid var(--line);
+    color: var(--sub);
+    line-height: 1.5;
+  }
+  .drawer b {
+    color: #ffbf78;
+    font-weight: normal;
+  }
+  .welcome {
+    flex-direction: row;
+    gap: clamp(24px, 4vw, 64px);
+    padding: clamp(18px, 4vh, 48px) clamp(12px, 3vw, 48px);
+    overflow: auto;
+    font: 13px/1.6 var(--mono);
+  }
+  .intro {
+    width: 280px;
+    flex-shrink: 0;
+  }
+  h1 {
+    font: 600 38px/1 Arial, sans-serif;
+    letter-spacing: -1.5px;
+    margin-bottom: 18px;
+  }
+  .note {
+    color: var(--sub);
+    margin: 14px 0 22px;
+  }
+  .begin {
+    background: var(--accent);
+    color: #14101f;
+    padding: 10px 14px;
+    border-radius: 3px;
+    font: 13px var(--mono);
+  }
+  .begin:hover:hover {
+    color: #14101f;
+    background: var(--accent);
+    filter: brightness(1.1);
+  }
+  .gallery {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 26px 20px;
+    align-content: start;
+  }
+  .gallery button {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    text-align: left;
+    white-space: normal;
+    padding: 0;
+    align-content: start;
+    justify-content: stretch;
+    border-radius: 0;
+    font: 12px/1.5 var(--mono);
+  }
+  .gallery button:hover:hover {
+    background: none;
+  }
+  .portrait {
+    grid-column: 1/-1;
+    position: relative;
+    height: 118px;
+    width: 100%;
+    margin-bottom: 6px;
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--bg) 80%, black);
+    overflow: hidden;
+  }
+  .portrait canvas {
+    width: 260px;
+    height: 118px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .gallery button:hover .portrait {
+    border-color: var(--accent);
+  }
+  .gallery em {
+    font-style: normal;
+    color: var(--sub);
+    font-size: 11px;
+  }
+  .gallery span {
+    grid-column: 1/-1;
+    color: var(--sub);
+  }
+  @media (max-width: 1180px) {
+    .amount,
+    .gap {
+      display: none;
+    }
+    .drawer {
+      width: 320px;
+    }
+  }
+</style>

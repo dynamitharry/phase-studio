@@ -1,0 +1,253 @@
+// The patch workspace from an empty canvas to exported code, in a real browser.
+import { chromium, webkit } from "playwright";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+const wk = process.argv.includes("--webkit");
+const b = await (wk
+  ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
+  : chromium.launch({
+      executablePath:
+        process.env.CHROMIUM_PATH ??
+        (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
+      args: ["--autoplay-policy=no-user-gesture-required"],
+    }));
+const meta = process.platform === "darwin" ? "Meta" : "Control";
+const url = process.env.URL || "http://localhost:5173";
+const failures = [];
+async function open(size = { width: 1440, height: 900 }) {
+  const context = await b.newContext({ viewport: size, acceptDownloads: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  page.on("pageerror", (e) => failures.push(e.message));
+  await page.goto(url);
+  await page.locator(".lane").nth(3).waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  const api = {
+    page,
+    wait: (ms) => page.waitForTimeout(ms),
+    module: (type, i = 0) => page.locator(`[data-module=${type}]`).nth(i),
+    count: () => page.locator(".module").count(),
+    time: async () => {
+      const [m, s] = (await page.locator(".time").innerText()).split(":");
+      return +m * 60 + parseFloat(s.replace(/\s/g, ""));
+    },
+    level: async () => parseFloat((await page.locator(".db").textContent()).replace("−∞", "-200")),
+    // The loudest moment in a while, since single notes come and go.
+    async loudest(ms = 1500) {
+      let top = -200;
+      for (let t = 0; t < ms; t += 100) {
+        await page.waitForTimeout(100);
+        top = Math.max(top, await api.level());
+      }
+      return top;
+    },
+    async code() {
+      await page.waitForTimeout(450);
+      return page.locator(".drawer pre").innerText();
+    },
+    async drag(from, to, steps = 8) {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps });
+      await page.mouse.move(to.x, to.y, { steps });
+      await page.waitForTimeout(60);
+      await page.mouse.up();
+      await page.waitForTimeout(80);
+    },
+    async at(locator, x = 0.5, y = 0.5) {
+      const box = await locator.boundingBox();
+      return { x: box.x + box.width * x, y: box.y + box.height * y };
+    },
+    choose: (name) => page.locator(".palette .list button", { has: page.locator("strong", { hasText: new RegExp(`^${name}$`) }) }).click(),
+  };
+  return api;
+}
+
+async function flow() {
+  const t = await open(),
+    { page } = t;
+  await page.getByRole("button", { name: "Start with one synth" }).click();
+  await t.module("mixer").waitFor();
+  assert.equal(await t.count(), 3);
+  await page.locator(".tools button", { hasText: "Code" }).click();
+  assert.match(await t.code(), /synth: n\("0 ~ 2 4 ~ 7 4 2"\)\n\s+\.scale\("D4:minor"\)/);
+  await page.getByTitle("Play", { exact: true }).click();
+  assert.ok((await t.loudest()) > -50, "the starter patch is heard");
+  // From here on, nothing may stop or restart the music.
+  let last = await t.time();
+  const running = async () => {
+    const now = await t.time();
+    assert.ok(now > last, `transport went from ${last} to ${now}`);
+    last = now;
+    assert.equal(await page.getByTitle("Pause", { exact: true }).count(), 1);
+  };
+
+  // Drop a cable on nothing, get what fits, get it connected.
+  const stage = await page.locator(".stage").boundingBox();
+  await t.drag(await t.at(t.module("synth").locator('[data-port="level"]')), { x: stage.x + 420, y: stage.y + stage.height - 60 });
+  const offered = await page.locator(".palette .list strong").allInnerTexts();
+  assert.deepEqual(offered.sort(), ["Macro", "Wave"]);
+  await t.choose("Wave");
+  assert.match(await t.code(), /\.gain\(sine\.range\(0\.2, 0\.8\)\.slow\(4\)\)/);
+  await running();
+
+  // An effect between the synth and the mixer keeps the channel where it was.
+  await t.drag(await t.at(t.module("synth").locator('[data-port="out"]')), { x: stage.x + 560, y: stage.y + 40 });
+  assert.ok(!(await page.locator(".palette .list strong").allInnerTexts()).includes("Euclid"), "a rhythm cannot follow a sound");
+  await t.choose("Filter");
+  await page.keyboard.press(meta + "+z");
+  assert.equal(await t.count(), 4);
+  await page.keyboard.press(meta + "+Shift+z");
+  assert.equal(await t.count(), 5);
+  await page.getByTitle("Tidy up the layout").click();
+  await t.wait(500);
+  await t.drag(await t.at(t.module("filter").locator('[data-port="out"]')), await t.at(t.module("mixer").locator('[data-port="in"]').last()));
+  assert.match(await t.code(), /\.lpf\(1200\)\.lpq\(4\)/);
+  await running();
+
+  // Turning a face turns the sound, and one gesture is one step back.
+  const curve = t.module("filter").locator(".face");
+  await t.drag(await t.at(curve, 0.6, 0.6), await t.at(curve, 0.35, 0.4));
+  const turned = await t.code();
+  const cutoff = +turned.match(/\.lpf\((\d+)\)/)[1];
+  assert.ok(cutoff < 700, "the cutoff followed the hand: " + cutoff);
+  await page.keyboard.press(meta + "+z");
+  assert.match(await t.code(), /\.lpf\(1200\)/);
+  await running();
+
+  // Mutate leaves what is locked alone.
+  await t.module("steps").locator(".title").click();
+  await page.getByTitle("Lock against mutation").click();
+  await page.locator(".tools button", { hasText: "Mutate" }).click();
+  assert.match(await t.code(), /n\("0 ~ 2 4 ~ 7 4 2"\)/);
+  await page.locator(".stage").focus();
+  await page.keyboard.press("Escape");
+  for (let i = 0; i < 3; i++) await page.locator(".tools button", { hasText: "Mutate" }).click();
+  const mutant = await t.code();
+  assert.match(mutant, /n\("0 ~ 2 4 ~ 7 4 2"\)/);
+  assert.notEqual(mutant, turned);
+  await running();
+
+  // Taking a module out heals the chain.
+  await t.module("filter").locator(".title").click();
+  await page.keyboard.press("Delete");
+  assert.equal(await t.count(), 4);
+  assert.match(await t.code(), /synth:/);
+  assert.doesNotMatch(await t.code(), /lpf|hpf|bpf/);
+
+  // Your own Strudel, checked before it is let in.
+  await page.locator(".tools .add").click();
+  await page.keyboard.type("custom");
+  await page.keyboard.press("Enter");
+  const box = t.module("code").locator("textarea");
+  await box.fill('note("c3 e3");(');
+  await box.press(meta + "+Enter");
+  await t.module("code").locator(".wrong").waitFor();
+  assert.doesNotMatch(await t.code(), /c3 e3/);
+  await box.fill('note("c3 e3").s("triangle").ply("<1 2>")');
+  await box.press(meta + "+Enter");
+  await page.getByTitle("Tidy up the layout").click();
+  await t.wait(500);
+  await t.drag(await t.at(t.module("code").locator('[data-port="out"]')), await t.at(t.module("mixer").locator('[data-port="in"]').last()));
+  assert.match(await t.code(), /code: note\("c3 e3"\)\.s\("triangle"\)\.ply\("<1 2>"\)/);
+  await running();
+
+  // The file people take with them.
+  const saving = page.waitForEvent("download");
+  await page.getByTitle("Save as .strudel").click();
+  const file = await saving;
+  assert.match(file.suggestedFilename(), /\.strudel$/);
+  const saved = readFileSync(await file.path(), "utf8");
+  assert.equal(saved.trim(), (await t.code()).trim());
+  assert.match(saved, /^setcpm\(/);
+  assert.match(await page.getByTitle("Open in strudel.cc").getAttribute("href"), /^https:\/\/strudel\.cc\/#[\w%]+$/);
+
+  // It is all still there after a reload.
+  await t.wait(500);
+  await page.reload();
+  await page.locator(".lane").first().waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  await page.locator(".tools button", { hasText: "Code" }).click();
+  assert.equal(await t.count(), 5);
+  assert.equal((await t.code()).trim(), saved.trim());
+
+  // Code edited by hand is respected, never overwritten.
+  await page.getByRole("button", { name: "Code", exact: true }).first().click();
+  await page.locator(".cm-content").click();
+  await page.keyboard.press(meta + "+End");
+  await page.keyboard.insertText('\n\nmine: s("white*4").gain(.1)');
+  await page.keyboard.press(meta + "+Enter");
+  await t.wait(400);
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  await page.locator(".banner", { hasText: "edited by hand" }).waitFor();
+  await t.wait(400);
+  assert.match(await t.code(), /mine:/);
+  await page.getByRole("button", { name: "Go back to the patch" }).click();
+  assert.doesNotMatch(await t.code(), /mine:/);
+  assert.equal(await page.locator(".banner").count(), 0);
+  await page.context().close();
+  return "flow";
+}
+
+async function song() {
+  const t = await open(),
+    { page } = t;
+  await page.locator(".gallery button", { hasText: "Basement" }).click();
+  await t.module("mixer").waitFor();
+  await page.getByTitle("Play", { exact: true }).click();
+  assert.ok((await t.loudest(2000)) > -30, "every voice may be heard beside the others");
+  await t.module("mixer").getByTitle(/^Go to Full/).click();
+  await page.locator(".section.here", { hasText: "Full" }).waitFor();
+  const cycle = async () => parseInt((await page.locator(".cycle").innerText()).replace(/\D/g, ""));
+  assert.ok((await cycle()) >= 17);
+  await page.locator(".tools button", { hasText: "Code" }).click();
+  await t.module("mixer").getByLabel("Bass in Floor").click();
+  assert.doesNotMatch(await t.code(), /mask\("<0@8 1@8 1@16>"\)/);
+  assert.ok((await cycle()) >= 17, "a change keeps its place in the song");
+  await t.module("mixer").getByLabel("Mute Drums").click();
+  assert.match(await t.code(), /\n_drums:/);
+  await page.context().close();
+  return "song";
+}
+
+async function knobs() {
+  const t = await open(),
+    { page } = t;
+  await page.locator(".gallery button", { hasText: "Glass Lead" }).click();
+  await page.locator(".tools button", { hasText: "Code" }).click();
+  await t.module("macro").waitFor();
+  assert.match(await t.code(), /const metal = slider\(0\.2\)/);
+  await page.getByTitle("Play", { exact: true }).click();
+  const knob = t.module("macro").locator(".face"),
+    from = await t.at(knob);
+  await t.drag(from, { x: from.x, y: from.y - 40 });
+  const value = +(await t.code()).match(/const metal = slider\((.+?)\)/)[1];
+  assert.ok(value > 0.35, "the macro moved: " + value);
+  // The same knob stands on LIVE, with the same value, and the other way round.
+  await page.getByRole("button", { name: "Live", exact: true }).first().click();
+  const dial = page.locator(".rack").getByLabel("metal 1", { exact: true });
+  assert.equal(+(await dial.inputValue()), value);
+  await dial.evaluate((el) => {
+    el.value = "0.9";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  assert.match(await t.code(), /const metal = slider\(0\.9\)/);
+  // Versions are kept apart.
+  await page.locator(".slots button", { hasText: "B" }).click();
+  await page.getByLabel("Root").selectOption("C");
+  assert.match(await t.code(), /C4:lydian/);
+  await page.locator(".slots button", { hasText: "A" }).click();
+  assert.match(await t.code(), /F4:lydian/);
+  await page.locator(".slots button", { hasText: "B" }).click();
+  assert.match(await t.code(), /C4:lydian/);
+  await page.context().close();
+  return "knobs";
+}
+
+try {
+  for (const name of await Promise.all([flow(), song(), knobs()])) console.log("ok", name);
+  assert.deepEqual(failures, []);
+} finally {
+  await b.close();
+}

@@ -1,8 +1,17 @@
 import { soundMap, samples, getSampleBuffer, superdough } from "@strudel/web";
 import vcsl from "./vcsl.json";
+import instrumentsMap from "./patch/instruments.json";
 import { ctx } from "./engine";
+// GitHub names each file in a header, and Chrome refuses those with a comma in
+// the name, the piano among them. jsDelivr serves the same files without it.
+const source = vcsl._base.replace(
+  /^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\//,
+  "https://cdn.jsdelivr.net/gh/$1@",
+);
 export async function registerLibrary() {
-  await samples(vcsl);
+  await samples({ ...vcsl, _base: source });
+  // The names strudel.cc uses, so that a patch sounds the same there.
+  await samples({ ...instrumentsMap, _base: source });
 }
 export function instruments() {
   return Object.entries<any>(soundMap.get())
@@ -11,7 +20,7 @@ export function instruments() {
       const bank = sound.data?.samples;
       const kind = !bank
         ? "Synths"
-        : sound.data.baseUrl === vcsl._base
+        : sound.data.baseUrl === source
           ? "VCSL"
           : "Custom";
       return { name, kind, bank, count: Array.isArray(bank) ? bank.length : 1 };

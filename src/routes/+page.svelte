@@ -72,11 +72,14 @@
   import Arrange from "$lib/Arrange.svelte";
   import {arrangement,beginning,position,transportPattern,type Position,type Part} from "$lib/arrangement";
   import { stage, type Dial } from "$lib/performance";
+  import PatchView from "$lib/patch/Patch.svelte";
+  import type { Patch } from "$lib/patch/graph";
+  import { code2hash } from "@strudel/web";
   import { midi, disconnect } from "$lib/midi.svelte";
   import type { Scene } from "$lib/projects";
   import { output } from "$lib/engine";
   import { startCompletion } from "@codemirror/autocomplete";
-  import { Circle, PanelLeftClose, PanelLeftOpen } from "lucide-svelte";
+  import { Circle } from "lucide-svelte";
   let view = $state("Code"),
     dials = $state.raw<Dial[]>([]),
     activeScene = $state(""),
@@ -111,8 +114,11 @@
       writing = false;
     }
   }
+  // Kept once opened, so undo and versions survive a visit to CODE or LIVE.
+  let patchOpen = $state(false);
   function show(next: string) {
     if (pending && next === "Code") return;
+    if (next === "Patch") patchOpen = true;
     view = next;
     if (view === "Code") requestAnimationFrame(() => ed?.requestMeasure());
   }
@@ -133,7 +139,14 @@
   let active = $state("");
   let sourcePattern:any;
   let move=$state.raw<Position>(beginning);
-  let parts=$derived(arrangement(active));
+  // A patch knows its own sections. Written code is read for arrange().
+  function partsOf(code:string, patch?:Patch):Part[]{
+    if(!patch || patch.code!==code)return arrangement(code);
+    if(patch.sections.length<2)return [];
+    let start=0;
+    return patch.sections.map(({name,length})=>{const part={name,length,start} as Part;start+=length;return part});
+  }
+  let parts=$derived.by(()=>partsOf(active,p.patch));
   let total=$derived(parts.reduce((sum,part)=>sum+part.length,0));
   const localCycle=(cycle:number)=>total?position(cycle,move)%total:cycle;
 
@@ -177,6 +190,7 @@
         p.code = copy.code;
         p.mix = next.mix;
         p.controls = next.controls;
+        p.patch = copy.patch;
         if (!playing) {
           p.bpm = next.bpm;
           p.master = next.master;
@@ -427,7 +441,7 @@
     });
     const pos = clock.status === "Stopped" ? -1 : clock.cycle;
     if(now<editingUntil && now-visualPaint<95)return;
-    if(!fullscreen && !expanded)lanes.querySelectorAll("canvas").forEach((el, i) => {
+    if(!fullscreen && !expanded && view!=="Patch")lanes.querySelectorAll("canvas").forEach((el, i) => {
       const t = tracks[i];
       if (t)
         draw(
@@ -452,17 +466,58 @@
     if(lastArt!==now)waterfall(fft,unavailable?"Ink":analyzer,ink);
     if(analyzer==="Fluid"&&!unavailable)flow?.draw(spectrumFrame(),ctx.currentTime,ink,beatBoost);
   }
-  async function apply() {
+  // A patch rewrites the code many times a second while a knob is turned.
+  // The transport keeps running and the buttons stay awake.
+  let silent = false, working: Promise<boolean> | undefined;
+  async function fromPatch(patch: Patch) {
+    if (busy || pending || working || !ready) return false;
+    const known = new Map(dials.map((d) => [d.key, d.label]));
+    const before = new Map(dials.map((d) => [d.label, { key: d.key, value: p.controls.values[d.key] }]));
+    p.patch = patch;
+    if (p.code === patch.code && active === p.code) return true;
+    silent = true;
+    p.code = patch.code;
+    ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: p.code } });
+    silent = false;
+    working = apply(true);
+    const fine = await working;
+    working = undefined;
+    if (!fine) return true;
+    // Knobs are found by name, so MIDI follows them through every rewrite.
+    for (const [control, key] of Object.entries(p.controls.bindings)) {
+      const now = dials.find((d) => d.label === known.get(key));
+      if (now) p.controls.bindings[control] = now.key;
+    }
+    // A knob turned while the code was being read keeps where it was turned to.
+    const now = dials.map((d) => {
+      const was = before.get(d.label),
+        value = was && p.controls.values[was.key];
+      return [d.key, was && value !== undefined && value !== was.value ? value : Number(d.key.split(":")[1])] as const;
+    });
+    for (const key of Object.keys(p.controls.values))
+      if (!dials.some((d) => d.key === key)) delete p.controls.values[key];
+    for (const [key, value] of now) p.controls.values[key] = value;
+    return true;
+  }
+  async function apply(quiet = false) {
     if (busy || pending) return false;
-    busy = true;
+    if (!quiet && working) await working;
+    busy = !quiet;
     error = "";
     const code = p.code;
     try {
       const result = await evaluate(p, bank);
       dials = result.dials;
       activeScene = "";
-      const updated=arrangement(code);
-      if(!updated.length || updated.length!==parts.length || updated.some((part,i)=>part.length!==parts[i].length))move=beginning;
+      const updated=partsOf(code,p.patch);
+      if(p.patch?.code===code){
+        // Reshaping a patch never moves the music. Only a loop can lose its section.
+        const {loop}=move;
+        if(loop && !updated.some(part=>part.start===loop.start&&part.length===loop.length)){
+          const at=Math.floor(clock.cycle);
+          move={at,from:position(at,move),loop:null};
+        }
+      }else if(!updated.length || updated.length!==parts.length || updated.some((part,i)=>part.length!==parts[i].length))move=beginning;
       sourcePattern=result.pattern;
       pattern=transportPattern(sourcePattern,move);
       repl.scheduler.pattern=pattern;
@@ -499,6 +554,7 @@
   }
   async function toggle() {
     if (!ready || busy) return;
+    if (working) await working;
     try {
       if (clock.status === "Playing") {
         await pause();
@@ -535,6 +591,7 @@
     error = "";
     ed?.destroy();
     ed = editor(host, p.code, (code) =>{
+      if(silent)return;
       editingUntil=performance.now()+220;
       p.code=code;
     });
@@ -616,17 +673,20 @@
     open(next);
     db.list = db.list.filter((x) => x.id !== id);
   }
-  function download(json: boolean) {
-    const code = /\bset(cps|cpm)\s*\(/i.test(p.code)
+  const portable = () =>
+    /\bset(cps|cpm)\s*\(/i.test(p.code)
       ? p.code
       : "setcpm(" + p.bpm + " / 4)\n\n" + p.code;
+  const strudelLink = () => "https://strudel.cc/#" + code2hash(portable());
+  function download(json: boolean, extension = ".js") {
+    const code = portable();
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
       new Blob([json ? JSON.stringify(p, null, 2) : code], {
         type: json ? "application/json" : "text/javascript",
       }),
     );
-    a.download = p.name + (json ? ".json" : ".js");
+    a.download = p.name + (json ? ".json" : extension);
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     menu = "";
@@ -671,6 +731,8 @@
       return;
     }
     if (!ready || e.target instanceof HTMLInputElement || e.repeat) return;
+    if (e.target instanceof HTMLTextAreaElement && !(e.ctrlKey || e.metaKey)) return;
+    if (view === "Patch" && e.key === "Enter") return;
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
       e.stopPropagation();
@@ -759,6 +821,11 @@
         <button onclick={remove}><Trash2 />Delete</button>
       </div>{/if}
   </div>
+  <nav class="workspaces" aria-label="Workspace">
+    <button aria-pressed={view !== "Patch" && view !== "Perform"} disabled={!!queued} onclick={() => show("Code")}>Code</button>
+    <button aria-pressed={view === "Patch"} disabled={!ready} onclick={() => show("Patch")}>Patch</button>
+    <button aria-pressed={view === "Perform"} disabled={!ready} onclick={() => show("Perform")}>Live</button>
+  </nav>
   <div class="grow"></div>
   <button class="liblink" disabled={!ready} onclick={() => popup("Reference")}>
     <BookOpen />Reference
@@ -779,7 +846,7 @@
   <input
     hidden
     type="file"
-    accept=".json,.js,.txt"
+    accept=".json,.js,.txt,.strudel"
     bind:this={file}
     onchange={load}
   />
@@ -795,7 +862,11 @@
           onclick={() => download(false)}
         >
           Strudel code (.js)
-        </button>
+        </button><button onclick={() => download(false, ".strudel")}>
+          Strudel file (.strudel)
+        </button><a class="menulink" href={strudelLink()} target="_blank" rel="noreferrer" onclick={() => (menu = "")}>
+          Open in strudel.cc
+        </a>
       </div>{/if}
   </div>
 </header>
@@ -820,9 +891,10 @@
     <Square fill="currentColor" />
   </button>
   <button
+    hidden={view === "Patch"}
     class={["boxed", { changed: dirty }]}
     disabled={!ready || busy || !!queued}
-    onclick={apply}
+    onclick={() => apply()}
   >
     <RefreshCw />Update
   </button>
@@ -881,14 +953,6 @@
     >
       WAV ↓
     </a>{/if}
-  <button
-    class={["perform", { selected: view === "Perform" }]}
-    title="Performance mode"
-    onclick={() => show(view === "Perform" ? "Code" : "Perform")}
-  >
-    {#if view === "Perform"}<PanelLeftOpen />Edit{:else}<PanelLeftClose
-      />Perform{/if}
-  </button>
   <div class="master flex items-center">
     <button title="Mute master" onclick={volume}>
       {#if p.master}<Volume2 />{:else}<VolumeX />{/if}
@@ -901,9 +965,25 @@
   </div>
 </section>
 <main
-  class={["flex grow min-h-0", { drag, performing: view === "Perform" }]}
+  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch" }]}
   style:--split={(view === "Perform" ? 43 : split) + "%"}
 >
+  {#if patchOpen && ready}
+    <PatchView
+      visible={view === "Patch"}
+      {p}
+      {dials}
+      {move}
+      {queued}
+      {error}
+      locked={busy || !!queued}
+      send={fromPatch}
+      jump={(part, loop) => navigate(part, loop)}
+      open={add}
+      leave={() => show("Code")}
+      exported={() => ({ code: portable(), save: () => download(false, ".strudel"), link: strudelLink })}
+    />
+  {/if}
   <section class="panel code">
     <div class="bar">
       {#if view === "Perform"}<AudioLines /><strong>Performance</strong>
@@ -1121,7 +1201,7 @@
         <button bind:this={driftButton} title="Drift between visuals" aria-expanded={driftMenu} aria-pressed={drift.on} class={{chosen:drift.on}} onclick={openDrift}><Shuffle/><span class="drift-name">Drift</span></button>
         {#if fullscreen}
           {#if overlay}
-            <button title="Apply code" class={{chosen:dirty}} disabled={busy||!!queued} onclick={apply}>{busy?"Applying…":dirty?"Update •":"Update"}</button>
+            <button title="Apply code" class={{chosen:dirty}} disabled={busy||!!queued} onclick={() => apply()}>{busy?"Applying…":dirty?"Update •":"Update"}</button>
           {/if}
           <button disabled={!ready} title="Toggle code overlay" aria-pressed={overlay} class={{chosen:overlay}} onclick={()=>overlay=!overlay}><CodeXml/>Code</button>
           <button title={clock.status==="Playing"?"Pause visuals playback":"Start visuals playback"} onclick={toggle}>{clock.status==="Playing"?"Pause":"Play"}</button>

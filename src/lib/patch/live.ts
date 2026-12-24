@@ -1,0 +1,110 @@
+// What really passes through each module. The same code that sounds is asked
+// for its events, so a light on a cable always belongs to a note you can hear.
+import { transpiler } from "@strudel/web";
+import type { Compiled } from "./compile";
+
+export type Ev = { s: number; e: number; v: any };
+type Asked = { pattern: any; cycles: Map<number, Ev[]> };
+
+async function run(code: string): Promise<any> {
+  const { output } = (transpiler as any)(code, { wrapAsync: false });
+  return Function(`"use strict";return (async()=>{${output}})()`)();
+}
+/** Run a pattern on its own and hear nothing, to learn whether it works. */
+export async function trial(code: string): Promise<string> {
+  try {
+    const p = await run(code);
+    if (!p?.queryArc) return "This is not a pattern yet";
+    p.queryArc(0, 1);
+    return "";
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+export function listener() {
+  let asked = new Map<string, Asked>(),
+    known: Record<string, string> = {},
+    turn = 0;
+  const macros = new Map<string, number>();
+  (globalThis as any).phaseMacro = (id: string) => macros.get(id) ?? 0;
+  /** Scheduler cycle to place in the song, which differs after a jump. */
+  let place = (cycle: number) => cycle;
+
+  async function follow(next: Compiled) {
+    const mine = ++turn,
+      made = new Map<string, Asked>();
+    for (const [id, code] of Object.entries(next.probes)) {
+      const old = asked.get(id);
+      if (old && known[id] === code) {
+        made.set(id, old);
+        continue;
+      }
+      try {
+        const pattern = await run(code);
+        if (pattern?.queryArc) made.set(id, { pattern, cycles: new Map() });
+      } catch {
+        // The studio reports what is wrong with the code. Here it stays dark.
+      }
+      if (mine !== turn) return;
+    }
+    asked = made;
+    known = next.probes;
+  }
+  /** Events that begin in one cycle of the song. */
+  function local(id: string, cycle: number): Ev[] {
+    const a = asked.get(id);
+    if (!a) return [];
+    const kept = a.cycles.get(cycle);
+    if (kept) return kept;
+    let found: Ev[] = [];
+    try {
+      found = a.pattern
+        .queryArc(cycle, cycle + 1)
+        .filter((h: any) => h.whole && h.hasOnset())
+        .map((h: any) => ({ s: +h.whole.begin, e: +h.whole.end, v: h.value }))
+        .sort((x: Ev, y: Ev) => x.s - y.s);
+    } catch {}
+    if (a.cycles.size > 40) a.cycles.clear();
+    a.cycles.set(cycle, found);
+    return found;
+  }
+  /** Events in one cycle of playing time, wherever in the song that is. */
+  function during(id: string, cycle: number): Ev[] {
+    if (cycle < 0) return [];
+    const at = Math.round(place(cycle));
+    const list = local(id, at);
+    return at === cycle ? list : list.map((n) => ({ ...n, s: n.s + cycle - at, e: n.e + cycle - at }));
+  }
+  function around(id: string, now: number): Ev[] {
+    const c = Math.floor(Math.max(0, now));
+    return [...during(id, c - 1), ...during(id, c), ...during(id, c + 1)];
+  }
+  /** A modulation's value, 0 to 1. */
+  function level(id: string, now: number): number | undefined {
+    const c = Math.max(0, now),
+      whole = Math.floor(c);
+    return value(id, Math.round(place(whole)) + c - whole);
+  }
+  /** The same, at a place in the song. */
+  function value(id: string, t: number): number | undefined {
+    const a = asked.get(id);
+    if (!a) return;
+    try {
+      const v = Number(a.pattern.queryArc(t, t)[0]?.value ?? a.pattern.queryArc(t, t + 1e-4)[0]?.value);
+      return Number.isFinite(v) ? v : undefined;
+    } catch {}
+  }
+  return {
+    follow,
+    local,
+    during,
+    around,
+    level,
+    value,
+    knob: (id: string, value: number) => macros.set(id, value),
+    placed: (fn: (cycle: number) => number) => (place = fn),
+    song: (cycle: number) => place(cycle),
+  };
+}
+export type Listener = ReturnType<typeof listener>;

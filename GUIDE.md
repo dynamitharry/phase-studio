@@ -180,3 +180,36 @@ The visualization selector groups displays under Worlds, Cosmos, Organic, Motion
 ## Worlds
 
 **Night Drive** follows a low sports car across a wet suspension bridge towards the moon. Road, car and lamps mirror each other because the whole scene is ray traced in metres. Bass runs outward along the cables and lights the tail lamps, and the skyline fills like a slow spectrum. Try Dusk. **Neon District** follows a flying car between rainy towers. Bass climbs the corners of the buildings, and some signs show the live spectrum. Try Neon. Both live in `src/lib/worlds.ts`. Browsers without Cinema support get a simplified moving road.
+
+## Patch
+
+**Code**, **Patch** and **Live** in the header are three views of one project with one transport. A patch opens as a project of its own, so code you have written is never replaced.
+
+Cables carry four kinds of signal: rhythm (amber), notes (blue), movement (green) and sound (the theme colour). Music runs from left to right and ends in the mixer. Movement enters from below, under the value it moves. While you drag a cable, only ports that can take it respond. Drop it on empty space to choose among the modules that fit. The lights on modules and cables are the notes Strudel is about to play, read from the same patterns.
+
+Each module is played on its own picture: turn the ring, draw the melody, pull the filter curve. Drag a value under the picture for exact settings. The key in the toolbar applies to the whole patch, and a **Scale** module overrides it for one chain.
+
+* **Mutate** changes the selected modules, or all of them, by the amount beside it. Locked modules stay as they are. **A** to **D** hold four versions to compare.
+* The **Mixer** has level, mute and solo for each channel, and sections that decide which channels play where. Click a section to go there on the next bar.
+* A **Macro** also appears as a knob in Live and can be mapped to MIDI.
+* **Code** is a module for your own Strudel. Code that does not run is refused, and the music goes on.
+* Selected modules can be saved as a building block and used in other patches.
+
+| Key | Action |
+| :--- | :--- |
+| A or / | Add a module |
+| F | Show the selection, or everything |
+| M | Mutate |
+| B | Bypass the selection |
+| Delete | Remove the selection and join the chain around it |
+| Arrows, with Shift for longer steps | Move the selection |
+| Ctrl / ⌘ + C, V, D, A | Copy, paste, duplicate, select all |
+| Ctrl / ⌘ + Z, with Shift to redo | Undo |
+
+On a touch screen, pinch to zoom, drag the background to move and hold on it to add a module.
+
+If you edit the code of a patch by hand, Phase plays your code and asks whether to stay with it or go back to the patch. Edited code cannot be turned back into modules.
+
+The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit.
+
+Recordings are fetched from jsDelivr instead of GitHub, because Chrome refuses GitHub's reply for files with a comma in their name, such as the piano.

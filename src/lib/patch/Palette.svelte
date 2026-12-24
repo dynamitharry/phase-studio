@@ -1,0 +1,174 @@
+<script lang="ts">
+  import { catalog, groups, modules, type Module } from "./modules";
+  import { Search } from "lucide-svelte";
+  type Block = { name: string; nodes: any[]; cables: any[] };
+  let {
+    x,
+    y,
+    offer,
+    heading,
+    blocks,
+    hues,
+    choose,
+    insert,
+    forget,
+    close,
+  }: {
+    x: number;
+    y: number;
+    /** Which modules make sense here. */
+    offer: (type: string) => boolean;
+    heading: string;
+    blocks: Block[];
+    hues: Record<string, string>;
+    choose: (type: string) => void;
+    insert: (b: Block) => void;
+    forget: (b: Block) => void;
+    close: () => void;
+  } = $props();
+  let query = $state(""),
+    index = $state(0);
+  const found = $derived.by(() => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const match = (m: Module) => {
+      const all = [m.title, m.group, m.blurb, m.type, ...m.params.map((p) => p.label + " " + (p.options ?? []).join(" "))].join(" ").toLowerCase();
+      return words.every((w) => all.includes(w));
+    };
+    return groups.flatMap((g) => catalog.filter((m) => m.group === g && match(m) && offer(m.type)));
+  });
+  const kept = $derived(blocks.filter((b) => b.name.toLowerCase().includes(query.toLowerCase())));
+  let list: HTMLElement;
+  // On a touch screen the list comes first, not the keyboard.
+  const ready = (el: HTMLInputElement) => {
+    if (!matchMedia("(pointer: coarse)").matches) el.focus({ preventScroll: true });
+  };
+  function keys(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === "Escape") close();
+    if (e.key === "Enter" && found[index]) choose(found[index].type);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      index = Math.max(0, Math.min(found.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)));
+      requestAnimationFrame(() => list.querySelector(".at")?.scrollIntoView({ block: "nearest" }));
+    }
+  }
+  const hue = (m: Module) => hues[m.out] ?? "#8d8f9f";
+</script>
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="shade" onpointerdown={close}></div>
+<div class="palette" role="dialog" aria-label="Add a module" tabindex="-1" style:left={x + "px"} style:top={y + "px"} onkeydown={keys}>
+  <label>
+    <Search />
+    <input {@attach ready} placeholder="Find a module" bind:value={query} oninput={() => (index = 0)} />
+  </label>
+  <div class="list" bind:this={list}>
+    {#if heading}<p>{heading}</p>{/if}
+    {#each found as m, i (m.type)}
+      {#if i === 0 || found[i - 1].group !== m.group}<small>{m.group}</small>{/if}
+      <button class={{ at: i === index }} onclick={() => choose(m.type)} onpointerenter={() => (index = i)}>
+        <i style:background={hue(m)}></i>
+        <strong>{m.title}</strong>
+        <span>{m.blurb}</span>
+      </button>
+    {/each}
+    {#if !heading && kept.length}
+      <small>Yours</small>
+      {#each kept as b}
+        <div class="own">
+          <button onclick={() => insert(b)}>
+            <i style:background="#e9e8f0"></i>
+            <strong>{b.name}</strong>
+            <span>{b.nodes.map((n) => modules[n.type]?.title).join(" · ")}</span>
+          </button>
+          <button class="forget" title={"Forget " + b.name} onclick={() => forget(b)}>×</button>
+        </div>
+      {/each}
+    {/if}
+    {#if !found.length && !(kept.length && !heading)}<p>Nothing here by that name.</p>{/if}
+  </div>
+</div>
+
+<style>
+  .shade {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+  }
+  .palette {
+    position: absolute;
+    z-index: 21;
+    width: 336px;
+    max-height: min(520px, calc(100% - 24px));
+    display: flex;
+    flex-direction: column;
+    background: var(--raised);
+    border: 1px solid #44454f;
+    border-radius: 4px;
+    box-shadow: 0 24px 70px #000b;
+    font: 12px var(--mono);
+    outline: none;
+  }
+  label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--line);
+    color: var(--sub);
+  }
+  input {
+    flex: 1;
+    background: none;
+    outline: none;
+    font: 13px var(--mono);
+    color: #fff;
+  }
+  .list {
+    overflow: auto;
+    padding: 5px;
+    overscroll-behavior: contain;
+  }
+  small {
+    display: block;
+    padding: 11px 8px 5px;
+  }
+  p {
+    padding: 8px;
+    color: var(--sub);
+    line-height: 1.5;
+  }
+  button {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 7px auto;
+    gap: 3px 10px;
+    justify-content: start;
+    justify-items: start;
+    padding: 8px;
+    border-radius: 2px;
+    white-space: normal;
+    text-align: left;
+    transition: none;
+  }
+  button.at {
+    background: var(--tint);
+  }
+  strong {
+    font: 12px var(--mono);
+  }
+  span {
+    grid-column: 2;
+    font: 11px/1.4 var(--mono);
+    color: var(--sub);
+  }
+  .own {
+    display: flex;
+  }
+  .own .forget {
+    width: 30px;
+    display: block;
+    text-align: center;
+    font-size: 15px;
+  }
+</style>

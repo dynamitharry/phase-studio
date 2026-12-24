@@ -1,17 +1,19 @@
 @import "tailwindcss";
-@import "@fontsource-variable/spline-sans";
+@import "@fontsource-variable/anybody/wdth.css";
 @import "@fontsource-variable/spline-sans-mono";
 :root {
   color-scheme: dark;
-  --bg: #08090c;
-  --panel: #0a0b10;
-  --line: #262730;
-  --sub: #989aa9;
-  --accent: #b69aff;
+  --bg: #050506;
+  --panel: #0a0a0c;
+  --line: #2b2b30;
+  --sub: #9c9a9f;
+  --accent: #a88cff;
   --mono: "Spline Sans Mono Variable", ui-monospace, Consolas, monospace;
-  --ui: "Spline Sans Variable", system-ui, sans-serif;
+  --ui: var(--mono);
+  /* Wide as a sleeve, narrow as a label. It stretches with the music. */
+  --display: "Anybody Variable", system-ui, sans-serif;
   /* Every grey is mixed from the theme, so none of them stays behind. */
-  --ink: color-mix(in srgb, #f1f1f4 95%, var(--accent));
+  --ink: color-mix(in srgb, #f3f0e9 97%, var(--accent));
   --soft: color-mix(in srgb, var(--ink) 80%, var(--panel));
   --faint: color-mix(in srgb, var(--ink) 50%, var(--panel));
   --edge: color-mix(in srgb, var(--line) 88%, white);
@@ -21,8 +23,8 @@
   --good: #63d6b4;
   --warn: #ffbf78;
   --bad: #ffa3a1;
-  --round: 9px;
-  --nook: 5px;
+  --round: 0px;
+  --nook: 0px;
   font: 14px var(--ui);
   color: var(--ink);
   background: var(--bg);
@@ -50,12 +52,8 @@ button {
   cursor: pointer;
   padding: 7px 9px;
   border-radius: var(--nook);
-  font-size: 13px;
+  font-size: 12.5px;
   white-space: nowrap;
-  transition:
-    background 0.12s,
-    color 0.12s,
-    border-color 0.12s;
 }
 button:not(.backdrop):hover,
 a:hover {
@@ -73,33 +71,37 @@ svg.lucide {
   flex-shrink: 0;
 }
 header {
-  height: 60px;
+  height: 46px;
   flex-shrink: 0;
-  padding: 0 22px;
-  gap: 10px;
+  padding: 0 8px 0 0;
+  gap: 0;
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--panel);
+  position: relative;
 }
 .brand {
-  font: 600 22px/26px "Spline Sans Variable", system-ui, sans-serif;
-  letter-spacing: -0.025em;
+  font: 800 21px/1 var(--display);
+  font-stretch: 125%;
   gap: 11px;
-  padding-right: 22px;
-  border-right: 1px solid var(--edge);
+  padding: 0 20px 0 18px;
+  height: 100%;
+  border-right: 1px solid var(--line);
 }
-.bar > svg,
 .monitor svg {
-  color: var(--accent);
+  color: inherit;
 }
 .project {
   gap: 10px;
-  margin-left: 4px;
+  margin: 0 6px;
   max-width: 31vw;
 }
 strong {
   font-weight: 550;
   font-size: 14px;
   color: var(--ink);
+}
+:is(.bar, .analyzer-head, .rack .title) > strong {
+  font: 750 16px/1 var(--display);
 }
 .project svg:last-child,
 .bordered svg:last-child {
@@ -119,7 +121,7 @@ footer,
   font: 11px var(--mono);
 }
 .save {
-  margin-right: 12px;
+  margin: 0 12px;
 }
 .save svg {
   color: var(--good);
@@ -131,72 +133,84 @@ footer,
   background: var(--edge);
   margin: 0 5px;
 }
-.bordered,
-.boxed,
-.badge,
-.tempo {
+.bordered {
   border: 1px solid var(--edge);
-  background: var(--surface);
 }
 .transport {
-  height: 72px;
+  height: 74px;
   flex-shrink: 0;
-  gap: 8px;
-  padding: 0 22px;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
 }
 .transport button {
-  height: 37px;
+  height: 100%;
+  border-radius: 0;
 }
 .play,
-.boxed {
-  padding: 0 15px;
-  font-weight: 550;
+.boxed,
+.rec {
+  padding: 0 18px;
+  font: 600 14px var(--mono);
+  border-right: 1px solid var(--line);
 }
+/* The largest key on the machine: bone at rest, lit while it runs. */
 .play,
-.play:hover {
+.play:hover:hover {
+  background: var(--ink);
+  color: var(--bg);
+  min-width: 136px;
+  font-size: 18px;
+  border: 0;
+}
+.play svg.lucide {
+  width: 19px;
+  height: 19px;
+}
+.play[title="Pause"],
+.play[title="Pause"]:hover:hover {
   background: var(--accent);
   color: var(--on);
-  min-width: 91px;
 }
-.play:hover {
-  color: var(--on) !important;
-  background: var(--accent) !important;
-  filter: brightness(1.1);
+.play:active:active,
+.boxed:active:active,
+.rec:active:active {
+  background: var(--ink);
+  color: var(--bg);
 }
 .boxed[title="Stop"] {
   padding: 0;
-  width: 38px;
+  width: 62px;
 }
 .boxed svg {
   width: 14px;
 }
 .changed {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--panel));
+  color: var(--bg);
+  background: var(--ink);
 }
 .transport .divider {
-  height: 27px;
-  margin: 0 12px;
+  display: none;
 }
 .tempo {
-  border-radius: var(--nook);
-  height: 37px;
+  height: 100%;
   gap: 7px;
-  padding: 0 6px 0 10px;
-  background: var(--surface);
+  padding: 0 8px 0 16px;
+  border-right: 1px solid var(--line);
 }
 .tempo input {
   appearance: textfield;
-  width: 39px;
-  font: 16px var(--mono);
-  text-align: center;
+  width: 64px;
+  font: 500 30px/1 var(--mono);
+  letter-spacing: -0.05em;
+  text-align: right;
 }
 .tempo input::-webkit-inner-spin-button {
   appearance: none;
 }
 .tempo button {
-  padding: 0 4px;
-  height: 15px;
+  padding: 0 7px;
+  height: 24px;
 }
 .tempo svg {
   width: 13px;
@@ -207,23 +221,48 @@ small,
   color: var(--sub);
 }
 .time {
-  font: 23px var(--mono);
-  letter-spacing: -0.8px;
+  padding-left: 22px;
+  font: 500 30px/1 var(--mono);
+  letter-spacing: -0.05em;
 }
 .time span {
+  font-size: 0.6em;
   color: var(--faint);
 }
 .cycle {
-  font: 15px var(--mono);
-  margin-left: 15px;
+  font: 500 30px/1 var(--mono);
+  letter-spacing: -0.05em;
+  margin-left: 26px;
+}
+.transport small {
+  letter-spacing: 0;
 }
 .cycle small,
 .graphs small,
 .ruler small {
   font-size: 12px;
 }
+/* One cycle is four beats. */
+.beats {
+  display: flex;
+  gap: 4px;
+  margin-left: 8px;
+}
+.beats i {
+  width: 13px;
+  height: 32px;
+  border-radius: 0;
+  background: var(--rail);
+}
+.beats i.on {
+  background: var(--accent);
+}
+.beats i.on:first-child {
+  background: var(--ink);
+}
 .master {
   gap: 10px;
+  padding-right: 18px;
   font: 12px var(--mono);
   color: var(--soft);
 }
@@ -240,74 +279,64 @@ input[type="range"] {
       var(--accent) var(--v),
       var(--rail) var(--v)
     )
-    center/100% 3px no-repeat;
+    center/100% 4px no-repeat;
   height: 22px;
   cursor: pointer;
 }
 input[type="range"]::-webkit-slider-thumb {
   appearance: none;
-  border-radius: 50%;
-  width: 10px;
-  height: 10px;
-  background: var(--accent);
+  width: 8px;
+  height: 20px;
+  background: var(--ink);
 }
 input[type="range"]::-moz-range-thumb {
-  width: 10px;
-  height: 10px;
-  background: var(--accent);
+  width: 8px;
+  height: 20px;
+  background: var(--ink);
   border: none;
-}
-main {
-  padding: 0 18px;
+  border-radius: 0;
 }
 .panel {
   display: flex;
   flex-direction: column;
-  border-radius: var(--round);
-  border: 1px solid var(--line);
   background: var(--panel);
 }
 .code {
   width: var(--split);
-  background: var(--surface);
+  background: var(--panel);
   overflow: hidden;
 }
 .bar {
-  height: 51px;
+  height: 44px;
   flex-shrink: 0;
-  padding: 0 14px 0 18px;
+  padding: 0 10px 0 16px;
   border-bottom: 1px solid var(--line);
   gap: 9px;
-  background: var(--surface);
-  border-radius: var(--round) var(--round) 0 0;
+  background: var(--panel);
 }
 .bar > svg,
 .monitor svg {
   width: 18px;
   height: 18px;
 }
-.badge {
-  padding: 3px 6px;
-  border-radius: 5px;
-  border: none;
-  background: var(--raised);
-}
-.bar button:not(.mode, .menu button) {
+.bar button:not(.mode, .menu button, .tabs button) {
   padding: 6px;
 }
 .bar button + button {
   margin-left: -5px;
 }
 .resize {
-  width: 15px;
+  width: 9px;
   cursor: col-resize;
   padding: 0;
   touch-action: none;
   color: var(--faint);
+  background: var(--bg);
+  border-inline: 1px solid var(--line);
 }
 .resize:hover {
-  background: none;
-  color: white;
+  background: var(--ink);
+  color: var(--bg);
 }
 .drag {
   user-select: none;
@@ -348,8 +377,9 @@ main {
 }
 .foot {
   border-top: 1px solid var(--line);
-  height: 36px;
-  padding: 0 15px;
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 16px;
   gap: 8px;
 }
 i {
@@ -373,8 +403,7 @@ i.warn {
   background: color-mix(in srgb, var(--panel) 84%, #ff5a5f);
 }
 .right {
-  gap: 14px;
-  --head: clamp(147px, 12vw, 200px);
+  --head: clamp(150px, 13vw, 216px);
 }
 .mode {
   font-size: 12px;
@@ -392,7 +421,7 @@ i.warn {
   min-height: 0;
 }
 .ruler {
-  height: 32px;
+  height: 28px;
   flex-shrink: 0;
   color: var(--sub);
   font: 11px var(--mono);
@@ -400,7 +429,7 @@ i.warn {
 .head {
   width: var(--head);
   flex-shrink: 0;
-  border-right: 1px solid var(--edge);
+  border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -408,7 +437,7 @@ i.warn {
   gap: 9px;
 }
 .ruler span {
-  padding: 9px 0 0 9px;
+  padding: 7px 0 0 9px;
 }
 .lane {
   min-height: 78px;
@@ -421,55 +450,84 @@ i.warn {
 }
 .lane .head {
   position: relative;
-  background: var(--surface);
+  justify-content: space-between;
+  padding: 9px 10px 9px 12px;
+  color: #08080a;
+  background: color-mix(in srgb, white calc(var(--hit, 0) * 55%), var(--accent));
+  border: 0;
 }
-.lane .head:before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 15%;
-  bottom: 15%;
-  background: var(--accent);
-  width: 3px;
-  border-radius: 0 3px 3px 0;
+/* A track is a block of its colour. Its name widens with every note. */
+.lane .track,
+.lane .track:hover:hover {
+  color: inherit;
+  background: none;
+  padding: 0;
+  width: 100%;
+  font: 800 22px/1.15 var(--display);
+  font-stretch: calc(82% + var(--hit, 0) * 58%);
+  justify-content: space-between;
 }
-.track {
+.track b {
+  font-weight: inherit;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.track svg {
+  width: 14px;
+  stroke-width: 2.5;
+}
+.lane.quiet .head {
   color: var(--accent);
-  padding: 2px 0;
-  max-width: 100%;
-  font: 500 14px var(--ui);
-  gap: 7px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
 }
-.track svg:first-child {
-  width: 12px;
-  color: var(--sub);
+.lane .head small {
+  color: inherit;
 }
 .controls {
   gap: 5px;
 }
 .controls button {
-  font: 600 11px var(--ui);
-  background: var(--raised);
-  border: 1px solid var(--edge);
-  width: 22px;
-  height: 22px;
+  font: 700 12px var(--mono);
+  border: 1.5px solid currentColor;
+  color: inherit;
+  width: 26px;
+  height: 24px;
   padding: 0;
-  border-radius: 4px;
 }
-.controls button:hover {
-  border-color: var(--accent);
+.controls button:hover:hover {
+  color: inherit;
+  background: #0003;
 }
-.controls button.on {
+.controls button.on,
+.controls button.on:hover {
+  background: #08080a;
+  border-color: #08080a;
+  color: var(--accent);
+}
+.lane.quiet .controls button.on {
   background: var(--accent);
-  color: var(--on);
+  border-color: var(--accent);
+  color: #08080a;
 }
 .controls input {
   width: 0;
   flex: 1;
   margin-left: 5px;
+  --rail: color-mix(in srgb, currentColor 28%, transparent);
+  background-image: linear-gradient(
+  to right,
+  currentColor var(--v),
+  var(--rail) var(--v)
+  );
+}
+.controls input::-webkit-slider-thumb {
+  background: currentColor;
+}
+.controls input::-moz-range-thumb {
+  background: currentColor;
 }
 .gridbg {
-  background-color: var(--surface);
+  background-color: var(--bg);
   background-image:
     linear-gradient(90deg, var(--line) 1px, transparent 1px),
     linear-gradient(90deg, color-mix(in srgb, var(--line) 45%, var(--panel)) 1px, transparent 1px);
@@ -478,7 +536,7 @@ i.warn {
     calc(25% / var(--cycles)) 100%;
 }
 .ruler .gridbg {
-  background-color: var(--raised);
+  background-color: var(--panel);
 }
 canvas {
   position: absolute;
@@ -495,10 +553,9 @@ canvas {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: #f1eefb;
-  width: 1px;
+  background: var(--ink);
+  width: 2px;
   pointer-events: none;
-  box-shadow: 0 0 5px #fff3;
 }
 .ruler {
   position: sticky;
@@ -558,10 +615,12 @@ canvas {
   background: var(--good);
 }
 footer {
-  height: 36px;
+  height: 28px;
   flex-shrink: 0;
-  padding: 0 22px;
+  padding: 0 16px;
   gap: 10px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
 }
 footer .divider {
   height: 12px;
@@ -586,28 +645,28 @@ footer a:last-child {
   position: absolute;
   z-index: 6;
   top: calc(100% + 6px);
-  background: var(--raised);
-  padding: 7px;
-  border: 1px solid var(--edge);
-  box-shadow: 0 15px 40px #0007;
-  border-radius: 9px;
-  min-width: 170px;
+  background: var(--panel);
+  border: 2px solid var(--ink);
+  min-width: 200px;
   max-height: 65vh;
   overflow: auto;
 }
 .menu button {
   width: 100%;
   justify-content: start;
-  padding: 10px;
+  padding: 10px 12px;
   margin: 0 !important;
 }
+.menu :is(button, a):hover:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
 .menu hr {
-  border-color: var(--edge);
-  margin: 5px;
+  border-color: var(--line);
 }
 .menu small {
   display: block;
-  padding: 7px;
+  padding: 10px 12px 6px;
 }
 .help {
   max-height: 88vh;
@@ -620,6 +679,10 @@ footer a:last-child {
   padding: 7px 15px;
   line-height: 1.5;
   color: var(--soft);
+}
+.help > .bordered {
+  margin: 6px 15px;
+  padding: 11px;
 }
 .help h4 {
   padding: 12px 15px 5px;
@@ -634,81 +697,69 @@ footer a:last-child {
   .bar .badge {
     display: none;
   }
-  .transport .divider {
-    margin: 0 3px;
-  }
-  .transport,
-  header {
-    padding: 0 12px;
-  }
-  .transport {
-    gap: 5px;
-  }
-  .cycle {
-    margin-left: 4px;
-  }
   .bar {
-    padding: 0 9px;
+    padding-right: 6px;
     gap: 5px;
   }
   .right {
-    --head: 132px;
+    --head: 140px;
   }
-  .head {
-    padding: 0 9px;
-  }
-  main {
-    padding: 0 9px;
+  .lane .track {
+    font-size: 19px;
   }
   .master {
     gap: 4px;
+    padding-right: 12px;
   }
   .brand {
-    padding-right: 13px;
+    padding: 0 14px;
   }
   .cm-editor .cm-scroller {
     line-height: 1.52;
   }
-  .time {
-    font-size: 19px;
+  .time,
+  .cycle,
+  .tempo input {
+    font-size: 25px;
   }
   .tempo {
-    gap: 2px;
+    gap: 4px;
+    padding: 0 4px 0 8px;
+  }
+  .tempo input {
+    width: 54px;
+  }
+  .time {
+    padding-left: 14px;
+  }
+  .cycle {
+    margin-left: 14px;
   }
   .play,
   .boxed {
-    padding: 0 9px;
+    padding: 0 13px;
   }
-  .play {
-    min-width: 72px;
+  .play,
+  .play:hover:hover {
+    min-width: 116px;
+    font-size: 16px;
+  }
+  .boxed[title="Stop"] {
+    width: 52px;
   }
 }
 @media (max-height: 800px) {
-  header {
-    height: 51px;
-  }
   .transport {
-    height: 60px;
+    height: 62px;
   }
   .bar {
-    height: 43px;
-  }
-  .monitor {
-    height: 115px;
-    padding: 11px 14px;
-    gap: 9px;
+    height: 42px;
   }
   .lane {
     min-height: 69px;
   }
   .head {
     gap: 5px;
-  }
-  .right {
-    gap: 9px;
-  }
-  footer {
-    height: 29px;
   }
 }
 .playing-token span {
@@ -725,19 +776,15 @@ footer a:last-child {
   .track {
     min-height: 26px;
   }
-  input[type="range"]::-webkit-slider-thumb {
-    height: 13px;
-    width: 13px;
-  }
 }
 .monitor.panel {
-  height: clamp(170px, 25vh, 320px);
+  border-top: 1px solid var(--line);
+  height: clamp(170px, 28vh, 360px);
   min-height: 145px;
   flex-shrink: 0;
   gap: 0;
   overflow: hidden;
   padding: 0;
-  background: var(--surface);
 }
 .analyzer-head {
   padding: 7px 12px 0 16px;
@@ -748,8 +795,8 @@ footer a:last-child {
   color: var(--sub);
 }
 .analyzer-head button.chosen {
-  color: var(--accent);
-  background: var(--tint);
+  color: var(--bg);
+  background: var(--ink);
 }
 .analyzer-head button svg {
   width: 15px;
@@ -765,7 +812,7 @@ footer a:last-child {
   flex: 1;
   position: relative;
   min-height: 0;
-  background: radial-gradient(ellipse at 42% 65%, var(--raised), transparent 71%);
+  background: var(--bg);
 }
 .output-meter {
   display: flex;
@@ -774,7 +821,6 @@ footer a:last-child {
   align-items: center;
   gap: 7px;
   padding: 9px 0;
-  background: var(--surface);
   border-left: 1px solid var(--line);
   font: 10px var(--mono);
   color: var(--accent);
@@ -833,20 +879,25 @@ footer a:last-child {
 }
 .tabs {
   display: flex;
+  align-self: stretch;
   align-items: center;
-  gap: 4px;
   overflow-x: auto;
   min-width: 0;
 }
 .bar .tabs button {
-  font: 500 13px var(--ui);
+  font: 500 13px var(--mono);
   margin: 0;
-  padding: 7px 9px;
+  padding: 0 14px;
 }
+.tabs button {
+  height: 100%;
+}
+/* What is chosen is turned inside out. Colour is kept for what sounds. */
 .selected,
-.tabs button.selected {
-  background: var(--tint);
-  color: var(--accent);
+.tabs button.selected,
+.workspaces button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
 }
 .rackwrap:not([hidden]) {
   display: flex;
@@ -854,22 +905,26 @@ footer a:last-child {
   min-height: 0;
   flex: 1;
 }
-.rec,
-.perform,
+.rec {
+  border-left: 1px solid var(--line);
+  margin-right: 14px;
+}
 .wav {
-  font: 500 13px var(--ui);
-  border: 1px solid var(--edge);
-  border-radius: var(--nook);
+  font: 600 13px var(--mono);
   padding: 8px 10px;
 }
 .rec svg {
-  color: #fc757d;
-  width: 11px;
-  height: 11px;
+  color: #ff4136;
+  width: 14px;
+  height: 14px;
 }
-.recording {
-  background: color-mix(in srgb, var(--panel) 76%, #ff5a5f);
-  color: var(--bad);
+.recording,
+.recording:hover:hover {
+  background: #ff4136;
+  color: #08080a;
+}
+.recording svg {
+  color: inherit;
 }
 .wav {
   color: var(--good);
@@ -888,36 +943,32 @@ footer a:last-child {
 }
 .code .bar {
   overflow: hidden;
-  padding-inline: 10px;
   gap: 4px;
 }
+.code .bar:has(.tabs) {
+  padding-left: 0;
+}
 @media (max-width: 1110px) {
-  .transport .cycle,
-  .transport .divider {
+  .cycle small {
     display: none;
   }
-  .rec,
-  .perform {
-    padding: 5px;
-  }
-  .transport {
-    padding: 0 10px;
+  .rec {
+    padding: 0 13px;
+    margin-right: 6px;
   }
   .bar .tabs button {
-    padding: 5px !important;
-  }
-  .tabs {
-    gap: 0;
+    padding: 0 9px;
   }
 }
 @media (max-width: 955px) {
   .master input[type="range"] {
     width: 60px;
   }
-  .transport .time {
-    font-size: 15px;
+  .transport .cycle {
+    display: none;
   }
-  .tempo small {
+  .tempo small,
+  .time span {
     display: none;
   }
   .code .bar > button[title] {
@@ -938,43 +989,27 @@ footer a:last-child {
 .performing .controls input {
   height: 34px;
 }
-.performing .track {
-  font-size: 15px;
+.performing .lane .track {
+  font-size: 26px;
 }
 .performing .head {
   gap: 6px;
 }
 .performing .controls input::-webkit-slider-thumb {
-  height: 15px;
-  width: 15px;
+  height: 28px;
+  width: 12px;
 }
 .performing .monitor.panel:not(.enlarged) {
   height: 28vh;
 }
 @media (max-width: 1250px) {
-  .transport .divider {
-    margin: 0 3px;
-  }
   .master input[type="range"] {
     width: 75px;
   }
 }
 @media (max-width: 960px) {
-  .transport {
-    gap: 4px;
-  }
-  .play,
-  .boxed {
-    padding-inline: 7px;
-  }
   .transport .master {
     font-size: 0;
-  }
-  .tempo input {
-    width: 32px;
-  }
-  .perform {
-    font-size: 11px;
   }
 }
 
@@ -984,101 +1019,23 @@ footer a:last-child {
   --tint: color-mix(in srgb, var(--panel) 83%, var(--accent));
 }
 :root[data-theme="Midnight"] {
-  --surface: #101117;
-  --raised: #191a21;
-  --tint: #282236;
+  --surface: #101012;
+  --raised: #1a1a1d;
+  --tint: #26222f;
 }
 .cm-editor .cm-content {
   caret-color: var(--accent);
 }
 
-/* Terminal */
+/* Terminal: one typeface for everything, and the screen's own light. */
 :root[data-terminal] {
   --surface: color-mix(in srgb, var(--panel) 97%, var(--accent));
   --raised: color-mix(in srgb, var(--panel) 92%, var(--accent));
   --sub: color-mix(in srgb, #a5a5a5 86%, var(--accent));
-  --ink: color-mix(in srgb, #ededed 90%, var(--accent));
-  --ui: var(--mono);
-  --round: 0px;
-  --nook: 0px;
+  --ink: color-mix(in srgb, #ededed 82%, var(--accent));
+  --display: var(--mono);
   --tint: color-mix(in srgb, var(--panel) 87%, var(--accent));
-  &
-    :is(
-      .panel,
-      .bar,
-      .menu,
-      .help,
-      .tempo,
-      .badge,
-      .rack button,
-      button,
-      select,
-      .library,
-      .track,
-      aside,
-      .picker
-    ) {
-    border-radius: 0;
-    box-shadow: none;
-  }
-  & :is(header, .bar, .analyzer-head, .monitor.panel, .trace, .code) {
-    background: var(--panel);
-  }
-  & header {
-    border-color: var(--line);
-  }
-  & button {
-    font-size: 12px;
-  }
-  &
-    :is(
-      button:not(.backdrop):hover,
-      button.selected,
-      button.chosen,
-      .menu button[aria-pressed="true"]
-    ) {
-    background: var(--tint);
-    color: var(--accent);
-  }
-  &
-    :is(
-      .bar strong,
-      .analyzer-head strong,
-      .rack strong,
-      .transport button,
-      .liblink,
-      .bar .tabs button,
-      .analyzer-head button
-    ) {
-    font-weight: 500;
-    font-size: 12px;
-  }
-  &
-    :is(
-      .boxed,
-      .bordered,
-      .badge,
-      .tempo,
-      .divider,
-      .panel,
-      .head,
-      .bar
-    ) {
-    border-color: var(--line);
-  }
-  & :is(.badge, .bar button.mode) {
-    background: transparent;
-  }
-  & .bar .tabs button.selected {
-    background: none;
-    color: var(--accent);
-    box-shadow: inset 0 -1px var(--accent);
-  }
-  & .play {
-    background: var(--accent);
-    font-weight: bold;
-  }
-  & :is(.time, .changed, .save svg, .analyzer-head button.chosen, footer a) {
+  & :is(.time, .cycle, .tempo input, .save svg, footer a) {
     color: var(--accent);
   }
   & .cm-editor .cm-activeLine {
@@ -1091,26 +1048,16 @@ footer a:last-child {
   & .cm-editor .cm-cursor {
     border-color: var(--accent);
   }
-  & .cm-editor .cm-gutters {
-    color: var(--faint);
-  }
   & .cm-editor .cm-content {
     color: var(--ink);
-  }
-  & .right {
-    gap: 8px;
-  }
-  & .monitor.enlarged {
-    box-shadow: 0 0 0 100vmax #000c;
   }
 }
 
 .analyzer-head select {
   font: 500 12px var(--ui);
-  color: var(--accent);
-  background-color: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: var(--nook);
+  color: var(--ink);
+  background-color: var(--panel);
+  border: 1px solid var(--edge);
   padding: 6px 24px 6px 9px;
   max-width: 38%;
 }
@@ -1203,13 +1150,13 @@ footer a:last-child {
 .drift-shade {position:fixed;inset:0;z-index:40}
 .drift-menu {
   position:fixed;z-index:41;width:min(430px,calc(100vw - 16px));overflow:auto;overscroll-behavior:contain;
-  padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:0 14px 44px #000a;font-size:12px;
+  padding:12px 14px;border:2px solid var(--ink);background:var(--panel);font-size:12px;
   & label {display:flex;align-items:center;gap:7px;padding:4px 0;cursor:pointer}
   & input {accent-color:var(--accent);margin:0}
   & fieldset {border:0;border-top:1px solid var(--line);margin:8px 0 0;padding:6px 0 0;display:grid;grid-template-columns:repeat(3,1fr);column-gap:8px}
   & legend {float:left;grid-column:1/-1;padding:0;opacity:.6}
-  & select {font:12px var(--ui);color:var(--accent);background-color:var(--raised);border:1px solid var(--line);border-radius:var(--nook);padding:5px 24px 5px 8px}
-  & button {padding:4px 8px;border:1px solid var(--line);border-radius:5px}
+  & select {font:12px var(--ui);color:var(--ink);background-color:var(--panel);border:1px solid var(--edge);padding:5px 24px 5px 8px}
+  & button {padding:4px 8px;border:1px solid var(--edge)}
 }
 .drift-row {display:flex;align-items:center;gap:8px;padding:2px 0}
 .drift-row > :first-child {flex:1}
@@ -1218,27 +1165,19 @@ footer a:last-child {
 /* Workspaces */
 .workspaces {
   display: flex;
-  margin-left: 6px;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: calc(var(--nook) + 1px);
-  background: var(--panel);
+  height: 100%;
+  border-left: 1px solid var(--line);
 }
 .workspaces button {
-  font: 500 13px var(--ui);
-  padding: 6px 15px;
-  border-radius: calc(var(--nook) - 1px);
+  font: 500 14px var(--mono);
+  padding: 0 22px;
+  border-radius: 0;
+  border-right: 1px solid var(--line);
   color: var(--sub);
-}
-.workspaces button[aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--tint);
 }
 .menulink {
   display: block;
   padding: 10px;
-  border-radius: 6px;
   font-size: 13px;
 }
 .patching > .code,
@@ -1260,7 +1199,7 @@ footer a:last-child {
 .patching .monitor.panel:not(.enlarged):not(.stage) {
   height: 176px;
   min-height: 0;
-  border-radius: var(--nook);
+  border: 1px solid var(--edge);
 }
 .patching .monitor:not(.enlarged):not(.stage) :is(.output-meter, .analyzer-head strong, .analyzer-head > svg, .art-palette, .drift-name) {
   display: none;
@@ -1275,7 +1214,7 @@ footer a:last-child {
 }
 @media (max-width: 1100px) {
   .workspaces button {
-    padding: 7px 9px;
+    padding: 0 14px;
   }
   .patching > .right {
     width: 230px;
@@ -1286,16 +1225,6 @@ footer a:last-child {
   }
 }
 
-/* The typeface sets its spaces tight. */
-body {
-  word-spacing: 0.08em;
-}
-:is(button, input, select) {
-  word-spacing: inherit;
-}
-:is(.cm-editor, textarea, pre, code) {
-  word-spacing: 0;
-}
 .code .bar > svg:first-child {
   margin: 0 3px 0 8px;
 }
@@ -1354,7 +1283,6 @@ kbd span {
   color: var(--ink);
   background: var(--lift);
   border: 1px solid var(--edge);
-  border-radius: 4px;
 }
 
 /* Under a finger: nothing zooms, bounces or gets selected by mistake, and
@@ -1385,7 +1313,7 @@ a {
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
-  input:not([type="range"]):not([type="checkbox"]),
+  input:not([type="range"], [type="checkbox"], .tempo input),
   .cm-editor .cm-content {
     font-size: 16px;
   }
@@ -1393,11 +1321,8 @@ a {
     min-height: 30px;
   }
   input[type="range"]::-webkit-slider-thumb {
-    width: 20px;
-    height: 20px;
-  }
-  .workspaces button {
-    padding-block: 10px;
+    width: 16px;
+    height: 28px;
   }
   .controls button {
     width: 34px;
@@ -1422,16 +1347,22 @@ a {
     height: 19px;
   }
   .performing .controls input::-webkit-slider-thumb {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 32px;
   }
 }
 /* An upright tablet: the pictures say enough. */
 @media (max-width: 900px) {
   header > button,
+  header > .liblink,
   header .bordered {
     font-size: 0;
     gap: 0;
+    padding: 0 9px;
+  }
+  .brand {
+    font-size: 18px;
+    gap: 9px;
   }
   header .divider,
   header .bordered svg:last-child {

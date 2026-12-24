@@ -102,10 +102,8 @@
     max-height: min(520px, calc(100% - 24px));
     display: flex;
     flex-direction: column;
-    background: var(--raised);
-    border: 1px solid var(--edge);
-    border-radius: 4px;
-    box-shadow: 0 24px 70px #000b;
+    background: var(--panel);
+    border: 2px solid var(--ink);
     font: 12px var(--ui);
     outline: none;
   }
@@ -122,7 +120,7 @@
     background: none;
     outline: none;
     font: 13px var(--ui);
-    color: #fff;
+    color: var(--ink);
   }
   .list {
     overflow: auto;
@@ -146,16 +144,15 @@
     justify-content: start;
     justify-items: start;
     padding: 8px;
-    border-radius: calc(var(--nook) - 2px);
     white-space: normal;
     text-align: left;
     transition: none;
   }
   button.at {
-    background: var(--tint);
+    background: var(--rail);
   }
   strong {
-    font: 500 13px var(--ui);
+    font: 750 15px var(--display);
   }
   span {
     grid-column: 2;

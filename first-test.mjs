@@ -62,11 +62,11 @@ async function glide() {
     at = async () => +(await field.getAttribute("aria-valuenow"));
   const drag = async (from, to) => {
     const q = await field.boundingBox(),
-      w = q.width - 56,
+      w = q.width - 40,
       y = q.y + 40;
-    await page.mouse.move(q.x + 28 + w * from, y);
+    await page.mouse.move(q.x + 20 + w * from, y);
     await page.mouse.down();
-    await page.mouse.move(q.x + 28 + w * to, y, { steps: 15 });
+    await page.mouse.move(q.x + 20 + w * to, y, { steps: 15 });
     await page.waitForTimeout(500);
     await page.mouse.up();
     await page.waitForTimeout(150);

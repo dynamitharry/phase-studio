@@ -1,12 +1,12 @@
 import { Pattern } from "@strudel/web";
 import type { Project } from "./projects";
 export const colors = [
-  "#b39aff",
-  "#56dbcc",
-  "#ff9678",
-  "#75afff",
-  "#ed8bcc",
-  "#ebce76",
+  "#a88cff",
+  "#2fe0b5",
+  "#ff6f47",
+  "#57a0ff",
+  "#ff70c0",
+  "#f7d02f",
 ];
 export type Track = { id: string; name: string; color: string; orbit: number };
 export let tracks: Track[] = [];

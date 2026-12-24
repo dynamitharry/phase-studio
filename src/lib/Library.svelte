@@ -251,26 +251,23 @@
   aside {
     position: fixed;
     z-index: 7;
-    right: 14px;
-    top: 10px;
-    bottom: 12px;
+    right: 0;
+    top: 0;
+    bottom: 0;
     width: min(470px, 49vw);
     display: flex;
     flex-direction: column;
     gap: 12px;
-    background: var(--surface);
-    border: 1px solid var(--edge);
-    border-radius: 12px;
+    background: var(--panel);
+    border-left: 2px solid var(--ink);
     padding: 14px;
-    box-shadow: 0 12px 60px #0009;
   }
   label {
     display: flex;
     align-items: center;
     gap: 9px;
     padding: 10px 12px;
-    background: var(--panel);
-    border-radius: 6px;
+    background: var(--lift);
     color: var(--sub);
   }
   input {
@@ -308,11 +305,14 @@
     margin-left: auto;
     max-width: 48%;
   }
-  button.chosen,
+  button.chosen {
+    background: var(--ink);
+    color: var(--bg);
+  }
   .preview,
   .more {
-    background: var(--tint);
-    color: var(--accent);
+    background: var(--lift);
+    color: var(--ink);
   }
   select {
     font: 11px var(--ui);
@@ -332,7 +332,6 @@
     background: var(--panel);
     color: #b9e8d3;
     padding: 10px;
-    border-radius: 6px;
     font: 12px/1.5 var(--mono);
     margin-top: 8px;
   }

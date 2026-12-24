@@ -10,7 +10,13 @@ import {
 mkdirSync("static", { recursive: true });
 copyFileSync("LICENSE", "static/LICENSE.txt");
 copyFileSync("src/lib/fluid-license.txt","static/fluid-license.txt");
-copyFileSync("node_modules/@fontsource-variable/spline-sans/LICENSE","static/font-license.txt");
+// The licence is the same for every typeface; the first lines name their makers.
+const fontNotice = (name) =>
+  readFileSync(`node_modules/@fontsource-variable/${name}/LICENSE`, "utf8").split("\n")[0];
+writeFileSync(
+  "static/font-license.txt",
+  fontNotice("anybody") + "\n" + readFileSync("node_modules/@fontsource-variable/spline-sans-mono/LICENSE", "utf8"),
+);
 const files = {};
 function collect(path, name = path) {
   if (statSync(path).isDirectory()) {
@@ -39,6 +45,7 @@ for (const f of [
   "live-test.mjs",
   "patch-test.mjs",
   "drift-test.mjs",
+  "first-test.mjs",
   "static/favicon.svg",
 ])
   collect(f);

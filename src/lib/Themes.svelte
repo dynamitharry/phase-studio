@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   let { open, toggle }: { open: boolean; toggle: () => void } = $props();
   const themes = [
-    ["Midnight", "#08090c", "#0a0b10", "#262730", "#b69aff"],
+    ["Midnight", "#050506", "#0a0a0c", "#2b2b30", "#a88cff"],
     ["Lagoon", "#041416", "#092124", "#234447", "#54e2c2"],
     ["Ember", "#180f0d", "#241815", "#49322b", "#ffb175"],
     ["Glacier", "#071121", "#101e34", "#2a415f", "#84cbff"],
@@ -95,10 +95,5 @@
   span {
     width: 24px;
     height: 16px;
-    border: 1px solid #ffffff36;
-    border-radius: 4px;
-  }
-  button[aria-pressed="true"] {
-    color: var(--accent);
   }
 </style>

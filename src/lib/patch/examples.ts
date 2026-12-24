@@ -1,10 +1,10 @@
-import { MIXER, blank, connected, copy, find, tidy, uid, type Patch, type Section, type Values } from "./graph";
+import { MIXER, blank, connected, copy, find, tidy, uid, type Node, type Patch, type Section, type Values } from "./graph";
 import { modules } from "./modules";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
   key: [string, string],
-  nodes: Record<string, [type: string, values?: Values, name?: string]>,
+  nodes: Record<string, [type: string, values?: Values, name?: string, more?: Pick<Node, "turns" | "looks">]>,
   cables: string[],
   sections: Section[] = [{ name: "A", length: 4 }],
   channels: Record<string, { level?: number; rests?: number[] }> = {},
@@ -13,7 +13,7 @@ export function build(
   p.key = { root: key[0], mode: key[1] };
   p.sections = sections;
   const ids: Record<string, string> = { mixer: MIXER };
-  for (const [name, [type, values, label]] of Object.entries(nodes)) {
+  for (const [name, [type, values, label, extra]] of Object.entries(nodes)) {
     ids[name] = uid();
     p.nodes.push({
       id: ids[name],
@@ -22,6 +22,7 @@ export function build(
       y: 0,
       values: { ...copy(modules[type].defaults), ...values },
       ...(label ? { name: label } : {}),
+      ...extra,
     });
   }
   // "a > b > mixer" follows the main sockets. "lfo > filter.cutoff" names one.
@@ -41,6 +42,7 @@ export function build(
 }
 const o = 0;
 export type Example = { name: string; blurb: string; bpm: number; make: () => Patch };
+const off = (n: number) => Array(n).fill(0);
 export const examples: Example[] = [
   {
     name: "First Light",
@@ -114,6 +116,81 @@ export const examples: Example[] = [
           { name: "Full", length: 16 },
         ],
         { dirt: { rests: [0], level: 0.7 }, room: { rests: [0, 1], level: 0.7 } },
+      ),
+  },
+  {
+    name: "Undertow",
+    blurb: "One kick that pushes the bass, the chords and the picture",
+    bpm: 126,
+    make: () =>
+      build(
+        ["F", "minor"],
+        {
+          four: ["euclid", { pulses: 4, steps: 16 }, "Four"],
+          kick: ["drum", { voice: "kick", length: 0.9, level: 0.9 }],
+          offbeat: ["euclid", { pulses: 2, steps: 8, turn: 2 }, "Backbeat"],
+          clap: ["drum", { voice: "clap", level: 0.55 }],
+          eleven: ["euclid", { pulses: 11, steps: 16, turn: 3 }, "Eleven"],
+          hat: ["drum", { voice: "hat", level: 0.32 }],
+          five: ["euclid", { pulses: 5, steps: 16, turn: 6 }, "Five"],
+          tom: ["drum", { voice: "tom", tune: 5, level: 0.4 }],
+          line: ["steps", {
+            length: 16,
+            notes: [0, 0, null, 0, 0, null, 3, 0, 0, 0, null, 0, 4, 0, 2, null],
+            holds: [0, 1, ...off(5), 1, ...off(5), 1, 0, 0],
+            force: [1, 1, 1, 0.5, 0.8, 1, 1, 1, 1, 0.5, 1, 0.6, 1, 1, 0.8, 1],
+          }],
+          bass: ["synth", { wave: "sawtooth", octave: 1, attack: 0.005, decay: 0.2, sustain: 0.5, release: 0.06, level: 0.6 }, "Bass"],
+          open: ["filter", { cutoff: 420, bite: 9, snap: 1 }, undefined, { turns: { cutoff: [[-0.12, -0.12], [-0.12, 0.3], [0.12, 0.12], [0.12, -0.2]] } }],
+          press: ["pump", { push: 0.85, back: 0.24 }],
+          chords: ["chords", { chords: [0, 5, 3, 4, ...off(4)], count: 4, voices: 4, bars: 2 }],
+          pad: ["synth", { wave: "supersaw", octave: 3, attack: 0.25, decay: 0.4, sustain: 0.7, release: 0.8, level: 0.22 }, "Water"],
+          wide: ["chorus", { drift: 0.15, rate: 0.5, amount: 0.7 }],
+          soft: ["filter", { cutoff: 1500, bite: 1 }, undefined, { turns: { cutoff: [[-0.1, -0.1], [-0.1, 0.18], [0, 0], [0, -0.2]] } }],
+          breathe: ["pump", { push: 0.95, back: 0.38 }],
+          path: ["wander", { notes: 8, reach: 9, loop: 4, seed: 117 }],
+          keep: ["chance", { keep: 0.5, seed: 4 }],
+          glass: ["synth", { wave: "sine", octave: 5, fm: 1.2, attack: 0.003, decay: 0.25, sustain: 0, release: 0.3, level: 0.26 }, "Glass"],
+          slide: ["bend", { from: -2, time: 0.06 }],
+          echo: ["delay", { time: 3 / 16, repeats: 0.6, amount: 0.3 }, undefined, { turns: { amount: [[0, 0], [0, 0.45], [0, 0], [0.2, 0.4]] } }],
+          sway: ["lfo", { shape: "sine", bars: 16, low: 0, high: 0.35 }, "Tide"],
+          picture: ["screen", {}, undefined, {
+            turns: { near: [[0, 0], [0, 0.35], [0, 0], [0, 0.1]] },
+            looks: ["Aurora", "Singularity", "Rhizome", "Aurora"],
+          }],
+        },
+        [
+          "four > kick.rhythm",
+          "kick > mixer",
+          "line > bass > open > press > mixer",
+          "kick > press.key",
+          "chords > pad > wide > soft > breathe > mixer",
+          "kick > breathe.key",
+          "path > keep > glass > slide > echo > mixer",
+          "offbeat > clap.rhythm",
+          "clap > mixer",
+          "eleven > hat.rhythm",
+          "hat > mixer",
+          "five > tom.rhythm",
+          "tom > mixer",
+          "kick > picture.flash",
+          "sway > picture.hue",
+        ],
+        [
+          { name: "Shore", length: 8 },
+          { name: "Swell", length: 8 },
+          { name: "Under", length: 16 },
+          { name: "Ebb", length: 8 },
+        ],
+        {
+          kick: { level: 0.85, rests: [0] },
+          press: { level: 0.75, rests: [0] },
+          breathe: { level: 0.8 },
+          echo: { level: 0.7 },
+          clap: { level: 0.7, rests: [0, 1] },
+          hat: { level: 0.7, rests: [0] },
+          tom: { level: 0.7, rests: [0, 1, 3] },
+        },
       ),
   },
   {

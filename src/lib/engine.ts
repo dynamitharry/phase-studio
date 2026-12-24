@@ -18,6 +18,21 @@ export function reset() {
 }
 export let output: any;
 export let repl: any;
+const faders = new WeakMap<object, GainNode>();
+/** The volume of one orbit. It has a node of its own, since Strudel moves the
+ *  orbit's own gain when something ducks it. */
+export function fader(orbit: number): GainNode {
+  const o = output.getOrbit(orbit, [0, 1]);
+  let node = faders.get(o);
+  if (!node) {
+    node = new GainNode(ctx, { channelCount: 2, channelCountMode: "explicit" });
+    o.output.disconnect();
+    o.output.connect(node);
+    output.output.connectToDestination(node, [0, 1]);
+    faders.set(o, node);
+  }
+  return node;
+}
 let voices: Promise<unknown> | undefined;
 /** Some synths and effects are loaded apart. The first note waits for them. */
 export const tuned = () =>

@@ -14,9 +14,17 @@ export type Node = {
   off?: boolean;
   lock?: boolean;
   fold?: boolean;
+  /** Values that Mutate leaves alone. "*" is whatever is drawn on the face. */
+  pins?: string[];
+  /** How far a value has moved from its setting at the start and the end of
+   *  each section, as a part of its whole range. */
+  turns?: Record<string, Turn[]>;
+  /** The picture of each section, for the module that shows one. */
+  looks?: string[];
   /** Stands in for a closed instrument while the layout is worked out. */
   box?: { w: number; h: number };
 };
+export type Turn = [start: number, end: number];
 export type Knob = { node: string; key: string };
 /** Several modules played as one. Only a way to see and touch them: the cables
  *  and the code are the same whether it is open or closed. */
@@ -149,7 +157,72 @@ export function heard(p: Patch, section?: number): Set<string> {
     if (!m.mute && (!solo || m.solo) && !(section !== undefined && p.sections.length > 1 && m.rests.includes(section)))
       visit(c.from);
   }
+  // A picture sees what is heard, and signals that were made for it alone.
+  const screen = pictured(p);
+  if (screen && !screen.off) {
+    found.add(screen.id);
+    for (const c of inputs(p, screen.id))
+      if (modules[find(p, c.from)!.type].out === "mod" || !reaches(p, c.from, MIXER)) visit(c.from);
+  }
   return found;
+}
+
+/** The module that steers the picture. The first one has it. */
+export const pictured = (p: Patch) => p.nodes.find((n) => n.type === "screen" && !n.off) ?? p.nodes.find((n) => n.type === "screen");
+
+// --- sections -------------------------------------------------------------
+/** Where a value sits between its ends, 0 to 1, and back again. */
+export const place = (a: Param, v: number) =>
+  a.log ? Math.log(v / a.min!) / Math.log(a.max! / a.min!) : (v - a.min!) / (a.max! - a.min!);
+export const placed = (a: Param, u: number) => {
+  const t = Math.max(0, Math.min(1, u));
+  return a.log ? a.min! * (a.max! / a.min!) ** t : a.min! + t * (a.max! - a.min!);
+};
+export const turnable = (a: Param) => !!a.mod && !a.options;
+export const turnsOf = (p: Patch, n: Node, key: string): Turn[] | undefined => {
+  const list = p.sections.length > 1 ? n.turns?.[key] : undefined;
+  return list && p.sections.map((_, i) => list[i] ?? [0, 0]);
+};
+/** A value where the song is now, moved by its section. */
+export function turned(p: Patch, n: Node, a: Param, song: number): number {
+  const list = turnsOf(p, n, a.key);
+  if (!list) return n.values[a.key];
+  const at = placeIn(p.sections, song),
+    [from, to] = list[at.index],
+    t = (at.at - at.start) / p.sections[at.index].length;
+  // As the code does it: along the line between the two ends as they are heard.
+  const u = (off: number) => Math.max(0, Math.min(1, place(a, n.values[a.key]) + off));
+  return placed(a, u(from) + (u(to) - u(from)) * t);
+}
+/** The song form has changed. Everything that belongs to a section follows. */
+export function reformed(p: Patch, sections: Section[], moved?: (index: number) => number | undefined): Patch {
+  if (!moved) return { ...p, sections };
+  const follow = <T>(list: T[]) => {
+    const next: T[] = [];
+    list.forEach((v, i) => {
+      const k = moved(i);
+      if (k !== undefined) next[k] = v;
+    });
+    return next;
+  };
+  return {
+    ...p,
+    sections,
+    channels: Object.fromEntries(Object.entries(p.channels).map(([id, c]) => [id, { ...c, rests: c.rests.map(moved).filter((k) => k !== undefined) }])),
+    nodes: p.nodes.map((n) => ({
+      ...n,
+      ...(n.turns ? { turns: Object.fromEntries(Object.entries(n.turns).map(([k, list]) => [k, follow(list)])) } : {}),
+      ...(n.looks ? { looks: follow(n.looks) } : {}),
+    })),
+  };
+}
+/** What Mutate made of a module, with the pinned values put back. */
+export function pinned(n: Node, next: Values): Values {
+  if (!n.pins?.length) return next;
+  const known = modules[n.type].params.map((a) => a.key);
+  return Object.fromEntries(
+    Object.entries(next).map(([k, v]) => [k, n.pins!.includes(known.includes(k) ? k : "*") ? n.values[k] : v]),
+  );
 }
 
 // --- instruments ----------------------------------------------------------
@@ -483,6 +556,7 @@ export function cleaned(raw: any): Patch | undefined {
       ...(n.off ? { off: true } : {}),
       ...(n.lock ? { lock: true } : {}),
       ...(n.fold ? { fold: true } : {}),
+      ...extras(n),
     }));
   p.nodes = p.nodes.filter(
     (n, i) =>
@@ -534,6 +608,24 @@ export function instruments(p: Patch, raw: any): Group[] {
     });
   }
   return list;
+}
+function extras(raw: any): Partial<Node> {
+  const params = modules[raw.type].params,
+    out: Partial<Node> = {};
+  if (Array.isArray(raw.pins)) {
+    const pins = raw.pins.filter((k: any) => k === "*" || params.some((a) => a.key === k));
+    if (pins.length) out.pins = pins;
+  }
+  const turns: Record<string, Turn[]> = {};
+  const off = (v: any) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
+  for (const a of params) {
+    const list = turnable(a) && raw.turns && Object.hasOwn(raw.turns, a.key) ? raw.turns[a.key] : undefined;
+    if (Array.isArray(list)) turns[a.key] = list.slice(0, 16).map((t: any): Turn => [off(t?.[0]), off(t?.[1])]);
+  }
+  if (Object.keys(turns).length) out.turns = turns;
+  if (raw.type === "screen" && Array.isArray(raw.looks))
+    out.looks = Array.from(raw.looks.slice(0, 16), (s: any) => (typeof s === "string" ? s.slice(0, 40) : ""));
+  return out;
 }
 function restored(type: string, raw: any): Values {
   const base = copy(modules[type].defaults),

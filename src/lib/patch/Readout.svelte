@@ -4,6 +4,8 @@
     param,
     value,
     moved,
+    turned = false,
+    pinned = false,
     begin,
     change,
     end,
@@ -13,6 +15,10 @@
     value: any;
     /** A cable has taken over this value. */
     moved: boolean;
+    /** The sections move it, around the value shown. */
+    turned?: boolean;
+    /** Mutate leaves it alone. */
+    pinned?: boolean;
     begin: () => void;
     change: (v: any) => void;
     end: () => void;
@@ -46,7 +52,7 @@
 </script>
 
 <div
-  class={["readout", { moved }]}
+  class={["readout", { moved, turned, pinned }]}
   role="slider"
   tabindex="0"
   aria-label={param.label}
@@ -54,7 +60,7 @@
   aria-valuemax={list ? list.length - 1 : param.max}
   aria-valuenow={list ? index : value}
   aria-valuetext={shown(param, value)}
-  title={moved ? param.label + " · moved by a cable" : param.label + " · drag, or double-click to reset"}
+  title={moved ? param.label + " · moved by a cable" : turned ? param.label + " · changes with the sections" : param.label + " · drag, or double-click to reset"}
   onpointerdown={(e) => {
     if (e.button) return;
     e.stopPropagation();
@@ -109,7 +115,7 @@
     flex: 1 1 0;
     min-width: 0;
     height: 100%;
-    padding: 7px 4px 0;
+    padding: 7px 2px 0;
     text-align: center;
     cursor: ew-resize;
     touch-action: none;
@@ -155,6 +161,21 @@
     font: 500 20px/1 var(--mono);
     white-space: nowrap;
     pointer-events: none;
+  }
+  .turned i {
+    background: repeating-linear-gradient(90deg, var(--hue) 0 4px, transparent 4px 7px);
+  }
+  .turned b {
+    color: var(--hue);
+  }
+  .pinned small::before {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 3px;
+    vertical-align: 1px;
+    background: var(--ink);
   }
   .moved b {
     color: #2fe0b5;

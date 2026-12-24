@@ -299,6 +299,135 @@ async function instrument() {
   await page.context().close();
   return "instrument";
 }
+// Drums any rhythm can play, sections that move values, and Mutate held back.
+async function moving() {
+  const t = await open(),
+    { page } = t;
+  await page.locator(".gallery button", { hasText: "Undertow" }).click();
+  await t.module("mixer").waitFor();
+  await page.locator(".tools button", { hasText: "Code" }).click();
+  const first = await t.code();
+  assert.match(first, /\.struct\("x\(4,16\)"\)/);
+  assert.match(first, /"0 _ ~ 0 0/, "steps can be held");
+  assert.match(first, /\.velocity\("1 1 1 0\.5/, "and struck with different force");
+  assert.match(first, /\.lpf\(arrange\(\[8, "\d+"\], \[8, saw\.rangex\(/);
+  assert.match(first, /\.duckorbit\(2\)/);
+  assert.doesNotMatch(first, /flash|Aurora/, "the picture is no part of the sound");
+  await page.getByTitle("See everything").click();
+  await t.wait(400);
+  // The sheet: hold one value, and take one section somewhere else.
+  await t.module("filter").locator(".title").click();
+  await page.getByTitle("Each value, section by section").click();
+  const sheet = page.locator(".values-sheet");
+  await sheet.getByLabel("Keep bite when mutating").click();
+  const part = sheet.getByLabel("tone in Under");
+  const from = await t.at(part);
+  await t.drag(from, { x: from.x, y: from.y - 12 });
+  const second = await t.code();
+  assert.notEqual(second, first);
+  await part.press("Backspace");
+  assert.match(await t.code(), /\[16, "420"\]/, "a section goes back to the value itself");
+  await sheet.getByTitle("Done").click();
+  for (let i = 0; i < 3; i++) await page.getByTitle("Mutate", { exact: true }).click();
+  assert.match(await t.code(), /\.lpq\(9\)/, "a held value stays");
+  // It is all still there after a reload.
+  const kept = await t.code();
+  await t.wait(1200);
+  await page.reload();
+  await page.locator(".lane").nth(3).waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  if (!(await page.locator(".drawer pre").count())) await page.locator(".tools button", { hasText: "Code" }).click();
+  assert.equal(await t.code(), kept);
+  await page.context().close();
+  return "moving";
+}
+
+// A pump presses the channel down and leaves its volume alone.
+async function pump() {
+  const t = await open(),
+    { page } = t;
+  await page.locator(".gallery button", { hasText: "Undertow" }).click();
+  await t.module("mixer").waitFor();
+  await page.getByTitle("Play", { exact: true }).click();
+  await t.module("mixer").getByTitle(/^Go to Under/).click();
+  // Only the chords, which hold on: what moves the level now is the kick.
+  await t.module("mixer").getByLabel("Solo Water").click();
+  // A chord that began before the change is not begun again, so wait for the next.
+  await t.wait(6000);
+  const measure = async () => {
+    const list = [];
+    for (let i = 0; i < 60; i++) {
+      list.push(await t.level());
+      await t.wait(40);
+    }
+    list.sort((a, b) => a - b);
+    return { low: list[6], high: list[54] };
+  };
+  const pressed = await measure();
+  console.log("   pumped", pressed.low, "to", pressed.high, "dB");
+  assert.ok(pressed.high > -45, "the chords are heard: " + pressed.high);
+  assert.ok(pressed.high - pressed.low > 5, "and pushed down");
+  await page.context().close();
+  return "pump";
+}
+
+// The picture follows the patch, and a file can be played.
+async function pictures() {
+  const t = await open(),
+    { page } = t;
+  await page.locator(".gallery button", { hasText: "Undertow" }).click();
+  await t.module("screen").waitFor();
+  await page.getByTitle("Play", { exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('[aria-label="Visualization"]').value === "Aurora");
+  await t.module("mixer").getByTitle(/^Go to Under/).click();
+  await page.waitForFunction(() => document.querySelector('[aria-label="Visualization"]').value === "Rhizome");
+  await page.getByTitle("Stop", { exact: true }).click();
+  // Half a second of a tone, dropped on the stage.
+  const rate = 22050,
+    n = rate / 2,
+    wav = Buffer.alloc(44 + n * 2);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + n * 2, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) wav.writeInt16LE(Math.sin((i / rate) * 440 * 6.283) * 20000, 44 + i * 2);
+  await page.evaluate(
+    ([data]) => {
+      const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], "Min Röst 1.wav", { type: "audio/wav" }),
+        dt = new DataTransfer();
+      dt.items.add(file);
+      const stage = document.querySelector("[data-module]").closest(".stage"),
+        r = stage.getBoundingClientRect();
+      stage.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 80, clientY: r.top + 80 }));
+    },
+    [wav.toString("base64")],
+  );
+  await t.module("own").waitFor();
+  await page.locator(".tools button", { hasText: "Code" }).click();
+  assert.match(await t.code(), /s\("own_min_rost_1"\)/);
+  await t.module("mixer").getByLabel("Solo min rost 1").click();
+  await page.getByTitle("Play", { exact: true }).click();
+  assert.ok((await t.loudest(4000)) > -40, "the file is heard");
+  // The file is still in the browser after a reload.
+  await t.wait(1200);
+  await page.reload();
+  await page.locator(".lane").first().waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  await t.module("own").waitFor();
+  await page.getByTitle("Play", { exact: true }).click();
+  assert.ok((await t.loudest(4000)) > -40, "and heard again after a reload");
+  await page.context().close();
+  return "pictures";
+}
+
 // Drawing must not ask Strudel the same thing over and over.
 async function smooth() {
   const t = await open(),
@@ -326,8 +455,14 @@ async function smooth() {
 }
 
 try {
-  for (const name of await Promise.all([flow(), song(), knobs(), instrument()])) console.log("ok", name);
-  console.log("ok", await smooth());
+  // Name one or more to run only those.
+  const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+  const run = async (list) => {
+    for (const name of await Promise.all(list.filter((f) => !only.length || only.includes(f.name)).map((f) => f()))) console.log("ok", name);
+  };
+  await run([flow, song, knobs, instrument]);
+  await run([moving, pump, pictures]);
+  await run([smooth]);
   assert.deepEqual(failures, []);
 } finally {
   await b.close();

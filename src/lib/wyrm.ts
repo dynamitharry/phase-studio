@@ -96,7 +96,7 @@ function live(dt: number, flow: number, swell: number, w: number, h: number) {
   // Every eighth cycle it roars, and lightning answers.
   const turn = ((now % 8) + 8) % 8,
     great = playing && turn > 5.95 && turn < 7.75 ? 1 : 0;
-  for (const at of [6, 6.75, 7.25])
+  for (const at of [6, 6.75, 7.25]) {
     if (playing && dt > 0 && turnWas < at && turn >= at && turn - turnWas < 0.3) {
       strike = 0;
       const r = Math.floor(now * 4);
@@ -113,6 +113,7 @@ function live(dt: number, flow: number, swell: number, w: number, h: number) {
         y -= branch ? 0.1 : 0.12 + 0.1 * chance(r + i * 5);
       }
     }
+  }
   turnWas = turn;
   const light = Math.exp(-strike * 3.2) * (0.75 + 0.25 * Math.cos(strike * 26)) * smooth(0, 0.05, strike);
   for (let i = 0; i < 16; i++) bolt[i * 4 + 3] = light;

@@ -65,6 +65,7 @@
   import type { Track } from "$lib/tracks";
   import BrowserPanel from "$lib/Library.svelte";
   import { cancelPreview, registerLibrary } from "$lib/library";
+  import { restoreOwn } from "$lib/own.svelte";
   import Rack from "$lib/Rack.svelte";
   import { record } from "$lib/recorder";
   import Intro from "$lib/Intro.svelte";
@@ -80,7 +81,7 @@
   import { code2hash } from "@strudel/web";
   import { midi, disconnect } from "$lib/midi.svelte";
   import type { Scene } from "$lib/projects";
-  import { output } from "$lib/engine";
+  import { fader } from "$lib/engine";
   import { startCompletion } from "@codemirror/autocomplete";
   import { Circle } from "lucide-svelte";
   let view = $state("Code"),
@@ -372,7 +373,7 @@
         const solo = result.tracks.some((t) => next.mix[t.id].solo);
         for (const t of result.tracks) {
           const m = next.mix[t.id];
-          output.getOrbit(t.orbit, [0, 1]).output.gain.value =
+          fader(t.orbit).gain.value =
             m.mute || (solo && !m.solo) ? 0 : m.volume / 100;
         }
         repl.scheduler.pattern = stage(pattern, result.pattern, at);
@@ -462,6 +463,16 @@
     shown=0;
     upNext="";
     try{localStorage.setItem("phase-visual",name)}catch{}
+  }
+  // A patch may ask for a picture, in time with its sections.
+  const pictures=visualModes.filter(cinematic);
+  $effect(()=>{
+    if(p.patch?.nodes.some(n=>n.type==="screen"))patchOpen=true;
+  });
+  function picture(name:string){
+    if(name===analyzer || !pictures.includes(name))return;
+    dissolve();
+    chooseVisual(name);
   }
   let expanded = $state(false),
     analyzer = $state("ASCII");
@@ -794,6 +805,7 @@
     (async () => {
       await init(message);
       await registerLibrary();
+      await restoreOwn().catch(message);
       connect([]);
       try {
         db = await restore();
@@ -1194,6 +1206,8 @@
       jump={(part, loop) => navigate(part, loop)}
       open={add}
       leave={() => show("Code")}
+      {pictures}
+      {picture}
       exported={() => ({ code: portable(), save: () => download(false, ".strudel"), link: strudelLink })}
     />
   {/if}

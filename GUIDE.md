@@ -195,8 +195,16 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 * The **Mixer** has level, mute and solo for each channel, and sections that decide which channels play where. Click a section to go there on the next bar.
 * A **Macro** also appears as a knob in Live and can be mapped to MIDI.
 * **Code** is a module for your own Strudel. Code that does not run is refused, and the music goes on.
+* **Drum** is one drum that any rhythm can play. Tap it to change which.
+* **Steps** has a lane along the bottom. Drag there for how hard a step lands, and tap to hold the note before it.
+* **Pump** presses a channel down each time something else strikes, usually the kick. It presses the whole channel, wherever in the chain it stands. The fader in the mixer is not affected.
+* **Chorus**, **Phaser**, **Tremolo** and **Bend** colour and move a voice. Bend slides into each note from a fixed distance. It does not glide from one note to the next, since Strudel has no such glide.
+* **Sample** plays a sound of your own. Choose a file in the module or drop it on the canvas, up to 25 MB. The files stay in this browser and are not part of an exported project or of the code. Where a file is missing, the module says so.
+* **Picture** steers the visuals. A cable into **flash** strikes on every hit, and colour, closeness, speed, force and light can be moved like any other value. A patch has one Picture, and it chooses among the painted scenes. It is not part of the code.
 * Selected modules can be saved as a building block and used in other patches.
 * Select two or more modules and press **Instrument** (or G) to play them as one. Choose under **Knobs** which values stay on the outside. **Open**, or a double-click on the title, shows the modules again. The code is the same either way. Save an instrument as a building block to use it in every patch.
+
+**Values**, above a selected module, shows every value in it. When the song has more than one section, each value can go its own way through them: drag the middle of a section to move it, or one end to let it rise or fall. Turning the knob afterwards moves the whole journey. A value with a cable follows the cable instead. The lock beside a value keeps it from **Mutate**. The Picture can also have a scene of its own for each section.
 
 | Key | Action |
 | :--- | :--- |
@@ -214,7 +222,7 @@ On a touch screen, pinch to zoom, drag the background to move and hold on it to 
 
 If you edit the code of a patch by hand, Phase plays your code and asks whether to stay with it or go back to the patch. Edited code cannot be turned back into modules.
 
-The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit.
+The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. `Sheet.svelte` is the Values panel, and `own.svelte.ts` keeps your own sounds. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit. Name one or more parts, such as `pump`, to run only those.
 
 Recordings are fetched from jsDelivr instead of GitHub, because Chrome refuses GitHub's reply for files with a comma in their name, such as the piano.
 

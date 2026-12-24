@@ -2,7 +2,8 @@
 // its settings and the events that really pass, and answers to touch.
 import { getSampleBuffer, soundMap } from "@strudel/web";
 import { midi, modes, pitchName, roots, type Key, type Values } from "./graph";
-import { drumRows, instrumentNames, fraction, hertz, modules } from "./modules";
+import { drumRows, instrumentNames, fraction, hertz, hits as drumHits, modules, tied } from "./modules";
+import { shownOn } from "$lib/cinema";
 import type { Ev } from "./live";
 
 export type Pen = {
@@ -93,7 +94,7 @@ const euclid: Face = {
       const a = (i / v.steps) * TAU - Math.PI / 2;
       return [x + Math.cos(a) * k, y + Math.sin(a) * k];
     };
-    const hits = p.cycle(0).map((e) => Math.round((e.s % 1) * v.steps));
+    const hits = p.cycle(Math.max(0, Math.floor(p.song))).map((e) => Math.round((e.s % 1) * v.steps));
     p.c.beginPath();
     p.c.arc(x, y, r, 0, TAU);
     stroke(p, p.line);
@@ -123,7 +124,7 @@ const euclid: Face = {
         dot(p, a, b, 5 + 2 * g, g > 0.4 ? p.ink : p.accent);
       } else dot(p, a, b, 2, p.dim, 0.8);
     }
-    text(p, String(Math.min(v.pulses, v.steps)), x, y - 5, 26, p.ink, "center");
+    text(p, String(Math.min(Math.round(p.at("pulses")), v.steps)), x, y - 5, 26, p.ink, "center");
     text(p, "of " + v.steps, x, y + 16, 10, p.dim, "center");
   },
   grab(v, t) {
@@ -195,10 +196,13 @@ const drums: Face = {
   },
 };
 
-const TOP = 12;
+const TOP = 12,
+  LANE = 32;
 const steps: Face = {
   draw(p) {
-    const { w, h, v, key } = p,
+    const { w, v, key } = p,
+      h = p.h - LANE,
+      held = tied(v),
       cw = (w - 20) / v.length,
       rh = (h - 24) / TOP,
       size = modes[key.mode].length;
@@ -213,9 +217,22 @@ const steps: Face = {
     }
     const line: number[][] = [];
     for (let i = 0; i < v.length; i++) {
-      const d = v.notes[i],
+      let from = i;
+      while (held[from]) from--;
+      const d = v.notes[from],
         x = 10 + i * cw;
       if (i % 4 === 0) bar(p, x, 6, 1, h - 16, p.line, 0.6);
+      // How hard a step lands, or a line that carries the note before it on.
+      const f = v.force[i];
+      bar(p, x + 1, h + 2, cw - 2, LANE - 8, p.ink, 0.035);
+      if (held[i]) bar(p, x, h + LANE - 8, cw - 2, 2, p.accent);
+      else bar(p, x + 1, h + LANE - 6 - (LANE - 8) * f, cw - 2, (LANE - 8) * f, p.accent, d === null ? 0.12 : 0.3 + 0.35 * f);
+      if (held[i]) {
+        const y = h - 14 - d * rh,
+          g = (heard.get(from) ?? 0) * 0.8;
+        bar(p, x - 4, y - 3, cw, 6, g > 0.4 ? p.ink : p.accent);
+        continue;
+      }
       if (d === null) {
         bar(p, x + cw / 2 - 2, h - 8, 4, 1, p.dim, 0.8);
         continue;
@@ -231,14 +248,28 @@ const steps: Face = {
     path(p, line);
     stroke(p, p.accent, 1, 0.25);
     const f = phase(p, v.bars);
-    if (f >= 0) bar(p, 10 + f * (w - 20), 4, 1, h - 10, p.ink, 0.6);
+    if (f >= 0) bar(p, 10 + f * (w - 20), 4, 1, p.h - 10, p.ink, 0.6);
   },
   grab(v, t) {
     const at = (q: Touch) => ({
       i: clamp(Math.floor(((q.x - 10) / (q.w - 20)) * v.length), 0, v.length - 1),
-      d: clamp(Math.round((q.h - 14 - q.y) / ((q.h - 24) / TOP)), 0, TOP),
+      d: clamp(Math.round((q.h - LANE - 14 - q.y) / ((q.h - LANE - 24) / TOP)), 0, TOP),
     });
+    if (t.y > t.h - LANE) {
+      const { i } = at(t),
+        holds = [...v.holds],
+        force = [...v.force];
+      return (q) => {
+        if (q.tap) {
+          holds[i] = holds[i] ? 0 : 1;
+          return { holds: [...holds] };
+        }
+        force[at(q).i] = clamp(Math.round(((q.h - 6 - q.y) / (LANE - 8)) * 20) / 20, 0.1, 1);
+        return { force: [...force] };
+      };
+    }
     const notes = [...v.notes],
+      holds = [...v.holds],
       first = at(t),
       had = notes[first.i] === first.d;
     return (q) => {
@@ -247,8 +278,9 @@ const steps: Face = {
       } else {
         const { i, d } = at(q);
         notes[i] = d;
+        holds[i] = 0;
       }
-      return { notes: [...notes] };
+      return { notes: [...notes], holds: [...holds] };
     };
   },
 };
@@ -481,7 +513,7 @@ const chance: Face = {
       }
       if (p.now >= 0 && Math.floor(p.song) - first === r) bar(p, 12 + (p.song - first - r) * wide, y - rh / 2 + 2, 1, rh - 4, p.ink, 0.6);
     }
-    const k = (h - 20) * v.keep;
+    const k = (h - 20) * p.at("keep");
     bar(p, w - 18, 10, 6, h - 20, p.ink, 0.07);
     bar(p, w - 18, h - 10 - k, 6, k, p.accent, 0.9);
   },
@@ -580,7 +612,8 @@ const envelope = (v: Values, w: number) => {
 };
 const synth: Face = {
   draw(p) {
-    const { w, h, v } = p,
+    const { w, h } = p,
+      v = { ...p.v, attack: p.at("attack"), release: p.at("release") } as Values,
       split = 84,
       e = envelope(v, w),
       top = split + 16,
@@ -647,7 +680,7 @@ const synth: Face = {
 };
 
 // The recording itself, fetched once per instrument and kept as an outline.
-const outlines = new Map<string, { shape: [number, number][]; seconds: number } | "waiting" | "missing">();
+const outlines = new Map<string, { shape: [number, number][]; seconds: number; whole: number } | "waiting" | "missing">();
 function outline(name: string) {
   const kept = outlines.get(name);
   if (kept) return kept;
@@ -674,7 +707,7 @@ function outline(name: string) {
         top = Math.max(top, high, -low);
         return [low, high];
       });
-      outlines.set(name, { shape: shape.map(([a, b]) => [a / top, b / top]), seconds: end / buffer.sampleRate });
+      outlines.set(name, { shape: shape.map(([a, b]) => [a / top, b / top]), seconds: end / buffer.sampleRate, whole: buffer.duration });
     })
     .catch(() => {
       outlines.set(name, "missing");
@@ -682,13 +715,15 @@ function outline(name: string) {
     });
   return "waiting" as const;
 }
+/** A file has arrived under this name. Look again. */
+export const renewed = (name: string) => outlines.delete(name);
 /** Fetch what an instrument is about to play, so the first bar is not silent. */
 export function warm(v: Values, notes: Ev[]) {
-  const s = instrumentNames[v.sound],
+  const s = instrumentNames[v.sound] ?? v.sound,
     bank = (soundMap as any).get()[s]?.data?.samples;
   if (!bank) return;
   for (const note of new Set(notes.map((e) => e.v?.note)))
-    if (note !== undefined) Promise.resolve((getSampleBuffer as any)({ s, n: 0, note }, bank)).catch(() => {});
+    if (note !== undefined || !instrumentNames[v.sound]) Promise.resolve((getSampleBuffer as any)({ s, n: 0, note }, bank)).catch(() => {});
 }
 const sampler: Face = {
   draw(p) {
@@ -715,6 +750,282 @@ const sampler: Face = {
   },
 };
 
+/** One struck drum: its body rings on the skin, with the stroke beside it. */
+const drum: Face = {
+  draw(p) {
+    const { w, h, v } = p,
+      tune = p.at("tune"),
+      long = p.at("length"),
+      dry = ["snare", "clap", "hat", "shaker"].includes(v.voice),
+      seconds = drumHits[v.voice].length * long;
+    const last = latest(p),
+      ago = last ? (p.now - last.s) / p.cps : 9,
+      g = Math.exp(-ago / Math.max(0.05, seconds * 0.5));
+    const r = Math.min(34, h / 2 - 20) * 2 ** (-tune / 40),
+      x = 58,
+      y = h / 2;
+    for (let i = 3; i > 0; i--) {
+      p.c.beginPath();
+      p.c.arc(x, y, r + (1 - g) * i * 13 + i * 2, 0, TAU);
+      stroke(p, p.accent, 1, last ? g * (0.75 - i * 0.18) : 0);
+    }
+    p.c.beginPath();
+    for (let i = 0; i <= 90; i++) {
+      const a = (i / 90) * TAU,
+        // Noise has a ragged edge. A skin moves in a few even waves.
+        k = dry ? ((Math.sin(i * 127.1) * 43758.5) % 1) * 5 * (0.5 + g * 1.6) : Math.sin(a * 4) * 6 * g * Math.cos(ago * 60);
+      p.c.lineTo(x + Math.cos(a) * (r + k), y + Math.sin(a) * (r + k));
+    }
+    p.c.closePath();
+    fill(p, g > 0.5 ? p.ink : p.accent, 0.12 + 0.8 * g);
+    stroke(p, p.accent, 1.5);
+    const left = 116,
+      span = w - left - 12;
+    bar(p, left, y, span, 1, p.line);
+    const pitch = 2 ** (tune / 12);
+    path(p, Array.from({ length: 160 }, (_, i) => {
+      const t = i / 159,
+        e = Math.exp((-t * 1.1) / Math.max(0.02, seconds)),
+        s = dry ? (Math.sin(i * 91.7 * pitch) * 9341.3) % 1 : Math.sin(TAU * (t * 9 * pitch + (1 - Math.exp(-t * 14)) * 2.2));
+      return [left + t * span, y - s * e * (h / 2 - 16)];
+    }));
+    stroke(p, p.accent, 1.3, 0.55 + 0.45 * g);
+    if (ago < 1.1) bar(p, left + (ago / 1.1) * span, 12, 1, h - 24, p.ink, 0.6);
+    if (!p.cycle(Math.max(0, Math.floor(p.song))).length) text(p, "waiting for a rhythm", w - 12, h - 12, 9, p.ink, "right");
+  },
+  grab(v) {
+    const list = Object.keys(drumHits);
+    return (q) =>
+      q.tap
+        ? { voice: list[(list.indexOf(v.voice) + 1) % list.length] }
+        : { tune: clamp(Math.round(v.tune + q.dx / 9), -12, 12), length: +clamp(v.length * 2 ** (-q.dy / 45), 0.2, 4).toFixed(2) };
+  },
+};
+
+const own: Face = {
+  draw(p) {
+    const { w, h, v } = p,
+      low = h - 34,
+      y = low / 2 + 4;
+    bar(p, 10, y, w - 20, 1, p.line);
+    const o = v.sound ? outline(v.sound) : "missing";
+    if (typeof o === "string") {
+      text(p, o === "waiting" ? "reading the file…" : v.sound ? "this sound is not on this device" : "no sound yet", w / 2, y - 14, 10, p.dim, "center");
+      return;
+    }
+    const unit = (w - 20) / o.shape.length,
+      start = p.at("start");
+    const heads = p.out
+      .filter((e) => p.now >= e.s)
+      .map((e) => ({ t: start * o.whole + ((p.now - e.s) / p.cps) * (v.bars ? (o.whole * p.cps) / v.bars : p.at("speed")), g: Math.exp(-(p.now - e.s) / p.cps / 3) }))
+      .filter((a) => a.t < o.seconds);
+    o.shape.forEach(([a, b], i) => bar(p, 10 + i * unit, y - b * (low / 2 - 6), Math.max(1, unit - 0.4), Math.max(1, (b - a) * (low / 2 - 6)), p.accent, (i / o.shape.length) * o.seconds < start * o.whole ? 0.18 : 0.75));
+    bar(p, 10 + Math.min(1, (start * o.whole) / o.seconds) * (w - 20), 4, 2, low, p.ink);
+    for (const a of heads) bar(p, 10 + (a.t / o.seconds) * (w - 20), 6, 1.5, low - 4, p.ink, 0.3 + 0.7 * a.g);
+  },
+  grab: (v) => (q) => (q.tap ? {} : { start: clamp(Math.round((v.start + q.dx / (q.w - 20)) * 100) / 100, 0, 0.95) }),
+};
+
+/** The level of the channel under the last hits, as the pump really bends it. */
+const pump: Face = {
+  draw(p) {
+    const { w, h } = p,
+      push = p.at("push"),
+      back = p.at("back"),
+      top = 14,
+      low = h - 14,
+      span = 2;
+    // The hits come from what is patched in, or from four in a bar without it.
+    const keyed = p.in.length ? p.in.map((e) => e.s) : p.now < 0 ? [] : Array.from({ length: 12 }, (_, i) => Math.floor(p.now * 4) / 4 + 1 - i / 4);
+    const floor = Math.max(0.01, 1 - Math.sqrt(push));
+    const level = (t: number) => {
+      if (p.now < 0) {
+        const u = (((t % 0.5) + 0.5) % 0.5) / back;
+        return u >= 1 ? 1 : floor ** (1 - u);
+      }
+      const at = p.now + t * p.cps,
+        s = Math.max(-1e9, ...keyed.filter((k) => k <= at)),
+        u = (at - s) / p.cps / back;
+      return u >= 1 ? 1 : floor ** (1 - u);
+    };
+    const line = Array.from({ length: 241 }, (_, i) => [10 + (i / 240) * (w - 20), low - level(((i / 240) * 2 - 1) * (span / 2)) * (low - top)]);
+    path(p, [[10, low], ...line, [w - 10, low]], true);
+    fill(p, p.accent, 0.16);
+    path(p, line);
+    stroke(p, p.accent, 1.6);
+    const now = low - level(0) * (low - top);
+    bar(p, w / 2, 8, 1, h - 16, p.ink, 0.25);
+    // The press itself: a plate resting on the sound.
+    bar(p, w / 2 - 26, now - 4, 52, 4, p.ink);
+    if (p.now < 0) return;
+    for (const s of keyed) {
+      const x = w / 2 + ((s - p.now) / p.cps / (span / 2)) * (w / 2 - 10);
+      if (x > 10 && x < w - 10) bar(p, x, low + 4, 2, 6, s <= p.now ? p.ink : p.dim);
+    }
+  },
+  grab: (v) => (q) => ({
+    push: clamp(Math.round((v.push - q.dy / 120) * 100) / 100),
+    back: +clamp(v.back * 2 ** (q.dx / 45), 0.03, 1.5).toFixed(2),
+  }),
+};
+
+const seconds = (p: Pen) => (p.now < 0 ? 0 : p.now / p.cps);
+const chorus: Face = {
+  draw(p) {
+    const { w, h } = p,
+      y = h / 2,
+      t = seconds(p),
+      last = latest(p),
+      g = last ? 0.35 + 0.65 * glow(p, last, 0.6) : p.now < 0 ? 0.8 : 0.35,
+      rate = p.at("rate"),
+      second = p.at("amount");
+    const line = (off: (u: number) => number) => Array.from({ length: 150 }, (_, i) => [12 + (i / 149) * (w - 24), y - Math.sin((i / 149) * TAU * 3 + off(i / 149)) * (h / 2 - 20) * g]);
+    const drift = (u: number) => Math.sin(TAU * rate * (t + u * 0.4)) * Math.sqrt(p.at("drift")) * 2.6;
+    // Everything between the two players, as threads.
+    const a = line(() => 0),
+      b = line(drift);
+    for (let i = 0; i < 150; i += 5) {
+      path(p, [a[i], b[i]]);
+      stroke(p, p.accent, 1, 0.28 * second);
+    }
+    path(p, b);
+    stroke(p, p.accent, 1.5, 0.2 + 0.8 * second);
+    path(p, a);
+    stroke(p, p.ink, 1.3, 0.85);
+  },
+  grab: (v) => (q) => ({
+    drift: clamp(Math.round((v.drift - q.dy / 160) * 100) / 100, 0.02, 1),
+    rate: +clamp(v.rate * 2 ** (q.dx / 40), 0.1, 8).toFixed(1),
+  }),
+};
+
+const phaser: Face = {
+  draw(p) {
+    const { w, h, v } = p,
+      centre = p.at("centre"),
+      depth = p.at("depth");
+    for (const hz of [100, 1000, 10000]) bar(p, 10 + across(hz) * (w - 20), 8, 1, h - 16, p.line, 0.8);
+    // The notch starts over with each note, and travels 2000 cents each way.
+    // More depth does not cut deeper, it takes a wider bite.
+    const last = latest(p),
+      t = last ? (p.now - last.s) / p.cps : 0,
+      bite = 2 - Math.min(depth * 2, 1.9);
+    const swept = (u: number) => {
+      const f = (((p.at("rate") * u) % 1) + 1) % 1;
+      return (centre + 282) * 2 ** ((2000 / 1200) * (1 - 4 * Math.abs(f - 0.5)));
+    };
+    const at = (hz: number) =>
+      Array.from({ length: 160 }, (_, i) => {
+        const r = (LOW * (HIGH / LOW) ** (i / 159)) / hz,
+          gain = Math.abs(1 - r * r) / Math.hypot(1 - r * r, r / bite);
+        return [10 + (i / 159) * (w - 20), 24 + (h - 40) * (1 - gain)];
+      });
+    for (let i = 5; i > 0; i--) {
+      path(p, at(swept(Math.max(0, t - i * 0.05))));
+      stroke(p, p.accent, 1, 0.25 * (1 - i / 6));
+    }
+    const now = at(swept(t));
+    path(p, [[10, h - 8], ...now, [w - 10, h - 8]], true);
+    fill(p, p.accent, 0.12);
+    path(p, now);
+    stroke(p, p.accent, 1.6);
+    dot(p, 10 + clamp(across(swept(t))) * (w - 20), h - 16, 4, p.ink);
+    text(p, hertz(v.centre), w - 12, 12, 10, p.dim, "right");
+  },
+  grab: (v) => (q) => ({
+    centre: Math.round(clamp(v.centre * (HIGH / LOW) ** (q.dx / (q.w - 20)), 200, 6000)),
+    depth: clamp(Math.round((v.depth + q.dy / 100) * 100) / 100),
+  }),
+};
+
+const tremolo: Face = {
+  draw(p) {
+    const { w, h, v } = p,
+      depth = p.at("depth"),
+      base = Math.max(0, Math.floor(p.song)),
+      f = p.now < 0 ? -1 : p.song - base;
+    const shape = (u: number) => {
+      const t = ((u % 1) + 1) % 1;
+      if (v.shape === "square") return t < 0.5 ? 1 : 0;
+      if (v.shape === "saw") return 1 - t;
+      if (v.shape === "ramp") return t;
+      if (v.shape === "tri") return 1 - Math.abs(2 * t - 1);
+      return 0.5 + 0.5 * Math.sin(TAU * t);
+    };
+    // A shutter: each slit is as tall as the sound that gets through.
+    const n = 96,
+      cw = (w - 20) / n;
+    for (let i = 0; i < n; i++) {
+      const k = 1 - depth * (1 - shape((i / n) * v.times)),
+        tall = Math.max(1, (h - 24) * k),
+        on = f >= 0 && Math.abs(i / n - f) < 0.012;
+      bar(p, 10 + i * cw, (h - tall) / 2, Math.max(1, cw - 1), tall, on ? p.ink : p.accent, on ? 1 : f >= 0 && i / n < f ? 0.75 : 0.4);
+    }
+  },
+  grab(v) {
+    const list = modules.tremolo.params[2].options as string[];
+    return (q) =>
+      q.tap
+        ? { shape: list[(list.indexOf(v.shape) + 1) % list.length] }
+        : { times: clamp(Math.round(v.times + q.dx / 10), 1, 32), depth: clamp(Math.round((v.depth - q.dy / 110) * 100) / 100) };
+  },
+};
+
+const bend: Face = {
+  draw(p) {
+    const { w, h } = p,
+      from = p.at("from"),
+      time = p.at("time"),
+      wobble = p.at("wobble"),
+      rate = p.at("rate"),
+      y = (st: number) => h / 2 - (st / 13) * (h / 2 - 12),
+      span = 1.2,
+      x = (t: number) => 14 + (t / span) * (w - 28);
+    for (const st of [-12, 0, 12]) bar(p, 14, y(st), w - 28, 1, st ? p.line : p.dim, st ? 0.9 : 0.5);
+    const at = (t: number) => from * Math.max(0, 1 - t / time) + Math.sin(TAU * rate * t) * wobble;
+    path(p, Array.from({ length: 200 }, (_, i) => [x((i / 199) * span), y(at((i / 199) * span))]));
+    stroke(p, p.accent, 1.8);
+    dot(p, x(0), y(from), 4, p.accent);
+    for (const e of p.out) {
+      const t = p.now < 0 ? -1 : (p.now - e.s) / p.cps;
+      if (t < 0 || t > span) continue;
+      dot(p, x(t), y(at(t)), 9, p.accent, 0.3 * (1 - t / span));
+      dot(p, x(t), y(at(t)), 3.5, p.ink, 1 - t / span);
+    }
+  },
+  grab: (v) => (q) => ({
+    from: clamp(Math.round((v.from - q.dy / 5) * 2) / 2, -12, 12),
+    time: +clamp(v.time * 2 ** (q.dx / 40), 0.01, 1).toFixed(2),
+  }),
+};
+
+/** The real picture, as it is painted at this moment. */
+const screen: Face = {
+  draw(p) {
+    const { w } = p,
+      h = p.h - 32,
+      from = shownOn();
+    if (from?.width && from.height) {
+      const k = Math.max(w / from.width, h / from.height),
+        a = w / k,
+        b = h / k;
+      p.c.drawImage(from, (from.width - a) / 2, (from.height - b) / 2, a, b, 0, 0, w, h);
+    } else text(p, "press play to see it", w / 2, h / 2, 10, p.dim, "center");
+    for (const e of p.in) {
+      const g = glow(p, e, 0.12);
+      if (g > 0.05) {
+        p.c.beginPath();
+        p.c.rect(1.5, 1.5, w - 3, h - 3);
+        stroke(p, p.ink, 3, g);
+      }
+    }
+  },
+  grab: (v) => (q) => (q.tap ? {} : {
+    hue: (((Math.round((v.hue + q.dx / 260) * 100) / 100) % 1) + 1) % 1,
+    near: clamp(Math.round((v.near - q.dy / 90) * 100) / 100, 1, 3),
+  }),
+};
+
 const LOW = 40,
   HIGH = 16000;
 const across = (hz: number) => Math.log(hz / LOW) / Math.log(HIGH / LOW);
@@ -739,7 +1050,8 @@ const filter: Face = {
       });
     const last = latest(p);
     const base = p.at("cutoff"),
-      snap = last && v.snap ? 2 ** (v.snap * Math.max(0, 1 - (p.now - last.s) / p.cps / 0.16)) : 1;
+      bend = p.at("snap"),
+      snap = last && bend ? 2 ** (bend * Math.max(0, 1 - (p.now - last.s) / p.cps / 0.16)) : 1;
     const live = clamp(base * snap, LOW, HIGH),
       now = curve(live, p.at("bite")),
       g = last ? glow(p, last, 0.25) : 0;
@@ -764,7 +1076,8 @@ const filter: Face = {
 const SPAN = 1.6;
 const delay: Face = {
   draw(p) {
-    const { w, h, v } = p,
+    const { w, h } = p,
+      v = { time: p.at("time"), repeats: p.at("repeats") },
       wet = p.at("amount"),
       x = (t: number) => 14 + (t / SPAN) * (w - 28),
       low = h - 16;
@@ -849,12 +1162,13 @@ const drive: Face = {
   draw(p) {
     const { w, h, v } = p,
       amount = p.at("amount"),
+      bits = Math.round(p.at("bits")),
       k = Math.expm1(amount),
       half = Math.min(h - 24, 118) / 2,
       cx = 12 + half,
       cy = h / 2;
     const bend = (x: number) => {
-      const y = v.bits < 16 ? Math.round(x * 2 ** (v.bits - 1)) / 2 ** (v.bits - 1) : x;
+      const y = bits < 16 ? Math.round(x * 2 ** (bits - 1)) / 2 ** (bits - 1) : x;
       return ((1 + k) * y) / (1 + k * Math.abs(y));
     };
     p.c.beginPath();
@@ -998,7 +1312,7 @@ const code: Face = {
 
 export const faces: Record<string, Face> = {
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
-  synth, sampler, filter, delay, space, drive, stereo, lfo, macro, code,
+  synth, sampler, drum, own, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
 };
 
 /** The face of an instrument: what is about to sound comes in from the left,

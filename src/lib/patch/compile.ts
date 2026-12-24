@@ -6,11 +6,14 @@ import {
   find,
   heard,
   inputs,
+  place,
+  placed,
   title,
+  turnsOf,
   type Node,
   type Patch,
 } from "./graph";
-import { modules, num, type Line, type Sweep } from "./modules";
+import { modules, num, type As, type Line, type Param, type Sweep } from "./modules";
 
 export type Compiled = {
   code: string;
@@ -47,6 +50,23 @@ const indent = (text: string) => text.replaceAll("\n", "\n  ");
 export function print(line: Line) {
   const tail = line.calls.map((c) => "\n  " + indent(c)).join("");
   return line.head + tail;
+}
+
+/** A value that follows the sections: the two ends of each, as code. */
+function ends(p: Patch, n: Node, a: Param, { to = (v) => v }: As = {}) {
+  const at = (off: number) => {
+    const v = to(placed(a, place(a, n.values[a.key]) + off));
+    return num(Math.abs(v) >= 100 ? Math.round(v) : v);
+  };
+  return turnsOf(p, n, a.key)?.map((t) => t.map(at));
+}
+const still = (list: string[][]) => list.every((e) => e.every((v) => v === list[0][0]));
+function form(p: Patch, list: string[][], log?: boolean) {
+  const long = p.sections.map((s) => s.length);
+  if (list.every(([a, b]) => a === b)) return `"<${list.map(([a], i) => a + (long[i] > 1 ? "@" + long[i] : "")).join(" ")}>"`;
+  return `arrange(${list
+    .map(([a, b], i) => `[${long[i]}, ${a === b ? `"${a}"` : `saw.${log ? "rangex" : "range"}(${a}, ${b})${long[i] > 1 ? `.slow(${long[i]})` : ""}`}]`)
+    .join(", ")})`;
 }
 
 /** The module that makes the sound, for naming a channel after it. */
@@ -95,6 +115,8 @@ export function compile(p: Patch, heading = ""): Compiled {
         kind: parts[0].kind,
         key: parts.find((a) => a.key)?.key,
         pitched: parts.some((a) => a.pitched),
+        drums: parts.some((a) => a.drums),
+        pumps: parts.flatMap((a) => a.pumps ?? []),
       };
     };
     if (n.off) return input("in");
@@ -106,10 +128,18 @@ export function compile(p: Patch, heading = ""): Compiled {
       v: n.values,
       key: p.key,
       input,
-      patched: (param) => !!cable(param),
-      value: (param) => {
-        const a = m.params.find((b) => b.key === param)!;
-        return cable(param)?.(a.min!, a.max!, a.log) ?? num(n.values[param]);
+      patched: (param) => {
+        const list = !cable(param) && ends(p, n, m.params.find((b) => b.key === param)!);
+        return !!cable(param) || (!!list && !still(list));
+      },
+      value: (param, as = {}) => {
+        const a = m.params.find((b) => b.key === param)!,
+          to = as.to ?? ((v: number) => v),
+          log = as.log ?? a.log;
+        const moved = cable(param)?.(to(a.min ?? (a.options![0] as number)), to(a.max ?? (a.options!.at(-1) as number)), log);
+        if (moved) return moved;
+        const list = ends(p, n, a, as);
+        return list && !still(list) ? form(p, list, log) : num(to(n.values[param]));
       },
     });
     if (result && !probe && p.cables.filter((c) => c.from === id).length > 1) {
@@ -131,15 +161,19 @@ export function compile(p: Patch, heading = ""): Compiled {
     if (!out) return;
     const m = channel(p, c.from),
       rests = p.sections.map((_, k) => m.rests.includes(k));
-    const form =
+    const rest =
       total > 1 && rests.some(Boolean)
         ? `.mask("<${p.sections.map((s, k) => (rests[k] ? 0 : 1) + (s.length > 1 ? "@" + s.length : "")).join(" ")}>")`
         : "";
     // Each channel keeps its own echo and room, here and anywhere else.
     const end = `.postgain(${num(m.level)}).orbit(${i + 1})`;
     const quiet = m.mute || (solo && !m.solo);
+    // A pump presses on the whole channel, with hits that make no sound.
+    const whole: Line = out.pumps?.length
+      ? { ...out, head: "stack(\n  " + [print(out), ...out.pumps.map((k) => `${k}.duckorbit(${i + 1})`)].map(indent).join(",\n  ") + "\n)", calls: [] }
+      : out;
     tracks.push(
-      (quiet ? "_" : "") + name + ": " + print({ ...out, calls: [...out.calls, form, end].filter(Boolean) }),
+      (quiet ? "_" : "") + name + ": " + print({ ...whole, calls: [...whole.calls, rest, end].filter(Boolean) }),
     );
   });
   for (const n of p.nodes) {
@@ -152,11 +186,11 @@ export function compile(p: Patch, heading = ""): Compiled {
       if (out) probes[n.id] = print(out);
     }
   }
-  const form =
+  const plan =
     total > 1 ? "// " + p.sections.map((s) => `${s.name} ${s.length}`).join(" · ") + " bars" : "";
   return {
     code: [
-      [heading && "// " + heading.replace(/[\r\n]+/g, " "), form].filter(Boolean).join("\n"),
+      [heading && "// " + heading.replace(/[\r\n]+/g, " "), plan].filter(Boolean).join("\n"),
       statements.filter((s) => s.includes("= slider(")).join("\n"),
       ...statements.filter((s) => !s.includes("= slider(")),
       ...(tracks.length ? tracks : ["silence"]),

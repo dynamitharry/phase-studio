@@ -8,6 +8,8 @@ import { rig as dancer } from "./dancer";
 import { room, dust } from "./silk";
 import { rig as regent } from "./regina";
 import { macro, sparks as arcs } from "./board";
+import { rig as dragon } from "./wyrm";
+import { air, embers } from "./storm";
 import type { Rig } from "./rig";
 // The art scenes, written as light. `field` colours every pixel and `points`
 // places luminous grains in space; both listen to the same few signals:
@@ -29,7 +31,7 @@ export type Scene = {
   plate?: boolean;
   grows?: boolean;
   rig?: Rig; // posed from the tracks
-  solid?: "cloth" | "machine"; // drawn as a mesh first
+  solid?: "cloth" | "machine" | "beast"; // drawn as a mesh first
   tones?: number[][]; // own colours, unless a visual palette is chosen
 };
 
@@ -98,6 +100,18 @@ export const scenes: Record<string, Scene> = {
     count: 76000,
     field: cathedral,
     points: flock,
+  },
+  Wyrm: {
+    hues: [0, 0],
+    tones: [[1, 0.5, 0.12], [0.74, 0.86, 1], [0.1, 0.17, 0.4]],
+    trail: 0.45,
+    glow: 0.13,
+    expose: 1.25,
+    rig: dragon,
+    solid: "beast",
+    count: 7400,
+    field: air,
+    points: embers,
   },
   Regina: {
     hues: [0, 0],

@@ -259,7 +259,7 @@
     flex-direction: column;
     gap: 12px;
     background: var(--surface);
-    border: 1px solid #393943;
+    border: 1px solid var(--edge);
     border-radius: 12px;
     padding: 14px;
     box-shadow: 0 12px 60px #0009;
@@ -271,13 +271,13 @@
     padding: 10px 12px;
     background: var(--panel);
     border-radius: 6px;
-    color: #9596a0;
+    color: var(--sub);
   }
   input {
     flex: 1;
     outline: none;
     color: white;
-    font: 13px var(--mono);
+    font: 13px var(--ui);
   }
   .scroll {
     min-height: 0;
@@ -286,7 +286,7 @@
     overscroll-behavior: contain;
   }
   section {
-    border-bottom: 1px solid #30313b;
+    border-bottom: 1px solid var(--line);
     padding: 5px 0;
   }
   .item {
@@ -297,12 +297,12 @@
   b,
   .name {
     font: 13px var(--mono);
-    color: #e2d9ff;
+    color: var(--ink);
   }
   small,
   .status {
-    font: 11px/1.5 var(--mono);
-    color: #a7a7b9;
+    font: 11px/1.5 var(--ui);
+    color: var(--sub);
   }
   .item small {
     margin-left: auto;
@@ -312,18 +312,18 @@
   .preview,
   .more {
     background: var(--tint);
-    color: #cfbaff;
+    color: var(--accent);
   }
   select {
-    font: 11px var(--mono);
-    background: var(--raised);
-    border-radius: 5px;
-    padding: 7px;
+    font: 11px var(--ui);
+    background-color: var(--raised);
+    border-radius: var(--nook);
+    padding: 7px 24px 7px 9px;
   }
   article {
     padding: 4px 10px 10px;
-    font: 13px/1.6 Arial;
-    color: #c5c6cf;
+    font: 13px/1.6 var(--ui);
+    color: var(--soft);
     overflow-wrap: anywhere;
   }
   pre,
@@ -337,7 +337,7 @@
     margin-top: 8px;
   }
   .param {
-    color: #c3bfdb;
+    color: var(--soft);
     background: transparent;
     padding: 0;
   }

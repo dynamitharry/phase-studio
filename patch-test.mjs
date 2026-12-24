@@ -232,7 +232,7 @@ async function knobs() {
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await page.getByRole("button", { name: "Patch", exact: true }).click();
-  assert.match(await t.code(), /const metal = slider\(0\.9\)/);
+  await page.locator(".drawer pre", { hasText: "const metal = slider(0.9)" }).waitFor({ timeout: 5000 });
   // Versions are kept apart.
   await page.locator(".slots button", { hasText: "B" }).click();
   await page.getByLabel("Root").selectOption("C");

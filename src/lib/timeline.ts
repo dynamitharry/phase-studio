@@ -43,7 +43,7 @@ export function draw(
     c.roundRect(x + 1, y, width, height, Math.min(1.7, height / 2));
     c.fill();
     if (expanded && !step && n.label && width > 22) {
-      c.font = "10px monospace";
+      c.font = '10px "Spline Sans Mono Variable", monospace';
       c.fillText(n.label, x + 2, y - 2, width - 3);
     }
     if (flat && !step) {

@@ -130,7 +130,7 @@
     gap: 5px;
     padding: 0 12px 0 16px;
     border-bottom: 1px solid var(--line);
-    font: 11px var(--mono);
+    font: 11px var(--ui);
   }
   .bars {
     display: flex;
@@ -141,9 +141,9 @@
     align-items: center;
   }
   button {
-    font: 10px var(--mono);
+    font: 10px var(--ui);
     padding: 0;
-    border-radius: 2px;
+    border-radius: calc(var(--nook) - 2px);
     transition: none;
   }
   .edit {
@@ -159,7 +159,7 @@
     justify-content: start;
     padding-left: 5px;
     color: var(--sub);
-    border-left: 1px solid #4a4b57;
+    border-left: 1px solid var(--edge);
   }
   .section:disabled {
     opacity: 0.8;
@@ -177,7 +177,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: #e9e8f0;
+    color: var(--ink);
   }
   .row > button {
     width: 22px;
@@ -187,7 +187,7 @@
   }
   .row > button.on {
     background: var(--accent);
-    color: #101117;
+    color: var(--on);
   }
   .row input {
     width: 76px;
@@ -214,7 +214,7 @@
     opacity: 0.35;
   }
   .free {
-    color: #6d6f7e;
+    color: var(--faint);
     border-bottom: 0;
   }
   .form {
@@ -224,10 +224,10 @@
     top: 66px;
     padding: 8px;
     background: var(--raised);
-    border: 1px solid #44454f;
+    border: 1px solid var(--edge);
     display: grid;
     gap: 4px;
-    font: 11px var(--mono);
+    font: 11px var(--ui);
     box-shadow: 0 14px 40px #000a;
   }
   .form div {

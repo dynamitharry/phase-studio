@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "@fontsource-variable/spline-sans";
+@import "@fontsource-variable/spline-sans-mono";
 :root {
   color-scheme: dark;
   --bg: #08090c;
@@ -6,11 +8,23 @@
   --line: #262730;
   --sub: #989aa9;
   --accent: #b69aff;
-  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font:
-    14px Arial,
-    sans-serif;
-  color: #e7e7ef;
+  --mono: "Spline Sans Mono Variable", ui-monospace, Consolas, monospace;
+  --ui: "Spline Sans Variable", system-ui, sans-serif;
+  /* Every grey is mixed from the theme, so none of them stays behind. */
+  --ink: color-mix(in srgb, #f1f1f4 95%, var(--accent));
+  --soft: color-mix(in srgb, var(--ink) 80%, var(--panel));
+  --faint: color-mix(in srgb, var(--ink) 50%, var(--panel));
+  --edge: color-mix(in srgb, var(--line) 88%, white);
+  --rail: color-mix(in srgb, var(--panel) 80%, var(--ink));
+  --lift: color-mix(in srgb, var(--panel) 86%, var(--ink));
+  --on: color-mix(in srgb, var(--accent) 14%, black);
+  --good: #63d6b4;
+  --warn: #ffbf78;
+  --bad: #ffa3a1;
+  --round: 9px;
+  --nook: 5px;
+  font: 14px var(--ui);
+  color: var(--ink);
   background: var(--bg);
 }
 body > div {
@@ -30,20 +44,23 @@ header,
   align-items: center;
 }
 button {
-  color: #c3c4d0;
+  color: var(--soft);
   gap: 8px;
   justify-content: center;
   cursor: pointer;
   padding: 7px 9px;
-  border-radius: 6px;
+  border-radius: var(--nook);
   font-size: 13px;
   white-space: nowrap;
-  transition: background 0.12s;
+  transition:
+    background 0.12s,
+    color 0.12s,
+    border-color 0.12s;
 }
 button:not(.backdrop):hover,
 a:hover {
-  color: white;
-  background: #2c2d37;
+  color: var(--ink);
+  background: var(--lift);
 }
 button:disabled {
   opacity: 0.42;
@@ -56,22 +73,20 @@ svg.lucide {
   flex-shrink: 0;
 }
 header {
-  height: 62px;
+  height: 60px;
+  flex-shrink: 0;
   padding: 0 22px;
   gap: 10px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 .brand {
-  font-size: 23px;
-  letter-spacing: -1px;
-  font-weight: 700;
-  gap: 9px;
-  padding-right: 24px;
-  border-right: 1px solid #34353c;
-  line-height: 26px;
+  font: 600 22px/26px "Spline Sans Variable", system-ui, sans-serif;
+  letter-spacing: -0.025em;
+  gap: 11px;
+  padding-right: 22px;
+  border-right: 1px solid var(--edge);
 }
-.brand svg,
 .bar > svg,
 .monitor svg {
   color: var(--accent);
@@ -84,7 +99,7 @@ header {
 strong {
   font-weight: 550;
   font-size: 14px;
-  color: #edecf5;
+  color: var(--ink);
 }
 .project svg:last-child,
 .bordered svg:last-child {
@@ -97,30 +112,35 @@ footer,
 .db,
 .zoom {
   color: var(--sub);
+  font: 12px var(--ui);
+}
+.db,
+.zoom {
   font: 11px var(--mono);
 }
 .save {
   margin-right: 12px;
 }
 .save svg {
-  color: #7acbb3;
+  color: var(--good);
   width: 14px;
 }
 .divider {
   height: 20px;
   width: 1px;
-  background: #32333c;
+  background: var(--edge);
   margin: 0 5px;
 }
 .bordered,
 .boxed,
 .badge,
 .tempo {
-  border: 1px solid #353640;
+  border: 1px solid var(--edge);
   background: var(--surface);
 }
 .transport {
-  height: 78px;
+  height: 72px;
+  flex-shrink: 0;
   gap: 8px;
   padding: 0 22px;
 }
@@ -135,10 +155,12 @@ footer,
 .play,
 .play:hover {
   background: var(--accent);
-  color: #191428;
+  color: var(--on);
   min-width: 91px;
 }
 .play:hover {
+  color: var(--on) !important;
+  background: var(--accent) !important;
   filter: brightness(1.1);
 }
 .boxed[title="Stop"] {
@@ -150,14 +172,14 @@ footer,
 }
 .changed {
   color: var(--accent);
-  border-color: #8065aa;
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--panel));
 }
 .transport .divider {
   height: 27px;
   margin: 0 12px;
 }
 .tempo {
-  border-radius: 6px;
+  border-radius: var(--nook);
   height: 37px;
   gap: 7px;
   padding: 0 6px 0 10px;
@@ -181,7 +203,7 @@ footer,
 }
 small,
 .badge {
-  font: 11px var(--mono);
+  font: 12px var(--ui);
   color: var(--sub);
 }
 .time {
@@ -189,7 +211,7 @@ small,
   letter-spacing: -0.8px;
 }
 .time span {
-  color: #858897;
+  color: var(--faint);
 }
 .cycle {
   font: 15px var(--mono);
@@ -198,14 +220,12 @@ small,
 .cycle small,
 .graphs small,
 .ruler small {
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .master {
   gap: 10px;
   font: 12px var(--mono);
-  color: #bfbdce;
+  color: var(--soft);
 }
 .master svg {
   width: 19px;
@@ -218,7 +238,7 @@ input[type="range"] {
   background: linear-gradient(
       to right,
       var(--accent) var(--v),
-      #393a44 var(--v)
+      var(--rail) var(--v)
     )
     center/100% 3px no-repeat;
   height: 22px;
@@ -243,7 +263,7 @@ main {
 .panel {
   display: flex;
   flex-direction: column;
-  border-radius: 11px;
+  border-radius: var(--round);
   border: 1px solid var(--line);
   background: var(--panel);
 }
@@ -259,7 +279,7 @@ main {
   border-bottom: 1px solid var(--line);
   gap: 9px;
   background: var(--surface);
-  border-radius: 11px 11px 0 0;
+  border-radius: var(--round) var(--round) 0 0;
 }
 .bar > svg,
 .monitor svg {
@@ -283,7 +303,7 @@ main {
   cursor: col-resize;
   padding: 0;
   touch-action: none;
-  color: #555762;
+  color: var(--faint);
 }
 .resize:hover {
   background: none;
@@ -313,7 +333,7 @@ main {
 .cm-editor .cm-foldGutter {
   background: transparent;
   border: none;
-  color: #636574;
+  color: var(--faint);
 }
 .cm-editor .cm-lineNumbers .cm-gutterElement {
   min-width: 40px;
@@ -336,21 +356,21 @@ i {
   border-radius: 100%;
   width: 7px;
   height: 7px;
-  background: #60d7b1;
+  background: var(--good);
 }
 i.idle {
-  background: #898b9d;
+  background: var(--faint);
 }
 i.warn {
-  background: #ffbf78;
+  background: var(--warn);
 }
 .error {
   font: 12px var(--mono);
-  color: #ffa3a1;
+  color: var(--bad);
   padding: 12px;
   max-height: 100px;
   overflow: auto;
-  background: #321f27;
+  background: color-mix(in srgb, var(--panel) 84%, #ff5a5f);
 }
 .right {
   gap: 14px;
@@ -361,7 +381,7 @@ i.warn {
   min-width: 120px;
 }
 .zoom {
-  color: #c3c4d0;
+  color: var(--soft);
 }
 .lanes {
   flex: 1;
@@ -374,13 +394,13 @@ i.warn {
 .ruler {
   height: 32px;
   flex-shrink: 0;
-  color: #9697a9;
+  color: var(--sub);
   font: 11px var(--mono);
 }
 .head {
   width: var(--head);
   flex-shrink: 0;
-  border-right: 1px solid #343540;
+  border-right: 1px solid var(--edge);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -417,20 +437,20 @@ i.warn {
   color: var(--accent);
   padding: 2px 0;
   max-width: 100%;
-  font: 13px var(--mono);
+  font: 500 14px var(--ui);
   gap: 7px;
 }
 .track svg:first-child {
   width: 12px;
-  color: #989aaa;
+  color: var(--sub);
 }
 .controls {
   gap: 5px;
 }
 .controls button {
-  font: 11px var(--mono);
+  font: 600 11px var(--ui);
   background: var(--raised);
-  border: 1px solid #353640;
+  border: 1px solid var(--edge);
   width: 22px;
   height: 22px;
   padding: 0;
@@ -441,7 +461,7 @@ i.warn {
 }
 .controls button.on {
   background: var(--accent);
-  color: #101117;
+  color: var(--on);
 }
 .controls input {
   width: 0;
@@ -451,14 +471,14 @@ i.warn {
 .gridbg {
   background-color: var(--surface);
   background-image:
-    linear-gradient(90deg, #2b2c35 1px, transparent 1px),
-    linear-gradient(90deg, #1c1d24 1px, transparent 1px);
+    linear-gradient(90deg, var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--line) 45%, var(--panel)) 1px, transparent 1px);
   background-size:
     calc(100% / var(--cycles)) 100%,
     calc(25% / var(--cycles)) 100%;
 }
 .ruler .gridbg {
-  background-color: #15161d;
+  background-color: var(--raised);
 }
 canvas {
   position: absolute;
@@ -519,8 +539,8 @@ canvas {
   position: relative;
   flex: 1;
   background:
-    linear-gradient(#292a33 1px, transparent 1px),
-    linear-gradient(90deg, #292a33 1px, transparent 1px);
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
   background-size:
     100% 25%,
     10% 100%;
@@ -528,17 +548,18 @@ canvas {
 }
 .meter {
   width: 23px;
-  background: #30313a;
+  background: var(--rail);
   display: flex;
   align-items: end;
   mask-image: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 5px);
 }
 .meter div {
   width: 100%;
-  background: #79dbc6;
+  background: var(--good);
 }
 footer {
   height: 36px;
+  flex-shrink: 0;
   padding: 0 22px;
   gap: 10px;
 }
@@ -567,7 +588,7 @@ footer a:last-child {
   top: calc(100% + 6px);
   background: var(--raised);
   padding: 7px;
-  border: 1px solid #393a46;
+  border: 1px solid var(--edge);
   box-shadow: 0 15px 40px #0007;
   border-radius: 9px;
   min-width: 170px;
@@ -581,7 +602,7 @@ footer a:last-child {
   margin: 0 !important;
 }
 .menu hr {
-  border-color: #383943;
+  border-color: var(--edge);
   margin: 5px;
 }
 .menu small {
@@ -589,19 +610,24 @@ footer a:last-child {
   padding: 7px;
 }
 .help {
+  max-height: 88vh;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   width: 400px;
 }
 .help p {
-  padding: 10px 15px;
+  padding: 7px 15px;
   line-height: 1.5;
-  color: #bbbccd;
+  color: var(--soft);
 }
-kbd {
-  float: right;
-  color: var(--accent);
+.help h4 {
+  padding: 12px 15px 5px;
+  font-weight: 600;
+}
+.help hr {
+  margin: 9px 15px;
+  border-color: var(--edge);
 }
 @media (max-width: 1100px) {
   .save,
@@ -717,9 +743,9 @@ kbd {
   padding: 7px 12px 0 16px;
 }
 .analyzer-head button {
-  font: 11px var(--mono);
+  font: 12px var(--ui);
   padding: 6px;
-  color: #9697a9;
+  color: var(--sub);
 }
 .analyzer-head button.chosen {
   color: var(--accent);
@@ -739,7 +765,7 @@ kbd {
   flex: 1;
   position: relative;
   min-height: 0;
-  background: radial-gradient(ellipse at 42% 65%, #14151b, transparent 71%);
+  background: radial-gradient(ellipse at 42% 65%, var(--raised), transparent 71%);
 }
 .output-meter {
   display: flex;
@@ -752,9 +778,6 @@ kbd {
   border-left: 1px solid var(--line);
   font: 10px var(--mono);
   color: var(--accent);
-}
-.output-meter small {
-  letter-spacing: 2px;
 }
 .output-meter .meter {
   width: 20px;
@@ -816,7 +839,7 @@ kbd {
   min-width: 0;
 }
 .bar .tabs button {
-  font: 12px var(--mono);
+  font: 500 13px var(--ui);
   margin: 0;
   padding: 7px 9px;
 }
@@ -834,9 +857,9 @@ kbd {
 .rec,
 .perform,
 .wav {
-  font: 12px var(--mono);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  font: 500 13px var(--ui);
+  border: 1px solid var(--edge);
+  border-radius: var(--nook);
   padding: 8px 10px;
 }
 .rec svg {
@@ -845,11 +868,11 @@ kbd {
   height: 11px;
 }
 .recording {
-  background: #47232d;
-  color: #ffa5a8;
+  background: color-mix(in srgb, var(--panel) 76%, #ff5a5f);
+  color: var(--bad);
 }
 .wav {
-  color: #76e0be;
+  color: var(--good);
   white-space: nowrap;
 }
 .cm-tooltip-autocomplete,
@@ -962,7 +985,7 @@ kbd {
 }
 :root[data-theme="Midnight"] {
   --surface: #101117;
-  --raised: #1c1d24;
+  --raised: #191a21;
   --tint: #282236;
 }
 .cm-editor .cm-content {
@@ -973,13 +996,12 @@ kbd {
 :root[data-terminal] {
   --surface: color-mix(in srgb, var(--panel) 97%, var(--accent));
   --raised: color-mix(in srgb, var(--panel) 92%, var(--accent));
-  --sub: #a0aa99;
+  --sub: color-mix(in srgb, #a5a5a5 86%, var(--accent));
+  --ink: color-mix(in srgb, #ededed 90%, var(--accent));
+  --ui: var(--mono);
+  --round: 0px;
+  --nook: 0px;
   --tint: color-mix(in srgb, var(--panel) 87%, var(--accent));
-  font-family: var(--mono);
-  color: #e3e9df;
-  & :is(button, input, select, strong, .brand) {
-    font-family: var(--mono);
-  }
   &
     :is(
       .panel,
@@ -1005,24 +1027,7 @@ kbd {
   & header {
     border-color: var(--line);
   }
-  & .brand {
-    color: var(--accent);
-    text-transform: lowercase;
-    letter-spacing: -1px;
-    font-size: 21px;
-    gap: 4px;
-  }
-  & .brand svg {
-    display: none;
-  }
-  & .brand::before {
-    content: ">";
-  }
-  & .brand::after {
-    content: "_";
-  }
   & button {
-    color: #c2cbbd;
     font-size: 12px;
   }
   &
@@ -1045,10 +1050,8 @@ kbd {
       .bar .tabs button,
       .analyzer-head button
     ) {
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
     font-weight: 500;
-    font-size: 11px;
+    font-size: 12px;
   }
   &
     :is(
@@ -1059,8 +1062,7 @@ kbd {
       .divider,
       .panel,
       .head,
-      .bar,
-      .brand
+      .bar
     ) {
     border-color: var(--line);
   }
@@ -1073,7 +1075,6 @@ kbd {
     box-shadow: inset 0 -1px var(--accent);
   }
   & .play {
-    color: #080a06;
     background: var(--accent);
     font-weight: bold;
   }
@@ -1091,10 +1092,10 @@ kbd {
     border-color: var(--accent);
   }
   & .cm-editor .cm-gutters {
-    color: #767f70;
+    color: var(--faint);
   }
   & .cm-editor .cm-content {
-    color: #e2ecdc;
+    color: var(--ink);
   }
   & .right {
     gap: 8px;
@@ -1105,11 +1106,12 @@ kbd {
 }
 
 .analyzer-head select {
-  font: 12px var(--mono);
+  font: 500 12px var(--ui);
   color: var(--accent);
-  background: var(--tint);
+  background-color: var(--raised);
   border: 1px solid var(--line);
-  padding: 5px;
+  border-radius: var(--nook);
+  padding: 6px 24px 6px 9px;
   max-width: 38%;
 }
 .monitor.panel.stage {
@@ -1206,7 +1208,7 @@ kbd {
   & input {accent-color:var(--accent);margin:0}
   & fieldset {border:0;border-top:1px solid var(--line);margin:8px 0 0;padding:6px 0 0;display:grid;grid-template-columns:repeat(3,1fr);column-gap:8px}
   & legend {float:left;grid-column:1/-1;padding:0;opacity:.6}
-  & select {font:12px var(--mono);color:var(--accent);background:var(--tint);border:1px solid var(--line);padding:5px}
+  & select {font:12px var(--ui);color:var(--accent);background-color:var(--raised);border:1px solid var(--line);border-radius:var(--nook);padding:5px 24px 5px 8px}
   & button {padding:4px 8px;border:1px solid var(--line);border-radius:5px}
 }
 .drift-row {display:flex;align-items:center;gap:8px;padding:2px 0}
@@ -1217,13 +1219,16 @@ kbd {
 .workspaces {
   display: flex;
   margin-left: 6px;
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: calc(var(--nook) + 1px);
+  background: var(--panel);
 }
 .workspaces button {
-  font: 12px var(--mono);
-  padding: 7px 14px;
-  border-radius: 0;
+  font: 500 13px var(--ui);
+  padding: 6px 15px;
+  border-radius: calc(var(--nook) - 1px);
   color: var(--sub);
 }
 .workspaces button[aria-pressed="true"] {
@@ -1255,7 +1260,7 @@ kbd {
 .patching .monitor.panel:not(.enlarged):not(.stage) {
   height: 176px;
   min-height: 0;
-  border-radius: 3px;
+  border-radius: var(--nook);
 }
 .patching .monitor:not(.enlarged):not(.stage) :is(.output-meter, .analyzer-head strong, .analyzer-head > svg, .art-palette, .drift-name) {
   display: none;
@@ -1279,4 +1284,75 @@ kbd {
   .patching .monitor.panel:not(.enlarged):not(.stage) {
     height: 140px;
   }
+}
+
+/* The typeface sets its spaces tight. */
+body {
+  word-spacing: 0.08em;
+}
+:is(button, input, select) {
+  word-spacing: inherit;
+}
+:is(.cm-editor, textarea, pre, code) {
+  word-spacing: 0;
+}
+.code .bar > svg:first-child {
+  margin: 0 3px 0 8px;
+}
+
+/* One look for menus, focus and scrollbars. */
+select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 24px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-position:
+    right 13px center,
+    right 9px center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+select option {
+  color: var(--ink);
+  background: var(--raised);
+}
+:is(button, a, select, input[type="range"]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rail) transparent;
+}
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.time,
+.cycle,
+.db,
+.zoom,
+.master,
+.tempo input {
+  font-variant-numeric: tabular-nums;
+}
+kbd {
+  display: flex;
+  float: right;
+  gap: 3px;
+}
+kbd b {
+  color: var(--faint);
+  font-weight: 400;
+}
+kbd span {
+  min-width: 22px;
+  padding: 2px 6px;
+  text-align: center;
+  font: 11px/16px var(--mono);
+  color: var(--ink);
+  background: var(--lift);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
 }

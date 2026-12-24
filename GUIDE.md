@@ -44,11 +44,11 @@ source.mjs generates the footer's LICENSE.txt and source.zip on build. The archi
 
 2026-12-22 — Switched the default sample library to [Versilian Community Sample Library by Versilian Studios](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/README.md). The publisher releases these recordings under [CC0 1.0](VCSL-LICENSE.txt), allowing reuse including commercial music. Phase's AGPL covers the software. Check rights separately for imported sounds, older recordings and custom code. We removed the previous Dirt and Tidal Drum Machines indexes because we could not establish uniform permissions across those collections. Reference examples calling `samples()` are omitted.
 
-To rebuild the index, run `gh api 'repos/sgossner/VCSL/git/trees/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e?recursive=1' > tree.json` then `node catalog.mjs tree.json`. Review upstream terms before changing revisions. Audio remains on the upstream hosts. Selecting preview or playing samples sends requests to raw.githubusercontent.com. Review the respective sample licenses before reusing recordings. Preview uses the master bus, respects master volume and requires the transport to be playing or stopped. The plus button appends an anonymous track and keeps your code pending until Update.
+To rebuild the index, run `gh api 'repos/sgossner/VCSL/git/trees/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e?recursive=1' > tree.json` then `node catalog.mjs tree.json`. Review upstream terms before changing revisions. Audio remains on the upstream hosts. Selecting preview or playing samples sends requests to cdn.jsdelivr.net. Review the respective sample licenses before reusing recordings. Preview uses the master bus, respects master volume and requires the transport to be playing or stopped. The plus button appends an anonymous track and keeps your code pending until Update.
 
 ## Performance update · 2026-12-21
 
-Open Night Signals, press Play and select Perform. Its four scene pads demonstrate switching arrangements. Existing libraries receive this example once. Your existing projects are preserved.
+Open Night Signals, press Play and select Live. Its four scene pads demonstrate switching arrangements. Existing libraries receive this example once. Your existing projects are preserved.
 
 * CodeMirror suggests Strudel functions with documentation and examples, plus current sounds inside s() and sound() strings. Ctrl+/ or Command+/ opens suggestions. Ctrl+Space still controls the transport.
 * Use Live for the knobs found by the official Strudel transpiler. For example, append .lpf(slider(800, 100, 5000, 10)) to a pattern. Live → + Slider lets you choose where to append a control and applies the edit. Drag vertically, hold Shift for fine changes or tap the numeric readout to reset. Values are stored separately from source by slider position and default, so editing earlier text may reset a dial. A slider is a Strudel signal, intended for pattern-valued parameters.
@@ -60,7 +60,7 @@ Open Night Signals, press Play and select Perform. Its four scene pads demonstra
 
 ## Stack Lab and themes · 2026-12-22
 
-Open Stack Lab and press Play. In Live, select + Slider → Layers → Cutoff → Add slider. In this example the final expression is Layers, so both voices share one cutoff control. The kick has its own lane. Return to Live and drag the cutoff vertically. In Scenes, compare Dry, Both and Bass only. The last scene puts the filter inside the first argument of stack. Use separate labels for separate mixer lanes.
+Open Stack Lab and press Play. In Knobs, select + Slider → Layers → Cutoff → Add slider. In this example the final expression is Layers, so both voices share one cutoff control. The kick has its own lane. Return to Live and drag the cutoff vertically. In Scenes, compare Dry, Both and Bass only. The last scene puts the filter inside the first argument of stack. Use separate labels for separate mixer lanes.
 
 Use the palette button in the header to choose Midnight, Lagoon, Ember, Glacier, Graphite or Terminal. This browser remembers the choice across projects. Track colors stay consistent.
 
@@ -215,3 +215,9 @@ If you edit the code of a patch by hand, Phase plays your code and asks whether 
 The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit.
 
 Recordings are fetched from jsDelivr instead of GitHub, because Chrome refuses GitHub's reply for files with a comma in their name, such as the piano.
+
+## Look
+
+The interface is set in [Spline Sans and Spline Sans Mono](https://github.com/SorkinType/SplineSans), served with the app under the SIL Open Font License. Words use the first, code and numbers the second. The Terminal series uses the second for everything.
+
+A theme sets four colours and an accent. Every other grey is mixed from them at the top of `src/style.css`, so use those names and not fixed colours. The logo in `src/lib/Logo.svelte` is one circle cut in two, half a phase apart. It is the same in every theme and takes only the accent. `static/favicon.svg` repeats its shape.

@@ -27,8 +27,8 @@ export function draw(
     const height = step
       ? (h - 20) * Math.max(0.09, n.velocity)
       : flat
-        ? 9
-        : Math.max(3, Math.min(7, (h - 20) / (high - low + 1)));
+        ? 16
+        : Math.max(4, Math.min(9, (h - 20) / (high - low + 1)));
     const y = step
       ? h - 9 - height
       : flat
@@ -40,7 +40,7 @@ export function draw(
     c.fillStyle = active ? "#fff" : t.color;
     c.globalAlpha = active ? 1 : 0.72 + 0.28 * n.velocity;
     c.beginPath();
-    c.roundRect(x + 1, y, width, height, Math.min(1.7, height / 2));
+    c.rect(x + 1, y, width, height);
     c.fill();
     if (expanded && !step && n.label && width > 22) {
       c.font = '10px "Spline Sans Mono Variable", monospace';

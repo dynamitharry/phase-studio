@@ -58,8 +58,8 @@
     exported: () => { code: string; save: () => void; link: () => string };
   } = $props();
 
-  const hues: Record<string, string> = { rhythm: "#e6b05f", notes: "#7fb4ff", mod: "#63d6b4", sound: "var(--accent)" };
-  let accent = "#b69aff";
+  const hues: Record<string, string> = { rhythm: "#ffb02e", notes: "#57a0ff", mod: "#2fe0b5", sound: "var(--accent)" };
+  let accent = "#a88cff";
   const solid = (kind: string) => (kind === "sound" ? accent : (hues[kind] ?? "#8d8f9f"));
 
   // The patch being worked on is plain, immutable data. The project gets a copy.
@@ -1064,13 +1064,8 @@
     for (const n of g.nodes) {
       const s = size(g, n);
       c.globalAlpha = 1;
-      c.fillStyle = "#0b0c11";
+      c.fillStyle = n.id === MIXER ? "#f0ede6" : tint(kindOf(g, n.id));
       c.fillRect(X(n.x), Y(n.y), s.w * k, s.h * k);
-      c.strokeStyle = c.fillStyle = n.id === MIXER ? "#e9e8f0" : tint(kindOf(g, n.id));
-      c.globalAlpha = 0.16;
-      c.fillRect(X(n.x), Y(n.y), s.w * k, s.h * k);
-      c.globalAlpha = 1;
-      c.strokeRect(X(n.x) + 0.5, Y(n.y) + 0.5, s.w * k - 1, s.h * k - 1);
     }
   };
 
@@ -1140,7 +1135,14 @@
     if (!chosen.length || pull) return;
     void graph;
     const b = bounds(chosen.map((n) => n.id));
-    return { x: Math.max(tray.w / 2 + 8, Math.min(room.w - tray.w / 2 - 8, (b.x + b.w / 2) * view.z + view.x)), y: Math.max(tray.h + 8, b.y * view.z + view.y - (chosen.some((n) => modules[n.type].out === "mod") ? 24 : 12)) };
+    const x = Math.max(tray.w / 2 + 8, Math.min(room.w - tray.w / 2 - 8, (b.x + b.w / 2) * view.z + view.x));
+    // While modules are being picked, the tools keep away from the next one.
+    if (marking) return { x: room.w / 2, y: room.h - (room.w < 1000 ? 190 : 14) };
+    const above = b.y * view.z + view.y - (chosen.some((n) => modules[n.type].out === "mod") ? 24 : 12);
+    if (above >= tray.h + 8) return { x, y: above };
+    // No room above: below, as long as that is still in sight.
+    const below = (b.y + b.h) * view.z + view.y + tray.h + 24;
+    return { x, y: below < room.h - 8 ? below : tray.h + 8 };
   });
   const lights = (n: Node, port: string, back: boolean) =>
     pull ? (pull.fits.some((c) => (back ? c.from === n.id && port === "out" : c.to === n.id && c.port === port) && pull!.back === back) ? "fits" : "dull") : "";
@@ -1535,11 +1537,14 @@
   .tools {
     display: flex;
     align-items: center;
-    gap: 3px;
-    height: 40px;
+    gap: 2px;
+    height: 42px;
+    padding-right: 6px;
     flex-shrink: 0;
     font: 12px var(--ui);
     position: relative;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
   }
   .tools button {
     font: 12px var(--ui);
@@ -1547,9 +1552,16 @@
     border-radius: var(--nook);
   }
   .tools .add {
-    color: var(--accent);
-    background: var(--tint);
-    padding-right: 12px;
+    color: var(--ink);
+    height: 100%;
+    padding: 0 20px 0 16px;
+    font-weight: 600;
+    border-right: 1px solid var(--line);
+    margin-right: 6px;
+  }
+  .tools .add:hover {
+    color: var(--bg);
+    background: var(--ink);
   }
   .tools label {
     display: flex;
@@ -1557,9 +1569,8 @@
     gap: 6px;
   }
   .tools select {
-    background-color: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--nook);
+    background-color: transparent;
+    border: 1px solid var(--edge);
     padding: 5px 24px 5px 8px;
     font: 12px var(--ui);
   }
@@ -1570,15 +1581,16 @@
   .amount {
     width: 56px;
   }
-  .chosen {
-    color: var(--accent);
-    background: var(--tint);
+  .chosen,
+  .slots .chosen,
+  .chosen:hover:hover {
+    color: var(--bg);
+    background: var(--ink);
   }
   .slots {
     display: flex;
     margin-left: 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--nook);
+    border: 1px solid var(--edge);
   }
   .slots button {
     padding: 5px 9px;
@@ -1587,9 +1599,6 @@
   }
   .slots .full {
     color: var(--ink);
-  }
-  .slots .chosen {
-    color: var(--accent);
   }
   .queued {
     color: var(--accent);
@@ -1601,8 +1610,6 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    border: 1px solid var(--line);
-    border-radius: var(--round);
     overflow: hidden;
   }
   .stage {
@@ -1613,8 +1620,8 @@
     touch-action: none;
     outline: none;
     cursor: grab;
-    background-color: color-mix(in srgb, var(--bg) 82%, black);
-    background-image: radial-gradient(circle, #ffffff17 0.8px, transparent 1.1px);
+    background-color: var(--bg);
+    background-image: linear-gradient(90deg, #ffffff0b 1px, transparent 1px), linear-gradient(#ffffff0b 1px, transparent 1px);
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
@@ -1639,18 +1646,17 @@
   }
   .module {
     position: absolute;
+    /* The code module shares its name with the code panel, which clips. */
+    overflow: visible;
     background: var(--panel);
-    border-radius: var(--nook);
-    box-shadow:
-      0 0 0 1px var(--line),
-      0 10px 28px #0007;
+    box-shadow: 0 0 0 1px var(--line);
     cursor: default;
   }
   .module.picked {
     z-index: 2;
     box-shadow:
-      0 0 0 1.5px var(--hue),
-      0 14px 40px #000a;
+      0 0 0 2px var(--bg),
+      0 0 0 5px var(--ink);
   }
   .module.silent .face {
     opacity: 0.62;
@@ -1661,7 +1667,6 @@
   .frame {
     position: absolute;
     border: 1px dashed var(--edge);
-    border-radius: var(--round);
     background: color-mix(in srgb, var(--accent) 4%, transparent);
     pointer-events: none;
   }
@@ -1682,10 +1687,9 @@
     position: absolute;
     z-index: 5;
     width: 280px;
-    background: var(--raised);
-    border: 1px solid var(--edge);
-    border-radius: var(--nook);
-    box-shadow: 0 8px 24px #0009;
+    background: var(--panel);
+    border: 2px solid var(--ink);
+
     font: 12px var(--ui);
     cursor: default;
   }
@@ -1716,13 +1720,12 @@
   .knobs p button {
     font: 12px var(--ui);
     padding: 6px 9px;
-    border: 1px solid var(--line);
-    border-radius: var(--nook);
+    border: 1px solid var(--edge);
   }
   .knobs p button[aria-pressed="true"] {
-    color: var(--accent);
-    background: var(--tint);
-    border-color: var(--accent);
+    color: var(--bg);
+    background: var(--ink);
+    border-color: var(--ink);
   }
   .title {
     display: flex;
@@ -1730,12 +1733,17 @@
     gap: 8px;
     height: 28px;
     padding: 0 10px;
-    font: 500 13px var(--ui);
+    font: 750 15px var(--display);
     cursor: move;
     touch-action: none;
-    color: var(--ink);
-    background: linear-gradient(var(--hue), var(--hue)) 0 0/100% 2px no-repeat;
-    border-radius: var(--nook) 3px 0 0;
+    /* The faceplate: a strip of colour while it sounds. */
+    color: #08080a;
+    background: var(--hue);
+  }
+  .silent .title,
+  .off .title {
+    color: var(--hue);
+    background: color-mix(in srgb, var(--hue) 20%, var(--panel));
   }
   .title span {
     white-space: nowrap;
@@ -1743,13 +1751,14 @@
     text-overflow: ellipsis;
   }
   .title small {
-    font-size: 10px;
+    font: 10px var(--mono);
+    color: inherit;
     margin-left: auto;
   }
   .title :global(svg) {
     width: 11px;
     height: 11px;
-    color: var(--sub);
+    color: inherit;
     margin-left: auto;
   }
   .face {
@@ -1838,26 +1847,29 @@
   .far .name {
     position: absolute;
     display: block;
-    left: 0;
-    top: 0;
-    max-width: 100%;
+    inset: 0 0 auto;
     overflow: hidden;
     pointer-events: none;
     z-index: 2;
   }
   .name span {
     display: block;
-    font: 11px var(--ui);
-    font-size: calc(11px / var(--z));
-    line-height: 1.2;
-    color: #fff;
-    background: var(--panel);
+    font: 750 12px var(--display);
+    font-size: calc(12px / var(--z));
+    line-height: 1.25;
+    color: #08080a;
+    background: var(--hue);
     padding: 0 0.4em;
     white-space: nowrap;
   }
   .far .title > :global(*),
   .far .values {
     visibility: hidden;
+  }
+  .silent .name span,
+  .off .name span {
+    color: var(--hue);
+    background: color-mix(in srgb, var(--hue) 20%, var(--panel));
   }
   .marquee {
     position: absolute;
@@ -1870,10 +1882,9 @@
     z-index: 5;
     transform: translate(-50%, -100%);
     display: flex;
-    background: var(--raised);
-    border: 1px solid var(--edge);
-    border-radius: var(--nook);
-    box-shadow: 0 8px 24px #0009;
+    background: var(--panel);
+    border: 2px solid var(--ink);
+
     cursor: default;
   }
   .actions button {
@@ -1926,8 +1937,8 @@
     inset: auto auto 12px 12px;
     width: 168px;
     height: 104px;
-    background: #08090cd9;
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--edge);
     cursor: pointer;
     z-index: 4;
     touch-action: none;
@@ -2026,15 +2037,16 @@
     gap: clamp(24px, 4vw, 64px);
     padding: clamp(18px, 4vh, 48px) clamp(12px, 3vw, 48px);
     overflow: auto;
-    font: 14px/1.55 var(--ui);
+    font: 13px/1.65 var(--ui);
   }
   .intro {
     width: 280px;
     flex-shrink: 0;
   }
   h1 {
-    font: 600 40px/1 var(--ui);
-    letter-spacing: -0.035em;
+    font: 850 68px/1 var(--display);
+    font-stretch: 112%;
+    margin-left: -3px;
     margin-bottom: 18px;
   }
   .note {
@@ -2042,16 +2054,14 @@
     margin: 14px 0 22px;
   }
   .begin {
-    background: var(--accent);
-    color: var(--on);
-    padding: 10px 14px;
-    border-radius: var(--nook);
-    font: 13px var(--ui);
+    background: var(--ink);
+    color: var(--bg);
+    padding: 13px 16px;
+    font: 600 13px var(--ui);
   }
   .begin:hover:hover {
     color: var(--on);
     background: var(--accent);
-    filter: brightness(1.1);
   }
   .gallery {
     flex: 1;
@@ -2070,7 +2080,7 @@
     align-content: start;
     justify-content: stretch;
     border-radius: 0;
-    font: 13px/1.45 var(--ui);
+    font: 12px/1.5 var(--ui);
   }
   .gallery button:hover:hover {
     background: none;
@@ -2081,17 +2091,19 @@
     height: clamp(118px, 17vh, 176px);
     width: 100%;
     margin-bottom: 8px;
-    border-radius: var(--nook);
-    transition: border-color 0.12s;
     border: 1px solid var(--line);
-    background: color-mix(in srgb, var(--bg) 80%, black);
+    background: var(--panel);
     overflow: hidden;
   }
   .portrait canvas {
     object-fit: contain;
   }
+  .gallery strong {
+    font: 800 19px/1.2 var(--display);
+  }
   .gallery button:hover .portrait {
-    border-color: var(--accent);
+    border-color: var(--ink);
+    background: var(--rail);
   }
   .gallery em {
     font-style: normal;

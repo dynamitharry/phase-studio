@@ -88,8 +88,7 @@
     flex: 1;
     min-width: 0;
     overflow: auto;
-    gap: 3px;
-    padding: 5px 0;
+    gap: 2px;
   }
   .part {
     position: relative;
@@ -97,36 +96,39 @@
     height: 44px;
     display: block;
     text-align: left;
-    padding: 4px 7px;
-    border-radius: 4px;
-    border-top: 2px solid var(--tone);
-    background: color-mix(in srgb, var(--tone) 9%, var(--panel));
+    padding: 6px 8px;
+    background: color-mix(in srgb, var(--tone) 16%, var(--panel));
     color: var(--tone);
     overflow: hidden;
   }
-  .part.current,
-  .part:hover {
-    background: color-mix(in srgb, var(--tone) 24%, var(--panel));
-    color: white;
+  .part:hover:hover {
+    background: color-mix(in srgb, var(--tone) 30%, var(--panel));
+    color: var(--tone);
+  }
+  .part.current.current {
+    background: var(--tone);
+    color: #08080a;
   }
   span,
   small {
     display: block;
+    color: inherit;
     overflow: hidden;
     text-overflow: ellipsis;
-    font: 12px var(--ui);
+    font: 750 14px var(--display);
   }
   small {
-    font-size: 10px;
-    opacity: 0.8;
-    margin-top: 3px;
+    font: 10px var(--mono);
+    margin-top: 2px;
   }
   i {
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 1px;
-    background: white;
+    width: 2px;
+    height: auto;
+    border-radius: 0;
+    background: #08080a;
     pointer-events: none;
   }
 </style>

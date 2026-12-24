@@ -143,7 +143,6 @@
   button {
     font: 10px var(--ui);
     padding: 0;
-    border-radius: calc(var(--nook) - 2px);
     transition: none;
   }
   .edit {
@@ -165,12 +164,12 @@
     opacity: 0.8;
   }
   .section.here {
-    color: #fff;
-    border-color: var(--accent);
+    color: var(--ink);
+    border-color: var(--ink);
   }
   .section.looped {
-    background: var(--tint);
-    color: var(--accent);
+    background: var(--ink);
+    color: var(--bg);
   }
   .name {
     width: 82px;
@@ -197,17 +196,17 @@
     flex: 1 1 0;
     min-width: 0;
     height: 24px;
-    background: color-mix(in srgb, var(--accent) 24%, transparent);
+    background: color-mix(in srgb, var(--accent) 45%, transparent);
   }
   .cell.here {
-    background: color-mix(in srgb, var(--accent) 40%, transparent);
+    background: color-mix(in srgb, var(--accent) 100%, transparent);
   }
   .cell.rest,
   .cell.rest:hover {
     background: color-mix(in srgb, var(--line) 50%, transparent);
   }
   .cell:hover {
-    background: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 75%, transparent);
   }
   .mute .name,
   .mute .bars {
@@ -223,12 +222,11 @@
     left: 10px;
     top: 66px;
     padding: 8px;
-    background: var(--raised);
-    border: 1px solid var(--edge);
+    background: var(--panel);
+    border: 2px solid var(--ink);
     display: grid;
     gap: 4px;
     font: 11px var(--ui);
-    box-shadow: 0 14px 40px #000a;
   }
   .form div {
     display: flex;
@@ -238,8 +236,7 @@
   .form input {
     width: 96px;
     padding: 5px;
-    background: var(--panel);
-    border: 1px solid var(--line);
+    background: var(--lift);
   }
   .form span {
     width: 58px;

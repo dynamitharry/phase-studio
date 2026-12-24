@@ -32,20 +32,14 @@
     Redo2,
     CodeXml,
     AudioLines,
-    Activity,
     Check,
     Copy,
     Trash2,
     Pencil,
     X,
     FileMusic,
-    ChartNoAxesColumn,
     ChevronUp,
     GripVertical,
-    Drum,
-    Music2,
-    Piano,
-    Waves,
   } from "lucide-svelte";
   import { undo, redo } from "@codemirror/commands";
   import { editor, highlight } from "$lib/editor";
@@ -548,7 +542,6 @@
     split = $state(42),
     drag = $state(false),
     previous = 75;
-  const icons = [Drum, AudioLines, Waves, Piano, Music2];
   const modes = ["Piano roll", "Steps", "Waveform"];
   const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
   const message = (e: unknown) =>
@@ -616,6 +609,7 @@
           p.mix[t.id].expanded,
         );
     });
+    if(!fullscreen && !expanded && view!=="Patch")strike(pos);
     if(fullscreen ? overlay : view==="Code")highlight(
       ed,
       dirty ? [] : notes.filter((n) => n.start <= pos && pos < n.end),
@@ -626,6 +620,25 @@
     if(!fullscreen||analyzer==="Waveform")peak = wave(analyzer==="Waveform"?scope:null,ink);
     if(lastArt!==now && !(cinematic(analyzer) && now-lastArt<30))waterfall(fft,unavailable?"Ink":analyzer,ink);
     if(analyzer==="Fluid"&&!unavailable)flow?.draw(spectrumFrame(),ctx.currentTime,ink,beatBoost);
+  }
+  // Each track answers its own notes: the block lights up and the name widens.
+  const calm = typeof matchMedia !== "undefined" ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
+  function strike(pos: number) {
+    lanes.querySelectorAll<HTMLElement>(".lane").forEach((el, i) => {
+      const t = tracks[i];
+      if (!t) return;
+      let struck = -Infinity, strength = 0;
+      if (clock.status === "Playing" && !calm?.matches && !el.classList.contains("quiet"))
+        for (const n of notes)
+          if (n.id === t.id && n.start <= pos && n.start >= struck) {
+            struck = n.start;
+            strength = n.velocity;
+          }
+      const age = (pos - struck) / repl.scheduler.cps;
+      const hit = Math.exp(-age / 0.13) * Math.min(1, 0.55 + strength * 0.45);
+      const value = hit > 0.03 ? hit.toFixed(2) : "0";
+      if (el.style.getPropertyValue("--hit") !== value) el.style.setProperty("--hit", value);
+    });
   }
   // A patch rewrites the code many times a second while a knob is turned.
   // The transport keeps running and the buttons stay awake.
@@ -1129,6 +1142,9 @@
   </div>
   <div class="cycle flex items-center gap-2">
     <small>Cycle</small>{pad(localCycle(clock.cycle) + 1)}
+    <span class="beats" aria-hidden="true">
+      {#each [0, 1, 2, 3] as beat}<i class={{ on: clock.status === "Playing" && Math.floor((((clock.cycle % 1) + 1) % 1) * 4) === beat }}></i>{/each}
+    </span>
   </div>
   <div class="grow"></div>
   <button
@@ -1183,7 +1199,7 @@
   {/if}
   <section class="panel code">
     <div class="bar">
-      {#if view === "Perform"}<AudioLines /><strong>Live</strong>
+      {#if view === "Perform"}<strong>Live</strong>
       {:else}
         <nav class="tabs">
           {#each ["Code", "FX", "Live", "Scenes", "MIDI"] as tab}<button
@@ -1262,13 +1278,13 @@
   <div class="right flex flex-col grow min-w-0">
     <section class="panel grow min-h-0">
       <div class="bar">
-        <ChartNoAxesColumn /><strong>Timeline</strong><span class="badge">
+        <strong>Timeline</strong><span class="badge">
           {tracks.length} tracks
         </span>
         <div class="grow"></div>
         <div class="relative">
           <button class="bordered mode" onclick={() => popup("mode")}>
-            <Piano />{p.mode}<ChevronDown />
+            {p.mode}<ChevronDown />
           </button>
           {#if menu === "mode"}<div class="menu right-0">
               {#each modes as mode}<button
@@ -1315,12 +1331,12 @@
               </span>{/each}
           </div>
         </div>
-        {#each tracks as t, i (t.id)}
-          {@render lane(t, p.mix[t.id], icons[i % icons.length])}
+        {#each tracks as t (t.id)}
+          {@render lane(t, p.mix[t.id])}
         {/each}
-        {#snippet lane(t: Track, m: Project["mix"][string], Icon: typeof Drum)}
+        {#snippet lane(t: Track, m: Project["mix"][string])}
           <div
-            class={["lane flex", { expanded: m.expanded }]}
+            class={["lane flex", { expanded: m.expanded, quiet: m.mute || (!m.solo && tracks.some((a) => p.mix[a.id].solo)) }]}
             style:--accent={t.color}
           >
             <div class="head">
@@ -1329,8 +1345,7 @@
                   class="track"
                   onclick={() => (m.expanded = !m.expanded)}
                 >
-                  {#if m.expanded}<ChevronDown />{:else}<ChevronRight
-                    />{/if}<Icon /><b class="truncate">{t.name}</b>
+                  <b>{t.name}</b>{#if m.expanded}<ChevronDown />{:else}<ChevronRight />{/if}
                 </button>
               </div>
               <div class="controls flex items-center">
@@ -1377,7 +1392,7 @@
     <section bind:this={monitor} aria-label="Master visuals" onpointermove={reveal} onpointerdown={reveal} onfocusin={reveal}
       class={["panel monitor", { enlarged: expanded&&!fullscreen, stage:fullscreen, quiet:fullscreen&&!hud&&!overlay&&!driftMenu }]}>
       <div class="analyzer-head flex items-center gap-2">
-        <Activity /><strong>Master output</strong>
+        <strong>Output</strong>
         <div class="grow"></div>
         {#if analyzer==="Fluid"&&!unavailable}
           <button title="Boost bass hits" aria-pressed={beatBoost} class={{chosen:beatBoost}} onclick={toggleBeat}>Beat</button>

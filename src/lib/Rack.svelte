@@ -266,7 +266,7 @@
 {/snippet}
 
 <style>
-  .picker {padding: 4px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+  .picker {padding: 4px 12px;border:1px solid var(--line);background:var(--surface)}
   .picker select{max-width:75%;min-width:0}
   .picker code{font-size:12px;color:var(--accent)}
   .rack {
@@ -295,37 +295,57 @@
   .pads {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
-    gap: 7px;
+    gap: 3px;
   }
   .pad {
-    padding: 4px;
-    background: var(--raised);
-    border-radius: 7px;
+    background: var(--lift);
   }
+  .pad > div {
+    padding-left: 12px;
+  }
+  /* Pads to hit without looking. */
   .launch {
     width: 100%;
-    height: 50px;
-    justify-content: start;
+    height: 78px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0;
+    padding: 9px 12px 10px;
     overflow: hidden;
-    font: 13px var(--ui);
+    font: 800 19px/1.1 var(--display);
+    font-stretch: 95%;
     color: var(--ink);
   }
   .launch small {
-    color: var(--accent);
+    font: 12px var(--mono);
+    color: var(--sub);
   }
   .launch:hover,
   .learn {
-    background: var(--tint);
+    background: var(--rail);
     color: var(--ink);
   }
-  .pick {
-    color: var(--accent);
-    border: 1px solid var(--line);
-    padding: 8px;
+  .launch:active:active,
+  .launch.active,
+  .launch.active:hover {
+    background: var(--accent);
+    color: #08080a;
   }
-  .active {
-    background: color-mix(in srgb, var(--accent) 15%, transparent);
-    box-shadow: inset 0 0 0 1px var(--accent);
+  .launch:is(:active, .active) small {
+    color: inherit;
+  }
+  .pick {
+    font-weight: 600;
+    color: var(--accent);
+    border: 1px solid currentColor;
+    padding: 8px 12px;
+  }
+  .pick.active,
+  .pick.active:hover {
+    color: #08080a;
+    background: var(--accent);
+    border-color: var(--accent);
   }
   .knobs {
     display: grid;
@@ -336,7 +356,7 @@
   p,
   label {
     color: var(--sub);
-    font: 13px/1.55 var(--ui);
+    font: 12.5px/1.6 var(--ui);
     margin: 10px 0;
   }
   code {

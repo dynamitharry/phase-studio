@@ -128,7 +128,6 @@
   small {
     display: block;
     font: 10px/1 var(--ui);
-    letter-spacing: 0.04em;
     color: var(--sub);
     white-space: nowrap;
     overflow: hidden;
@@ -151,7 +150,6 @@
     transform: translateX(-50%);
     z-index: 6;
     padding: 9px 14px;
-    border-radius: var(--nook);
     background: var(--ink);
     color: var(--bg);
     font: 500 20px/1 var(--mono);
@@ -159,15 +157,14 @@
     pointer-events: none;
   }
   .moved b {
-    color: #63d6b4;
+    color: #2fe0b5;
   }
   i {
     position: absolute;
     left: 0;
     bottom: 0;
-    height: 2px;
+    height: 3px;
     border-radius: 0;
     background: var(--hue);
-    opacity: 0.7;
   }
 </style>

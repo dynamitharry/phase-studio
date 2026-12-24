@@ -65,7 +65,7 @@
     justify-items: center;
     gap: 7px;
     min-width: 0;
-    font: 13px var(--ui);
+    font: 12px var(--ui);
     color: var(--soft);
   }
   span {
@@ -90,21 +90,20 @@
   .ring:before {
     content: "";
     position: absolute;
-    inset: 7px;
+    inset: 6px;
     border-radius: 50%;
-    background: linear-gradient(var(--lift), var(--panel));
-    box-shadow:
-      0 0 0 3px var(--surface),
-      inset 0 1px 0 color-mix(in srgb, var(--ink) 12%, transparent),
-      0 5px 12px #0008;
+    background: var(--lift);
+    box-shadow: 0 0 0 3px var(--panel);
+  }
+  .ring:hover:before {
+    background: var(--rail);
   }
   .ring:after {
     content: "";
     position: absolute;
-    inset: 17% 48.5% 58%;
-    background: var(--accent);
-    border-radius: 4px;
-    transform-origin: 50% 132%;
+    inset: 12% 46.5% 56%;
+    background: var(--ink);
+    transform-origin: 50% 118.75%;
     transform: rotate(calc(var(--rot) - 135deg));
     pointer-events: none;
   }
@@ -122,8 +121,8 @@
     touch-action: none;
   }
   button {
-    color: var(--accent);
-    font: 12px var(--mono);
+    color: var(--ink);
+    font: 13px var(--mono);
     padding: 3px 6px;
   }
   button:disabled {

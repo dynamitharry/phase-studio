@@ -71,7 +71,7 @@
       held = true;
       origin = e.clientX;
       from = travel.at;
-      wide = Math.max(80, e.currentTarget.clientWidth - 56);
+      wide = Math.max(80, e.currentTarget.clientWidth - 40);
     }}
     onpointermove={(e) => held && move(Math.max(0, Math.min(1, from + (e.clientX - origin) / wide)))}
     onpointerup={() => {
@@ -129,31 +129,26 @@
   }
   .a {
     clip-path: polygon(0 0, 100% 0, 0 100%);
-    opacity: calc(0.08 + 0.42 * (1 - var(--at)));
+    opacity: calc(0.1 + 0.9 * (1 - var(--at)));
   }
   .b {
     clip-path: polygon(100% 0, 100% 100%, 0 100%);
-    opacity: calc(0.08 + 0.42 * var(--at));
+    opacity: calc(0.1 + 0.9 * var(--at));
   }
   .field b {
     position: absolute;
-    top: 8px;
-    bottom: 8px;
-    left: calc(8px + (100% - 56px) * var(--at));
+    top: 0;
+    bottom: 0;
+    left: calc((100% - 40px) * var(--at));
     width: 40px;
     border-radius: var(--nook);
     background: var(--ink);
-    box-shadow: 0 4px 18px #0009;
-    transition: transform 0.12s;
-  }
-  .held .field b {
-    transform: scaleY(1.06);
   }
   .field b:after {
     content: "";
     position: absolute;
-    inset: 24px 19px;
-    background: #0007;
+    inset: 22px 17px;
+    background: var(--bg);
   }
   .ends {
     display: flex;

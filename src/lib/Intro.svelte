@@ -128,11 +128,11 @@
   }
   h1 {
     margin-top: 5vh;
-    font: 600 clamp(44px, 8vh, 76px)/1 var(--ui);
-    letter-spacing: -0.04em;
+    font: 850 clamp(48px, 10vh, 96px)/1 var(--display);
+    font-stretch: 150%;
   }
   p {
-    font: 17px/1.5 var(--ui);
+    font: 15px/1.5 var(--ui);
     color: var(--ink);
     margin-top: 14px;
   }
@@ -166,27 +166,24 @@
     width: min(560px, 92vw);
     padding: 18px 20px 20px;
     pointer-events: auto;
-    background: color-mix(in srgb, var(--panel) 88%, transparent);
-    border: 1px solid var(--line);
-    border-radius: var(--round);
+    background: var(--panel);
     animation: rise 1.4s both;
   }
   .doors p {
     flex-basis: 100%;
     margin: 0 0 10px;
     text-align: center;
-    font-size: 15px;
+    font-size: 14px;
   }
   .doors button {
     padding: 11px 16px;
-    border: 1px solid var(--line);
-    border-radius: var(--nook);
-    font: 14px var(--ui);
+    border: 1px solid var(--edge);
+    font: 13px var(--ui);
   }
   .doors .first {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on);
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--bg);
   }
   @keyframes rise {
     from {

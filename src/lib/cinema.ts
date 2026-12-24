@@ -6,6 +6,7 @@ import {art, linearColors} from "./artPalette";
 import { scenes, common, type Scene } from "./scenes";
 import { loom } from "./cloth";
 import { forge } from "./forge";
+import { scales } from "./scales";
 import { grow as extend, WIDTH, HEIGHT } from "./growth";
 
 const BANDS = 224,
@@ -319,7 +320,7 @@ function engine() {
   );
   let sheet: WebGLTexture | undefined;
   const tools = { program, use, uniform, sampler };
-  const solids = { cloth: loom(gl, tools), machine: forge(gl, tools) };
+  const solids = { cloth: loom(gl, tools), machine: forge(gl, tools), beast: scales(gl, tools) };
   const paper = document.createElement("canvas");
   const pen = paper.getContext("2d")!;
 

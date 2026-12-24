@@ -13,6 +13,7 @@ import { outline as whale } from "./leviathan";
 import { outline as slabs } from "./monolith";
 import { outline as dancer } from "./dancer";
 import { outline as regent } from "./regina";
+import { outline as dragon } from "./wyrm";
 import { outline as stag } from "./hart";
 import { outline as nave } from "./cathedral";
 export const visualGroups = [
@@ -21,6 +22,7 @@ export const visualGroups = [
   {
     label: "Organic",
     items: [
+      "Wyrm",
       "Regina",
       "Hart",
       "Leviathan",
@@ -342,6 +344,9 @@ export function render(
       break;
     case "Cathedral":
       nave(c, w, h, audioTime, frames[0]);
+      break;
+    case "Wyrm":
+      dragon(c, w, h, audioTime, frames[0]);
       break;
     case "Regina":
       regent(c, w, h, audioTime, frames[0]);

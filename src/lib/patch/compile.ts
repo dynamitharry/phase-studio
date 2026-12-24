@@ -1,0 +1,171 @@
+// From patch to Strudel. One statement per mixer channel, a constant for each
+// macro and for anything that is used in more than one place.
+import {
+  MIXER,
+  channel,
+  find,
+  heard,
+  inputs,
+  title,
+  type Node,
+  type Patch,
+} from "./graph";
+import { modules, num, type Line, type Sweep } from "./modules";
+
+export type Compiled = {
+  code: string;
+  /** Each module's own pattern as code, for showing what really passes it. */
+  probes: Record<string, string>;
+  /** Track label for each module that feeds the mixer. */
+  labels: Record<string, string>;
+  macros: Record<string, string>;
+  heard: Set<string>;
+};
+const reserved = new Set(
+  "n s x note sound stack silence slider sine cosine saw isaw tri square perlin rand irand signal cat seq velocity pan gain m mini if in do let var new for case class const break catch default delete else enum export extends false finally function import instanceof null return super switch this throw true try typeof void while with yield await async static setcpm setcps all each eval arguments hush samples arrange pure run".split(" "),
+);
+function words(text: string) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[A-Za-z0-9]+/g) ?? [];
+}
+// Always a small first letter: Strudel takes a track name with a capital S as
+// a wish to hear that track alone.
+function naming() {
+  const used = new Set<string>();
+  return (text: string) => {
+    let name = words(text)
+      .map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w[0].toLowerCase() + w.slice(1)))
+      .join("");
+    if (!name || /^\d/.test(name)) name = "voice" + name;
+    if (reserved.has(name)) name += "Part";
+    let unique = name;
+    for (let i = 2; used.has(unique); i++) unique = name + i;
+    used.add(unique);
+    return unique;
+  };
+}
+const indent = (text: string) => text.replaceAll("\n", "\n  ");
+export function print(line: Line) {
+  const tail = line.calls.map((c) => "\n  " + indent(c)).join("");
+  return line.head + tail;
+}
+
+/** The module that makes the sound, for naming a channel after it. */
+export function origin(p: Patch, id: string): Node {
+  const n = find(p, id)!;
+  if (n.name || modules[n.type].group === "Instruments") return n;
+  const first = inputs(p, id, "in")[0];
+  return first ? origin(p, first.from) : n;
+}
+
+export function compile(p: Patch, heading = ""): Compiled {
+  const constant = naming(),
+    label = naming();
+  const macros: Record<string, string> = {},
+    labels: Record<string, string> = {},
+    probes: Record<string, string> = {};
+  const shared = new Map<string, { name: string; line: Line }>();
+  const statements: string[] = [];
+  for (const n of p.nodes)
+    if (n.type === "macro") {
+      macros[n.id] = constant(title(n));
+      statements.push(`const ${macros[n.id]} = slider(${num(n.values.value)})`);
+    }
+  const sweep = (id: string, probe: boolean): Sweep | undefined => {
+    const n = find(p, id)!;
+    if (n.off) return;
+    const make = modules[n.type].sweep!(n.values);
+    if (n.type !== "macro") return make;
+    const source = probe ? `signal(() => phaseMacro('${id}'))` : macros[id];
+    return (...range) => source + make(...range);
+  };
+  // Probes stand alone, so they never lean on constants.
+  function line(id: string, probe: boolean): Line | undefined {
+    const n = find(p, id)!;
+    const known = !probe && shared.get(id);
+    if (known) return { ...known.line, head: known.name, calls: [] };
+    const m = modules[n.type];
+    const input = (port: string): Line | undefined => {
+      const parts = inputs(p, id, port)
+        .map((c) => line(c.from, probe))
+        .filter((a) => !!a);
+      if (parts.length < 2) return parts[0];
+      return {
+        head: "stack(\n  " + parts.map((a) => indent(print(a))).join(",\n  ") + "\n)",
+        calls: [],
+        kind: parts[0].kind,
+        key: parts.find((a) => a.key)?.key,
+        pitched: parts.some((a) => a.pitched),
+      };
+    };
+    if (n.off) return input("in");
+    const cable = (param: string) => {
+      const c = inputs(p, id, param)[0];
+      return c && sweep(c.from, probe);
+    };
+    const result = m.write?.({
+      v: n.values,
+      key: p.key,
+      input,
+      patched: (param) => !!cable(param),
+      value: (param) => {
+        const a = m.params.find((b) => b.key === param)!;
+        return cable(param)?.(a.min!, a.max!, a.log) ?? num(n.values[param]);
+      },
+    });
+    if (result && !probe && p.cables.filter((c) => c.from === id).length > 1) {
+      const name = constant(title(n));
+      statements.push(`const ${name} = ${print(result)}`);
+      shared.set(id, { name, line: result });
+      return { ...result, head: name, calls: [] };
+    }
+    return result;
+  }
+  const channels = inputs(p, MIXER),
+    total = p.sections.length;
+  const solo = channels.some((c) => p.channels[c.from]?.solo);
+  const tracks: string[] = [];
+  channels.forEach((c, i) => {
+    const name = label(title(origin(p, c.from)));
+    labels[c.from] = name;
+    const out = line(c.from, false);
+    if (!out) return;
+    const m = channel(p, c.from),
+      rests = p.sections.map((_, k) => m.rests.includes(k));
+    const form =
+      total > 1 && rests.some(Boolean)
+        ? `.mask("<${p.sections.map((s, k) => (rests[k] ? 0 : 1) + (s.length > 1 ? "@" + s.length : "")).join(" ")}>")`
+        : "";
+    // Each channel keeps its own echo and room, here and anywhere else.
+    const end = `.postgain(${num(m.level)}).orbit(${i + 1})`;
+    const quiet = m.mute || (solo && !m.solo);
+    tracks.push(
+      (quiet ? "_" : "") + name + ": " + print({ ...out, calls: [...out.calls, form, end].filter(Boolean) }),
+    );
+  });
+  for (const n of p.nodes) {
+    if (n.type === MIXER) continue;
+    if (modules[n.type].sweep) {
+      const code = sweep(n.id, true)?.(0, 1);
+      if (code) probes[n.id] = code;
+    } else {
+      const out = line(n.id, true);
+      if (out) probes[n.id] = print(out);
+    }
+  }
+  const form =
+    total > 1 ? "// " + p.sections.map((s) => `${s.name} ${s.length}`).join(" · ") + " bars" : "";
+  return {
+    code: [
+      [heading && "// " + heading.replace(/[\r\n]+/g, " "), form].filter(Boolean).join("\n"),
+      statements.filter((s) => s.includes("= slider(")).join("\n"),
+      ...statements.filter((s) => !s.includes("= slider(")),
+      ...(tracks.length ? tracks : ["silence"]),
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+    probes,
+    labels,
+    macros,
+    heard: heard(p),
+  };
+}

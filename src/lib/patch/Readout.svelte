@@ -1,0 +1,151 @@
+<script lang="ts">
+  import { shown, type Param } from "./modules";
+  let {
+    param,
+    value,
+    moved,
+    begin,
+    change,
+    end,
+    reset,
+  }: {
+    param: Param;
+    value: any;
+    /** A cable has taken over this value. */
+    moved: boolean;
+    begin: () => void;
+    change: (v: any) => void;
+    end: () => void;
+    reset: () => void;
+  } = $props();
+  const list = $derived(param.options);
+  const index = $derived(list ? list.indexOf(value) : 0);
+  let from = 0,
+    origin = 0,
+    held = false,
+    dragged = false;
+  // Work in 0 to 1, so a frequency feels as even as a percentage.
+  const place = (v: number) =>
+    param.log
+      ? Math.log(v / param.min!) / Math.log(param.max! / param.min!)
+      : (v - param.min!) / (param.max! - param.min!);
+  function put(u: number) {
+    if (list) return change(list[Math.max(0, Math.min(list.length - 1, Math.round(u)))]);
+    const t = Math.max(0, Math.min(1, u)),
+      raw = param.log ? param.min! * (param.max! / param.min!) ** t : param.min! + t * (param.max! - param.min!);
+    change(+(param.min! + Math.round((raw - param.min!) / param.step!) * param.step!).toFixed(4));
+  }
+  function nudge(by: number, coarse: boolean) {
+    begin();
+    if (list) put(index + by);
+    else if (param.log) put(place(value) + by * (coarse ? 0.1 : 0.02));
+    else change(Math.max(param.min!, Math.min(param.max!, +(value + by * param.step! * (coarse ? 10 : 1)).toFixed(4))));
+    end();
+  }
+</script>
+
+<div
+  class={["readout", { moved }]}
+  role="slider"
+  tabindex="0"
+  aria-label={param.label}
+  aria-valuemin={list ? 0 : param.min}
+  aria-valuemax={list ? list.length - 1 : param.max}
+  aria-valuenow={list ? index : value}
+  aria-valuetext={shown(param, value)}
+  title={moved ? param.label + " · moved by a cable" : param.label + " · drag, or double-click to reset"}
+  onpointerdown={(e) => {
+    if (e.button) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    held = true;
+    dragged = false;
+    origin = e.clientX - e.clientY;
+    from = list ? index : place(value);
+    begin();
+  }}
+  onpointermove={(e) => {
+    if (!held) return;
+    const d = e.clientX - e.clientY - origin;
+    if (Math.abs(d) > 4) dragged = true;
+    if (dragged) put(from + d / (list ? 20 : e.shiftKey ? 900 : 180));
+  }}
+  onpointerup={() => {
+    if (held && !dragged && list) change(list[(index + 1) % list.length]);
+    held = false;
+    end();
+  }}
+  onpointercancel={() => {
+    held = false;
+    end();
+  }}
+  ondblclick={(e) => {
+    e.stopPropagation();
+    if (!list) reset();
+  }}
+  onkeydown={(e) => {
+    const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    e.stopPropagation();
+    nudge(by, e.shiftKey);
+  }}
+>
+  <small>{param.label}</small>
+  <b>{moved ? "∿" : shown(param, value)}</b>
+  {#if !list && !moved}<i style:width={place(value) * 100 + "%"}></i>{/if}
+</div>
+
+<style>
+  .readout {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    padding: 7px 4px 0;
+    text-align: center;
+    cursor: ew-resize;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    border-left: 1px solid var(--line);
+    outline: none;
+  }
+  .readout:first-child {
+    border-left: 0;
+  }
+  .readout:hover,
+  .readout:focus-visible {
+    background: color-mix(in srgb, var(--hue) 9%, transparent);
+  }
+  small {
+    display: block;
+    font: 9px/1 var(--mono);
+    letter-spacing: 0.04em;
+    color: var(--sub);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  b {
+    display: block;
+    margin-top: 5px;
+    font: 12px/1.2 var(--mono);
+    color: #e9e8f0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .moved b {
+    color: #63d6b4;
+  }
+  i {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 0;
+    background: var(--hue);
+    opacity: 0.7;
+  }
+</style>

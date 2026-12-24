@@ -75,7 +75,7 @@ assert.equal(urls.size, 4231);
 for (const url of urls)
   assert.ok(
     url.startsWith(
-      "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/",
+      "https://cdn.jsdelivr.net/gh/sgossner/VCSL@c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/",
     ),
   );
 const [p, q] = api.examples();

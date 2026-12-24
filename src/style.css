@@ -1212,3 +1212,71 @@ kbd {
 .drift-row {display:flex;align-items:center;gap:8px;padding:2px 0}
 .drift-row > :first-child {flex:1}
 @media(max-width:1100px){.monitor:not(.stage) .drift-name {display:none}}
+
+/* Workspaces */
+.workspaces {
+  display: flex;
+  margin-left: 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.workspaces button {
+  font: 12px var(--mono);
+  padding: 7px 14px;
+  border-radius: 0;
+  color: var(--sub);
+}
+.workspaces button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.menulink {
+  display: block;
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.patching > .code,
+.patching > .resize,
+.patching > .right > .panel:not(.monitor) {
+  display: none;
+}
+/* The picture stays with the patch, small enough to work beside. */
+.patching > .welcome ~ .right {
+  visibility: hidden;
+}
+.patching > .right {
+  position: fixed;
+  right: 30px;
+  bottom: 48px;
+  width: 300px;
+  z-index: 4;
+}
+.patching .monitor.panel:not(.enlarged):not(.stage) {
+  height: 176px;
+  min-height: 0;
+  border-radius: 3px;
+}
+.patching .monitor:not(.enlarged):not(.stage) :is(.output-meter, .analyzer-head strong, .analyzer-head > svg, .art-palette, .drift-name) {
+  display: none;
+}
+.patching:has(.drawer) > .right {
+  right: 410px;
+}
+@media (max-width: 1180px) {
+  .patching:has(.drawer) > .right {
+    right: 350px;
+  }
+}
+@media (max-width: 1100px) {
+  .workspaces button {
+    padding: 7px 9px;
+  }
+  .patching > .right {
+    width: 230px;
+    right: 20px;
+  }
+  .patching .monitor.panel:not(.enlarged):not(.stage) {
+    height: 140px;
+  }
+}

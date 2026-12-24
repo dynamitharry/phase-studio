@@ -8,8 +8,10 @@ export type Scene = {
   master: number;
   mix: Record<string, Mix>;
   controls: Controls;
+  patch?: Patch;
 };
 import { get, set } from "idb-keyval";
+import { cleaned, type Patch } from "./patch/graph";
 export type Mix = {
   mute: boolean;
   solo: boolean;
@@ -28,6 +30,8 @@ export function project(name: string, code = "", bpm = 112) {
     controls: controls(),
     scenes: [] as Scene[],
     mix: {} as Record<string, Mix>,
+    /** The visual patch that writes this project's code, if it has one. */
+    patch: undefined as Patch | undefined,
   };
 }
 export type Project = ReturnType<typeof project>;
@@ -155,6 +159,7 @@ export function imported(raw: any) {
         expanded: !!m.expanded,
       };
   p.controls = clean(raw.controls);
+  p.patch = cleaned(raw.patch);
   if (Array.isArray(raw.scenes))
     p.scenes = raw.scenes.map((item: any) =>
       snapshot(imported({ ...item, scenes: undefined }), String(item.name)),
@@ -163,8 +168,10 @@ export function imported(raw: any) {
 }
 
 export function snapshot(p: Project, name: string): Scene {
-  const { code, bpm, master, mix, controls } = p;
-  return JSON.parse(JSON.stringify({ name, code, bpm, master, mix, controls }));
+  const { code, bpm, master, mix, controls, patch } = p;
+  return JSON.parse(
+    JSON.stringify({ name, code, bpm, master, mix, controls, patch }),
+  );
 }
 
 export function performanceDemo() {

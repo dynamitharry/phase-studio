@@ -2,7 +2,7 @@
   // What one cable does: which drums it listens to, and how a sound moves a value.
   import { X } from "lucide-svelte";
   import { FALL, accepts, find, kindOf, outlet, title, type Cable, type Patch } from "./graph";
-  import { drumRows, modules } from "./modules";
+  import { drumRows, moduleOf } from "./modules";
   import { ways } from "./signals";
   let {
     graph,
@@ -21,8 +21,8 @@
   } = $props();
   const from = $derived(find(graph, c.from)!),
     to = $derived(find(graph, c.to)!),
-    kit = $derived(from.type === "drums" && accepts(to.type, c.port).includes("rhythm")),
-    port = $derived(modules[to.type].inputs.find((i) => i.port === c.port)?.label ?? modules[to.type].params.find((a) => a.key === c.port)!.label),
+    kit = $derived(from.type === "drums" && accepts(to, c.port).includes("rhythm")),
+    port = $derived(moduleOf(to).inputs.find((i) => i.port === c.port)?.label ?? moduleOf(to).params.find((a) => a.key === c.port)!.label),
     way = $derived(ways.find((w) => w.how === c.how)),
     moving = $derived(!!c.how || kindOf(graph, c.from) === "mod"),
     rows = $derived(c.rows ?? (c.how === "loud" ? [] : c.port === "notes" ? drumRows : ["kick"])),

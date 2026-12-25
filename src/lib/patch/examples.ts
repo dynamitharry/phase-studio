@@ -1,7 +1,7 @@
-import { MIXER, blank, connected, copy, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
+import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
-import { modules } from "./modules";
+import { cell, liquid } from "./lab/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -22,7 +22,7 @@ export function build(
       type,
       x: 0,
       y: 0,
-      values: type==="arp" ? copy(arpValues(values??{})) : { ...copy(modules[type].defaults), ...values },
+      values: type==="arp" ? copy(arpValues(values??{})) : starting(type, values),
       ...(label ? { name: label } : {}),
       ...extra,
     });
@@ -177,6 +177,95 @@ export const examples: Example[] = [
           "sway > air.place",
           "root > low > mixer",
         ],
+      ),
+  },
+  {
+    name: "Living Cell",
+    blurb: "A picture built from nothing in Shader Lab. A wave makes it grow, the bass bends it, the tune colours it and the snare lights it up",
+    bpm: 104,
+    make: () =>
+      build(
+        ["F", "minor"],
+        {
+          tide: ["lfo", { shape: "sine", bars: 8, low: 0.42, high: 0.68 }, "Wave"],
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, 0.7, o, o, o, 1, o, o, o, o, o],
+              [o, o, o, o, 1, o, o, o, o, o, o, o, 1, o, o, o],
+              Array(16).fill(0),
+              [0.6, o, 0.4, 0.2, 0.6, o, 0.4, o, 0.6, o, 0.4, 0.2, 0.6, o, 0.4, 0.3],
+              Array(16).fill(0),
+            ],
+          }],
+          line: ["steps", { length: 16, notes: [0, null, null, 0, null, null, 3, null, null, null, 0, null, 5, null, 4, null] }, "Bass line"],
+          bass: ["synth", { wave: "sawtooth", octave: 1, attack: 0.01, decay: 0.25, sustain: 0.4, release: 0.15, level: 0.6 }, "Bass"],
+          warm: ["filter", { cutoff: 480, bite: 8, snap: 1.6 }],
+          tune: ["wander", { notes: 8, reach: 9, loop: 4, seed: 12 }, "Tune"],
+          gaps: ["chance", { keep: 0.62, seed: 5 }],
+          bells: ["synth", { wave: "sine", octave: 4, fm: 1.4, attack: 0.004, decay: 0.4, sustain: 0.1, release: 0.6, level: 0.3 }, "Bells"],
+          echo: ["delay", { time: 3 / 16, repeats: 0.55, amount: 0.4 }],
+          chords: ["chords", { chords: [0, 5, 3, 4, ...off(4)], count: 4, voices: 3, bars: 2 }],
+          pad: ["synth", { wave: "triangle", octave: 3, attack: 0.6, decay: 0.4, sustain: 0.7, release: 1.4, level: 0.26 }, "Pad"],
+          room: ["space", { size: 6, amount: 0.45 }],
+          cell: ["vShader", { lab: cell() }],
+          glow: ["vLight", { form: "glow", amount: 0.7, reach: 0.45, edge: 0.12 }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > warm > mixer",
+          "tune > gaps > bells > echo > mixer",
+          "chords > pad > room > mixer",
+          "tide > cell.growth",
+          "bass > cell.distortion*strike*0.5*0.35",
+          "tune > cell.hue*pitch*0.7*0.2",
+          "drums:snare > cell.pulse*strike*1*0.45",
+          "cell > glow > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+        { warm: { level: 0.75 }, room: { level: 0.7 } },
+      ),
+  },
+  {
+    name: "Molten Letters",
+    blurb: "A word seen through liquid glass from Shader Lab. The snare melts it and the kick splits its colours",
+    bpm: 92,
+    make: () =>
+      build(
+        ["A", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, 0.8, 1, o, o, o, o, o, o, o],
+              [o, o, o, o, 1, o, o, o, o, o, o, o, 1, o, o, 0.3],
+              Array(16).fill(0),
+              [0.6, 0.2, 0.5, 0.2, 0.6, 0.2, 0.5, 0.2, 0.6, 0.2, 0.5, 0.2, 0.6, 0.2, 0.5, 0.2],
+              Array(16).fill(0),
+            ],
+          }],
+          roots: ["chords", { chords: [0, 3, 5, 4, ...off(4)], count: 4, voices: 4, bars: 1 }],
+          keys: ["sampler", { sound: "fm piano", octave: 4, ring: 1.2, level: 0.5 }, "Keys"],
+          wobble: ["chorus", {}],
+          line: ["steps", { length: 16, notes: [0, null, null, null, null, null, null, 0, 4, null, null, 2, null, null, 0, null] }],
+          bass: ["synth", { wave: "triangle", octave: 2, attack: 0.01, decay: 0.3, sustain: 0.5, release: 0.2, level: 0.6 }, "Bass"],
+          words: ["vLetters", { text: "MELT", size: 1.3, rows: 1, speed: 0, tone: 0.1, pulse: 0 }],
+          glass: ["vShader", { lab: liquid(), melting: 0.1 }],
+          glow: ["vLight", { form: "glow", amount: 0.6, reach: 0.4, edge: 0.15 }],
+          slow: ["lfo", { shape: "sine", bars: 16, low: 0, high: 0.35 }, "Heat wave"],
+          wall: ["vBack", { form: "spot", tone: 0.6, to: 0.75, light: 0.3 }, "Wall"],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "roots > keys > wobble > mixer",
+          "line > bass > mixer",
+          "words > glass > glow > picture.image",
+          "wall > picture.back",
+          "slow > glass.heat",
+          "drums:snare > glass.melting*strike*0.55*0.6",
+          "drums:kick > glass.split*strike*0.35*0.25",
+        ],
+        [{ name: "A", length: 8 }],
       ),
   },
   {

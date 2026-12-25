@@ -1,6 +1,7 @@
 import { build } from "./examples";
 import { drumRows, modules } from "./modules";
-import { MIXER, accepts, apart, channel, find, pictured, clone, connected, copy, inputs, uid, modes, roots, size, tidy, type Cable, type Node, type Patch, type Values } from "./graph";
+import { starting, MIXER, accepts, apart, channel, find, pictured, clone, connected, inputs, uid, modes, roots, size, tidy, type Cable, type Node, type Patch, type Values } from "./graph";
+import { cell, liquid } from "./lab/starts";
 
 type Nodes = Parameters<typeof build>[1];
 /** A few modules that already sound like something, and end in the mixer. */
@@ -142,6 +143,24 @@ export const parts: Part[] = [
 type Struck = [drum: string, node: string, port: string, more?: Partial<Cable>];
 export type Sight = Part & { drums?: Struck[]; beat?: string[]; tune?: string[]; /** Needs a stronger machine, so it is only shown when asked for. */ heavy?: boolean };
 export const sights: Sight[] = [
+  {
+    name: "Organic Cell",
+    blurb: "A living cell made in Shader Lab. The snare lights it up and the tune colours it",
+    nodes: { cell: ["vShader", { lab: cell(), pulse: 0 }], glow: ["vLight", { form: "glow", amount: 0.7, reach: 0.45, edge: 0.12 }] },
+    cables: ["cell > glow > screen.image"],
+    drums: [["snare", "cell", "pulse", { how: "strike", depth: 0.8, fall: 0.4 }]],
+  },
+  {
+    name: "Molten word",
+    blurb: "Letters seen through liquid glass, made in Shader Lab. The snare melts them",
+    nodes: {
+      words: ["vLetters", { text: "MELT", size: 1.3, rows: 1, speed: 0, tone: 0.1, pulse: 0 }],
+      glass: ["vShader", { lab: liquid(), melting: 0.12 }],
+      glow: ["vLight", { form: "glow", amount: 0.6, reach: 0.4, edge: 0.15 }],
+    },
+    cables: ["words > glass > glow > screen.image"],
+    drums: [["snare", "glass", "melting", { how: "strike", depth: 0.5, fall: 0.6 }], ["kick", "glass", "split", { how: "strike", depth: 0.35, fall: 0.25 }]],
+  },
   {
     name: "Drum faces",
     blurb: "The kick, the snare and the hat each strike a shape of their own",
@@ -326,7 +345,7 @@ export function withSight(p: Patch, sight: Sight): { patch: Patch; ids: string[]
     placed = (name: string) => copy.nodes[own.findIndex((n) => n.id === made.nodes[1 + names.indexOf(name)].id)];
   for (const [name, port] of [...(sight.beat ?? []).map((n) => [n, "hit"]), ...(sight.tune ?? []).map((n) => [n, "notes"])] as [string, string][]) {
     const from = port === "hit" ? beatOf(p) : tuneOf(p);
-    if (accepts(placed(name).type, port).length) join(from, placed(name).id, port);
+    if (accepts(placed(name), port).length) join(from, placed(name).id, port);
   }
   const kit = p.nodes.find((n) => n.type === "drums" && !n.off);
   for (const [drum, name, port, more] of sight.drums ?? []) {
@@ -368,7 +387,7 @@ export function takeOut(p: Patch, id: string, rows: string[], how: "sound" | "sy
       from = id,
       tall = 0;
     for (const [type, values, name] of chain) {
-      const n: Node = { id: uid(), type, x, y, values: { ...copy(modules[type].defaults), ...values }, ...(name ? { name } : {}) };
+      const n: Node = { id: uid(), type, x, y, values: starting(type, values), ...(name ? { name } : {}) };
       next = { ...next, nodes: [...next.nodes, n] };
       next = connected(next, { from, to: n.id, port: from !== id && type === "synth" ? "rhythm" : "in" }) ?? next;
       const s = size(next, n);
@@ -394,7 +413,7 @@ export function divide(p: Patch, id: string, take: "lowest" | "highest"): { patc
   let next = p,
     x = chords.x;
   const put = (type: string, values: Values, name?: string, at = y) => {
-    const n: Node = { id: uid(), type, x, y: at, values: { ...copy(modules[type].defaults), ...values }, ...(name ? { name } : {}) };
+    const n: Node = { id: uid(), type, x, y: at, values: starting(type, values), ...(name ? { name } : {}) };
     next = { ...next, nodes: [...next.nodes, n] };
     return n;
   };
@@ -406,7 +425,7 @@ export function divide(p: Patch, id: string, take: "lowest" | "highest"): { patc
   join(one.id, synth.id);
   join(synth.id, MIXER);
   // Everything that played whole chords now plays them without that note.
-  const heard = p.cables.filter((c) => c.from === id && accepts(find(p, c.to)!.type, c.port).includes("notes") && !["image", "none"].includes(modules[find(p, c.to)!.type].out) && find(p, c.to)!.type !== "voice");
+  const heard = p.cables.filter((c) => c.from === id && accepts(find(p, c.to)!, c.port).includes("notes") && !["image", "none"].includes(modules[find(p, c.to)!.type].out) && find(p, c.to)!.type !== "voice");
   const ids = [one.id, synth.id];
   if (heard.length) {
     x = chords.x;
@@ -428,7 +447,7 @@ export function striking(p: Patch, id: string, row: string): { patch: Patch; ids
   let next = p,
     shown = pictured(p);
   const put = (type: string, x: number, values: Values = {}) => {
-    const n: Node = { id: uid(), type, x, y, values: { ...copy(modules[type].defaults), ...values } };
+    const n: Node = { id: uid(), type, x, y, values: starting(type, values) };
     next = { ...next, nodes: [...next.nodes, n] };
     return n;
   };
@@ -439,7 +458,7 @@ export function striking(p: Patch, id: string, row: string): { patch: Patch; ids
     for (const c of inputs(p, at))
       if (modules[find(p, c.from)!.type].out === "image" && !spots.some(([k]) => k === c.from)) {
         const feeds = inputs(p, c.from).some((k) => modules[find(p, k.from)!.type].out === "image");
-        if (accepts(find(p, c.from)!.type, "hit").length && (!feeds || inputs(p, c.from, "hit").some((k) => k.from === id))) spots.push([c.from, "hit"]);
+        if (accepts(find(p, c.from)!, "hit").length && (!feeds || inputs(p, c.from, "hit").some((k) => k.from === id))) spots.push([c.from, "hit"]);
         visit(c.from);
       }
   };

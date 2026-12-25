@@ -68,3 +68,48 @@ Bound thumbnail resolution, update rate and simultaneous work. Skip hidden previ
 - Run the repository checks, production build and relevant Patch and picture tests. Document the shader interface, export requirements and what remains for later milestones.
 
 This branch contains the design handoff only. Start from it, keep changes reviewable and report any scope decisions explicitly.
+
+## What was built
+
+The interface is described in [the studio guide](../GUIDE.md#shader-lab-build-a-picture-from-nothing). Two projects show it: **Living Cell** (a graph from nothing, played by a wave, the bass, the tune and the snare) and **Molten Letters** (a picture from Patch through custom distortion and colour).
+
+| | Patch | Graph | GLSL |
+|---|---|---|---|
+| Living Cell | ![](shader-lab/cell-patch.jpg) | ![](shader-lab/cell-graph.jpg) | ![](shader-lab/cell-code.jpg) |
+| Molten Letters | ![](shader-lab/glass-patch.jpg) | ![](shader-lab/glass-graph.jpg) | ![](shader-lab/glass-code.jpg) |
+
+### Where things are
+
+- `lab/kinds.ts`: the nodes and the GLSL they need. `lab/shader.ts`: the saved format, connections and the generator. `lab/host.ts`: uniforms, export and compiler messages. `lab/starts.ts`: the shaders to begin with. `lab/module.ts`: a shader as a module with its own knobs.
+- `lab/Lab.svelte`, `Num.svelte`, `Code.svelte`, `glsl.ts`: the interface and the editor.
+- `shaders.ts`: compiling in the background, trials and limits. `weave.ts` paints the result and the previews.
+
+### Decisions
+
+- A graph becomes one fragment program. A colour or number that goes into a picture socket becomes a function that is called wherever the effect reads, so effects after each other multiply. The Lab estimates the cost and refuses a graph beyond a fixed limit, and names the node to change.
+- Every value is a uniform while it runs and a constant in the text you read and export. Turning one compiles nothing. A speed is added up over time by the studio, so turning it does not make the picture jump.
+- The previews share one program that stops at the chosen node. At most six are painted for each frame, and only those in sight.
+- A new program is compiled in the background and tried on pictures from 8 × 5 to 320 × 180 before it takes over. One that is too slow is stopped and remembered in the browser, so that reloading does not run it again.
+- Parameters are saved under a key that is also their name in GLSL. A new label never changes it.
+- Code by hand is kept with the graph, with the last text that worked and the text that was put aside. Code from an imported file waits for **Run it**.
+- Undo in the Lab is the undo of the patch, limited to steps that belong to the open shader.
+
+### Measured
+
+On an Apple M1 Max, headless, 1440 × 900, with the music playing:
+
+| | Chrome | WebKit (Playwright) |
+|---|---|---|
+| Lab closed | 60 fps, p95 22 ms | 60 fps, p95 20 ms |
+| Lab open, 20 nodes | 60 fps, p95 18 ms | 60 fps, p95 20 ms |
+| Lab open, 120 nodes | 60 fps, p95 18 ms | 56 fps, p95 27 ms |
+| 120 nodes, turning a knob | 60 fps, p95 23 ms | 51 fps, p95 28 ms |
+
+`lab-test.mjs` and `shader-test.mjs` cover the generator, round trips, copies, limits, code, recovery, touch gestures, the camera (Chrome only) and that the snare alone reaches Pulse.
+
+### Not verified, and what remains
+
+- No physical iPad or iPad simulator was available. The layout was checked in WebKit at 1180 × 820, and touch with synthetic pointers.
+- A shader that stalls the graphics card already on the smallest trial can still take every WebGL picture down with it. The browser may then refuse new ones until the page is reloaded.
+- There are no multi-pass programs, vertex or compute shaders, buffers of your own or groups of nodes. 3D is one ray-marched body in the **Solid** node.
+- Export is GLSL for WebGL 2. There is no export to Shadertoy, TouchDesigner or other hosts.

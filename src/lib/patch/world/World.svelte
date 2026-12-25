@@ -428,7 +428,7 @@
           </div>
           <p class="blurb">{kindOf[t.type].blurb}</p>
           {#if kindOf[t.type].strikes}
-            <p class="blurb struck">{#if struckBy["hit_" + t.id]}Struck by <b>{struckBy["hit_" + t.id]}</b>, {report?.struck["hit_" + t.id] ?? 0} times so far.{:else}Nothing strikes it yet. In Patch it has a socket called <b>{t.name.toLowerCase()}</b>: connect a drum there.{/if}</p>
+            <p class="blurb struck">{#if struckBy["hit_" + t.id]}Struck by <b>{struckBy["hit_" + t.id]}</b>, {report?.struck["hit_" + t.id] ?? 0} times so far.{:else}Nothing strikes it yet. In Patch, drag a drum to <b>⚡ {t.name.toLowerCase()}</b> on the left edge of the World module.{/if}</p>
           {/if}
           {#if needs}<p class="blurb"><b>Nothing is connected to {needs} in Patch,</b> so there is nothing to show yet.</p>{/if}
           {#each parts as part}

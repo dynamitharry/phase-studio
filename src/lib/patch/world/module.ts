@@ -19,7 +19,7 @@ export function settled(base: Module, world: World): Module {
       params,
       inputs: [...base.inputs, ...hits.map((t) => ({ port: t.port, label: t.label, kinds: ["rhythm", "sound", "notes"] as Kind[], many: true }))],
       w: Math.max(base.w, params.length * 66),
-      h: Math.max(base.h, 34 * (base.inputs.length + hits.length) + 14),
+      h: Math.max(base.h, 34 * (base.inputs.length + hits.length) + 42),
       defaults: Object.fromEntries(world.params.map((a) => [a.key, a.value])),
       mutate: (v, amount) => {
         const next = { ...v };

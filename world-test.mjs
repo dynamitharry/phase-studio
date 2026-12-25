@@ -367,6 +367,27 @@ if (part("hands")) {
   await t.close();
 }
 
+// The far edge of the label must select the new wave, not the first compatible socket.
+if (part("sockets")) {
+  const t = await open("Magnetic Dust", { hasTouch: true, viewport: { width: 1180, height: 760 } });
+  const { page, lab } = t;
+  await t.enter();
+  await lab.getByRole("button", { name: "Add", exact: true }).click();
+  await lab.locator(".picker button", { has: page.locator("b", { hasText: /^Shockwave$/ }) }).click();
+  await t.leave();
+  const target = t.module.locator("[data-trigger]:not(.full) .trigger-label");
+  await target.waitFor();
+  assert.match(await target.innerText(), /shockwave/i);
+  const a = await page.locator('[data-port="out.snare"]').first().boundingBox();
+  const b = await target.boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width - 3, b.y + b.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await t.until(async () => (await t.module.locator("[data-trigger].full").count()) === 3, "the new trigger takes the snare");
+  await t.close();
+}
+
 // One hit is one strike: only the drum that is connected, never twice, and none is lost when pictures are.
 if (part("strikes")) {
   const t = await open("Magnetic Dust"),

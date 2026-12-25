@@ -6,7 +6,9 @@ import { drumRows, instrumentNames, fraction, hertz, hits as drumHits, modules, 
 import { shownOn } from "$lib/cinema";
 import type { Ev } from "./live";
 
+import { directions, arpRows, arpValues, asCustom, type ArpContext } from "./arp";
 export type Pen = {
+  arp?: ArpContext;
   c: CanvasRenderingContext2D;
   w: number;
   h: number;
@@ -34,7 +36,7 @@ type Change = Values | undefined;
 export type Face = {
   draw: (p: Pen) => void;
   /** Begin a gesture. The answer is called for every movement, and at the end. */
-  grab?: (v: Values, t: Touch) => ((t: Touch) => Change) | undefined;
+  grab?: (v: Values, t: Touch, ctx?: ArpContext) => ((t: Touch) => Change) | undefined;
 };
 
 const TAU = Math.PI * 2;
@@ -411,41 +413,106 @@ const scale: Face = {
   }),
 };
 
+function arpGrid(v: Values, voices: number, w: number, h: number) {
+  const start = v.length > 16 && v.page ? 16 : 0;
+  const cols = Math.min(16, v.length - start),
+    count = voices * v.octaves;
+  const bottom = h - 54;
+  return { start, cols, count, bottom, cw: (w - 48) / cols, rh: (bottom - 36) / count, tab: (w - 16) / 6 };
+}
+
 const arp: Face = {
   draw(p) {
-    const { w, h, v } = p,
-      cw = (w - 20) / v.length,
-      rh = (h - 20) / 4;
-    const f = phase(p, 1 / v.rate),
-      here = f < 0 ? -1 : Math.floor(f * v.length);
-    const line: number[][] = [];
-    for (let i = 0; i < v.length; i++)
-      for (let k = 0; k < 4; k++) {
-        const x = 10 + i * cw,
-          y = h - 10 - (k + 1) * rh,
-          on = v.order[i] === k;
-        bar(p, x + 1, y + 1, cw - 2, rh - 2, p.ink, i === here ? 0.09 : 0.035);
-        if (!on) continue;
-        line.push([x + cw / 2, y + rh / 2]);
-        const g = i === here ? 1 - (f * v.length - i) * 0.7 : 0;
-        bar(p, x + 1, y + 1, cw - 2, rh - 2, g ? p.ink : p.accent, g ? 0.5 + 0.5 * g : 0.8);
-      }
-    path(p, line);
-    stroke(p, p.accent, 1, 0.5);
-    if (!p.cycle(0, "in").length) text(p, "waiting for chords", w / 2, h / 2, 10, p.ink, "center");
-  },
-  grab(v, t) {
-    const order = [...v.order];
-    const at = (q: Touch) => ({
-      i: clamp(Math.floor(((q.x - 10) / (q.w - 20)) * v.length), 0, v.length - 1),
-      k: clamp(3 - Math.floor(((q.y - 10) / (q.h - 20)) * 4), 0, 3),
+    const { w, h, arp: ctx } = p;
+    if (!ctx) return;
+    const v = arpValues(p.v),
+      { voices, key, octave } = ctx;
+    const { start, cols, count, bottom, cw, rh, tab } = arpGrid(v, voices, w, h);
+    const rows = arpRows(v, voices);
+    const pos = phase(p) * v.rate * v.length;
+    let step = Math.floor(pos);
+    if (step % 2 === 1 && pos - step < v.swing) step--;
+    const here = step < 0 ? -1 : step % v.length;
+    [...directions, v.length > 16 ? (start ? `17–${v.length}` : "01–16") : "Custom"].forEach((label, i) => {
+      const x = 8 + i * tab,
+        active = label === v.direction;
+      bar(p, x, 6, tab - 3, 23, active ? p.accent : p.ink, active ? 0.17 : 0.045);
+      if (active) bar(p, x, 28, tab - 3, 1, p.accent);
+      text(p, label, x + tab / 2 - 1, 18, 10, active ? p.accent : p.ink, "center");
     });
-    const first = at(t),
-      had = order[first.i] === first.k;
+    if (!ctx.degrees.length) {
+      text(p, "Connect Chords to start", w / 2, h / 2, 12, p.ink, "center");
+      return;
+    }
+    const live = p.in
+      .filter((e) => holds(p, e))
+      .map(degree)
+      .filter(Number.isFinite);
+    const notes = live.length === voices ? live : ctx.degrees;
+    const x = (i: number) => 40 + (i + 0.5) * cw,
+      y = (k: number) => bottom - (k + 0.5) * rh;
+    for (let k = 0; k < count; k++) {
+      const root = k % voices === 0;
+      const label = pitchName(midi(key, octave + Math.floor(k / voices), notes[k % voices]));
+      if (rh >= 10 || root)
+        text(p, label, 33, y(k), Math.min(11, Math.max(9, rh - 1)), rows[here] === k ? p.ink : root ? p.accent : p.dim, "right");
+      bar(p, 40, y(k) - rh / 2 + 1, w - 48, rh - 2, root ? p.accent : p.ink, root ? 0.065 : 0.026);
+      for (let i = 0; i < cols; i++) dot(p, x(i), y(k), 1, p.dim, 0.45);
+    }
+    let prev: number[] | undefined;
+    for (let i = 0; i < cols; i++) {
+      const j = start + i,
+        k = rows[j],
+        active = j === here;
+      const color = active ? p.ink : p.accent;
+      if (active) bar(p, x(i) - cw / 2, 36, cw, h - 42, p.accent, 0.11);
+      if (k !== null) {
+        const pt = [x(i), y(k)];
+        if (prev) {
+          path(p, [prev, pt]);
+          stroke(p, p.accent, 1.25, 0.56);
+        }
+        prev = pt;
+        const r = Math.min(cw * 0.29, rh * 0.36, 6);
+        if (active) dot(p, x(i), y(k), r + 5, p.accent, 0.26);
+        dot(p, x(i), y(k), r, color, 0.65 + 0.35 * v.force[j]);
+        if (r > 3) dot(p, x(i), y(k), 1.6, p.ink);
+      } else prev = undefined;
+      const wide = Math.min(32, cw * 0.65);
+      bar(p, x(i) - wide / 2, h - 46, wide, 24, p.ink, 0.07);
+      bar(p, x(i) - wide / 2, h - 22 - 24 * v.force[j], wide, 24 * v.force[j], color, k === null ? 0.12 : active ? 1 : 0.72);
+      text(p, String(j + 1).padStart(2, "0"), x(i), h - 10, 9, active ? p.ink : p.dim, "center");
+    }
+    text(p, "VEL", 33, h - 33, 10, p.dim, "right");
+    text(p, "STEP", 33, h - 10, 9, p.dim, "right");
+  },
+  grab(raw, t, ctx) {
+    if (!ctx) return;
+    const v = arpValues(raw),
+      { voices } = ctx;
+    const { start, cols, count, bottom, cw, rh, tab } = arpGrid(v, voices, t.w, t.h);
+    if (t.y < 33) {
+      const index = Math.floor((t.x - 8) / tab);
+      if (index === 5 && v.length > 16) return () => ({ page: start ? 0 : 1 });
+      if (index === 5) return () => ({ direction: "Custom" });
+      const direction = directions[index];
+      if (!direction) return;
+      const length = Math.max(v.length, Math.min(32, direction === "Bounce" ? 2 * count - 2 : count));
+      const seed = direction === "Shuffle" ? Math.floor(Math.random() * 1e9) : v.seed;
+      return () => ({ direction, length, seed });
+    }
+    if (t.x < 40 || !ctx.degrees.length) return;
+    const rows = arpRows(v, voices),
+      force = [...v.force];
     return (q) => {
-      const { i, k } = q.tap ? first : at(q);
-      order[i] = q.tap && had ? null : k;
-      return { order: [...order] };
+      const i = start + clamp(Math.floor((q.x - 40) / cw), 0, cols - 1);
+      if (t.y >= bottom) {
+        force[i] = Math.round(100 * clamp((t.h - 22 - q.y) / 24, 0.05, 1)) / 100;
+        return { force: [...force] };
+      }
+      const k = clamp(Math.floor((bottom - q.y) / rh), 0, count - 1);
+      rows[i] = q.tap && rows[i] === k ? null : k;
+      return asCustom(rows, voices);
     };
   },
 };

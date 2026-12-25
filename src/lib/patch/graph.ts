@@ -1,5 +1,6 @@
 // The patch itself: modules, cables, a song form and a key. Plain data, so it
 // can be saved, undone, shared and compiled without anything else running.
+import { arpValues } from "./arp";
 import { modules, type Kind, type Param } from "./modules";
 
 export type Key = { root: string; mode: string };
@@ -628,6 +629,7 @@ function extras(raw: any): Partial<Node> {
   return out;
 }
 function restored(type: string, raw: any): Values {
+  if(type==="arp" && raw?.order?.length===8) raw=arpValues(raw);
   const base = copy(modules[type].defaults),
     params = modules[type].params;
   for (const key of Object.keys(base)) {

@@ -23,6 +23,7 @@
   import { adopt, forget, own } from "$lib/own.svelte";
   import Sheet from "./Sheet.svelte";
   import { examples, starter } from "./examples";
+  import { arpContext, arpValues } from "./arp";
   import { faces, passage, renewed, warm, type Pen, type Touch } from "./faces";
   import { listener, trial, type Ev } from "./live";
   import Readout from "./Readout.svelte";
@@ -122,7 +123,9 @@
       const fresh = id !== owner;
       owner = id;
       seen = patch.code;
-      show(copy($state.snapshot(patch)) as Patch, false);
+      const loaded = copy($state.snapshot(patch)) as Patch;
+      for(const n of loaded.nodes) if(n.type === "arp") n.values = arpValues(n.values);
+      show(loaded, false);
       if (fresh) {
         past = [];
         future = [];
@@ -171,6 +174,14 @@
     show(next);
   }
   const values = (id: string, change: Values) => {
+    if ("octaves" in change) {
+      const n = find(graph, id)!;
+      if (n.type === "arp" && n.values.direction !== "Custom") {
+        const rows = arpContext(graph, n).voices * change.octaves;
+        const span = n.values.direction === "Bounce" ? 2 * rows - 2 : rows;
+        change = { ...change, length: Math.max(n.values.length, Math.min(32, span)) };
+      }
+    }
     show({ ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, values: { ...n.values, ...change } } : n)) });
     // A macro is live: the knob is heard before the code has been rewritten.
     if ("value" in change && find(graph, id)?.type === "macro") {
@@ -429,7 +440,7 @@
       dy: (m.clientY - y) / view.z,
       tap,
     });
-    const change = face.grab(find(graph, n.id)!.values, at(e, true));
+    const change = face.grab(find(graph, n.id)!.values, at(e, true), n.type === "arp" ? arpContext(graph, n) : undefined);
     if (!change) return;
     begin();
     const put = (t: Touch) => {
@@ -959,6 +970,7 @@
       const kind = kindOf(graph, n.id);
       const value = (param: string) => current(n, m.params.find((b) => b.key === param)!, cycle, song);
       const pen: Pen = {
+        arp: n.type === "arp" ? arpContext(graph, n) : undefined,
         c: surface(el, w, h, res),
         w, h, v: n.values, key: graph.key, cps,
         now: on ? cycle : -1,

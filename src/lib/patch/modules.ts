@@ -31,7 +31,9 @@ export type Line = {
 export type Sweep = (low: number, high: number, log?: boolean) => string;
 /** Turn a value into what Strudel wants, and say whether it moves in ratios. */
 export type As = { to?: (v: number) => number; log?: boolean };
+import { arpCalls, arpDefaults } from "./arp";
 export type Writer = {
+  arp?: {voices:number; size:number};
   v: Values;
   key: Key;
   input: (port: string) => Line | undefined;
@@ -414,27 +416,26 @@ const list: Module[] = [
     title: "Arp",
     group: "Melody",
     blurb: "Plays the notes of a chord one at a time",
-    hint: "Tap the ladder to set which chord note each step plays.",
-    w: 256,
-    h: 138,
+    hint: "Connect Chords. Choose a direction or draw notes. Tap a lit note for a rest. Drag VEL for accents.",
+    w: 400,
+    h: 284,
     inputs: tune,
     out: "notes",
     params: [
-      { key: "length", label: "steps", min: 2, max: 8, step: 1 },
+      { key: "length", label: "steps", min: 1, max: 32, step: 1 },
       { key: "rate", label: "per bar", options: [1, 2, 3, 4] },
+      { key: "octaves", label: "octaves", options: [1,2,3,4] },
+      { key: "gate", label: "gate", min: 0.1, max: 1, step: 0.05, show: percent },
+      { key: "swing", label: "swing", min: 0, max: 0.5, step: 0.01, show: percent },
     ],
-    defaults: { length: 4, rate: 2, order: [0, 1, 2, 1, 0, 2, 1, 2] },
-    write: (w) => {
-      const order = w.v.order
-        .slice(0, w.v.length)
-        .map((i: number | null) => (i === null ? "~" : i))
-        .join(" ");
-      return more(w.input("in"), `.arp("${w.v.rate === 1 ? order : `[${order}]*${w.v.rate}`}")`);
+    defaults: arpDefaults,
+    write(w) {
+      const line = w.input("in");
+      if (!line) return;
+      const calls = arpCalls(w.v, w.arp?.voices ?? 3, line.pitched ? 12 : (w.arp?.size ?? 7), line.pitched);
+      return { ...line, calls: [...line.calls, ...calls] };
     },
-    mutate: (v, amount) => ({
-      ...v,
-      order: v.order.map((o: number | null) => (maybe(amount * 0.6) ? pick([0, 1, 2, 3]) : o)),
-    }),
+    mutate: (v, amount) => maybe(amount) ? { ...v, direction: "Shuffle", seed: Math.floor(Math.random()*1e9) } : v,
   },
   {
     type: "canon",

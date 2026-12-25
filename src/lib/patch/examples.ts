@@ -1,4 +1,5 @@
 import { MIXER, blank, connected, copy, find, tidy, uid, type Node, type Patch, type Section, type Values } from "./graph";
+import { arpValues } from "./arp";
 import { modules } from "./modules";
 
 /** Build a patch by hand: modules first, then the cables between them. */
@@ -20,7 +21,7 @@ export function build(
       type,
       x: 0,
       y: 0,
-      values: { ...copy(modules[type].defaults), ...values },
+      values: type==="arp" ? copy(arpValues(values??{})) : { ...copy(modules[type].defaults), ...values },
       ...(label ? { name: label } : {}),
       ...extra,
     });
@@ -44,6 +45,17 @@ const o = 0;
 export type Example = { name: string; blurb: string; bpm: number; make: () => Patch };
 const off = (n: number) => Array(n).fill(0);
 export const examples: Example[] = [
+  {
+    name: "Prism Steps",
+    blurb: "Two octaves of glassy synth. Draw a new path in Arp",
+    bpm: 106,
+    make: () => build(["D", "minor"], {
+      chords: ["chords", { chords: [0,5,3,4,0,3,4,4] }],
+      arp: ["arp", { direction:"Bounce", octaves:2, length:10, rate:1, gate:0.65,
+        force:Array.from({length:32},(_,i)=>[1,0.5,0.7,0.55,0.85][i%5]) }],
+      synth: ["synth", {fm:0.6,release:0.35}],
+    }, ["chords > arp > synth > mixer"]),
+  },
   {
     name: "First Light",
     blurb: "Ambient. Slow chords, wandering chimes and one knob for the sky",

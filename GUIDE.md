@@ -191,6 +191,7 @@ Cables carry four kinds of signal: rhythm (amber), notes (blue), movement (green
 
 Each module is played on its own picture: turn the ring, draw the melody, pull the filter curve. Drag a value under the picture for exact settings. The key in the toolbar applies to the whole patch, and a **Scale** module overrides it for one chain.
 
+* **Arp** turns a chord into a path. Open **Prism Steps** or connect **Chords → Arp → Synth**. Set **octaves** to 1–4, then choose Up, Down, Bounce, Outside or Shuffle. Shuffle again for another repeatable pattern. Drag across the dots to draw your own path, tap a lit dot for a rest, and drag the **VEL** bars for accents. **Custom** recalls the last drawing. For 17–32 steps the last button switches pages. **Gate** controls note length and **Swing** delays alternate hits. A single input note gives one row per octave. Labels follow the first connected instrument, and arbitrary Code inputs can have more voices than the grid can infer.
 * **Mutate** changes the selected modules, or all of them, by the amount beside it. Locked modules stay as they are. **A** to **D** hold four versions to compare.
 * The **Mixer** has level, mute and solo for each channel, and sections that decide which channels play where. Click a section to go there on the next bar.
 * A **Macro** also appears as a knob in Live and can be mapped to MIDI.

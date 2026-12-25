@@ -2,6 +2,7 @@
 // macro and for anything that is used in more than one place.
 import {
   MIXER,
+  modes,
   channel,
   find,
   heard,
@@ -13,6 +14,7 @@ import {
   type Node,
   type Patch,
 } from "./graph";
+import { arpContext } from "./arp";
 import { modules, num, type As, type Line, type Param, type Sweep } from "./modules";
 
 export type Compiled = {
@@ -124,7 +126,9 @@ export function compile(p: Patch, heading = ""): Compiled {
       const c = inputs(p, id, param)[0];
       return c && sweep(c.from, probe);
     };
+    const arp = n.type === "arp" ? arpContext(p, n) : undefined;
     const result = m.write?.({
+      arp: arp && { voices: arp.voices, size: modes[arp.key.mode].length },
       v: n.values,
       key: p.key,
       input,

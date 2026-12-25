@@ -58,7 +58,7 @@ Choose **Themes → Terminal** from the palette in the header. Your choice stays
 
 ## Patch
 
-Choose **Patch** in the header to build music by connecting modules instead of writing it. Start from one of six patches or a single synth. Drag from a port to connect it, or let go over empty space to see what fits there. Everything you build is ordinary Strudel: open **Code** to read it, save it as `.strudel` or open it in strudel.cc. Join several modules into an instrument of your own with only the knobs you want to play. See [Patch in the studio guide](GUIDE.md#patch).
+Choose **Patch** in the header to build music by connecting modules instead of writing it. Start from a ready-made patch or a single synth. Drag from a port to connect it, or let go over empty space to see what fits there. Everything you build is ordinary Strudel: open **Code** to read it, save it as `.strudel` or open it in strudel.cc. Join several modules into an instrument of your own with only the knobs you want to play. Connect picture modules the same way to make a visual of your own that follows your music. See [Patch in the studio guide](GUIDE.md#patch).
 
 ![A patch with chords, chimes and a bass running through effects into the mixer](docs/patch.png)
 

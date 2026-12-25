@@ -8,14 +8,14 @@ import { transpiler } from "@strudel/transpiler";
 const result = await build({
   stdin: {
     contents:
-      'export {parts,withPart,surprise} from "./src/lib/patch/ideas";export {starter} from "./src/lib/patch/examples";export {compile} from "./src/lib/patch/compile";export {cleaned,inputs,size,MIXER} from "./src/lib/patch/graph";export {modules} from "./src/lib/patch/modules";',
+      'export {parts,withPart,sights,withSight,surprise} from "./src/lib/patch/ideas";export {starter,examples} from "./src/lib/patch/examples";export {compile} from "./src/lib/patch/compile";export {cleaned,inputs,size,painted,connected,MIXER} from "./src/lib/patch/graph";export {modules} from "./src/lib/patch/modules";',
     resolveDir: process.cwd(),
   },
   bundle: true,
   format: "esm",
   write: false,
 });
-const { parts, withPart, surprise, starter, compile, cleaned, inputs, size, MIXER, modules } = await import(
+const { parts, withPart, sights, withSight, surprise, starter, examples, compile, cleaned, inputs, size, painted, connected, MIXER, modules } = await import(
   "data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64")
 );
 const env = { ...C, ...M, ...T, setcpm() {}, samples() {}, slider: (v) => C.pure(v) };
@@ -63,12 +63,37 @@ const within = (p, label) => {
     }
 };
 within(patch, "parts");
+// Pictures follow the music and never change it.
+for (const e of examples) {
+  const song = e.make();
+  const before = compile(song, "x").code;
+  for (const sight of sights) {
+    const { patch: made } = withSight(song, sight);
+    const label = e.name + " with " + sight.name;
+    assert.equal(compile(made, "x").code, before, label + " leaves the code alone");
+    assert.equal(made.nodes.filter((n) => n.type === "screen").length, 1, label + " has one Picture");
+    assert.ok(painted(made) && painted(made) !== painted(song), label + " is what is shown");
+    assert.ok(apart(made), label + " lands on free ground");
+    const back = cleaned(JSON.parse(JSON.stringify(made)));
+    assert.equal(back.nodes.length, made.nodes.length, label + " survives saving");
+    assert.equal(back.cables.length, made.cables.length, label + " keeps its cables");
+    within(made, label);
+  }
+}
+const garden = withSight(examples.find((e) => e.name === "Undertow").make(), sights.find((s) => s.name === "Night garden")).patch;
+assert.ok(garden.cables.some((c) => c.port === "notes") && garden.cables.some((c) => c.port === "hit"), "a picture finds the tune and the kick");
+// Sound does not fit where a picture goes, and the other way round.
+const mixed = withSight(starter(), sights[0]).patch;
+const synth = mixed.nodes.find((n) => n.type === "synth"), shape = mixed.nodes.find((n) => n.type === "vShape"), memory = mixed.nodes.find((n) => n.type === "vFeedback");
+assert.ok(!connected(mixed, { from: synth.id, to: memory.id, port: "in" }) && !connected(mixed, { from: shape.id, to: MIXER, port: "in" }), "pictures and sound keep apart");
+console.log("ok pictures", sights.length);
 const seen = new Set();
 for (let seed = 0; seed < 150; seed++) {
   const song = surprise(seed);
   assert.deepEqual(cleaned(JSON.parse(JSON.stringify(song.patch))).nodes.length, song.patch.nodes.length, "seed " + seed);
   assert.ok(apart(song.patch), "seed " + seed + " overlaps");
   within(song.patch, "seed " + seed);
+  assert.ok(painted(song.patch), "seed " + seed + " has a picture");
   const code = compile(song.patch, "x").code;
   seen.add(code);
   if (seed % 10) continue;

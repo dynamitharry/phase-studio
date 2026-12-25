@@ -151,7 +151,7 @@ export function compile(p: Patch, heading = ""): Compiled {
         return list && !still(list) ? form(p, list, log) : num(to(n.values[param]));
       },
     });
-    if (result && !result.parts && !probe && p.cables.filter((c) => c.from === id).length > 1) {
+    if (result && !result.parts && !probe && p.cables.filter((c) => c.from === id && !["image", "none"].includes(c.to === MIXER ? "" : modules[find(p, c.to)!.type].out)).length > 1) {
       const name = constant(title(n));
       statements.push(`const ${name} = ${print(result)}`);
       shared.set(id, { name, line: result });

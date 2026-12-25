@@ -1,9 +1,9 @@
 import { build } from "./examples";
-import { MIXER, clone, connected, inputs, modes, roots, size, type Patch } from "./graph";
+import { MIXER, accepts, find, painted, pictured, clone, connected, inputs, modes, roots, size, tidy, type Patch } from "./graph";
 
 type Nodes = Parameters<typeof build>[1];
 /** A few modules that already sound like something, and end in the mixer. */
-export type Part = { name: string; blurb: string; nodes: Nodes; cables: string[]; level?: number };
+export type Part = { name: string; blurb: string; nodes: Nodes; cables: string[] };
 const o = 0;
 const none = () => Array(16).fill(0);
 
@@ -103,6 +103,132 @@ export const parts: Part[] = [
     cables: ["chords > arp > loose > glass > wide > mixer"],
   },
 ];
+
+/** Pictures that already move. They end in Picture, and look for something in
+ *  the patch to follow: `beat` strikes them, and `tune` is painted note by note. */
+export type Sight = Part & { beat?: string[]; tune?: string[] };
+export const sights: Sight[] = [
+  {
+    name: "Tunnel",
+    blurb: "A shape that falls into its own memory",
+    nodes: {
+      shape: ["vShape", { form: "polygon", sides: 5, size: 0.16, line: 0.8, soft: 0, rest: 0.02, speed: 0.8, tone: 0 }],
+      memory: ["vFeedback", { keep: 0.87, zoom: 0.4, turn: 0.22, hue: 0.4, smear: 0 }],
+      drift: ["lfo", { shape: "sine", bars: 8, low: 0.35, high: 0.68 }, "Turning"],
+    },
+    cables: ["shape > memory > screen.image", "drift > memory.turn"],
+    beat: ["shape", "memory"],
+  },
+  {
+    name: "Stained glass",
+    blurb: "Cells of light in a flower of mirrors",
+    nodes: {
+      cells: ["vNoise", { kind: "cells", scale: 1.5, contrast: 0.35, speed: 0.6, tone: 0.1 }],
+      mirrors: ["vKaleido", { slices: 8, zoom: 1.1, look: 0.2, speed: 0.25 }],
+      paint: ["vColour", { palette: "candy", reach: 2, contrast: 1.1, speed: 0.15 }],
+      look: ["lfo", { shape: "sine", bars: 16, low: 0.35, high: 0.75 }, "Looking"],
+    },
+    cables: ["cells > mirrors > paint > screen.image", "look > mirrors.look"],
+    beat: ["mirrors", "paint"],
+  },
+  {
+    name: "Mercury",
+    blurb: "Drops of metal that melt into each other",
+    nodes: {
+      light: ["vNoise", { kind: "smoke", scale: 1.1, contrast: 0.4, speed: 0.7, tone: 0.15 }],
+      drops: ["vSolid", { form: "sphere", count: 5, size: 1.05, melt: 0.8, twist: 0.1, shine: 1, speed: 0.6, tone: 0.1 }],
+      melt: ["lfo", { shape: "sine", bars: 4, low: 0.35, high: 0.95 }, "Melting"],
+    },
+    cables: ["light > drops > screen.image", "melt > drops.melt"],
+    beat: ["drops"],
+  },
+  {
+    name: "Loud letters",
+    blurb: "Rows of words that slide and bend",
+    nodes: {
+      words: ["vLetters", { text: "PHASE", size: 0.75, rows: 5, speed: 0.4, wave: 0, tone: 0 }],
+      bend: ["vWarp", { form: "liquid", amount: 0.22, scale: 0.8, speed: 0.6 }],
+    },
+    cables: ["words > bend > screen.image"],
+    beat: ["words", "bend"],
+  },
+  {
+    name: "Night garden",
+    blurb: "Every note opens like a flower, and drifts away",
+    nodes: {
+      notes: ["vNotes", { form: "petals", size: 0.7, stay: 1.8, spread: 0.7, tone: 0 }, "Flowers"],
+      memory: ["vFeedback", { keep: 0.8, zoom: 0.14, turn: 0.06, rise: 0.12, hue: 0.12, smear: 0.12 }],
+    },
+    cables: ["notes > memory > screen.image"],
+    beat: ["memory"],
+    tune: ["notes"],
+  },
+  {
+    name: "Mountains",
+    blurb: "The sound itself as a landscape of lines",
+    nodes: { hills: ["vBands", { form: "ridges", count: 48, height: 1.1, width: 0.35, tone: 0.05 }, "Mountains"] },
+    cables: ["hills > screen.image"],
+    beat: ["hills"],
+  },
+  {
+    name: "Print",
+    blurb: "A body in space, printed in dots",
+    nodes: {
+      knot: ["vSolid", { form: "knot", size: 1.5, melt: 0, twist: 0.15, shine: 0.55, speed: 0.6, tone: 0.3 }],
+      dots: ["vPixels", { form: "dots", count: 70 }],
+    },
+    cables: ["knot > dots > screen.image"],
+    beat: ["knot"],
+  },
+  {
+    name: "Interference",
+    blurb: "Circles that cut each other to pieces",
+    nodes: {
+      lines: ["vLines", { form: "moiré", count: 34, width: 0.42, speed: 0.6, tone: 0 }],
+      star: ["vShape", { form: "star", sides: 5, size: 0.8, line: 0, soft: 0, speed: -0.3, tone: 0.65 }],
+      cut: ["vBlend", { way: "difference", amount: 1 }],
+    },
+    cables: ["lines > cut > screen.image", "star > cut.b"],
+    beat: ["star", "lines"],
+  },
+];
+/** Add a picture and let it follow what the patch already plays. */
+export function withSight(p: Patch, sight: Sight): { patch: Patch; ids: string[] } {
+  const made = build([p.key.root, p.key.mode], { ...sight.nodes, screen: ["screen"] }, sight.cables);
+  const old = pictured(p),
+    mine = pictured(made)!,
+    ends = painted(made);
+  const own = made.nodes.filter((n) => n.id !== MIXER && !(old && n.id === mine.id));
+  const left = Math.min(...own.map((n) => n.x)),
+    top = Math.min(...own.map((n) => n.y));
+  const others = p.nodes.filter((n) => n.id !== MIXER);
+  const x = others.length ? Math.min(...others.map((n) => n.x)) : 0,
+    y = others.length ? Math.max(...p.nodes.map((n) => n.y + size(p, n).h)) + 60 : 0;
+  const copy = clone(own, made.cables, x - left, y - top);
+  let next: Patch = { ...p, nodes: [...p.nodes, ...copy.nodes], cables: [...p.cables, ...copy.cables] };
+  const join = (from: string | undefined, to: string, port: string) => {
+    if (from) next = connected(next, { from, to, port }) ?? next;
+  };
+  if (old) join(copy.nodes[own.findIndex((n) => n.id === ends)].id, old.id, "image");
+  const names = Object.keys(sight.nodes),
+    placed = (name: string) => copy.nodes[own.findIndex((n) => n.id === made.nodes[1 + names.indexOf(name)].id)];
+  for (const [name, port] of [...(sight.beat ?? []).map((n) => [n, "hit"]), ...(sight.tune ?? []).map((n) => [n, "notes"])] as [string, string][]) {
+    const from = port === "hit" ? beatOf(p) : tuneOf(p);
+    if (accepts(placed(name).type, port).length) join(from, placed(name).id, port);
+  }
+  return { patch: next, ids: copy.nodes.map((n) => n.id) };
+}
+/** The kick if there is one, or else the drums, or else any rhythm. */
+function beatOf(p: Patch) {
+  const of = (type: string, fits = (_: Patch["nodes"][number]) => true) => p.nodes.find((n) => n.type === type && !n.off && fits(n))?.id;
+  return of("drum", (n) => n.values.voice === "kick") ?? of("drums", (n) => n.values.rows[0].some(Boolean)) ?? of("drum") ?? of("euclid");
+}
+/** The instrument that plays the most, if several do. */
+function tuneOf(p: Patch) {
+  const voices = p.nodes.filter((n) => ["synth", "sampler"].includes(n.type) && !n.off);
+  const busy = (id: string): number => Math.max(0, ...inputs(p, id, "in").map((c) => (["arp", "wander"].includes(find(p, c.from)!.type) ? 3 : find(p, c.from)!.type === "steps" ? 1 + (find(p, c.from)!.values.length > 4 ? 1 : 0) : busy(c.from))));
+  return voices.sort((a, b) => busy(b.id) - busy(a.id))[0]?.id;
+}
 
 /** Put a part under everything else, already playing through the mixer. */
 export function withPart(p: Patch, part: Part): { patch: Patch; ids: string[] } {
@@ -205,10 +331,7 @@ export function surprise(seed = Math.floor(Math.random() * 2 ** 31)): { name: st
     cables.push("beat > mixer");
     channels.beat = { level: 0.8, rests: [0] };
   }
-  return {
-    name: d.of(first) + " " + d.of(last),
-    bpm,
-    patch: build(
+  const song = build(
       [d.of(roots), d.of(["minor", "minor", "dorian", "major", "mixolydian"].filter((m) => m in modes))],
       nodes,
       cables,
@@ -219,6 +342,17 @@ export function surprise(seed = Math.floor(Math.random() * 2 ** 31)): { name: st
         { name: "Away", length: 4 },
       ],
       channels,
-    ),
-  };
+    );
+  const name = d.of(first) + " " + d.of(last);
+  // The song gets a picture that follows it, often with a turn of its own.
+  const sight = d.of(sights),
+    turn = d.between(0, 1),
+    word = name.split(" ")[d.whole(0, 1)].toUpperCase();
+  const dressed = Object.fromEntries(
+    Object.entries(sight.nodes).map(([key, [type, values, ...rest]]) => [
+      key,
+      [type, { ...values, ...(values && "tone" in values ? { tone: +((values.tone + turn) % 1).toFixed(2) } : {}), ...(type === "vLetters" ? { text: word } : {}) }, ...rest],
+    ]),
+  ) as Nodes;
+  return { name, bpm, patch: tidy(withSight(song, { ...sight, nodes: dressed }).patch) };
 }

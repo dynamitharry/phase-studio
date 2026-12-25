@@ -1,9 +1,10 @@
 // What each module is, does and writes. Every module turns into ordinary
 // Strudel, so what you read in the code panel is exactly what you hear.
 import { extra, additions, normalize, chordRows, advanced, sequence, drum, sampleTail, curve, split } from "./expansion";
+import { pictures } from "./pictures";
 import type { Key, Values } from "./graph";
 
-export type Kind = "rhythm" | "notes" | "mod" | "sound";
+export type Kind = "rhythm" | "notes" | "mod" | "sound" | "image";
 export type Param = {
   key: string;
   label: string;
@@ -189,6 +190,7 @@ const isNotes = (code: string) => /(^|[^\w])(n|note|freq)\s*\(/.test(code);
 
 const list: Module[] = [
   ...extra,
+  ...pictures,
   {
     type: "euclid",
     title: "Euclid",
@@ -1041,11 +1043,14 @@ const list: Module[] = [
     type: "screen",
     title: "Picture",
     group: "Picture",
-    blurb: "Choose what the music does to the picture",
-    hint: "This is the picture itself. Drag sideways to turn its colours, up to come closer.",
+    blurb: "The picture on the screen: one of the scenes, or your own",
+    hint: "Patch a picture into it to show your own. Drag sideways to turn its colours, up to come closer.",
     w: 320,
     h: 216,
-    inputs: [{ port: "flash", label: "strikes", kinds: ["rhythm", "sound", "notes"], many: true }],
+    inputs: [
+      { port: "flash", label: "strikes", kinds: ["rhythm", "sound", "notes"], many: true },
+      { port: "image", label: "your own picture", kinds: ["image"] },
+    ],
     out: "none",
     params: [
       { key: "hue", label: "colour", min: 0, max: 1, step: 0.01, mod: true, show: (v) => Math.round(v * 360) + "°" },
@@ -1106,7 +1111,7 @@ const list: Module[] = [
 ];
 for(const m of list) if(additions[m.type])m.defaults=normalize(m.type,m.defaults)
 export const modules: Record<string, Module> = Object.fromEntries(list.map((m) => [m.type, m]));
-export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "Picture", "Custom"];
+export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "Pictures", "Picture effects", "Picture", "Custom"];
 /** The basics come first in each group, and the more particular modules after them. */
 export const catalog = [...list.filter((m) => m.type !== "mixer" && !extra.includes(m)), ...extra];
 

@@ -1,0 +1,154 @@
+// A picture of your own, from the first cable to fullscreen, in a real browser.
+import { chromium, webkit } from "playwright";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+const wk = process.argv.includes("--webkit");
+const b = await (wk
+  ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
+  : chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
+      args: ["--autoplay-policy=no-user-gesture-required"],
+    }));
+const url = process.env.URL || "http://localhost:5173";
+// Name a part, example or words, to run only that one.
+const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const part = (name) => !only.length || only.includes(name);
+const failures = [];
+async function open(example) {
+  const page = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  page.setDefaultTimeout(10000);
+  page.on("pageerror", (e) => failures.push(e.message));
+  page.on("console", (m) => /Cinema unavailable|Shader|shader|GL_INVALID/.test(m.text()) && failures.push(m.text()));
+  await page.addInitScript(() => localStorage.getItem("phase-met") ?? localStorage.setItem("phase-met", "1"));
+  await page.goto(url);
+  await page.locator(".lane").nth(3).waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  if (example) await page.locator(".gallery button", { hasText: example }).click();
+  await page.locator("[data-module=mixer]").waitFor();
+  const module = (type) => page.locator(`[data-module=${type}]`).first();
+  return {
+    page,
+    module,
+    scene: () => page.locator('[aria-label="Visualization"]').first().inputValue(),
+    /** How bright the face of a module is, and a small print of it to compare. */
+    face: (type) =>
+      module(type).locator(".face canvas").first().evaluate((c) => {
+        const s = document.createElement("canvas");
+        s.width = 32;
+        s.height = 18;
+        const x = s.getContext("2d", { willReadFrequently: true });
+        x.drawImage(c, 0, 0, 32, 18);
+        const d = [...x.getImageData(0, 0, 32, 18).data].filter((_, i) => i % 4 < 3);
+        return { light: d.reduce((a, v) => a + v, 0) / d.length, print: d };
+      }),
+    async until(fits, what, ms = 12000) {
+      for (const end = Date.now() + ms; ; await page.waitForTimeout(120)) {
+        if (await fits()) return;
+        assert.ok(Date.now() < end, what);
+      }
+    },
+  };
+}
+const apart = (a, b) => a.print.reduce((s, v, i) => s + Math.abs(v - b.print[i]), 0) / a.print.length;
+
+// An example shows its own picture, moves with the music and rests with it.
+if (part("example")) {
+  const t = await open("Rose Window");
+  await t.page.getByTitle("Play", { exact: true }).click();
+  await t.until(async () => (await t.scene()) === "Yours", "the picture is shown");
+  for (const type of ["vNoise", "vKaleido", "vColour", "screen"]) await t.until(async () => (await t.face(type)).light > 4, type + " is painted");
+  const one = await t.face("vKaleido");
+  await t.page.waitForTimeout(1500);
+  assert.ok(apart(one, await t.face("vKaleido")) > 1, "it moves");
+  await t.page.getByTitle("Fullscreen visuals").click();
+  await t.page.waitForTimeout(900);
+  assert.equal(await t.scene(), "Yours", "it fills the screen");
+  await t.page.mouse.move(500, 400);
+  await t.page.getByTitle("Exit fullscreen").click();
+  // Without its last cable the painted scenes come back, and Undo returns it.
+  await t.module("vColour").locator(".title").click();
+  await t.page.keyboard.press("Delete");
+  await t.page.waitForTimeout(500);
+  assert.equal(await t.scene(), "Yours", "the chain joins around what is removed");
+  await t.module("vKaleido").locator(".title").click();
+  await t.page.keyboard.press("Delete");
+  await t.module("vNoise").locator(".title").click();
+  await t.page.keyboard.press("Delete");
+  await t.until(async () => (await t.scene()) !== "Yours", "the saved scene comes back");
+  await t.page.getByTitle("Undo", { exact: true }).click();
+  await t.until(async () => (await t.scene()) === "Yours", "undo brings the picture back");
+  await t.page.getByTitle("Stop", { exact: true }).first().click();
+  // The picture follows the echo out, and then it rests.
+  let still = await t.face("vNoise");
+  await t.until(async () => {
+    await t.page.waitForTimeout(600);
+    const now = await t.face("vNoise"), calm = apart(still, now) < 0.3;
+    still = now;
+    return calm;
+  }, "it rests when the music does", 20000);
+  // It is still there after a reload.
+  await t.page.waitForTimeout(900);
+  await t.page.reload();
+  await t.page.locator(".lane").first().waitFor({ timeout: 30000 });
+  await t.page.getByRole("button", { name: "Patch", exact: true }).click();
+  await t.page.locator("[data-module=vNoise]").waitFor();
+  await t.until(async () => (await t.scene()) === "Yours", "a reload keeps it");
+  await t.page.context().close();
+  console.log("ok example");
+}
+// Ready to see, words and images.
+if (part("words")) {
+  const t = await open("First Light");
+  const add = async (name) => {
+    await t.page.locator(".tools .add").click();
+    await t.page.locator(".parts button", { hasText: name }).click();
+  };
+  await add("Loud letters");
+  await t.page.getByTitle("Play", { exact: true }).click();
+  await t.until(async () => (await t.scene()) === "Yours", "a ready picture is shown");
+  await t.until(async () => (await t.face("vLetters")).light > 4, "words are painted");
+  await t.page.getByTitle("See everything").click();
+  await t.module("vLetters").locator(".title").click();
+  await t.page.keyboard.press("f");
+  const before = await t.face("vLetters");
+  await t.module("vLetters").getByLabel("Words").fill("HELLO");
+  await t.until(async () => apart(before, await t.face("vLetters")) > 3, "words can be changed");
+  // An image dropped on the canvas becomes a module of its own.
+  const drop = (color, X, Y) =>
+  t.page.evaluate(async ([color, X, Y]) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const x = c.getContext("2d");
+    x.fillStyle = color;
+    x.fillRect(0, 0, 64, 64);
+    const blob = await new Promise((r) => c.toBlob(r));
+    const data = new DataTransfer();
+    data.items.add(new File([blob], color.slice(1) + ".png", { type: "image/png" }));
+    const at = { bubbles: true, cancelable: true, clientX: X, clientY: Y, dataTransfer: data };
+    const on = document.elementFromPoint(X, Y);
+    on.dispatchEvent(new DragEvent("dragover", at));
+    on.dispatchEvent(new DragEvent("drop", at));
+  }, [color, X, Y]);
+  await drop("#ff2200", 700, 300);
+  await t.module("vPhoto").waitFor();
+  const shows = (channel, other) => async () => {
+    const { print } = await t.face("vPhoto");
+    const mid = (9 * 32 + 16) * 3;
+    return print[mid + channel] > 60 && print[mid + channel] > 2 * print[mid + other];
+  };
+  await t.until(shows(0, 2), "the image is red");
+  // Dropped on the module, a new image takes the place of the old one.
+  const box = await t.module("vPhoto").locator(".title").boundingBox();
+  await drop("#0022ff", box.x + 12, box.y + box.height / 2);
+  await t.until(shows(2, 0), "the image is blue");
+  assert.equal(await t.page.locator("[data-module=vPhoto]").count(), 1, "still one Image");
+  // A second picture takes over the one Picture there is.
+  await add("Mercury");
+  await t.until(async () => (await t.face("vSolid")).light > 1, "a solid is painted");
+  assert.equal(await t.page.locator("[data-module=screen]").count(), 1);
+  await t.page.context().close();
+  console.log("ok words and images");
+}
+await b.close();
+assert.deepEqual(failures, []);
+console.log("Your own pictures work in " + (wk ? "WebKit" : "Chrome"));

@@ -4,6 +4,18 @@ import { transpiler } from "@strudel/web";
 import type { Compiled } from "./compile";
 
 export type Ev = { s: number; e: number; v: any };
+/** How high something sounds, as a MIDI number. */
+export function height(e: Ev): number {
+  const v = e.v,
+    n = v?.note ?? (typeof v === "number" || typeof v === "string" ? v : undefined);
+  if (typeof n === "number") return n;
+  const m = typeof n === "string" && /^([a-g])([#bs]?)(-?\d)?$/i.exec(n);
+  if (m) return 12 * (+(m[3] ?? 3) + 1) + [9, 11, 0, 2, 4, 5, 7]["abcdefg".indexOf(m[1].toLowerCase())] + (m[2] === "b" ? -1 : m[2] ? 1 : 0);
+  // Steps of a scale, before an instrument has made pitches of them.
+  if (Number.isFinite(+v?.n) && v.n !== undefined) return 50 + (+v.n * 12) / 7;
+  // Drums have no pitch. Each sound keeps a place of its own.
+  return 40 + ([...String(v?.s ?? "")].reduce((a, k) => (a * 31 + k.charCodeAt(0)) % 41, 7));
+}
 type Asked = { pattern: any; cycles: Map<number, Ev[]>; curve: Map<number, number | undefined> };
 
 async function run(code: string): Promise<any> {

@@ -187,7 +187,7 @@ The visualization selector groups displays under Worlds, Cosmos, Organic, Motion
 
 **Code**, **Patch** and **Live** in the header are three views of one project with one transport. A patch opens as a project of its own, so code you have written is never replaced.
 
-Cables carry four kinds of signal: rhythm (amber), notes (blue), movement (green) and sound (the theme colour). Music runs from left to right and ends in the mixer. Movement enters from below, under the value it moves. While you drag a cable, only ports that can take it respond. Drop it on empty space to choose among the modules that fit. The lights on modules and cables are the notes Strudel is about to play, read from the same patterns.
+Cables carry five kinds of signal: rhythm (amber), notes (blue), movement (green), sound (the theme colour) and pictures (pink). Music runs from left to right and ends in the mixer. Movement enters from below, under the value it moves. While you drag a cable, only ports that can take it respond. Drop it on empty space to choose among the modules that fit. The lights on modules and cables are the notes Strudel is about to play, read from the same patterns.
 
 Each module is played on its own picture: turn the ring, draw the melody, pull the filter curve. Drag a value under the picture for exact settings. The key in the toolbar applies to the whole patch, and a **Scale** module overrides it for one chain.
 
@@ -203,7 +203,7 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 * **Pump** presses a channel down each time something else strikes, usually the kick. It presses the whole channel, wherever in the chain it stands. The fader in the mixer is not affected.
 * **Chorus**, **Phaser**, **Tremolo** and **Bend** colour and move a voice. Bend slides into each note from a fixed distance. It does not glide from one note to the next, since Strudel has no such glide.
 * **Sample** plays a sound of your own. Choose a file in the module or drop it on the canvas, up to 25 MB. The files stay in this browser and are not part of an exported project or of the code. Where a file is missing, the module says so.
-* **Picture** steers the visuals. A cable into **flash** strikes on every hit, and colour, closeness, speed, force and light can be moved like any other value. A patch has one Picture, and it chooses among the painted scenes. It is not part of the code.
+* **Picture** steers the visuals. A cable into **flash** strikes on every hit, and colour, closeness, speed, force and light can be moved like any other value. A patch has one Picture. It chooses among the painted scenes, or shows [a picture of your own](#your-own-pictures). It is not part of the code.
 * Selected modules can be saved as a building block and used in other patches.
 * Select two or more modules and press **Instrument** (or G) to play them as one. Choose under **Knobs** which values stay on the outside. **Open**, or a double-click on the title, shows the modules again. The code is the same either way. Save an instrument as a building block to use it in every patch.
 
@@ -230,6 +230,22 @@ The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each
 Recordings are fetched from jsDelivr instead of GitHub, because Chrome refuses GitHub's reply for files with a comma in their name, such as the piano.
 
 While you edit a patch the picture in the corner runs at half the frame rate. Enlarged or in fullscreen it runs at the full rate and the patch behind it rests.
+
+### Your own pictures
+
+Picture modules are patched like instruments, but what runs through their cables is an image. Connect the last one to **your own picture** on the Picture module and it plays in the corner, in Live and in fullscreen, where it is called **Your own**. Every module shows what it makes. Open **Rose Window**, **Long Tunnel**, **Quicksilver** or **Loud Letters** to take one apart, or choose from **Ready to see** in **Add**: those are added under the patch you have and follow its drums and tune.
+
+* **Pictures** start a chain: **Shape**, **Clouds**, **Lines**, **Spectrum** (the sound itself), **Notes**, **Text**, **Image** and **Solid**, a body in three dimensions that reflects whatever picture is connected to it.
+* **Picture effects** change what comes in: **Kaleidoscope**, **Warp**, **Repeat**, **Move**, **Pixels** and **Colour**. **Blend** and **Mask** join two pictures. **Feedback** keeps the last image and draws the next one on top, which makes tunnels and trails.
+* **hit** takes any drum, rhythm or instrument and strikes the module each time it plays. From a whole drum kit it follows the kick. With nothing connected it follows the bass drum it hears in the mix.
+* **notes** on the Notes module paints every note where its pitch belongs, low to the left and high to the right.
+* Movement works as everywhere else: an LFO, a Macro or a journey through the sections can turn any value of a picture.
+* Drag on the picture in a module to change its two main values. Type words directly in **Text**. In **Image**, choose a file or drop it on the canvas, up to 25 MB. Images stay in this browser and are not part of an exported project.
+* Colours come from the theme, so the picture follows when you change it. **Colour** can give it a palette of its own.
+
+A scene chosen for a section on the Picture module goes before your own picture in that section. Pictures move while the music plays and never change the code or the sound. Your own pictures need WebGL 2.
+
+`pictures.ts` describes the modules, each with a few lines of GLSL. `weave.ts` draws them in order on the graphics card and `photos.svelte.ts` keeps the images. `node pictures-test.mjs` checks them in a browser.
 
 ### Playing the expanded instruments
 

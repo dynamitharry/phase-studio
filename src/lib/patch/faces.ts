@@ -3,11 +3,13 @@
 import { getSampleBuffer, soundMap } from "@strudel/web";
 import { midi, modes, pitchName, roots, type Key, type Values } from "./graph";
 import { drumRows, instrumentNames, fraction, hertz, hits as drumHits, modules, tied } from "./modules";
-import { shownOn } from "$lib/cinema";
+import { canPaint, pictureOf, shownOn } from "$lib/cinema";
+import { looks } from "./pictures";
 import type { Ev } from "./live";
 
 import { directions, arpRows, arpValues, asCustom, type ArpContext } from "./arp";
 export type Pen = {
+  id: string;
   arp?: ArpContext;
   c: CanvasRenderingContext2D;
   w: number;
@@ -1129,6 +1131,42 @@ const screen: Face = {
   }),
 };
 
+/** What a picture module paints at this moment. */
+const painting = (type: string): Face => ({
+  draw(p) {
+    const { w, h } = p,
+      got = pictureOf(p.id);
+    if (!got) return text(p, canPaint() ? "getting ready" : "this browser cannot paint it", w / 2, h / 2, 10, p.dim, "center");
+    const k = Math.max(w / got.w, h / got.h),
+      a = w / k,
+      b = h / k;
+    p.c.drawImage(got.from, got.x + (got.w - a) / 2, got.y + (got.h - b) / 2, a, b, 0, 0, w, h);
+    for (const e of p.in) {
+      const g = glow(p, e, 0.12);
+      if (g > 0.05) {
+        p.c.beginPath();
+        p.c.rect(1.5, 1.5, w - 3, h - 3);
+        stroke(p, p.ink, 2, g * 0.8);
+      }
+    }
+  },
+  grab: (v) => (q) => {
+    if (q.tap) return {};
+    const next: Values = {},
+      [x, y] = looks[type].drag;
+    for (const [key, by] of [[x, q.dx / q.w], [y, -q.dy / q.h]] as const) {
+      const a = modules[type].params.find((b) => b.key === key)!;
+      if (key === x && x === y && by === q.dx / q.w) continue;
+      const u = a.log ? Math.log(v[key] / a.min!) / Math.log(a.max! / a.min!) : (v[key] - a.min!) / (a.max! - a.min!);
+      // Colours go round. Everything else stops at its ends.
+      const to = key === "tone" || key === "shift" ? (((u + by) % 1) + 1) % 1 : clamp(u + by);
+      const n = a.log ? a.min! * (a.max! / a.min!) ** to : a.min! + to * (a.max! - a.min!);
+      next[key] = +(Math.round(n / a.step!) * a.step!).toFixed(3);
+    }
+    return next;
+  },
+});
+
 const LOW = 40,
   HIGH = 16000;
 const across = (hz: number) => Math.log(hz / LOW) / Math.log(HIGH / LOW);
@@ -1571,6 +1609,7 @@ export const faces: Record<string, Face> = {
   ...machines,
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
   synth, sampler, drum, own, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
+  ...Object.fromEntries(Object.keys(looks).map((type) => [type, painting(type)])),
 };
 
 /** The face of an instrument: what is about to sound comes in from the left,

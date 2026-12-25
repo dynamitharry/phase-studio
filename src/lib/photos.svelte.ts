@@ -23,7 +23,7 @@ export const photo = (name: string) => open.get(name);
 export const pictureFile = (file: File) => file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(file.name);
 
 /** Take in a file, and answer with the name it is kept under. */
-export async function adoptPhoto(file: File): Promise<string> {
+export async function adoptPhoto(file: File, taken: string[] = []): Promise<string> {
   await restorePhotos();
   if (file.size > LIMIT) throw Error(`${file.name} is larger than 25 MB`);
   // Through an element, since a drawing in vectors has no bitmap of its own.
@@ -49,9 +49,9 @@ export async function adoptPhoto(file: File): Promise<string> {
   const small = new Uint8Array(await blob.arrayBuffer());
   const plain = file.name.replace(/\.[^.]*$/, "").trim().slice(0, 40) || "picture";
   let name = plain;
-  for (let i = 2; kept[name]; i++) {
+  for (let i = 2; kept[name] || taken.includes(name); i++) {
     // The same picture again keeps the name it has.
-    if (kept[name].length === small.length && kept[name].every((v, i) => v === small[i])) return name;
+    if (kept[name]?.length === small.length && kept[name].every((v, i) => v === small[i])) return name;
     name = `${plain} ${i}`;
   }
   const next = { ...kept, [name]: small };

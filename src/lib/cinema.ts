@@ -9,6 +9,7 @@ import { forge } from "./forge";
 import { scales } from "./scales";
 import { weaver, yours } from "./weave";
 import { grow as extend, WIDTH, HEIGHT } from "./growth";
+import { again } from "./rig";
 
 const BANDS = 224,
   ROWS = 128,
@@ -21,11 +22,16 @@ type Program = {
   id: WebGLProgram;
   at: Map<string, WebGLUniformLocation | null>;
 };
+/** The light of one scene, and what it remembers from the last picture. */
+type View = { trail: Target[]; fresh: boolean; eye: [number, number]; entered: boolean; used: number };
+const unseen = (): View => ({ trail: [], fresh: true, eye: [0, 0], entered: true, used: 0 });
 type Pending = { id: WebGLProgram; parts: WebGLShader[] };
 
 /** The picture that is patched together in the project itself. */
 export const OWN = "Yours";
 export const cinematic = (mode: string) => mode in scenes;
+/** Scenes that can be read by a picture module. Line drawings need a sheet of their own. */
+export const nestable = (mode: string) => mode !== OWN && mode in scenes && !scenes[mode].plate;
 
 /** What a patch asks of the picture. At rest it changes nothing. */
 export const direct = {
@@ -111,6 +117,9 @@ function listen(frame: Float32Array, dt: number) {
   ear.flow += dt * direct.speed * awake * (0.42 + 0.5 * ear.loud + 0.35 * mid + 0.5 * ear.kick);
 }
 export const restless = () => ear.loud > 0.004;
+/** What is heard at this moment, 0 to 1. */
+export const hearing = (part: string) =>
+  clamp(part === "bass" ? ear.bass : part === "middle" ? ear.mid : part === "treble" ? ear.air : part === "kick" ? ear.kick : ear.loud);
 
 // ------------------------------------------------------------------- colour
 // Companion hues are found in OKLCH, keeping equal visual weight per theme.
@@ -346,14 +355,14 @@ function engine() {
   let sheet: WebGLTexture | undefined;
   const tools = { program, use, uniform, sampler };
   const solids = { cloth: loom(gl, tools), machine: forge(gl, tools), beast: scales(gl, tools) };
-  const patchwork = weaver(gl, { ...tools, target, free, paint }, canvas);
+  const patchwork = weaver(gl, { ...tools, target, free, paint, scene: aside }, canvas);
   const paper = document.createElement("canvas");
   const pen = paper.getContext("2d")!;
 
-  let segments: WebGLTexture | undefined,
-    eye: [number, number] = [0, 0];
-  let trail: Target[] = [],
-    chain: Target[] = [],
+  let segments: WebGLTexture | undefined;
+  const main = unseen(),
+    others = new Map<string, View>();
+  let chain: Target[] = [],
     swarm: Target[] = [];
   let mode = "",
     rows = 0,
@@ -363,7 +372,7 @@ function engine() {
     moved = -1e9,
     seconds = 0,
     ticks = 0,
-    fresh = true;
+    posed = -1;
   // Trade resolution for fluid motion when a machine cannot keep up.
   let pace = 16,
     strain = 0,
@@ -372,7 +381,7 @@ function engine() {
     rested = 0;
   const quality = new Map<string, number>();
 
-  function audioInputs(colors: number[][], w: number, h: number) {
+  function audioInputs(colors: number[][], w: number, h: number, name = mode) {
     pair("res", w, h);
     num("T", ear.flow);
     num("time", seconds);
@@ -386,7 +395,7 @@ function engine() {
     colors.forEach((c, i) => gl.uniform3fv(uniform("ABC"[i]), c));
     sampler("spec", spec, 0);
     sampler("history", past, 1);
-    sampler("plate", sheet && scenes[mode].rig?.sheet ? sheet : plate, 2);
+    sampler("plate", sheet && scenes[name].rig?.sheet ? sheet : plate, 2);
   }
 
   function programs(name: string) {
@@ -443,6 +452,139 @@ function engine() {
 
   let previousPalette = art,
     faced = 0;
+  /** Room for the light of a scene. True when it had to be made anew. */
+  function sized(view: View, w: number, h: number) {
+    if (view.trail[0]?.w === w && view.trail[0].h === h) return false;
+    view.trail.forEach(free);
+    view.trail = [0, 1].map(() => target(w, h, gl.RGBA16F, gl.LINEAR));
+    return (view.fresh = true);
+  }
+  const colorsOf = (name: string, accent: string) => {
+    const { tones, hues } = scenes[name];
+    return tones && !linearColors.length ? tones : palette(accent, hues);
+  };
+  /** Paint a scene into its own light. The lens comes after, and only once. */
+  function expose(name: string, view: View, tw: number, th: number, dt: number, colors: number[][], own?: WebGLTexture, across = tw, down = th) {
+    const scene = scenes[name],
+      { base, cloud, mover } = programs(name);
+    if (!base) return;
+    if (view.entered) scene.rig?.enter?.();
+    let root: ReturnType<typeof extend> | undefined,
+      panX = 0,
+      panY = 0;
+    if (scene.grows) {
+      root = extend(dt, ear);
+      if (!segments) {
+        segments = texture(gl.NEAREST);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, WIDTH, HEIGHT);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, segments);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.FLOAT, root.data);
+      // Move old light with the camera, so trails stay put in the world.
+      const unit = Math.min(tw, th) / 2;
+      panX = ((root.eyeX - view.eye[0]) * unit) / tw;
+      panY = ((root.eyeY - view.eye[1]) * unit) / th;
+      view.eye = [root.eyeX, root.eyeY];
+    }
+    if (scene.rig && (dt > 0 || view.fresh)) {
+      const live = () => scene.rig!.live(dt, ear.flow, ear.swell, across, down);
+      // Several creatures may share a moment. The first one listens for them all.
+      if (posed === ticks) again(live);
+      else live();
+      posed = ticks;
+    }
+    const lettering = scene.rig?.sheet;
+    if (lettering) {
+      if (!sheet) {
+        sheet = texture(gl.LINEAR);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG16F, lettering.size, lettering.size);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, sheet);
+      for (const p of lettering.take())
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, p.x, p.y, p.w, p.h, gl.RG, gl.FLOAT, p.data);
+    }
+    gl.disable(gl.BLEND);
+    if (mover) {
+      const born = !swarm.length;
+      if (born)
+        swarm = [0, 1].map(() => target(SIDE, SIDE, gl.RGBA32F, gl.NEAREST));
+      if (born || dt > 0) {
+        use(mover);
+        audioInputs(colors, tw, th, name);
+        sampler("past", swarm[0].tex, 3);
+        num("dt", dt);
+        num("first", born ? 1 : 0);
+        paint(swarm[1]);
+        swarm.reverse();
+      }
+    }
+    const jitter: [number, number] = [
+      ((ticks * 0.7548776662) % 1) - 0.5,
+      ((ticks * 0.5698402909) % 1) - 0.5,
+    ];
+    const solid = scene.solid && solids[scene.solid];
+    if (solid && (dt > 0 || view.fresh)) {
+      solid.weave(dt, scene.rig!, seconds, view.entered);
+      solid.show(tw, th, jitter, scene.rig!, () => {
+        audioInputs(colors, tw, th, name);
+        pose(scene);
+      });
+    }
+    // dt = 0 keeps all old light and adds none, which freezes a paused scene.
+    const keep = view.fresh || own ? 0 : scene.trail ** (dt * 60);
+    use(base);
+    audioInputs(colors, tw, th, name);
+    if (own) sampler("plate", own, 2);
+    sampler("past", view.trail[0].tex, 3);
+    num("keep", keep);
+    pose(scene);
+    pair("pan", panX, panY);
+    pair("tip", root?.tipX ?? 0, root?.tipY ?? 0);
+    num("zoom", (scene.zoom ?? 0) * dt * (1 + 2 * ear.kick));
+    pair("jitter", ...jitter);
+    solid?.hang();
+    paint(view.trail[1]);
+    view.trail.reverse();
+    if (cloud && keep < 1) {
+      use(cloud);
+      audioInputs(colors, tw, th, name);
+      if (scene.sim) sampler("swarm", swarm[0].tex, 3);
+      if (root) sampler("swarm", segments!, 3);
+      pose(scene);
+      num("gain", 1 - keep);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.drawArrays(gl.POINTS, 0, scene.count!);
+      gl.disable(gl.BLEND);
+    }
+    view.fresh = view.entered = false;
+  }
+  let ink = "";
+  /** A scene beside the one on the screen, for a picture module to read. */
+  function aside(name: string, w: number, h: number, dt: number): WebGLTexture | undefined {
+    if (!nestable(name)) return;
+    // The same scene is not painted twice in one moment.
+    if (mode === name && performance.now() - lastWall < 200) return main.trail[0]?.tex;
+    let view = others.get(name);
+    if (view?.used === ticks) return view.trail[0].tex;
+    if (!prepare(name)) return;
+    if (!view) others.set(name, (view = unseen()));
+    view.used = ticks;
+    const k = scenes[name].scale ?? 1;
+    sized(view, Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)));
+    expose(name, view, view.trail[0].w, view.trail[0].h, dt, colorsOf(name, ink));
+    return view.trail[0].tex;
+  }
+  /** Scenes that nobody has read for a while give back their memory. */
+  function forgetOthers() {
+    for (const [name, view] of others)
+      if (ticks - view.used > 240) {
+        view.trail.forEach(free);
+        others.delete(name);
+      }
+  }
   /** Paint the faces of the modules. The picture itself need not be showing. */
   function faces(frame: Float32Array | undefined, running: boolean, accent: string) {
     if (gl.isContextLost()) return;
@@ -454,7 +596,9 @@ function engine() {
       if (frame && wall - lastWall > 200) hear(frame, dt);
       if (!patchwork.ready()) return;
       const colors = palette(accent, scenes[OWN].hues);
-      patchwork.weave(640, 360, dt * direct.speed, ear, (w, h) => audioInputs(colors, w, h));
+      ink = accent;
+      patchwork.weave(640, 360, dt * direct.speed, ear, (w, h) => audioInputs(colors, w, h, OWN));
+      forgetOthers();
     }
     patchwork.faces();
   }
@@ -495,11 +639,10 @@ function engine() {
     lastWall = wall;
     const dt = wall - moved < 90 ? Math.min(0.07, gap / 1000) : 0;
     const entered = mode !== name;
-    if (entered) scene.rig?.enter?.();
     if (entered || previousPalette !== art) {
       previousPalette = art;
       mode = name;
-      fresh = true;
+      main.fresh = main.entered = true;
       pace = 16;
       strain = cuts = 0;
     } else if (dt > 0 && gap < 70) {
@@ -533,9 +676,8 @@ function engine() {
     const detail = (scene.scale ?? 1) * (quality.get(name) ?? 1);
     const tw = Math.max(2, Math.round(width * detail)),
       th = Math.max(2, Math.round(height * detail));
-    if (!trail.length || trail[0].w !== tw || trail[0].h !== th) {
-      [...trail, ...chain].forEach(free);
-      trail = [0, 1].map(() => target(tw, th, gl.RGBA16F, gl.LINEAR));
+    if (sized(main, tw, th)) {
+      chain.forEach(free);
       chain = [];
       for (let i = 1; i < 8; i++) {
         const cw = tw >> i,
@@ -543,7 +685,6 @@ function engine() {
         if (cw < 4 || ch < 4) break;
         chain.push(target(cw, ch, gl.RGBA16F, gl.LINEAR));
       }
-      fresh = true;
     }
     if (scene.plate) {
       if (paper.width !== tw || paper.height !== th) {
@@ -559,100 +700,16 @@ function engine() {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paper);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     }
-    let root: ReturnType<typeof extend> | undefined,
-      panX = 0,
-      panY = 0;
-    if (scene.grows) {
-      root = extend(dt, ear);
-      if (!segments) {
-        segments = texture(gl.NEAREST);
-        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, WIDTH, HEIGHT);
-      }
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, segments);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.FLOAT, root.data);
-      // Move old light with the camera, so trails stay put in the world.
-      const unit = Math.min(tw, th) / 2;
-      panX = ((root.eyeX - eye[0]) * unit) / tw;
-      panY = ((root.eyeY - eye[1]) * unit) / th;
-      eye = [root.eyeX, root.eyeY];
-    }
-    const colors =
-      scene.tones && !linearColors.length
-        ? scene.tones
-        : palette(accent, scene.hues);
-    if (scene.rig && (dt > 0 || fresh)) scene.rig.live(dt, ear.flow, ear.swell, w, h);
-    const lettering = scene.rig?.sheet;
-    if (lettering) {
-      if (!sheet) {
-        sheet = texture(gl.LINEAR);
-        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG16F, lettering.size, lettering.size);
-      }
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, sheet);
-      for (const p of lettering.take())
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, p.x, p.y, p.w, p.h, gl.RG, gl.FLOAT, p.data);
-    }
-    gl.disable(gl.BLEND);
-    if (mover) {
-      const born = !swarm.length;
-      if (born)
-        swarm = [0, 1].map(() => target(SIDE, SIDE, gl.RGBA32F, gl.NEAREST));
-      if (born || dt > 0) {
-        use(mover);
-        audioInputs(colors, tw, th);
-        sampler("past", swarm[0].tex, 3);
-        num("dt", dt);
-        num("first", born ? 1 : 0);
-        paint(swarm[1]);
-        swarm.reverse();
-      }
-    }
-    const jitter: [number, number] = [
-      ((ticks * 0.7548776662) % 1) - 0.5,
-      ((ticks * 0.5698402909) % 1) - 0.5,
-    ];
-    const solid = scene.solid && solids[scene.solid];
-    if (solid && (dt > 0 || fresh)) {
-      solid.weave(dt, scene.rig!, seconds, entered);
-      solid.show(tw, th, jitter, scene.rig!, () => {
-        audioInputs(colors, tw, th);
-        pose(scene);
-      });
-    }
-    // dt = 0 keeps all old light and adds none, which freezes a paused scene.
-    const keep = fresh || name === OWN ? 0 : scene.trail ** (dt * 60);
+    const colors = colorsOf(name, accent);
     let own: WebGLTexture | undefined;
     if (name === OWN) {
+      ink = accent;
       own = patchwork.weave(tw, th, dt * direct.speed, ear, (w, h) => audioInputs(colors, w, h));
       if (!own) return;
+      forgetOthers();
     }
-    use(base);
-    audioInputs(colors, tw, th);
-    if (own) sampler("plate", own, 2);
-    sampler("past", trail[0].tex, 3);
-    num("keep", keep);
-    pose(scene);
-    pair("pan", panX, panY);
-    pair("tip", root?.tipX ?? 0, root?.tipY ?? 0);
-    num("zoom", (scene.zoom ?? 0) * dt * (1 + 2 * ear.kick));
-    pair("jitter", ...jitter);
-    solid?.hang();
-    paint(trail[1]);
-    trail.reverse();
-    if (cloud && keep < 1) {
-      use(cloud);
-      audioInputs(colors, tw, th);
-      if (scene.sim) sampler("swarm", swarm[0].tex, 3);
-      if (root) sampler("swarm", segments!, 3);
-      pose(scene);
-      num("gain", 1 - keep);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE);
-      gl.drawArrays(gl.POINTS, 0, scene.count!);
-      gl.disable(gl.BLEND);
-    }
-    fresh = false;
+    expose(name, main, tw, th, dt, colors, own, w, h);
+    const { trail } = main;
 
     use(down);
     let source = trail[0];

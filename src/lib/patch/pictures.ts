@@ -256,7 +256,7 @@ vec4 image(vec2 p){
     type: "vPhoto",
     title: "Image",
     group: draw,
-    blurb: "A picture of your own, from a file on this device",
+    blurb: "A picture or a film of your own, from a file on this device",
     hint: "Choose a file, or drop one on the patch. Drag sideways for colour, up to come closer.",
     inputs: [strikes],
     params: [
@@ -275,6 +275,56 @@ vec4 image(vec2 p){
   vec2 q=p/(k*vec2(ratio,1.))/(v_size*(1.+.08*hit)); vec2 u=q*.5+.5; vec2 d=smoothstep(vec2(.5),vec2(.5)-fwidth(u)*1.5,abs(u-.5));
   vec4 t=texture(sheet,u); float a=t.a*d.x*d.y; vec3 c=pow(t.rgb,vec3(2.2)); float l=dot(c,vec3(.25,.6,.15));
   c=mix(c,tone(v_tone+.35*sqrt(l))*l*1.8,v_tint); return vec4(c*a*v_light*(1.+.9*hit),a); }`,
+    },
+  }),
+  made({
+    type: "vCamera",
+    title: "Camera",
+    group: draw,
+    blurb: "What the camera sees at this moment, for a picture with you in it",
+    hint: "Turn it on in the module. What it sees stays on this device. Drag sideways for colour, up to come closer.",
+    inputs: [strikes],
+    params: [
+      choose("way", "shown", ["mirrored", "as it is"]),
+      choose("fit", "fit", ["fill", "whole"]),
+      move("size", "closer", 0.25, 4, 0.01, { log: true, show: times }),
+      move("light", "light", 0, 2, 0.01, { show: percent }),
+      move("tint", "tint", 0, 1, 0.01, { show: percent }),
+      colour,
+    ],
+    defaults: { way: "mirrored", fit: "fill", size: 1, light: 1, tint: 0, tone: 0 },
+    look: {
+      drag: ["tone", "size"],
+      paint: `
+vec4 image(vec2 p){
+  if(ratio<.01) return vec4(0); if(v_way<.5) p.x=-p.x;
+  vec2 e=ext(); float wide=e.x/e.y,k=(v_fit<.5)==(ratio>wide)?e.y:e.x/ratio;
+  vec2 u=p/(k*vec2(ratio,1.))/(v_size*(1.+.08*hit))*.5+.5; vec2 d=smoothstep(vec2(.5),vec2(.5)-fwidth(u)*1.5,abs(u-.5));
+  vec3 c=pow(texture(sheet,u).rgb,vec3(2.2)); float a=d.x*d.y,l=dot(c,vec3(.25,.6,.15));
+  c=mix(c,tone(v_tone+.35*sqrt(l))*l*1.8,v_tint); return vec4(c*a*v_light*(1.+.9*hit),a); }`,
+    },
+  }),
+  made({
+    type: "vScene",
+    title: "Scene",
+    group: draw,
+    blurb: "One of the painted scenes, to bend, mirror and mix like any other picture",
+    hint: "Choose a scene in the module. Drag sideways to turn its colours, up to come closer.",
+    inputs: [strikes],
+    params: [
+      move("hue", "colour", 0, 1, 0.01, { show: degrees }),
+      move("size", "closer", 0.5, 4, 0.01, { log: true, show: times }),
+      move("light", "light", 0, 2, 0.01, { show: percent }),
+    ],
+    defaults: { scene: "Galaxy", hue: 0, size: 1, light: 1 },
+    look: {
+      drag: ["hue", "size"],
+      paint: `
+vec4 image(vec2 p){
+  if(ratio<.01) return vec4(0); vec3 c=texture(sheet,fold(flat_(p/(v_size*(1.+.06*hit))))).rgb*1.2;
+  float s=sin(v_hue*TAU),k=cos(v_hue*TAU); vec3 n=vec3(.57735); c=max(c*k+cross(n,c)*s+n*dot(n,c)*(1.-k),0.);
+  // What is dark lets a picture below it through.
+  return vec4(c*v_light*(1.+.6*hit),smoothstep(0.,.06,dot(c,vec3(.25,.6,.15)))); }`,
     },
   }),
   made({
@@ -507,6 +557,28 @@ vec4 image(vec2 p){ vec4 a=from(p),b=above(p); float k=v_amount; if(wired_in<.5)
   if(v_way<1.5) c=a.rgb+b.rgb; else if(v_way<2.5){ vec3 x=a.rgb/(1.+a.rgb),y=b.rgb/(1.+b.rgb); x=1.-(1.-x)*(1.-y); c=x/max(1.-x,.04); }
   else if(v_way<3.5) c=a.rgb*b.rgb*2.2; else c=abs(a.rgb-b.rgb);
   return vec4(mix(a.rgb,c,k),max(a.a,b.a*k)); }`,
+    },
+  }),
+  made({
+    type: "vCut",
+    title: "Cut",
+    group: change,
+    blurb: "Changes between up to four pictures, in time with the music",
+    hint: "Connect pictures to it. Drag sideways for how often, up for how softly it changes.",
+    inputs: [image("in", "first"), image("b", "second"), image("c", "third"), image("d", "fourth"), strikes],
+    params: [
+      choose("when", "changes", ["with the bars", "on every strike", "with the sections", "by hand"]),
+      move("bars", "bars", 0.25, 16, 0.25, { log: true, mod: false }),
+      move("which", "which", 1, 4, 1),
+      move("fade", "fade", 0, 4, 0.05, { mod: false, show: (v) => (v ? +v.toFixed(2) + "s" : "cut") }),
+    ],
+    defaults: { when: "with the bars", bars: 2, which: 1, fade: 0 },
+    look: {
+      drag: ["bars", "fade"],
+      paint: `
+uniform float v_was,v_now,v_mixed;
+vec4 one(float i,vec2 p){ vec2 u=fold(flat_(p)); return i<.5?texture(in_,u):i<1.5?texture(b_,u):i<2.5?texture(c_,u):texture(d_,u); }
+vec4 image(vec2 p){ return v_mixed>=1.?one(v_now,p):mix(one(v_was,p),one(v_now,p),smoothstep(0.,1.,v_mixed)); }`,
     },
   }),
   made({

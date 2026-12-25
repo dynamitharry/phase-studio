@@ -5,7 +5,7 @@
   import {OWN, cinematic, prepared, restless} from "$lib/cinema";
   import {painted} from "$lib/patch/graph";
   import {dealer, intervals, loadDrift, saveDrift, suggested} from "$lib/drift";
-  import {Fullscreen, Shrink, Shuffle} from "lucide-svelte";
+  import {Fullscreen, Shrink, Shuffle, Video} from "lucide-svelte";
   import Logo from "../lib/Logo.svelte";
   import Themes from "../lib/Themes.svelte";
   import { base } from "$app/paths";
@@ -69,6 +69,7 @@
   import { restoreOwn } from "$lib/own.svelte";
   import Rack from "$lib/Rack.svelte";
   import { record } from "$lib/recorder";
+  import { canFilm, film } from "$lib/shoot";
   import Intro from "$lib/Intro.svelte";
   import { examples as patches } from "$lib/patch/examples";
   import Glide from "$lib/Glide.svelte";
@@ -117,6 +118,43 @@
       message(e);
     } finally {
       writing = false;
+    }
+  }
+  let reel = $state.raw<Awaited<ReturnType<typeof film>>>(),
+    developing = $state(false),
+    filmed = $state(""),
+    filmName = $state(""),
+    filmTime = $state(0);
+  /** The canvas that is seen now. What fades out over it lies above. */
+  const onScreen = () =>
+    [...monitor.querySelectorAll<HTMLCanvasElement>(".trace canvas:not(.veil)")].findLast((c) => c.width && c.style.opacity !== "0");
+  function shoot() {
+    if (!reel) return;
+    const fading = veil.getAnimations()[0]?.playState === "running";
+    reel.shoot(onScreen(), fading ? veil : undefined, fading ? +getComputedStyle(veil).opacity : 0);
+  }
+  async function filming() {
+    if (developing) return;
+    const name = p.name;
+    developing = true;
+    try {
+      if (reel) {
+        const take = reel;
+        reel = undefined;
+        const blob = await take.stop();
+        if (filmed) URL.revokeObjectURL(filmed);
+        filmed = URL.createObjectURL(blob);
+        filmName = name + "-" + new Date().toISOString().replaceAll(":", "-") + "." + take.ending;
+      } else {
+        const first = onScreen();
+        if (!first) return;
+        filmTime = 0;
+        reel = await film(first, () => filming());
+      }
+    } catch (e) {
+      message(e);
+    } finally {
+      developing = false;
     }
   }
   // Kept once opened, so undo and versions survive a visit to CODE or LIVE.
@@ -581,10 +619,11 @@
   function animate(now: number) {
     frame = requestAnimationFrame(animate);
     // Art scenes run at display rate up to 60 fps. The studio keeps its own pace.
-    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>(view==="Patch" && !fullscreen && !expanded ? 30 : 12) &&
+    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>(view==="Patch" && !fullscreen && !expanded && !reel ? 30 : 12) &&
       (clock.status==="Playing" || (clock.status==="Stopped" && restless()))) {
       lastArt=now;
       waterfall(fft,analyzer,accent());
+      shoot();
     }
     if (
       !ready ||
@@ -598,6 +637,7 @@
     carryOn();
     wander(passed);
     if (capture) duration = capture.seconds;
+    if (reel) filmTime = reel.seconds;
     if (pending && clock.cycle >= pending.at) pending.commit();
     start = move.at + Math.floor((clock.cycle-move.at) / p.zoom) * p.zoom;
     const key = [start, p.zoom, repl.scheduler.cps].join("/");
@@ -642,6 +682,8 @@
     if(!fullscreen||analyzer==="Waveform")peak = wave(analyzer==="Waveform"?scope:null,ink);
     if(lastArt!==now && !(cinematic(analyzer) && now-lastArt<30))waterfall(fft,unavailable?"Ink":analyzer,ink);
     if(analyzer==="Fluid"&&!unavailable)flow?.draw(spectrumFrame(),ctx.currentTime,ink,beatBoost);
+    // The painted scenes were filmed as they were drawn.
+    if(lastArt!==now)shoot();
   }
   // Each track answers its own notes: the block lights up and the name widens.
   const calm = typeof matchMedia !== "undefined" ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
@@ -734,6 +776,7 @@
   function halt() {
     if (!repl) return;
     if (capture) recording();
+    reel?.stop().catch(() => {});
     letGo();
     if (pending) {
       pending = undefined;
@@ -1439,6 +1482,10 @@
           {/each}
         </select>
         <button bind:this={driftButton} title="Drift between visuals" aria-expanded={driftMenu} aria-pressed={drift.on} class={{chosen:drift.on}} onclick={openDrift}><Shuffle/><span class="drift-name">Drift</span></button>
+        {#if canFilm()}
+          <button class={["film",{chosen:!!reel}]} title={reel?"Finish the film":"Film the picture with its sound, up to 5 minutes"} aria-pressed={!!reel} disabled={developing||!ready||(!reel&&clock.status==="Paused")} onclick={filming}><Video/>{#if reel}{pad(filmTime/60)+":"+pad(filmTime%60)}{:else}<span class="drift-name">Film</span>{/if}</button>
+          {#if filmed&&!reel}<a class="wav" href={filmed} download={filmName} title="Download the last film">{filmName.split(".").at(-1)!.toUpperCase()} ↓</a>{/if}
+        {/if}
         {#if fullscreen}
           {#if overlay}
             <button title="Apply code" class={{chosen:dirty}} disabled={busy||!!queued} onclick={() => apply()}>{busy?"Applying…":dirty?"Update •":"Update"}</button>
@@ -1579,7 +1626,8 @@
     <p>
       One cycle spans four beats. Name tracks with labels like Bass: or use $:
       for anonymous tracks. REC captures up to 10 minutes. Finish recording and
-      download WAV before leaving.
+      download WAV before leaving. <b>Film</b>, above the picture, saves the picture
+      with its sound for up to 5 minutes.
     </p>
     <p>
       Only run trusted JavaScript. Built-in synths are available offline after

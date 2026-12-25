@@ -138,7 +138,7 @@ export const parts: Part[] = [
 
 /** Pictures that already move. They end in Picture, and look for something in
  *  the patch to follow: `beat` strikes them, and `tune` is painted note by note. */
-export type Sight = Part & { beat?: string[]; tune?: string[] };
+export type Sight = Part & { beat?: string[]; tune?: string[]; /** Needs a stronger machine, so it is only shown when asked for. */ heavy?: boolean };
 export const sights: Sight[] = [
   {
     name: "Tunnel",
@@ -223,6 +223,31 @@ export const sights: Sight[] = [
     cables: ["lines > cut > screen.image", "star > cut.b"],
     beat: ["star", "lines"],
   },
+  {
+    name: "Galaxy window",
+    blurb: "A painted scene in a flower of mirrors, moved by the bass",
+    nodes: {
+      space: ["vScene", { scene: "Galaxy", light: 1.3 }],
+      mirrors: ["vKaleido", { slices: 6, zoom: 1, look: 0.3, speed: 0.2 }],
+      ear: ["listen", { to: "bass", reach: 0.8, calm: 0.4 }],
+    },
+    cables: ["space > mirrors > screen.image", "ear > mirrors.zoom"],
+    beat: ["mirrors"],
+    heavy: true,
+  },
+  {
+    name: "Quick cuts",
+    blurb: "Three pictures that change with the bars",
+    nodes: {
+      rings: ["vLines", { form: "rings", count: 14, width: 0.35, speed: 0.6, tone: 0 }],
+      star: ["vShape", { form: "star", sides: 7, size: 0.7, line: 0.4, soft: 0.1, speed: 0.5, tone: 0.35 }],
+      cells: ["vNoise", { kind: "cells", scale: 1.6, contrast: 0.6, speed: 0.7, tone: 0.65 }],
+      cut: ["vCut", { bars: 1 }],
+    },
+    cables: ["rings > cut > screen.image", "star > cut.b", "cells > cut.c"],
+    beat: ["rings", "star", "cells"],
+    heavy: true,
+  },
 ];
 /** Add a picture and let it follow what the patch already plays. */
 export function withSight(p: Patch, sight: Sight): { patch: Patch; ids: string[] } {
@@ -295,6 +320,74 @@ export function takeOut(p: Patch, id: string, rows: string[], how: "sound" | "sy
     y += tall + 44;
   }
   return { patch: next, ids };
+}
+
+/** Take the bass or the top out of the chords, and let another synth play it. */
+export function divide(p: Patch, id: string, take: "lowest" | "highest"): { patch: Patch; ids: string[] } {
+  const chords = find(p, id)!,
+    y = Math.max(...p.nodes.map((n) => n.y + size(p, n).h)) + 60;
+  const own = take === "lowest"
+    ? { wave: "triangle", octave: 3, attack: 0.005, decay: 0.3, sustain: 0.5, release: 0.15, level: 0.5 }
+    : { wave: "sine", octave: 4, fm: 1, attack: 0.005, decay: 0.4, sustain: 0.2, release: 0.5, level: 0.3 };
+  let next = p,
+    x = chords.x;
+  const put = (type: string, values: Values, name?: string, at = y) => {
+    const n: Node = { id: uid(), type, x, y: at, values: { ...copy(modules[type].defaults), ...values }, ...(name ? { name } : {}) };
+    next = { ...next, nodes: [...next.nodes, n] };
+    return n;
+  };
+  const join = (from: string, to: string, port = "in") => (next = connected(next, { from, to, port }) ?? next);
+  const one = put("voice", { take });
+  x += size(next, one).w + 52;
+  const synth = put("synth", own, take === "lowest" ? "Bass" : "Top");
+  join(id, one.id);
+  join(one.id, synth.id);
+  join(synth.id, MIXER);
+  // Everything that played whole chords now plays them without that note.
+  const heard = p.cables.filter((c) => c.from === id && accepts(find(p, c.to)!.type, c.port).includes("notes") && !["image", "none"].includes(modules[find(p, c.to)!.type].out) && find(p, c.to)!.type !== "voice");
+  const ids = [one.id, synth.id];
+  if (heard.length) {
+    x = chords.x;
+    const rest = put("voice", { take: "all but " + take }, undefined, y + size(next, synth).h + 44);
+    join(id, rest.id);
+    for (const c of heard) {
+      const cut = { ...next, cables: next.cables.filter((k) => k !== c) };
+      next = connected(cut, { ...c, from: rest.id }) ?? next;
+    }
+    ids.push(rest.id);
+  }
+  return { patch: tidy(next), ids };
+}
+
+/** One drum strikes the picture. It stays in the kit, since nothing is played with it. */
+export function striking(p: Patch, id: string, row: string): { patch: Patch; ids: string[] } {
+  const kit = find(p, id)!,
+    y = Math.max(...p.nodes.map((n) => n.y + size(p, n).h)) + 60;
+  let next = p,
+    shown = pictured(p);
+  const put = (type: string, x: number, values: Values = {}) => {
+    const n: Node = { id: uid(), type, x, y, values: { ...copy(modules[type].defaults), ...values } };
+    next = { ...next, nodes: [...next.nodes, n] };
+    return n;
+  };
+  const old = p.nodes.find((n) => n.type === "trigger" && n.values.row === row && !n.off && inputs(p, n.id, "in")[0]?.from === id);
+  const trigger = old ?? put("trigger", kit.x, { row });
+  if (!old) next = connected(next, { from: id, to: trigger.id, port: "in" }) ?? next;
+  shown ??= put("screen", kit.x + 300);
+  // What the whole kit struck before is now struck by this drum alone.
+  const spots: [string, string][] = [[shown.id, "flash"]];
+  const visit = (at: string) => {
+    for (const c of inputs(p, at))
+      if (modules[find(p, c.from)!.type].out === "image" && !spots.some(([k]) => k === c.from)) {
+        const feeds = inputs(p, c.from).some((k) => modules[find(p, k.from)!.type].out === "image");
+        if (accepts(find(p, c.from)!.type, "hit").length && (!feeds || inputs(p, c.from, "hit").some((k) => k.from === id))) spots.push([c.from, "hit"]);
+        visit(c.from);
+      }
+  };
+  visit(shown.id);
+  next = { ...next, cables: next.cables.filter((c) => !(c.from === id && spots.some(([k, port]) => k === c.to && port === c.port))) };
+  for (const [to, port] of spots) next = connected(next, { from: trigger.id, to, port }) ?? next;
+  return { patch: next, ids: [trigger.id, ...(pictured(p) ? [] : [shown.id])] };
 }
 
 /** Put a part under everything else, already playing through the mixer. */
@@ -412,7 +505,7 @@ export function surprise(seed = Math.floor(Math.random() * 2 ** 31)): { name: st
     );
   const name = d.of(first) + " " + d.of(last);
   // The song gets a picture that follows it, often with a turn of its own.
-  const sight = d.of(sights),
+  const sight = d.of(sights.filter((s) => !s.heavy)),
     turn = d.between(0, 1),
     word = name.split(" ")[d.whole(0, 1)].toUpperCase();
   const dressed = Object.fromEntries(

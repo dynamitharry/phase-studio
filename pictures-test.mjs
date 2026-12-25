@@ -1,13 +1,13 @@
 // A picture of your own, from the first cable to fullscreen, in a real browser.
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 const wk = process.argv.includes("--webkit");
 const b = await (wk
   ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
   : chromium.launch({
       executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
-      args: ["--autoplay-policy=no-user-gesture-required"],
+      args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
     }));
 const url = process.env.URL || "http://localhost:5173";
 // Name a part, example or words, to run only that one.
@@ -129,6 +129,13 @@ if (part("words")) {
     on.dispatchEvent(new DragEvent("dragover", at));
     on.dispatchEvent(new DragEvent("drop", at));
   }, [color, X, Y]);
+  // Where it lands is decided now, so a view that still glides would carry it away.
+  let stood;
+  await t.until(async () => {
+    const was = stood;
+    stood = JSON.stringify(await t.module("vLetters").boundingBox());
+    return was === stood;
+  }, "the view stands still");
   await drop("#ff2200", 700, 300);
   await t.module("vPhoto").waitFor();
   const shows = (channel, other) => async () => {
@@ -156,6 +163,116 @@ if (part("words")) {
   await t.page.context().close();
   console.log("ok words and images");
 }
+// Scenes, cuts, films, the camera and what is heard are material as well.
+const add = async (t, words) => {
+  await t.page.locator(".tools .add").click();
+  await t.page.keyboard.type(words);
+  await t.page.waitForTimeout(250);
+  await t.page.keyboard.press("Enter");
+};
+const near = async (t, type) => {
+  // The choices of a module are only there when it is close enough to read.
+  await t.module(type).locator(".title").click();
+  for (let i = 0; i < 12 && !(await t.module(type).locator(".choice").isVisible()); i++) {
+    const box = await t.module(type).boundingBox();
+    await t.page.mouse.move(box.x + box.width / 2, box.y + 5);
+    await t.page.keyboard.down("Control");
+    await t.page.mouse.wheel(0, -120);
+    await t.page.keyboard.up("Control");
+    await t.page.waitForTimeout(80);
+  }
+};
+if (part("scene")) {
+  const t = await open("Rose Window");
+  await t.page.getByTitle("Play", { exact: true }).click();
+  await add(t, "Galaxy window");
+  await t.until(async () => (await t.face("vScene")).light > 4, "the scene is painted", 25000);
+  await t.until(async () => (await t.face("listen")).light > 2, "it hears the mix");
+  await near(t, "vScene");
+  const before = await t.face("vScene");
+  await t.module("vScene").locator("select").selectOption("Aurora");
+  await t.until(async () => apart(before, await t.face("vScene")) > 3, "another scene", 25000);
+  await add(t, "Quick cuts");
+  await t.module("vCut").waitFor();
+  const seen = [];
+  await t.until(async () => {
+    const now = await t.face("vCut");
+    if (now.light > 2 && seen.every((s) => apart(s, now) > 8)) seen.push(now);
+    return seen.length > 1;
+  }, "it changes between its pictures", 20000);
+  await t.page.context().close();
+}
+if (part("camera")) {
+  const t = await open("Rose Window");
+  await add(t, "Camera");
+  await near(t, "vCamera");
+  const button = t.module("vCamera").locator(".choice button");
+  assert.equal(await button.innerText(), "Turn on the camera", "it waits to be asked");
+  await button.click();
+  if (wk) await t.page.locator(".banner[role=status]").waitFor();
+  else {
+    await t.until(async () => (await button.innerText()) === "Turn off the camera", "it is on");
+    await t.page.getByTitle("Play", { exact: true }).click();
+    await t.until(async () => (await t.face("vCamera")).light > 4, "it is seen");
+    await button.click();
+    await t.until(async () => (await t.face("vCamera")).light < 4, "and goes away");
+  }
+  await t.page.context().close();
+}
+if (part("film")) {
+  const t = await open("Rose Window");
+  await t.page.getByTitle("Play", { exact: true }).click();
+  await t.until(async () => (await t.face("vKaleido")).light > 4, "the picture plays");
+  const button = t.page.locator("button.film");
+  if (!(await button.count())) console.log("no film recording in this browser");
+  else {
+    await button.click();
+    await t.page.waitForTimeout(4000);
+    await button.click();
+    const link = t.page.locator(".analyzer-head a.wav");
+    await link.waitFor();
+    const got = await link.evaluate(async (a) => {
+      const v = document.createElement("video");
+      v.muted = true;
+      v.src = a.href;
+      await new Promise((done, fail) => ((v.onloadeddata = done), (v.onerror = () => fail(Error("the film does not open")))));
+      await v.play();
+      await new Promise((r) => setTimeout(r, 1200));
+      const s = document.createElement("canvas");
+      s.width = 32;
+      s.height = 18;
+      const x = s.getContext("2d");
+      x.drawImage(v, 0, 0, 32, 18);
+      const light = x.getImageData(0, 0, 32, 18).data.reduce((n, k, i) => n + (i % 4 < 3 ? k : 0), 0) / (32 * 18 * 3);
+      const heard = await new OfflineAudioContext(2, 48000, 48000).decodeAudioData(await (await fetch(a.href)).arrayBuffer()).then((b) => [b.duration, b.getChannelData(0).reduce((m, k) => Math.max(m, Math.abs(k)), 0)], () => undefined);
+      return { size: [v.videoWidth, v.videoHeight], light, at: v.currentTime, heard };
+    });
+    console.log(JSON.stringify(got));
+    assert.deepEqual(got.size, [1280, 720]);
+    assert.ok(got.light > 4 && got.at > 0.3, "there is a moving picture");
+    assert.ok(!got.heard || (got.heard[0] > 2 && got.heard[1] > 0.01), "and sound");
+    // A film can be put into the picture again.
+    const [saved] = await Promise.all([t.page.waitForEvent("download"), link.click()]);
+    const name = saved.suggestedFilename(),
+      bytes = readFileSync(await saved.path());
+    await add(t, "Image");
+    await near(t, "vPhoto");
+    const [chooser] = await Promise.all([t.page.waitForEvent("filechooser"), t.module("vPhoto").getByTitle("Choose an image or a film").click()]);
+    await chooser.setFiles({ name: "take." + name.split(".").at(-1), mimeType: name.endsWith("mp4") ? "video/mp4" : "video/webm", buffer: bytes });
+    await t.until(async () => (await t.face("vPhoto")).light > 4, "the film is seen in the patch", 20000);
+    const one = await t.face("vPhoto");
+    await t.until(async () => apart(one, await t.face("vPhoto")) > 0.5, "and it moves");
+    await t.page.waitForTimeout(1200);
+    await t.page.reload();
+    await t.page.locator(".lane").first().waitFor({ timeout: 30000 });
+    await t.page.getByRole("button", { name: "Patch", exact: true }).click();
+    await t.page.locator("[data-module=vPhoto]").waitFor();
+    await t.page.getByTitle("Play", { exact: true }).click();
+    await t.until(async () => (await t.face("vPhoto")).light > 4, "it is still there after a reload", 20000);
+  }
+  await t.page.context().close();
+}
+
 await b.close();
 assert.deepEqual(failures, []);
 console.log("Your own pictures work in " + (wk ? "WebKit" : "Chrome"));

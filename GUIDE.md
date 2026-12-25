@@ -198,9 +198,12 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 * The **Mixer** has level, mute and solo for each channel, and sections that decide which channels play where. Click a section to go there on the next bar.
 * A **Macro** also appears as a knob in Live and can be mapped to MIDI.
 * **Code** is a module for your own Strudel. Code that does not run is refused, and the music goes on.
-* **Drum** is one drum that any rhythm can play. Tap it to change which.
+* **Drum** is one drum that any rhythm can play. Tap it to change which. Under **Edit** it can play a recording or a sound of your own instead.
+* **Acoustic** has twelve chosen instruments on its picture and 29 more under **Edit**, such as grand piano, sax, ocarina, kalimba and bowed vibraphone.
+* **One voice** takes the lowest, highest or middle notes out of each chord, or everything but one of them. **Bass on its own** and **Top on its own**, under **Edit** in Chords, set it up: that note gets a synth and a channel of its own, and everything else plays the rest of the chord.
+* **Master** changes the whole mix at once and needs no cables to the sound: **tone** closes the treble to the left and removes the bass to the right, **chop** cuts everything in time, and **level** fades it. Move them with a Wave, a Macro or through the sections. It uses the same filter as `djf` and the same chop as `tremolosync`, so it takes the place of a **Tremolo** in a channel while it chops. A patch has one Master.
 * **Drums** has a sound for each row under **Edit**. The list starts with drums that suit the row, then your own sounds. **Show every sound** opens the rest. Pitch tunes recorded and synthetic drums alike.
-* **Own channel**, under **Edit** in Drums, takes one drum out of the kit through the module **One drum**. Put effects after it and they reach only that drum. **Play on a synth** uses **Trigger** instead: the steps stay in Drums, but a synth plays them, as hard as you drew them. **Whole kit on synths** does it for every drum with steps. Bypass or delete the module to put the drum back in the kit.
+* **Own channel**, under **Edit** in Drums, takes one drum out of the kit through the module **One drum**. Put effects after it and they reach only that drum. **Play on a synth** uses **Trigger** instead: the steps stay in Drums, but a synth plays them, as hard as you drew them. **Whole kit on synths** does it for every drum with steps. Bypass or delete the module to put the drum back in the kit. **Strike the picture** lets that drum alone hit the picture, and it still plays in the kit.
 * **Synth kit**, among **Ready to play** in Add, is a kit made only of synths. The wave **noise** in Synth is for snares and hats.
 * **Steps** has a lane along the bottom. Drag there for how hard a step lands, and tap to hold the note before it.
 * **Pump** presses a channel down each time something else strikes, usually the kick. It presses the whole channel, wherever in the chain it stands. The fader in the mixer is not affected.
@@ -228,7 +231,7 @@ On a touch screen, pinch to zoom, drag the background to move and hold on it to 
 
 If you edit the code of a patch by hand, Phase plays your code and asks whether to stay with it or go back to the patch. Edited code cannot be turned back into modules.
 
-The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. `Sheet.svelte` is the Values panel, and `own.svelte.ts` keeps your own sounds. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit. Name one or more parts, such as `pump`, to run only those. `ideas.ts` holds the ready-made parts and Surprise me, and `node ideas-test.mjs` checks them without a browser. `node drums-test.mjs` checks drums that are taken out of their kit.
+The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. `Sheet.svelte` is the Values panel, and `own.svelte.ts` keeps your own sounds. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit. Name one or more parts, such as `pump`, to run only those. `ideas.ts` holds the ready-made parts and Surprise me, and `node ideas-test.mjs` checks them without a browser. `node drums-test.mjs` checks drums that are taken out of their kit, and `node voices-test.mjs` One voice, Master and Listen.
 
 Recordings are fetched from jsDelivr instead of GitHub, because Chrome refuses GitHub's reply for files with a comma in their name, such as the piano.
 
@@ -238,17 +241,25 @@ While you edit a patch the picture in the corner runs at half the frame rate. En
 
 Picture modules are patched like instruments, but what runs through their cables is an image. Connect the last one to **your own picture** on the Picture module and it plays in the corner, in Live and in fullscreen, where it is called **Your own**. Every module shows what it makes. Open **Rose Window**, **Long Tunnel**, **Quicksilver** or **Loud Letters** to take one apart, or choose from **Ready to see** in **Add**: those are added under the patch you have and follow its drums and tune.
 
-* **Pictures** start a chain: **Shape**, **Clouds**, **Lines**, **Spectrum** (the sound itself), **Notes**, **Text**, **Image** and **Solid**, a body in three dimensions that reflects whatever picture is connected to it.
+* **Pictures** start a chain: **Shape**, **Clouds**, **Lines**, **Spectrum** (the sound itself), **Notes**, **Text**, **Image**, **Camera**, **Scene** and **Solid**, a body in three dimensions that reflects whatever picture is connected to it.
 * **Picture effects** change what comes in: **Kaleidoscope**, **Warp**, **Repeat**, **Move**, **Pixels** and **Colour**. **Blend** and **Mask** join two pictures. **Feedback** keeps the last image and draws the next one on top, which makes tunnels and trails.
+* **Scene** is one of the painted scenes, such as Galaxy or Aurora, to put through a Kaleidoscope or any other effect. All of them can be used except the few that are line drawings. The heavy ones cost as much here as they do on their own, so use one or two at a time.
+* **Cut** changes between up to four pictures: with the bars, on every strike, with the sections or by hand. **fade** makes the change soft.
+* **Listen**, under Movement, follows the bass, middle, treble, kick or volume of everything you hear. It moves pictures only, since the sound is written before it is heard.
+* **Camera** starts when you press **Turn on the camera** in the module, and goes off when the module or the patch is closed. What it sees is only shown. It is never saved or sent, unless you film the picture yourself.
 * **hit** takes any drum, rhythm or instrument and strikes the module each time it plays. From a whole drum kit it follows the kick. With nothing connected it follows the bass drum it hears in the mix.
 * **notes** on the Notes module paints every note where its pitch belongs, low to the left and high to the right.
 * Movement works as everywhere else: an LFO, a Macro or a journey through the sections can turn any value of a picture.
-* Drag on the picture in a module to change its two main values. Type words directly in **Text**. In **Image**, choose a file or drop it on the canvas, up to 25 MB. Images stay in this browser and are not part of an exported project.
+* Drag on the picture in a module to change its two main values. Type words directly in **Text**. In **Image**, choose a file or drop it on the canvas, up to 25 MB. A film works too, up to 100 MB. It plays in a loop without its sound. Files stay in this browser and are not part of an exported project.
 * Colours come from the theme, so the picture follows when you change it. **Colour** can give it a palette of its own.
 
 A scene chosen for a section on the Picture module goes before your own picture in that section. Pictures move while the music plays and never change the code or the sound. Your own pictures need WebGL 2.
 
-`pictures.ts` describes the modules, each with a few lines of GLSL. `weave.ts` draws them in order on the graphics card and `photos.svelte.ts` keeps the images. `node pictures-test.mjs` checks them in a browser.
+`pictures.ts` describes the modules, each with a few lines of GLSL. `weave.ts` draws them in order on the graphics card and `photos.svelte.ts` keeps the images. `clips.svelte.ts` keeps the films and opens the camera. `node pictures-test.mjs` checks them in a browser.
+
+### Film the picture
+
+**Film**, the camera above the picture, records what you see together with the sound, also in fullscreen. Press it again to finish and download the film beside it. It is an MP4 where the browser can make one and otherwise a WebM, 1280 × 720 or, from a large fullscreen, 1920 × 1080, and at most five minutes. Keep the tab in front while it records.
 
 ### Playing the expanded instruments
 

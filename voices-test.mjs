@@ -9,14 +9,14 @@ import { transpiler } from "@strudel/transpiler";
 const result = await build({
   stdin: {
     contents:
-      'export {divide,striking} from "./src/lib/patch/ideas";export {build as make} from "./src/lib/patch/examples";export {compile} from "./src/lib/patch/compile";export {cleaned,connected,MIXER} from "./src/lib/patch/graph";export {takes,instrumentNames,moreInstruments} from "./src/lib/patch/modules";export {arpContext} from "./src/lib/patch/arp";',
+      'export {divide,striking} from "./src/lib/patch/ideas";export {build as make} from "./src/lib/patch/examples";export {compile} from "./src/lib/patch/compile";export {cleaned,connected,outlet,MIXER} from "./src/lib/patch/graph";export {follower} from "./src/lib/patch/signals";export {takes,instrumentNames,moreInstruments} from "./src/lib/patch/modules";export {arpContext} from "./src/lib/patch/arp";',
     resolveDir: process.cwd(),
   },
   bundle: true,
   format: "esm",
   write: false,
 });
-const { divide, striking, make, compile, cleaned, connected, MIXER, takes, instrumentNames, moreInstruments, arpContext } = await import(
+const { divide, striking, make, compile, cleaned, connected, outlet, follower, MIXER, takes, instrumentNames, moreInstruments, arpContext } = await import(
   "data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64")
 );
 const env = { ...C, ...M, ...T, setcpm() {}, samples() {}, slider: (v) => C.pure(v) };
@@ -116,12 +116,87 @@ for (const take of ["lowest", "highest"]) {
   assert.ok(connected(p, { from: id("listen"), to: id("vLines"), port: "width" }), "a picture");
   assert.ok(connected(p, { from: id("listen"), to: id("screen"), port: "hue" }), "the screen");
   const code = compile(p, "x").code;
-  const made = striking(p, id("drums"), "snare").patch,
-    trigger = find(made, "trigger");
-  assert.equal(trigger.values.row, "snare");
+  const made = striking(p, id("drums"), "snare").patch;
   for (const [to, port] of [[id("vLines"), "hit"], [id("screen"), "flash"]])
-    assert.deepEqual(made.cables.filter((c) => c.to === to && c.port === port).map((c) => c.from), [trigger.id]);
+    assert.deepEqual(made.cables.filter((c) => c.to === to && c.port === port).map((c) => [c.from, c.rows]), [[id("drums"), ["snare"]]]);
   assert.equal(compile(made, "x").code, code, "it is not heard twice");
-  assert.equal(striking(made, id("drums"), "snare").patch.nodes.length, made.nodes.length, "asked twice it does nothing more");
+  assert.equal(made.nodes.length, p.nodes.length, "and needs no module of its own");
 }
-console.log("PASS One voice, Master, recordings, Listen and strikes");
+// Each drum of a kit reaches a picture on its own, and any sound can move any value of one.
+{
+  const p = make(
+    ["D", "minor"],
+    { kit: ["drums", { rows: [[1, ...Array(15).fill(0)], [0, 0, 0, 0, 0.5, ...Array(11).fill(0)], ...Array(3).fill(Array(16).fill(0))] }], other: ["drums"], bass: ["synth"], filter: ["filter"], ear: ["listen"], lines: ["vLines"], bands: ["vBands"], shown: ["screen"] },
+    ["kit > mixer", "bass > filter > mixer", "lines > shown.image"],
+  );
+  const [kit, other] = p.nodes.filter((n) => n.type === "drums").map((n) => n.id);
+  const id = (t) => find(p, t).id;
+  const wire = (g, c) => connected(g, c);
+  const one = wire(p, { from: kit, to: id("vLines"), port: "hit", rows: ["snare"] });
+  assert.deepEqual(one.cables.at(-1), { from: kit, to: id("vLines"), port: "hit", rows: ["snare"] });
+  const two = wire(one, { from: kit, to: id("vLines"), port: "hit", rows: ["kick"] });
+  assert.deepEqual(two.cables.at(-1).rows, ["kick", "snare"], "one more drum joins the cable");
+  assert.ok(!wire(two, { from: kit, to: id("vLines"), port: "hit", rows: ["kick"] }), "there already");
+  assert.deepEqual(wire(wire(p, { from: kit, to: id("vLines"), port: "hit" }), { from: kit, to: id("vLines"), port: "hit", rows: ["hat"] }).cables.at(-1).rows, ["hat"], "a drum takes over from the whole kit");
+  assert.ok(!wire(p, { from: id("synth"), to: id("vLines"), port: "hit", rows: ["kick"] }), "only a kit has drums");
+  assert.ok(!wire(p, { from: kit, to: id("filter"), port: "in", rows: ["kick"] }), "and only a picture takes one");
+  assert.ok(!wire(p, { from: id("synth"), to: id("filter"), port: "cutoff" }), "a sound does not move a sound");
+  const moved = wire(p, { from: id("synth"), to: id("vLines"), port: "width" });
+  assert.deepEqual(moved.cables.at(-1), { from: id("synth"), to: id("vLines"), port: "width", how: "strike", depth: 0.5, fall: 0.3 });
+  assert.equal(wire(p, { from: id("listen"), to: id("vLines"), port: "width" }).cables.at(-1).how, undefined, "movement is as it was");
+  assert.ok(wire(p, { from: kit, to: id("listen"), port: "sound" }) && wire(p, { from: kit, to: id("vBands"), port: "sound" }), "one sound to listen to");
+  // What is seen never changes what is heard.
+  const code = compile(p, "x").code;
+  const all = [
+    { from: kit, to: id("vLines"), port: "hit", rows: ["snare"] },
+    { from: kit, to: id("vLines"), port: "tone", rows: ["snare"], how: "jump", depth: -0.4, fall: 0.1 },
+    { from: id("synth"), to: id("vLines"), port: "width", how: "pitch", depth: 1, fall: 1 },
+    { from: kit, to: id("screen"), port: "flash", rows: ["kick"] },
+    { from: kit, to: id("listen"), port: "sound" },
+    { from: id("listen"), to: id("vLines"), port: "count" },
+  ].reduce((g, c) => wire(g, c) ?? assert.fail(JSON.stringify(c)), p);
+  assert.equal(compile(all, "x").code, code);
+  const again = cleaned(JSON.parse(JSON.stringify(all)));
+  assert.deepEqual(new Set(again.cables.map((c) => JSON.stringify([c.from, c.to, c.port, c.rows, c.how, c.how && c.depth, c.fall]))), new Set(all.cables.map((c) => JSON.stringify([c.from, c.to, c.port, c.rows, c.how, c.how && c.depth, c.fall]))), "saved and opened again");
+  const odd = JSON.parse(JSON.stringify(all));
+  for (const c of odd.cables) Object.assign(c, { rows: ["bell"], how: "explode", fall: -3, depth: 99 });
+  for (const c of cleaned(odd).cables) assert.ok(!c.rows && (!c.how || c.how === "strike") && Math.abs(c.depth ?? 1) <= 1 && (c.fall ?? 1) >= 0.05);
+  // The drum's own hits, with how hard they were drawn.
+  const probe = compile(all, "x").probes[kit + ".snare"];
+  const { output } = transpiler(probe, { wrapAsync: false });
+  const hits = Function(...names, output)(...names.map((n) => env[n])).queryArc(0, 1).filter((h) => h.hasOnset());
+  assert.deepEqual(hits.map((h) => [+h.whole.begin, +h.value.velocity]), [[0.25, 0.5]]);
+  assert.equal(compile(all, "x").probes[other + ".snare"], undefined, "only the drums that are asked for");
+  assert.equal(outlet(all, id("synth")), id("filter"), "heard on the channel it ends up in");
+  assert.equal(outlet(all, other), undefined);
+}
+// Colours of its own follow the patch, and nothing but colours can come in that way.
+{
+  const p = make(["C", "major"], { a: ["vShape", { ink: "#FF0000 #00ff00" }], shown: ["screen", { ink: "red; #123456 <b>", paper: "#ffffff #000000" }] }, ["a > shown.image"]);
+  const back = cleaned(JSON.parse(JSON.stringify(p)));
+  assert.equal(find(back, "vShape").values.ink, "#ff0000 #00ff00");
+  assert.equal(find(back, "screen").values.ink, "#123456");
+  assert.equal(find(back, "screen").values.paper, "#ffffff");
+}
+// How a sound becomes a number.
+{
+  const events = [0.25, 0.5, 0.75, 1].map((s, i) => ({ s, e: s + 0.1, v: { note: 40 + i * 12, velocity: i ? 1 : 0.5 } }));
+  const run = (how, more = {}) => {
+    const f = follower(), out = [];
+    for (let i = 0; i <= 120; i++) out.push(f.read("k", { how, fall: 0.05, now: 1000 + i * 1000 / 60, cycle: i / 100, events: () => events, height: (e) => e.v.note, loud: () => 0.5, ...more }));
+    return out;
+  };
+  const push = run("strike");
+  assert.equal(push[24], 0);
+  assert.equal(push[25], 0.5, "as hard as it was played");
+  assert.equal(push[50], 1);
+  assert.ok(push[45] < 0.01, "and back");
+  assert.deepEqual([40, 60, 90, 120].map((i) => +run("step")[i].toFixed(2)), [0.33, 0.67, 1, 0]);
+  assert.deepEqual([40, 60, 90].map((i) => +run("step", { round: true })[i].toFixed(2)), [0.25, 0.5, 0.75]);
+  const jump = [40, 60, 90, 120].map((i) => run("jump")[i]);
+  assert.ok(jump.every((v, i) => !i || Math.abs(v - jump[i - 1]) > 0.2), "somewhere new each time");
+  const pitch = run("pitch");
+  assert.ok(pitch[60] > pitch[40] && pitch.every((v) => v >= 0 && v <= 1));
+  assert.ok(Math.abs(run("loud")[100] - 0.5) < 0.01);
+}
+console.log("PASS One voice, Master, recordings, Listen, strikes, single drums, moved values and own colours");

@@ -15,6 +15,8 @@ export type Param = {
   /** May be moved by a modulation cable. */
   mod?: boolean;
   options?: (string | number)[];
+  /** Goes round: after the last value comes the first. */
+  round?: boolean;
   show?: (v: any) => string;
 };
 /** A pattern on its way to becoming code: a source and what is done to it. */
@@ -1215,11 +1217,11 @@ const list: Module[] = [
     type: "listen",
     title: "Listen",
     group: "Movement",
-    blurb: "Follows what you hear, to move a picture with the bass or the treble",
-    hint: "Patch it into any value of a picture. Drag up for more. It hears the whole mix, so it cannot move a sound.",
+    blurb: "Follows what you hear, or one sound of it, to move a picture",
+    hint: "Patch it into any value of a picture. Drag up for more. It hears the whole mix until a sound is patched into it.",
     w: 240,
     h: 116,
-    inputs: [],
+    inputs: [{ port: "sound", label: "only this sound", kinds: ["sound"] }],
     out: "mod",
     params: [
       { key: "to", label: "to", options: ["bass", "middle", "treble", "volume", "kick"] },
@@ -1259,7 +1261,7 @@ const list: Module[] = [
     ],
     out: "none",
     params: [
-      { key: "hue", label: "colour", min: 0, max: 1, step: 0.01, mod: true, show: (v) => Math.round(v * 360) + "°" },
+      { key: "hue", label: "colour", min: 0, max: 1, step: 0.01, mod: true, round: true, show: (v) => Math.round(v * 360) + "°" },
       { key: "near", label: "closer", min: 1, max: 3, step: 0.01, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
       { key: "speed", label: "speed", min: 0, max: 3, step: 0.05, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
       { key: "force", label: "force", min: 0, max: 2, step: 0.05, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },

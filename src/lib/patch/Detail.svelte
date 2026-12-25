@@ -8,6 +8,9 @@
   import { chordRows, kinds } from "./expansion";
   import { drumName, drumRows, drumSounds, instrumentNames, likeRow, moreInstruments } from "./modules";
   import { audition as listen, instruments } from "../library";
+  import { hexes } from "../artPalette";
+  import { companions } from "../cinema";
+  import Inks from "../Inks.svelte";
   let {
     n,
     graph,
@@ -22,7 +25,10 @@
     separate,
     divide,
     strike,
+    accent,
   }: {
+    /** The colour that pictures are painted from when they have none of their own. */
+    accent: () => string;
     /** Give drums a channel of their own, as they are or played by synths. */
     separate: (rows: string[], how: "sound" | "synth") => void;
     /** Give the lowest or the highest note of every chord a synth of its own. */
@@ -272,7 +278,7 @@
         <p>The {drumRows[row]} plays through a module of its own. Bypass or delete that module to put it back in the kit. When a synth plays it, sound, pan and pitch are set in the synth.</p>
       {:else}
         <div>
-          <button title="Only this drum strikes the picture" onclick={() => strike(drumRows[row])}>Strike the picture</button>
+          <button title="Only this drum strikes the picture. To choose where it goes, drag from its row in the module" onclick={() => strike(drumRows[row])}>Strike the picture</button>
           <button title="Take it out of the kit, so that effects reach only this drum" onclick={() => separate([drumRows[row]], "sound")}>Own channel</button>
           <button title="Let a synth play these steps instead" onclick={() => separate([drumRows[row]], "synth")}>Play on a synth</button>
           <button title="A synth for each drum that has any steps" onclick={() => separate(drumRows.filter((_, i) => v.rows[i].some(Boolean)), "synth")}>Whole kit on synths</button>
@@ -371,6 +377,22 @@
         /><b>{Math.round((c.depth ?? 1) * 100)}%</b>
       </label>
     {:else}<p>Connect Wave to a parameter to set its depth.</p>{/each}
+  {:else if "ink" in v}
+    {const own = $derived(hexes(v.ink))}
+    {const put = (ink: string, paper?: string) => change({ ink, ...(t === "screen" ? { paper: paper ?? "" } : {}), ...(t === "vColour" && ink ? { palette: "theme" } : {}) })}
+    <div>
+      <button class={{ on: !own.length }} onclick={() => put("", v.paper)}>{t === "screen" ? "As chosen above the picture" : "Colours of the picture"}</button>
+      <button class={{ on: !!own.length }} onclick={() => own.length || put(companions(accent()).join(" "), v.paper)}>{t === "screen" ? "Colours of this song" : "Its own colours"}</button>
+    </div>
+    {#if own.length || t === "screen"}
+      <Inks colors={own.length ? own : companions(accent())} paper={v.paper || undefined} backed={t === "screen"} {begin} {end} change={(colors, paper) => put(!own.length && colors.join() === companions(accent()).join() ? "" : colors.join(" "), paper)} />
+    {/if}
+    <p>
+      {#if t === "screen"}These follow the song wherever it is opened. Own pictures blend through all the colours, and the scenes are painted with the first three.
+      {:else if t === "vScene"}The scene is painted with the first three.
+      {:else if t === "vColour"}The picture is coloured from these, from dark to light. Another palette on the module puts them away.
+      {:else}<em>Colour</em> on the module moves through them, and a sound or a movement can do it too. With only one, it never changes.{/if}
+    </p>
   {:else if t === "drum"}
     <h4>Made or recorded</h4>
     {@render drumList("sound", likeRow[v.voice], "Made here, as a " + v.voice, "Drum sound")}

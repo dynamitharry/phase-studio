@@ -1,8 +1,10 @@
 <script lang="ts">
   import {shiftControls} from "../lib/slider";
-  import {palettes,pickPalette} from "$lib/artPalette";
+  import {art,palettes,pickPalette,type Palette} from "$lib/artPalette";
+  import {mine,named,restorePalettes} from "$lib/palettes.svelte";
+  import Colours from "$lib/Colours.svelte";
   import {visualGroups, modes as visualModes} from "$lib/visuals";
-  import {OWN, calm as calmed, cinematic, prepared, restless} from "$lib/cinema";
+  import {companions,OWN, calm as calmed, cinematic, prepared, restless} from "$lib/cinema";
   import {painted} from "$lib/patch/graph";
   import {dealer, intervals, loadDrift, saveDrift, suggested} from "$lib/drift";
   import {Fullscreen, Shrink, Shuffle, Video, HeartPulse} from "lucide-svelte";
@@ -539,9 +541,13 @@
   function openDrift(){
     driftMenu=!driftMenu;
     if(!driftMenu)return;
-    const box=driftButton.getBoundingClientRect();
+    driftPlace=beside(driftButton);
+  }
+  /** Where a menu fits next to its button. */
+  function beside(button:HTMLElement){
+    const box=button.getBoundingClientRect();
     const below=innerHeight-box.bottom>box.top;
-    driftPlace=`right:${Math.max(8,innerWidth-box.right)}px;max-height:${Math.max(160,(below?innerHeight-box.bottom:box.top)-20)}px;`+
+    return `right:${Math.max(8,innerWidth-box.right)}px;max-height:${Math.max(160,(below?innerHeight-box.bottom:box.top)-20)}px;`+
       (below?`top:${box.bottom+6}px`:`bottom:${innerHeight-box.top+6}px`);
   }
   function dissolve(){
@@ -620,12 +626,17 @@
   let frame = 0,
     lastPaint = -100,
     lastArt = -100;
-  let palette=$state(palettes[0]);
-  function setPalette(name:string){
-    palette=pickPalette(name);
+  let palette=$state.raw<Palette>(palettes[0]);
+  let coloursMenu=$state(false),coloursButton=$state<HTMLButtonElement>()!;
+  function setPalette(next?:Palette){
+    pickPalette(palette=next??palettes[0]);
     try{localStorage.setItem("phase-palette",palette.name)}catch{}
   }
-  const accent=()=>palette.colors[0]||document.documentElement.style.getPropertyValue("--accent")||"#b49aff";
+  function openColours(){
+    coloursMenu=!coloursMenu;
+    if(coloursMenu)driftPlace=beside(coloursButton);
+  }
+  const accent=()=>art.colors[0]||document.documentElement.style.getPropertyValue("--accent")||"#b49aff";
   function animate(now: number) {
     frame = requestAnimationFrame(animate);
     // Art scenes run at display rate up to 60 fps. The studio keeps its own pace.
@@ -859,7 +870,7 @@
   // The editor measures its letters, so it has to look again once they arrive.
   onMount(() => void document.fonts?.ready.then(() => ed?.requestMeasure()));
   onMount(() => {
-    try{palette=pickPalette(localStorage.getItem("phase-palette")||"Theme");setPulse(localStorage.getItem("phase-pulse")!=="false");beatBoost=localStorage.getItem("phase-fluid-beat")!=="false";const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
+    try{restorePalettes();setPalette(named(localStorage.getItem("phase-palette")||"Theme"));setPulse(localStorage.getItem("phase-pulse")!=="false");beatBoost=localStorage.getItem("phase-fluid-beat")!=="false";const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
     document.addEventListener("fullscreenchange",syncScreen);
     window.addEventListener("keydown", keys, true);
     document.addEventListener("visibilitychange", wake);
@@ -1015,7 +1026,8 @@
       return;
     }
     if (e.key === "Escape") {
-      if (driftMenu) {driftMenu=false;driftButton.focus()}
+      if (coloursMenu) {coloursMenu=false;coloursButton.focus()}
+      else if (driftMenu) {driftMenu=false;driftButton.focus()}
       else if (menu) menu = "";
       else if(intro)enter();
       else if(fullscreen)exitStage();
@@ -1470,7 +1482,7 @@
       </div>
     </section>
     <section bind:this={monitor} aria-label="Master visuals" onpointermove={reveal} onpointerdown={reveal} onfocusin={reveal}
-      class={["panel monitor", { enlarged: expanded&&!fullscreen, stage:fullscreen, quiet:fullscreen&&!hud&&!overlay&&!driftMenu }]}>
+      class={["panel monitor", { enlarged: expanded&&!fullscreen, stage:fullscreen, quiet:fullscreen&&!hud&&!overlay&&!driftMenu&&!coloursMenu }]}>
       <div class="analyzer-head flex items-center gap-2">
         <strong>Output</strong>
         <div class="grow"></div>
@@ -1480,12 +1492,13 @@
         {#if cinematic(analyzer)}
           <button class={["pulse",{chosen:pulsing}]} title={pulsing?"The picture grows with the beat · press to keep its size":"The picture keeps its size · press to let it grow with the beat"} aria-label="Pulse" aria-pressed={pulsing} onclick={togglePulse}><HeartPulse/><span class="drift-name">Pulse</span></button>
         {/if}
-        <label class="art-palette" title={"Visual palette · "+palette.name}>
-          <span style:background={palette.colors.length?"linear-gradient(115deg,"+palette.colors.join(",")+")":"var(--accent)"}></span>
-          <select aria-label="Visual palette" value={palette.name} onchange={(e)=>setPalette(e.currentTarget.value)}>
+        <div class="art-palette" title={"Visual palette · "+palette.name}>
+          <button bind:this={coloursButton} class="swatch" title="Choose your own colours" aria-label="Choose your own colours" aria-expanded={coloursMenu} onclick={openColours}><span style:background={palette.colors.length>1?"linear-gradient(115deg,"+palette.colors.join(",")+")":palette.colors[0]??"var(--accent)"}></span></button>
+          <select aria-label="Visual palette" value={palette.name} onchange={(e)=>setPalette(named(e.currentTarget.value))}>
+            {#if mine.list.length}<optgroup label="Yours">{#each mine.list as item}<option value={item.name}>{item.name}</option>{/each}</optgroup>{/if}
             {#each palettes as item}<option value={item.name}>{item.name}</option>{/each}
           </select>
-        </label>
+        </div>
         <select aria-label="Visualization" value={analyzer} onchange={(e)=>chooseVisual(e.currentTarget.value)}>
           {#if ownPicture}<optgroup label="Patch"><option value={OWN}>Your own</option></optgroup>{/if}
           {#each visualGroups as group}
@@ -1516,6 +1529,13 @@
         </button>
         {/if}
       </div>
+      {#if coloursMenu}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="drift-shade" onclick={()=>coloursMenu=false}></div>
+        <div class="drift-menu" role="dialog" aria-label="Colours" style={driftPlace}>
+          <Colours {palette} start={companions(accent())} use={setPalette} close={()=>{coloursMenu=false;coloursButton.focus()}}/>
+        </div>
+      {/if}
       {#if driftMenu}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="drift-shade" onclick={()=>driftMenu=false}></div>

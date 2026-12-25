@@ -1,7 +1,7 @@
 import { lens } from "./shoot";
 import {art} from "./artPalette";
 import { render, stereo } from "./visuals";
-import { cinema, cinematic, showing } from "./cinema";
+import { cinema, cinematic, showing, tracksHeard } from "./cinema";
 import { output, ctx, fader } from "./engine";
 import type { Project } from "./projects";
 import type { Track } from "./tracks";
@@ -109,6 +109,35 @@ export function wave(el: HTMLCanvasElement | null, color: string, id?: string) {
   c.stroke();
   return peak;
 }
+/** What a tap hears at this moment, in bands from low to high. */
+function bands({ analyser, bins }: Tap, frame: Float32Array) {
+  analyser.getByteFrequencyData(bins);
+  const bin = (i: number) =>
+    (30 * 2 ** ((9 * i) / frame.length) * analyser.fftSize) / ctx.sampleRate;
+  for (let i = 0; i < frame.length; i++) {
+    const b = bin(i),
+      k = Math.floor(b);
+    let v = (bins[k] || 0) * (1 - b + k) + (bins[k + 1] || 0) * (b - k);
+    for (let j = k + 1; j < bin(i + 1); j++) v = Math.max(v, bins[j] || 0);
+    frame[i] = v / 255;
+  }
+  return frame;
+}
+// A new frame is a new array now and then, since a strike is found by comparing two.
+const singles = new Map<string, { at: number; frames: [Float32Array, Float32Array] }>();
+tracksHeard.ask = (id) => {
+  const tap = channels.get(id);
+  if (!tap) return;
+  let s = singles.get(id);
+  if (!s) singles.set(id, (s = { at: -1, frames: [new Float32Array(224), new Float32Array(224)] }));
+  if (s.at < 0 || ctx.currentTime - s.at >= 0.042 || ctx.currentTime < s.at) {
+    s.at = ctx.currentTime;
+    s.frames.reverse();
+    tap.analyser.smoothingTimeConstant = 0.48;
+    bands(tap, s.frames[0]);
+  }
+  return s.frames[0];
+};
 // Each ridge is a past FFT frame, oldest at the back. Log-spaced bands.
 const history: Float32Array[] = [];
 export const spectrumFrame = () => history[0];
@@ -124,25 +153,12 @@ export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
     el.dataset.mode = mode;
     el.dataset.ink = accent;
   }
-  const { analyser, bins } = master;
-  if (
+    if (
     mode !== "Vector" &&
     mode !== "XY Scope" &&
     (last < 0 || ctx.currentTime - last >= 0.042)
   ) {
-    analyser.getByteFrequencyData(bins);
-    const frame =
-      history.length === 36 ? history.pop()! : new Float32Array(224);
-    const bin = (i: number) =>
-      (30 * 2 ** ((9 * i) / frame.length) * analyser.fftSize) / ctx.sampleRate;
-    for (let i = 0; i < frame.length; i++) {
-      const b = bin(i),
-        k = Math.floor(b);
-      let v = (bins[k] || 0) * (1 - b + k) + (bins[k + 1] || 0) * (b - k);
-      for (let j = k + 1; j < bin(i + 1); j++) v = Math.max(v, bins[j] || 0);
-      frame[i] = v / 255;
-    }
-    history.unshift(frame);
+    history.unshift(bands(master, history.length === 36 ? history.pop()! : new Float32Array(224)));
 
     last = ctx.currentTime;
   }

@@ -3,6 +3,7 @@
 // chain can be rewired while it runs without compiling anything again.
 import type { Kind, Module, Param } from "./modules";
 import type { Values } from "./graph";
+import { additions } from "./expansion";
 
 const percent = (v: number) => Math.round(v * 100) + "%";
 const times = (v: number) => "×" + +v.toFixed(2);
@@ -11,7 +12,7 @@ const move = (key: string, label: string, min: number, max: number, step = 0.01,
   key, label, min, max, step, mod: true, ...more,
 });
 const choose = (key: string, label: string, options: string[]): Param => ({ key, label, options });
-const colour = move("tone", "colour", 0, 1, 0.01, { show: percent });
+const colour = move("tone", "colour", 0, 1, 0.01, { show: percent, round: true });
 /** How much a strike goes into the size. The light follows it all the same. */
 const pulse = move("pulse", "pulse", 0, 2, 0.01, { show: percent });
 const pace = (key = "speed", label = "speed") => move(key, label, -2, 2, 0.05, { show: times });
@@ -41,7 +42,13 @@ const near = (a: Param, v: number, by: number) => {
 };
 const made = (given: Omit<Made, "w" | "h" | "out" | "mutate">): Made => {
   // What grows when it is struck can also be told to stand still.
-  const m = /\bpush\b/.test(given.look.paint) ? { ...given, params: [...given.params, pulse], defaults: { ...given.defaults, pulse: 1 } } : given;
+  const m = { ...given, params: [...given.params], defaults: { ...given.defaults } };
+  if (/\bpush\b/.test(given.look.paint)) (m.params.push(pulse), (m.defaults.pulse = 1));
+  // What is painted from the palette can have colours of its own.
+  if (given.type === "vScene" || /\btone\(/.test(given.look.paint)) {
+    additions[given.type] = { ink: "" };
+    m.defaults.ink = "";
+  }
   return {
   ...m,
   w: Math.max(m.title.length > 10 ? 312 : 256, m.params.length * 46),
@@ -167,8 +174,8 @@ vec4 image(vec2 p){
     title: "Spectrum",
     group: draw,
     blurb: "What you hear, from bass to treble, as a form",
-    hint: "Drag sideways for colour, up for height. It always listens to the whole mix.",
-    inputs: [strikes],
+    hint: "Drag sideways for colour, up for height. Patch a sound into it to show only that.",
+    inputs: [strikes, { port: "sound", label: "only this sound", kinds: ["sound"] }],
     params: [
       choose("form", "form", ["bars", "ring", "ridges", "tunnel"]),
       move("count", "count", 8, 96, 1, { log: true }),
@@ -452,7 +459,7 @@ vec4 image(vec2 p){ float m=v_amount*(1.+.8*push),r=length(p); vec2 q=p;
     inputs: [image(), strikes],
     params: [
       move("count", "across", 1, 12, 1),
-      move("shift", "shift", 0, 1, 0.01, { show: percent }),
+      move("shift", "shift", 0, 1, 0.01, { show: percent, round: true }),
       choose("turned", "turned", ["none", "mirrored", "rotated"]),
       move("gap", "gap", 0, 0.6, 0.01, { show: percent }),
       pace("speed", "slide"),
@@ -523,7 +530,7 @@ vec4 image(vec2 p){ float n=v_count*.5/(1.+.35*push); vec2 g=p*n,i=floor(g)+.5,f
     inputs: [image(), strikes],
     params: [
       choose("palette", "palette", ["theme", "ember", "ice", "acid", "candy", "gold", "mono"]),
-      move("shift", "shift", 0, 1, 0.01, { show: percent }),
+      move("shift", "shift", 0, 1, 0.01, { show: percent, round: true }),
       move("reach", "reach", 0, 3, 0.01, { show: times }),
       move("contrast", "contrast", 0.3, 3, 0.01, { log: true, show: times }),
       pace("speed", "cycle"),

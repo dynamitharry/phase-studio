@@ -171,7 +171,7 @@ export function compile(p: Patch, heading = ""): Compiled {
       patched,
       value,
     });
-    if (result && !result.parts && !probe && !rows && p.cables.filter((c) => c.from === id && !["pick", "trigger"].includes(find(p, c.to)!.type) && !["image", "none"].includes(c.to === MIXER ? "" : modules[find(p, c.to)!.type].out)).length > 1) {
+    if (result && !result.parts && !probe && !rows && p.cables.filter((c) => c.from === id && !["pick", "trigger", "listen"].includes(find(p, c.to)!.type) && !["image", "none"].includes(c.to === MIXER ? "" : modules[find(p, c.to)!.type].out)).length > 1) {
       const name = constant(title(n));
       statements.push(`const ${name} = ${print(result)}`);
       shared.set(id, { name, line: result });
@@ -226,6 +226,13 @@ export function compile(p: Patch, heading = ""): Compiled {
       if (out) probes[n.id] = print(out);
     }
   }
+  // A cable from one drum carries the hits of that drum, however it sounds.
+  for (const c of p.cables)
+    for (const row of c.rows ?? [])
+      if (!probes[c.from + "." + row]) {
+        const out = line(c.from, true, [drumRows.indexOf(row)], true);
+        if (out) probes[c.from + "." + row] = out.force ? `(${print(out)}).velocity(${out.force.code})` : print(out);
+      }
   const plan =
     total > 1 ? "// " + p.sections.map((s) => `${s.name} ${s.length}`).join(" · ") + " bars" : "";
   return {

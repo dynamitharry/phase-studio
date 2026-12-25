@@ -325,6 +325,136 @@ if (part("film")) {
   await t.page.context().close();
 }
 
+const centre = async (l) => {
+  const r = await l.boundingBox();
+  return [r.x + r.width / 2, r.y + r.height / 2];
+};
+const drag = async (t, from, to) => {
+  const [a, c] = [await centre(from), await centre(to)];
+  await t.page.mouse.move(...a);
+  await t.page.mouse.down();
+  await t.page.mouse.move((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, { steps: 4 });
+  await t.page.mouse.move(...c, { steps: 4 });
+  await t.page.mouse.up();
+};
+// Every drum strikes what it is patched into, and any sound can move any value.
+if (part("strikes")) {
+  const t = await open("Drum Faces");
+  const circle = t.module("vShape"),
+    socket = (m, port) => m.locator(`[data-port="${port}"]`);
+  await t.page.getByTitle("Play", { exact: true }).click();
+  await t.until(async () => (await t.face("vShape")).light > 3, "the circle is painted");
+  /** How much the outer edge of the circle moves in about two bars, as a part of the face. */
+  const travel = () =>
+    circle.locator(".face canvas").first().evaluate(async (c) => {
+      const s = document.createElement("canvas");
+      s.width = 300;
+      s.height = 1;
+      const x = s.getContext("2d", { willReadFrequently: true });
+      let low = 1, high = 0;
+      for (const end = performance.now() + 4400; performance.now() < end; await new Promise(requestAnimationFrame)) {
+        x.drawImage(c, 0, c.height / 2, c.width, 1, 0, 0, 300, 1);
+        // Inside the frame that lights up around a face.
+        const red = [...x.getImageData(8, 0, 284, 1).data].filter((_, i) => i % 4 === 0),
+          top = Math.max(...red),
+          edge = red.findLastIndex((v) => v > top / 2) / 300;
+        if (top > 20) (low = Math.min(low, edge)), (high = Math.max(high, edge));
+      }
+      return high - low;
+    });
+  const kick = await travel();
+  assert.ok(kick > 0.04, "it grows with the kick: " + kick);
+  // Pull the cable loose from the circle, so that nothing is left to strike it but silence.
+  await drag(t, socket(t.module("drums"), "out.clap"), socket(circle, "hit"));
+  const cable = t.page.getByRole("group", { name: "Cable" }),
+    drum = (name) => cable.getByRole("group", { name: "Drums in this cable" }).getByRole("button", { name, exact: true });
+  assert.equal(await drum("kick").getAttribute("aria-pressed"), "true");
+  assert.equal(await drum("clap").getAttribute("aria-pressed"), "true", "one more drum joins the cable");
+  await drum("kick").click();
+  await t.page.waitForTimeout(1500);
+  const none = await travel();
+  assert.ok(none < kick / 3, `no clap, so it stands still: ${none} and ${kick}`);
+  await drum("snare").click();
+  assert.ok((await travel()) > kick / 2, "the snare strikes it");
+  await drum("snare").click();
+  // The snare moves the size itself.
+  await drag(t, socket(t.module("drums"), "out.snare"), socket(circle, "size"));
+  assert.equal(await cable.getByRole("button", { name: "push" }).getAttribute("aria-pressed"), "true");
+  assert.ok((await travel()) > 0.04, "and moves any value");
+  await cable.getByLabel("How far").fill("0");
+  await t.page.waitForTimeout(800);
+  assert.ok((await travel()) < kick / 3, "as far as it is told");
+  await t.page.keyboard.press("Escape");
+  // A Spectrum of one instrument is quiet when that instrument is.
+  await add(t, "Spectrum");
+  await t.page.keyboard.press("Escape");
+  await t.page.getByTitle("See everything").click();
+  await t.page.waitForTimeout(500);
+  await drag(t, socket(t.module("filter"), "out"), socket(t.module("vBands"), "sound"));
+  await t.until(async () => (await t.face("vBands")).light > 4, "the bass is seen");
+  const loud = (await t.face("vBands")).light;
+  await t.module("mixer").getByRole("button", { name: /^Mute Bass/ }).click();
+  await t.until(async () => (await t.face("vBands")).light < loud / 2, "and only the bass");
+  await t.page.context().close();
+  console.log("ok strikes");
+}
+// Any colours: for one module, for a song, and for everything.
+if (part("colours")) {
+  const t = await open("Drum Faces");
+  await t.page.getByTitle("Play", { exact: true }).click();
+  const tint = (l) =>
+    l.evaluate((c) => {
+      const s = document.createElement("canvas");
+      s.width = 24;
+      s.height = 24;
+      const x = s.getContext("2d", { willReadFrequently: true });
+      x.drawImage(c, 0, 0, 24, 24);
+      const d = [...x.getImageData(0, 0, 24, 24).data];
+      return { all: [0, 1, 2].map((k) => d.filter((_, i) => i % 4 === k).reduce((a, v) => a + v, 0) / 576), corner: d.slice(0, 3) };
+    });
+  const face = () => tint(t.module("vShape").locator(".face canvas").first());
+  await t.until(async () => (await face()).all[0] > 10, "it is red to begin with");
+  const edit = async (type) => {
+    await t.module(type).locator(".title").click();
+    await t.module(type).locator(".detail").click();
+  };
+  const codes = t.page.getByLabel("Colour codes");
+  await edit("vShape");
+  await codes.fill("#00ff40");
+  await codes.press("Enter");
+  await t.until(async () => { const [r, g] = (await face()).all; return g > 10 && g > r * 3; }, "it is green now, and nothing else");
+  await t.page.getByTitle("Undo", { exact: true }).click();
+  await t.until(async () => { const [r, g] = (await face()).all; return r > g * 2; }, "undo works");
+  await edit("screen");
+  await t.page.getByLabel("Background").fill("#ffffff");
+  const shown = () => tint(t.page.locator(".monitor .trace canvas:not(.veil)").first());
+  await t.until(async () => (await shown()).all.every((v) => v > 90), "the picture lies on white");
+  // The studio has palettes too, for whatever has no colours of its own.
+  await t.page.getByRole("button", { name: "Code", exact: true }).first().click();
+  await t.page.getByLabel("Visualization").first().selectOption("Aurora");
+  await t.page.getByRole("button", { name: "Choose your own colours" }).click();
+  const menu = t.page.getByRole("dialog", { name: "Colours" });
+  await menu.getByLabel("Colour codes").fill("#ff0000");
+  await menu.getByLabel("Colour codes").press("Enter");
+  await menu.getByLabel("Palette name").fill("Stage red");
+  await menu.getByLabel("Palette name").press("Enter");
+  await menu.getByLabel("Background").fill("#0000ff");
+  await menu.getByRole("button", { name: "Done" }).click();
+  const palette = t.page.getByLabel("Visual palette");
+  assert.equal(await palette.inputValue(), "Stage red");
+  await t.page.waitForTimeout(1200);
+  await t.page.reload();
+  await t.page.locator(".lane").first().waitFor({ timeout: 30000 });
+  assert.equal(await palette.inputValue(), "Stage red", "it is kept");
+  const kept = await t.page.evaluate(() => JSON.parse(localStorage.getItem("phase-palettes")));
+  assert.deepEqual(kept, [{ name: "Stage red", colors: ["#ff0000"], paper: "#0000ff" }]);
+  await t.page.getByRole("button", { name: "Choose your own colours" }).click();
+  await menu.getByRole("button", { name: "Delete" }).click();
+  assert.equal(await palette.inputValue(), "Theme");
+  await t.page.context().close();
+  console.log("ok colours");
+}
+
 await b.close();
 assert.deepEqual(failures, []);
 console.log("Your own pictures work in " + (wk ? "WebKit" : "Chrome"));

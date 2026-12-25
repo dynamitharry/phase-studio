@@ -20,6 +20,10 @@ export type Thread = {
   photo?: ImageBitmap | HTMLVideoElement;
   /** The painted scene to read. */
   scene?: string;
+  /** Colours of its own, in linear light. */
+  inks?: number[][];
+  /** The only track it hears. */
+  sound?: string;
 };
 /** The patch tells what to paint. The engine paints it when it is time. */
 export const yours = {
@@ -42,8 +46,11 @@ type Tools = {
   free: (t: Target) => void;
   paint: (t: Target) => void;
   /** Paint a whole scene on the side, or answer with nothing while it is made ready. */
-  scene: (name: string, w: number, h: number, dt: number) => WebGLTexture | undefined;
+  scene: (name: string, w: number, h: number, dt: number, inks?: number[][]) => WebGLTexture | undefined;
+  /** Hear one track alone for the module that is painted now. */
+  only: (track: string) => { kick: number; loud: number };
 };
+const INKS = 6;
 const NOTES = 24,
   CELL = { w: 256, h: 150, across: 6 };
 
@@ -57,10 +64,12 @@ function source(type: string) {
     look = looks[type];
   return `${head}${common}
 uniform float hit,push,phase,beat,ratio,many,wired_in,wired_b,wired_by;
+uniform vec3 inks[${INKS}]; uniform float inkCount;
 uniform vec4 note[${NOTES}]; uniform sampler2D in_,b_,by_,c_,d_,past,sheet;
 ${m.params.map((a) => `uniform float v_${a.key};`).join("\n")}
 out vec4 light;
-vec3 tone(float t){ t=fract(t)*3.; float f=smoothstep(0.,1.,fract(t)); return t<1.?mix(A,B,f):t<2.?mix(B,C,f):mix(C,A,f); }
+// Round through all the colours, and back to the first one.
+vec3 tone(float t){ int n=int(inkCount+.5); t=fract(t)*float(n); int i=min(int(t),n-1); return mix(inks[i],inks[(i+1)%n],smoothstep(0.,1.,t-float(i))); }
 float sq(float x){ return x*x; }
 vec2 flat_(vec2 p){ return p/ext()*.5+.5; }
 // Outside its edges a picture goes on as in a mirror.
@@ -103,7 +112,7 @@ export function order(threads: Thread[], out?: string): Thread[] {
 }
 
 export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
-  const { program, use, uniform, sampler, target, free, paint, scene } = tools;
+  const { program, use, uniform, sampler, target, free, paint, scene, only } = tools;
   const num = (name: string, v: number) => gl.uniform1f(uniform(name), v);
   const states = new Map<string, State>();
   let spare: Target[] = [];
@@ -217,7 +226,7 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
   }
 
   /** Paint every module once. Answers with the picture to show. */
-  function weave(w: number, h: number, dt: number, ear: { kick: number; loud: number; mid: number; heave: number }, listen: (w: number, h: number) => void) {
+  function weave(w: number, h: number, dt: number, ear: { kick: number; loud: number; mid: number; heave: number }, colors: number[][], listen: (w: number, h: number) => void) {
     const known = new Map(yours.threads.map((t) => [t.id, t])),
       out = real(yours.out, known),
       previews = yours.faces.length > 0;
@@ -250,7 +259,7 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       }
       dress(t, s);
       // A scene is a picture in itself, painted here before it is read.
-      const stage = t.scene ? scene(t.scene, w, h, dt) : undefined;
+      const stage = t.scene ? scene(t.scene, w, h, dt, t.inks) : undefined;
       if (t.type === "vScene") s.ratio = stage ? 1 : 0;
       const k = look.scale ?? 1,
         a = Math.max(2, Math.round(w * k)),
@@ -272,6 +281,12 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       gl.disable(gl.BLEND);
       use(programFor(t.type)!);
       listen(a, b);
+      const alone = t.sound === undefined ? undefined : only(t.sound);
+      if (alone && strike === undefined) s.hit = alone.kick * 0.6;
+      const inks = t.inks ?? colors;
+      gl.uniform3fv(uniform("inks"), Array.from({ length: INKS }, (_, i) => inks[i % inks.length]).flat());
+      num("inkCount", Math.min(INKS, inks.length));
+      if (t.inks) for (let i = 0; i < 3; i++) gl.uniform3fv(uniform("ABC"[i]), inks[i % inks.length]);
       num("hit", s.hit);
       num("push", s.hit * push);
       num("phase", s.phase);

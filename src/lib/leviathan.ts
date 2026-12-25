@@ -227,7 +227,7 @@ void shape(float i){
       float s=g.z<.5?-1.:1.,u=pow(h.x,.8),side=h.y*2.-1.; float width=.03+.27*sin(PI*pow(u,.75)*.86+.35)*(.75+.4*soul.z); vec3 f=vec3(-.03-.62*u-.12*u*u+side*width,(g.x-.5)*.05,1.42*u); float up=.35-soul.y*.85; f.yz=f.yz*rot(up); p=vec3(.98,-.32,.4)+f; p.z*=s; shine=.1+1.2*pow(abs(side),8.)+.6*pow(u,14.); p.yz+=bend(p.x);
     } else { // trunk
       x=3.2-6.3*pow(h.x,.92); float u=(3.2-x)/6.3; float r=.72*pow(sin(PI*pow(u,.58)*.985),.7)*(1.-.3*u)+.025; float ry=r*(1.+.1*sin(PI*u)),rz=r*.92; vec2 e=vec2(cos(a),sin(a)); p=vec3(x,e.y*ry-.3*sin(PI*pow(u,.7)),e.x*rz);
-      n=normalize(vec3(.25*(u<.25?1.:-1.),e.y/ry*r,e.x/rz*r)); p+=n*(.015+.05*pow(g.x,6.)*(1.+2.*kick)); p.yz+=bend(p.x);
+      n=normalize(vec3(.25*(u<.25?1.:-1.),e.y/ry*r,e.x/rz*r)); p+=n*(.015+.05*pow(g.x,6.)*(1.+2.*heave*kick)); p.yz+=bend(p.x);
       n.yz=n.yz*rot(swim.z); vec3 v=normalize(cam[0]-vec3(p.x,p.yz*rot(swim.z))); shine=pow(1.-min(abs(dot(n,v)),1.),2.6)*1.25+.03;
       shine*=.55+1.3*hist(.1+.7*u,u*20.); }
     p.yz=p.yz*rot(swim.z); K=mix(B,mix(A,vec3(1),.3),clamp(spark(x)*.8,0.,.8))*shine*.17*(.4+.5*soul.w+.5*max(soul.y,0.)+.7*spark(x))*(.4+g.y);

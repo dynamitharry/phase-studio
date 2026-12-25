@@ -43,7 +43,12 @@ export const direct = {
   speed: 1,
   force: 1,
   glow: 1,
+  /** How much things grow with the beat. */
+  pulse: 1,
 };
+/** Turned off above the picture, nothing grows with the beat anywhere. */
+export const calm = { still: false };
+const heave = () => (calm.still ? 0 : direct.pulse);
 let canvasSeen: HTMLCanvasElement | undefined;
 /** Where the picture is painted, for showing it in a second place. */
 export const shownOn = () => canvasSeen;
@@ -114,7 +119,7 @@ function listen(frame: Float32Array, dt: number) {
   ear.kick += (ear.hit - ear.kick) * ease(24);
   // Silence brings the motion to rest instead of cutting it.
   const awake = clamp(ear.loud * 5);
-  ear.flow += dt * direct.speed * awake * (0.42 + 0.5 * ear.loud + 0.35 * mid + 0.5 * ear.kick);
+  ear.flow += dt * direct.speed * awake * (0.42 + 0.5 * ear.loud + 0.35 * mid + 0.5 * ear.kick * heave());
 }
 export const restless = () => ear.loud > 0.004;
 /** What is heard at this moment, 0 to 1. */
@@ -391,6 +396,7 @@ function engine() {
     num("loud", ear.loud);
     num("swell", ear.swell);
     num("kick", ear.kick);
+    num("heave", heave());
     num("rows", rows + rowClock);
     colors.forEach((c, i) => gl.uniform3fv(uniform("ABC"[i]), c));
     sampler("spec", spec, 0);
@@ -542,7 +548,7 @@ function engine() {
     pose(scene);
     pair("pan", panX, panY);
     pair("tip", root?.tipX ?? 0, root?.tipY ?? 0);
-    num("zoom", (scene.zoom ?? 0) * dt * (1 + 2 * ear.kick));
+    num("zoom", (scene.zoom ?? 0) * dt * (1 + 2 * ear.kick * heave()));
     pair("jitter", ...jitter);
     solid?.hang();
     paint(view.trail[1]);
@@ -597,7 +603,7 @@ function engine() {
       if (!patchwork.ready()) return;
       const colors = palette(accent, scenes[OWN].hues);
       ink = accent;
-      patchwork.weave(640, 360, dt * direct.speed, ear, (w, h) => audioInputs(colors, w, h, OWN));
+      patchwork.weave(640, 360, dt * direct.speed, { ...ear, heave: heave() }, (w, h) => audioInputs(colors, w, h, OWN));
       forgetOthers();
     }
     patchwork.faces();
@@ -704,7 +710,7 @@ function engine() {
     let own: WebGLTexture | undefined;
     if (name === OWN) {
       ink = accent;
-      own = patchwork.weave(tw, th, dt * direct.speed, ear, (w, h) => audioInputs(colors, w, h));
+      own = patchwork.weave(tw, th, dt * direct.speed, { ...ear, heave: heave() }, (w, h) => audioInputs(colors, w, h));
       if (!own) return;
       forgetOthers();
     }
@@ -733,7 +739,7 @@ function engine() {
     pair("res", width, height);
     sampler("src", trail[0].tex, 0);
     sampler("halo", (chain[0] ?? trail[0]).tex, 1);
-    num("glow", (scene.glow ?? 0.1) * (1 + 0.5 * ear.kick) * direct.glow);
+    num("glow", (scene.glow ?? 0.1) * (1 + 0.5 * ear.kick * heave()) * direct.glow);
     num("expose", (scene.expose ?? 1) * direct.glow ** 0.7);
     num("hue", direct.hue * Math.PI * 2);
     num("near", direct.near);

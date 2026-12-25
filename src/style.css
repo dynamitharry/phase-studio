@@ -802,7 +802,7 @@ footer a:last-child {
   width: 15px;
   height: 15px;
 }
-.analyzer-head button.film {
+.analyzer-head button:is(.film, .pulse) {
   display: flex;
   align-items: center;
   gap: 5px;

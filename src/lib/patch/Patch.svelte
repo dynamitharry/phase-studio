@@ -1068,7 +1068,7 @@
     if (threads.size || graph.nodes.some((k) => painters[k.type])) weave(stopped, cycle, song, index);
     if (!n || n.off) {
       struck = cycle;
-      if (steering) Object.assign(direct, { led: false, strike: 0, hue: 0, near: 1, speed: 1, force: 1, glow: 1 });
+      if (steering) Object.assign(direct, { led: false, strike: 0, hue: 0, near: 1, speed: 1, force: 1, glow: 1, pulse: 1 });
       steering = false;
       look = "";
       return;
@@ -1442,7 +1442,7 @@
       clearTimeout(noticed);
       stopLooking();
       rollClips(false, new Set());
-      Object.assign(direct, { led: false, strike: 0, hue: 0, near: 1, speed: 1, force: 1, glow: 1 });
+      Object.assign(direct, { led: false, strike: 0, hue: 0, near: 1, speed: 1, force: 1, glow: 1, pulse: 1 });
       window.removeEventListener("keydown", keys);
       if (waiting && !detached) flush();
     };

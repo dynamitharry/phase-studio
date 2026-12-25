@@ -15,6 +15,7 @@ import type { Rig } from "./rig";
 // places luminous grains in space; both listen to the same few signals:
 //   T flow time (runs faster with the music, rests in silence) · time seconds
 //   bass mid air 0–1 per range · loud, swell slow loudness · kick soft onset
+//   heave how much a beat may move or enlarge things, 0 when it only lights them
 //   band(u) live spectrum · hist(u, age) the same spectrum `age` rows ago
 // A is the theme accent. B and C are companions, given as hue offsets.
 export type Scene = {
@@ -36,7 +37,7 @@ export type Scene = {
 };
 
 export const common = `
-uniform vec2 res,tip; uniform float T,time,bass,mid,air,loud,swell,kick,rows;
+uniform vec2 res,tip; uniform float T,time,bass,mid,air,loud,swell,kick,heave,rows;
 uniform vec3 A,B,C; uniform sampler2D spec,history,plate;
 const float PI=3.14159265, TAU=6.2831853;
 mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
@@ -48,6 +49,8 @@ float noise(vec3 p){ vec3 i=floor(p),f=p-i; f=f*f*f*(f*(f*6.-15.)+10.); vec2 e=v
   return mix(mix(mix(hash(i),hash(i+e.yxx),f.x),mix(hash(i+e.xyx),hash(i+e.yyx),f.x),f.y),
              mix(mix(hash(i+e.xxy),hash(i+e.yxy),f.x),mix(hash(i+e.xyy),hash(i+e.yyy),f.x),f.y),f.z); }
 float fbm(vec3 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*noise(p); p.xy=rot(.6)*p.xy*2.03; p.z*=1.4; p+=7.1; a*=.5; } return s; }
+// For what sets a size: its usual strength while the picture is told to stand still.
+float ride(float x){ return .4+heave*(x-.4); }
 float band(float u){ return texture(spec,vec2(clamp(u,.004,.996),.5)).r; }
 float hist(float u,float age){ return texture(history,vec2(clamp(u,.004,.996),(floor(rows)-age+.5)/128.)).r; }
 vec3 pal(float x){ x=clamp(x,0.,1.); return x<.5?mix(C,A,x*2.):mix(A,B,x*2.-1.); }
@@ -294,14 +297,14 @@ void shape(float i){
     float y=(cell-7.)/7.;
     float phi=cell*2.39996;
     vec3 centre=vec3(sqrt(1.-y*y)*vec2(cos(phi),sin(phi)),y);
-    P=(.074*centre+n*.043)*(.9+.13*bass+.09*kick);
+    P=(.074*centre+n*.043)*(.9+heave*(.13*bass+.09*kick));
     K=mix(C,A,step(.5,g.y))*(.15+.45*h.z+.8*kick);
     S=1.6;
   }else if(i<106000.){
     float morph=.5+.5*sin(t*.91+.75*swell);
     float field=mix(n.x,2.*n.x*n.y,morph);
     float density=abs(field);
-    float r=.13+(.53+.11*mid)*density;
+    float r=.13+(.53+.11*ride(mid))*density;
     float shell=pow(g.x,.33);
     r*=shell+.026*sin(14.*a+t*4.)+.06*(g.z-.5);
     P=n*r;
@@ -378,7 +381,7 @@ void shape(float i){
     return;
   }
   float id=floor(g.x*5.);
-  float reach=.22+.14*mid+.055*sin(T*3.+id*7.)+.31*hit;
+  float reach=.22+.14*ride(mid)+.055*sin(T*3.+id*7.)+.31*heave*hit;
   float u=h.x;
   if(i<58000.){
     if(i<47000.)id=0.;
@@ -387,7 +390,7 @@ void shape(float i){
     P=vec3((2.*u-1.)*gap,spine(u,id));
     P.yz+=(g.yz-.5)*(.005+.022*pow(h.z,6.));
     K=pal(.98-.96*u)*gate*(id<.5?.24+.67*hit:.065+.07*air);
-    S=1.26+hit*.34;
+    S=1.26+heave*hit*.34;
   }else if(i<80500.){
     float branch=floor(g.y*54.);
     vec3 q=h3(branch+812.);
@@ -475,7 +478,7 @@ void shape(float i){
     p+=(.44+.1*swell)/f*sin(f*p.yzx*1.7+t*vec3(1.,.83,1.21)+vec3(0,2.1,4.2)+float(n)*1.3);
     f*=1.62;
   }
-  p.y+=.16*sin(p.x*1.6-t*1.4)*(1.+bass);
+  p.y+=.16*sin(p.x*1.6-t*1.4)*(1.+heave*bass);
   P=p*.74*vec3(mix(1.,ext().x,.42),mix(1.,ext().y,.3),1.); turn(.35*sin(t*.4),.2*sin(t*.31));
   float v=band(fract(h.z*7.));
   K=pal(.5+.5*sin(p.x*1.5+p.z*1.8+t))*(.05+.3*v*v+.07*kick)*(.25+1.3*pow(fract(h.y*91.),3.));
@@ -509,7 +512,7 @@ vec4 step_(vec4 s,float i){
   }
   vec3 v=flow(s.xyz,T)*(.1+.26*loud+.16*mid);
   float r=length(s.xyz)+.001;
-  v+=s.xyz/r*(kick*1.5*exp(-r*1.5)+.05);
+  v+=s.xyz/r*(heave*kick*1.5*exp(-r*1.5)+.05);
   v+=vec3(-s.y,s.x,0)*(.2+.35*bass);
   return vec4(s.xyz+v*dt*min(1.,loud*6.),s.w-dt*.16*(.5+loud));
 }`,
@@ -598,7 +601,7 @@ void shape(float i){
   }
   float n=58.,k=floor(h.x*n),q=(k+.5)/n,u=pow(g.x,.75),v=g.y*2.-1.;
   if(h.y<.3) v=(floor(g.y*9.)+.5)/4.5-1.; else if(h.y<.46) v=sign(v)*(1.-.02*g.z);
-  float beat=band(q*.8), open=clamp(.3+.55*swell+.13*sin(T*.25)+.06*kick,0.,1.);
+  float beat=band(q*.8), open=clamp(.3+.55*swell+.13*sin(T*.25)+.06*heave*kick,0.,1.);
   float lean=mix(.02,1.38,pow(q,.75))*mix(.55,1.12,open), curl=mix(-.25,.75,q)*mix(.4,1.2,open)+.001;
   float L=mix(.34,1.,pow(q,.6))*(1.+.07*beat);
   float a1=lean+curl*u*u, out_=L*(cos(lean)-cos(lean+curl*u))/curl, up=L*(sin(lean+curl*u)-sin(lean))/curl;
@@ -706,7 +709,7 @@ void shape(float i){
     K=B*pow(.5+.5*sin(T*1.1+h.z*70.),4.)*(.3+1.4*air); S=2.2; aperture=10.; return; }
   float n=11.,k=floor(h.x*n); vec3 w=h3(k+11.);
   float x0=((k+.5+(w.x-.5)*.7)/n*2.-1.)*ext().x*1.12,z0=mix(-1.25,.65,w.y),v0=band(w.z*.7);
-  float open=clamp(.52+.38*sin(T*.19+k*2.3)+.5*swell+.06*bass,0.,1.);
+  float open=clamp(.52+.38*sin(T*.19+k*2.3)+.5*swell+.06*heave*bass,0.,1.);
   const float M=27.; float node=pow(g.x,.86),stem=step(h.y,.1); if(stem<.5) node=(floor(node*M)+.5)/M;
   // Walk up the stalk, tightening into a spiral near the tip.
   float side0=x0>0.?-1.:1.; if(w.z>.7) side0=-side0;
@@ -754,7 +757,7 @@ void shape(float i){
     K=mix(A,B,g.y)*(.08+.6*air); S=1.7; aperture=11.; return; }
   float n=6.,k=floor(h.x*n); vec3 w=h3(k+21.);
   vec3 p=vec3(((k+.5+(w.x-.5)*.5)/n*2.-1.)*ext().x*.98,-1.14,mix(-1.1,.55,w.y));
-  float size=mix(.36,.52,w.z)*(1.+.05*bass),dir=(w.x-.5)*.35-p.x*.08,yaw=w.z*3.;
+  float size=mix(.36,.52,w.z)*(1.+.05*heave*bass),dir=(w.x-.5)*.35-p.x*.08,yaw=w.z*3.;
   // More grains live on the outer generations, where there is more length.
   float gen=floor(log(1.+g.x*(pow(1.5,9.)-1.))/log(1.5)),u=g.y,path=1.; uint bits=mixer(uint(i)+99u);
   vec2 fw=vec2(0,1); float L=size;
@@ -818,7 +821,7 @@ void shape(float i){
 void shape(float i){
   vec3 h=h3(i),g=h3(i+1e6); float sheet=floor(h.z*2.),n=120.,v=(floor(h.x*n)+.5)/n-.5;
   float x=(h.y*2.-1.)*1.25,t=T*.42+sheet*2.6,e=hist(abs(x)*.75,abs(v)*14.+sheet*5.);
-  float turnv=x*1.5+t*.5+sheet*1.4+.8*sin(x*1.1-t*.6),wide=.62+.22*sin(x*2.+t)+.2*bass;
+  float turnv=x*1.5+t*.5+sheet*1.4+.8*sin(x*1.1-t*.6),wide=.62+.22*sin(x*2.+t)+.2*heave*bass;
   float y=.34*sin(x*2.1+t)+.15*sin(x*4.3-t*1.2+v*1.6)+v*wide*cos(turnv);
   float z=v*wide*sin(turnv)*1.2+.3*cos(x*1.7-t*.8)-.25*sheet;
   y+=e*(.06+.17*mid)*sin(x*13.+v*9.-t*3.)*smoothstep(1.3,.2,abs(x));
@@ -838,11 +841,11 @@ void shape(float i){
     scale: 0.8,
     field: `
 vec3 shade(vec2 p){
-  float r=length(p),R=.43+.012*bass; vec2 d=p/max(r,1e-4); float a=abs(atan(p.x,-p.y))/PI,out_=max(r-R,0.);
+  float r=length(p),R=.43+.012*heave*bass; vec2 d=p/max(r,1e-4); float a=abs(atan(p.x,-p.y))/PI,out_=max(r-R,0.);
   vec2 e=rot(.05*T+.16*sin(r*2.4-T*.2))*d;
   float v=band(a*.92),old=hist(a*.92,min(out_*34.,60.));
   float broad=noise(vec3(e*2.3,T*.12)),fine=noise(vec3(e*9.,r*1.1-T*.22)),hair=noise(vec3(e*42.,r*2.-T*.3));
-  float reach=.05+.13*broad+.3*old*(.35+fine)+.05*kick;
+  float reach=.05+.13*broad+.3*old*(.35+fine)+.05*heave*kick;
   float corona=exp(-out_/reach)*(.35+.65*fine)*(.55+.75*hair*hair);
   float wisps=exp(-out_*1.5)*pow(fine,3.)*pow(hair,1.5)*(.3+old);
   vec3 c=mix(mix(B,vec3(1),.45),mix(A,C,smoothstep(.1,.9,out_)),smoothstep(0.,.2,out_))*(corona*(.5+.9*v)+wisps*1.2)*(.35+.9*loud);
@@ -875,7 +878,7 @@ float beams(vec2 p,float shift,out float tone){
   tone/=6.; return s*smoothstep(1.55,.1,r);
 }
 vec3 shade(vec2 p){
-  float r=length(p); p*=.92-.05*swell-.02*kick; float t; vec3 c=vec3(0);
+  float r=length(p); p*=.92-.05*swell-.02*heave*kick; float t; vec3 c=vec3(0);
   float s0=beams(p,-.014,t),s1=beams(p,0.,t),s2=beams(p,.014,t);
   c=C*s0*1.5+A*s1+B*s2; c+=vec3(1)*min(s0,min(s1,s2))*.4;
   c*=.3+1.1*loud; c+=mix(A,B,.5)*.02/(r*r*5.+.05)*(.2+1.*kick+.5*bass);
@@ -901,7 +904,7 @@ vec3 sky(vec2 p){
     float v=band(clamp(.5+.42*sin(w*1.1+k*1.3),0.,1.)),old=hist(fract(w*.21+k*.2),4.+k*5.);
     float foot=.24+.085*k+.2*sin(w*1.7+T*.13+k*2.2)+.09*sin(w*4.3-T*.19); float y=p.y-foot;
     float rays=.35+.9*pow(noise(vec3(w*17.,T*.3+k*5.,y*.5)),2.)+.5*noise(vec3(w*52.,T*.5,k));
-    float tall=.09+.2*v+.16*old+.06*kick,l=smoothstep(-.1,.07,y+.05*rays-.04)*exp(-max(y,0.)/tall)*rays*fold;
+    float tall=.09+.2*v+.16*old+.06*heave*kick,l=smoothstep(-.1,.07,y+.05*rays-.04)*exp(-max(y,0.)/tall)*rays*fold;
     vec3 hue=mix(B,A,smoothstep(.04,.42,y)); hue=mix(hue,C,smoothstep(.35,.85,y));
     l*=.25+1.1*smoothstep(.3,.7,noise(vec3(w*1.9+k*7.,T*.07,k)));
     c+=hue*l*(.05+.36*v*v+.14*old)*(.35+.9*loud)*exp(-k*.22);
@@ -930,8 +933,8 @@ vec3 shade(vec2 p){
 vec3 mass[5];
 float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 float body(vec3 p){
-  float d=length(p)-(.36+.07*bass+.03*kick);
-  for(int i=0;i<5;i++) d=smin(d,length(p-mass[i])-(.15+.035*sin(float(i)*2.+T*.4)+.03*mid),.42);
+  float d=length(p)-(.36+heave*(.07*bass+.03*kick));
+  for(int i=0;i<5;i++) d=smin(d,length(p-mass[i])-(.15+.035*sin(float(i)*2.+T*.4)+.03*ride(mid)),.42);
   vec3 q=p*4.+T*.5; d+=.02*(.4+mid)*sin(q.x+sin(q.y*1.3))*sin(q.y+q.z)+.006*air*sin(p.x*21.+T*2.)*sin(p.y*19.-T)*sin(p.z*20.);
   return d;
 }
@@ -943,7 +946,7 @@ vec3 studio(vec3 d){
 }
 vec3 shade(vec2 p){
   for(int i=0;i<5;i++){ float k=float(i),a=T*(.3+.05*k)+k*2.4,b=T*.23+k*1.7;
-    mass[i]=vec3(cos(a)*cos(b),sin(b)*1.05,sin(a)*cos(b))*(.4+.17*sin(T*.37+k*2.)+.16*band(.1+k*.17)); }
+    mass[i]=vec3(cos(a)*cos(b),sin(b)*1.05,sin(a)*cos(b))*(.4+.17*sin(T*.37+k*2.)+.16*ride(band(.1+k*.17))); }
   vec3 ro=vec3(0,0,3.2),rd=normalize(vec3(p,-3.2)); float t=1.9,d=1.; 
   vec3 c=backdrop(p)*1.6+mix(A,C,.5)*.028*exp(-dot(p,p)*1.4)*(.5+swell+kick*.5);
   float near=1.;
@@ -1000,7 +1003,7 @@ vec3 shade(vec2 p){
     expose: 1.2,
     field: `
 vec3 shade(vec2 p){
-  float hz=.12*ext().y,y=p.y-hz; vec2 s=vec2(.0,.36); float R=.27+.01*bass,d=length(p-vec2(0,hz)-s);
+  float hz=.12*ext().y,y=p.y-hz; vec2 s=vec2(.0,.36); float R=.27+.01*heave*bass,d=length(p-vec2(0,hz)-s);
   vec3 c=mix(mix(A,C,.55)*.075,C*.01,smoothstep(0.,.95,y))*(.55+.8*swell);
   c+=vec3(.9,.95,1.)*(stars(p,14.)+.5*stars(p+7.,26.))*smoothstep(.1,.7,y);
   float disc=smoothstep(R+.003,R-.003,d),tex=fbm(vec3((p-s)*6.,1.));
@@ -1062,7 +1065,7 @@ void shape(float i){
   vec2 da=vec2(cos(b.x),sin(b.x))*L,db=vec2(cos(b.y),sin(b.y))*L;
   vec2 p=(2.*u3-3.*u2+1.)*a.xy+(u3-2.*u2+u)*da+(3.*u2-2.*u3)*a.zw+(u3-u2)*db;
   vec2 fw=normalize(mix(da,db,u)+1e-6),rt=vec2(-fw.y,fw.x); float z=mix(c.x,c.y,u);
-  float ripe=1.-exp(-age*1.6),r=mix(b.z,b.w,u)*(.16+.84*ripe)*(1.+.12*bass*step(gen,.5));
+  float ripe=1.-exp(-age*1.6),r=mix(b.z,b.w,u)*(.16+.84*ripe)*(1.+.12*heave*bass*step(gen,.5));
   float fresh=exp(-age*1.5),v=band(h1(id+3.)); vec3 wood=mix(mix(A,B,fresh*.7),C,(1.-exp(-age*.16))*.75);
   if(h.y<.74){ // fibres twist around a common core
     float k=floor(g.x*(gen<1.?11.:5.)),twist=k*2.4+k*k+(g.y-.5)*.34;

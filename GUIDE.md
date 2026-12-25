@@ -249,6 +249,7 @@ Picture modules are patched like instruments, but what runs through their cables
 * **Camera** starts when you press **Turn on the camera** in the module, and goes off when the module or the patch is closed. What it sees is only shown. It is never saved or sent, unless you film the picture yourself.
 * **hit** takes any drum, rhythm or instrument and strikes the module each time it plays. From a whole drum kit it follows the kick. With nothing connected it follows the bass drum it hears in the mix.
 * **notes** on the Notes module paints every note where its pitch belongs, low to the left and high to the right.
+* **pulse** decides how much a module grows when it is struck. At 0% it keeps its size and only the light answers. The Picture module has a **pulse** for the whole picture, and **Pulse** above the picture turns it off for every painted scene and every picture of your own. That choice is remembered in the browser.
 * Movement works as everywhere else: an LFO, a Macro or a journey through the sections can turn any value of a picture.
 * Drag on the picture in a module to change its two main values. Type words directly in **Text**. In **Image**, choose a file or drop it on the canvas, up to 25 MB. A film works too, up to 100 MB. It plays in a loop without its sound. Files stay in this browser and are not part of an exported project.
 * Colours come from the theme, so the picture follows when you change it. **Colour** can give it a palette of its own.

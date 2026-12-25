@@ -199,6 +199,9 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 * A **Macro** also appears as a knob in Live and can be mapped to MIDI.
 * **Code** is a module for your own Strudel. Code that does not run is refused, and the music goes on.
 * **Drum** is one drum that any rhythm can play. Tap it to change which.
+* **Drums** has a sound for each row under **Edit**. The list starts with drums that suit the row, then your own sounds. **Show every sound** opens the rest. Pitch tunes recorded and synthetic drums alike.
+* **Own channel**, under **Edit** in Drums, takes one drum out of the kit through the module **One drum**. Put effects after it and they reach only that drum. **Play on a synth** uses **Trigger** instead: the steps stay in Drums, but a synth plays them, as hard as you drew them. **Whole kit on synths** does it for every drum with steps. Bypass or delete the module to put the drum back in the kit.
+* **Synth kit**, among **Ready to play** in Add, is a kit made only of synths. The wave **noise** in Synth is for snares and hats.
 * **Steps** has a lane along the bottom. Drag there for how hard a step lands, and tap to hold the note before it.
 * **Pump** presses a channel down each time something else strikes, usually the kick. It presses the whole channel, wherever in the chain it stands. The fader in the mixer is not affected.
 * **Chorus**, **Phaser**, **Tremolo** and **Bend** colour and move a voice. Bend slides into each note from a fixed distance. It does not glide from one note to the next, since Strudel has no such glide.
@@ -225,7 +228,7 @@ On a touch screen, pinch to zoom, drag the background to move and hold on it to 
 
 If you edit the code of a patch by hand, Phase plays your code and asks whether to stay with it or go back to the patch. Edited code cannot be turned back into modules.
 
-The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. `Sheet.svelte` is the Values panel, and `own.svelte.ts` keeps your own sounds. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit. Name one or more parts, such as `pump`, to run only those. `ideas.ts` holds the ready-made parts and Surprise me, and `node ideas-test.mjs` checks them without a browser.
+The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. `Sheet.svelte` is the Values panel, and `own.svelte.ts` keeps your own sounds. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit. Name one or more parts, such as `pump`, to run only those. `ideas.ts` holds the ready-made parts and Surprise me, and `node ideas-test.mjs` checks them without a browser. `node drums-test.mjs` checks drums that are taken out of their kit.
 
 Recordings are fetched from jsDelivr instead of GitHub, because Chrome refuses GitHub's reply for files with a comma in their name, such as the piano.
 

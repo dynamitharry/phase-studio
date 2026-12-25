@@ -2,7 +2,7 @@
 // can be saved, undone, shared and compiled without anything else running.
 import { normalize } from "./expansion";
 import { arpValues } from "./arp";
-import { modules, type Kind, type Param } from "./modules";
+import { drumRows, modules, type Kind, type Param } from "./modules";
 
 export type Key = { root: string; mode: string };
 export type Values = Record<string, any>;
@@ -115,7 +115,9 @@ const sound = (p: Patch) =>
     const kind = kindOf(p, c.from),
       n = find(p, c.to);
     if (!n) return false;
-    const takes = accepts(n.type, c.port);
+    const takes = accepts(n.type, c.port),
+      only = modules[n.type].inputs.find((i) => i.port === c.port)?.only;
+    if (only && find(p, c.from)?.type !== only) return false;
     // Not known yet, but it will be notes, a rhythm or a sound. Never movement.
     return kind === "any" ? takes.some((k) => k !== "mod" && k !== "image") : takes.includes(kind);
   });
@@ -141,6 +143,23 @@ export function connected(p: Patch, cable: Cable): Patch | undefined {
 }
 export const same = (a: Cable, b: Cable) =>
   a.from === b.from && a.to === b.to && a.port === b.port;
+
+/** Whether something can be heard after this module, and not only seen or followed. */
+function sounds(p: Patch, id: string): boolean {
+  return (
+    id === MIXER ||
+    p.cables.some((c) => {
+      const out = c.from === id && c.port !== "key" && modules[find(p, c.to)!.type].out;
+      return out && (c.to === MIXER || !["mod", "image", "none"].includes(out)) && sounds(p, c.to);
+    })
+  );
+}
+/** The rows of a drum machine that play somewhere else, and so not in the kit. */
+export const apart = (p: Patch, id: string): number[] =>
+  p.cables.flatMap((c) => {
+    const n = c.from === id && find(p, c.to);
+    return n && ["pick", "trigger"].includes(n.type) && !n.off && sounds(p, n.id) ? [drumRows.indexOf(n.values.row)] : [];
+  });
 
 /** Every module whose signal ends up in the speakers, in one section or any. */
 export function heard(p: Patch, section?: number): Set<string> {

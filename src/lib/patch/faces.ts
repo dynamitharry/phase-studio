@@ -10,6 +10,8 @@ import type { Ev } from "./live";
 import { directions, arpRows, arpValues, asCustom, type ArpContext } from "./arp";
 export type Pen = {
   id: string;
+  /** The drum machine this takes a drum from. */
+  kit?: Values;
   arp?: ArpContext;
   c: CanvasRenderingContext2D;
   w: number;
@@ -694,6 +696,7 @@ const speed: Face = {
 /** The wave as it is synthesised, frequency modulation included. */
 function wave(shape: string, t: number, fm: number) {
   const u = (((t + (fm * Math.sin(TAU * t)) / TAU) % 1) + 1) % 1;
+  if (shape === "noise") return (Math.sin(Math.floor(t * 60) * 91.7) * 9341.3) % 1;
   if (shape === "sine") return Math.sin(TAU * u);
   if (shape === "triangle") return 1 - 4 * Math.abs(((u + 0.75) % 1) - 0.5);
   if (shape === "square") return u < 0.5 ? 0.8 : -0.8;
@@ -904,6 +907,30 @@ const drum: Face = {
         ? { voice: list[(list.indexOf(v.voice) + 1) % list.length] }
         : { tune: clamp(Math.round(v.tune + q.dx / 9), -12, 12), length: +clamp(v.length * 2 ** (-q.dy / 45), 0.2, 4).toFixed(2) };
   },
+};
+
+/** The kit in small, with the drum that is taken out in front. */
+const pick: Face = {
+  draw(p) {
+    const { w, h, v } = p,
+      rh = (h - 16) / 5,
+      cw = (w - 62) / 16,
+      last = latest(p),
+      g = last ? Math.exp(-(p.now - last.s) / p.cps / 0.16) : 0;
+    drumRows.forEach((name, r) => {
+      const y = 8 + r * rh,
+        on = name === v.row;
+      if (on) bar(p, 6, y, w - 12, rh, p.accent, 0.14 + 0.5 * g);
+      text(p, name, 12, y + rh / 2, 10, on ? p.ink : p.dim);
+      for (let i = 0; i < 16; i++) {
+        const hit = p.kit && i < (p.kit.lengths?.[r] ?? 16) ? p.kit.rows[r][i] : 0,
+          tall = hit ? (rh - 8) * (0.3 + 0.7 * hit) : 2;
+        bar(p, 52 + i * cw, y + rh - 4 - tall, cw - 2, tall, on ? (g > 0.5 ? p.ink : p.accent) : p.dim, hit ? (on ? 1 : 0.45) : 0.25);
+      }
+    });
+    if (!p.kit) text(p, "connect Drums", w - 12, 14, 9, p.ink, "right");
+  },
+  grab: () => (t) => ({ row: drumRows[clamp(Math.floor(((t.y - 8) / (t.h - 16)) * 5), 0, 4)] }),
 };
 
 const own: Face = {
@@ -1608,7 +1635,7 @@ function region(p: Pen) {
 export const faces: Record<string, Face> = {
   ...machines,
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
-  synth, sampler, drum, own, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
+  synth, sampler, drum, pick, trigger: pick, own, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
   ...Object.fromEntries(Object.keys(looks).map((type) => [type, painting(type)])),
 };
 

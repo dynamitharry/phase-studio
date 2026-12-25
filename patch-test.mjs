@@ -454,6 +454,45 @@ async function smooth() {
   return "smooth";
 }
 
+/** One drum gets a sound, a channel and effects of its own, and a synth to play it. */
+async function drums() {
+  const t = await open(),
+    { page } = t;
+  await page.locator(".gallery button", { hasText: "Loose Change" }).click();
+  await t.module("mixer").waitFor();
+  const edit = async () => {
+    await t.module("drums").locator(".title").click({ position: { x: 20, y: 6 } });
+    await page.keyboard.press("f");
+    await t.module("drums").getByRole("button", { name: "Edit" }).click();
+    return page.getByLabel("Instrument details");
+  };
+  let panel = await edit();
+  const list = panel.getByLabel("Row sample");
+  assert.ok((await list.locator("option").count()) < 20, "only drums that suit the kick");
+  await list.selectOption("*");
+  assert.ok((await list.locator("option").count()) > 100, "every sound on request");
+  await list.selectOption("vcsl_cajon");
+  assert.equal(await list.inputValue(), "vcsl_cajon");
+  await list.selectOption("");
+  const before = await t.count();
+  await panel.getByRole("button", { name: "Own channel" }).click();
+  assert.equal(await t.count(), before + 1);
+  await page.locator(".tools button", { hasText: "Code" }).click();
+  assert.match(await t.code(), /\nkick:/);
+  await page.getByTitle("Undo", { exact: true }).click();
+  assert.equal(await t.count(), before, "undo puts it back");
+  panel = await edit();
+  await panel.getByRole("button", { name: "Whole kit on synths" }).click();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator("[data-module=trigger]").count(), 2);
+  assert.match(await t.code(), /synthKick:[\s\S]*synthSnare:/);
+  await page.getByTitle("Play", { exact: true }).click();
+  assert.ok((await t.loudest(2500)) > -50, "the synths are heard");
+  assert.equal(await page.locator("footer", { hasText: "Playing" }).count(), 1);
+  await page.context().close();
+  return "drums";
+}
+
 /** Parts that already play, and a whole patch by surprise. */
 async function ideas() {
   const t = await open(),
@@ -497,6 +536,7 @@ try {
   };
   await run([flow, song, knobs, instrument]);
   await run([moving, pump, pictures, ideas]);
+  await run([drums]);
   await run([smooth]);
   assert.deepEqual(failures, []);
 } finally {

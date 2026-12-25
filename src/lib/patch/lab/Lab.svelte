@@ -902,7 +902,7 @@
 
 <style>
   .lab { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--bg); font: 12px var(--ui); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  header { height: 42px; flex-shrink: 0; gap: 2px; padding-right: 6px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  header { height: 42px; flex-shrink: 0; gap: 2px; padding-right: 6px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
   header > * { flex-shrink: 0; }
   header button { font: 12px var(--ui); }
   .back { height: 100%; padding: 0 18px 0 14px; color: var(--ink); font-weight: 600; border-right: 1px solid var(--line); }
@@ -912,7 +912,7 @@
   .title:focus { border-color: var(--ink); }
   .grow { flex: 1; }
   .switch { display: flex; border: 1px solid var(--edge); margin-right: 8px; }
-  .switch button { position: relative; padding: 5px 12px; }
+  .switch button { min-height: 38px; position: relative; padding: 5px 12px; }
   .switch [aria-selected="true"] { color: var(--bg); background: var(--ink); }
   .switch i { width: 6px; height: 6px; border-radius: 50%; background: #ff5d8f; }
   .body { flex: 1; min-height: 0; display: flex; }

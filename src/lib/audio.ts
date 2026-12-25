@@ -2,6 +2,7 @@ import { lens } from "./shoot";
 import {art} from "./artPalette";
 import { render, stereo } from "./visuals";
 import { cinema, cinematic, showing, tracksHeard } from "./cinema";
+import { waveHeard } from "./weave";
 import { output, ctx, fader } from "./engine";
 import type { Project } from "./projects";
 import type { Track } from "./tracks";
@@ -137,6 +138,16 @@ tracksHeard.ask = (id) => {
     bands(tap, s.frames[0]);
   }
   return s.frames[0];
+};
+const trace = new Float32Array(512);
+waveHeard.ask = () => {
+  if (!master) return;
+  master.analyser.getFloatTimeDomainData(master.time);
+  // Begin where the wave rises through zero, so that it stands still.
+  let from = 0;
+  for (let i = 1; i < 1024; i++) if (master.time[i - 1] < 0 && master.time[i] >= 0) { from = i; break; }
+  for (let i = 0; i < 512; i++) trace[i] = Math.max(-1, Math.min(1, master.time[from + i * 2] ?? 0));
+  return trace;
 };
 // Each ridge is a past FFT frame, oldest at the back. Log-spaced bands.
 const history: Float32Array[] = [];

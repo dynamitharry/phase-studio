@@ -11,7 +11,7 @@ export type Scene = {
   patch?: Patch;
 };
 import { get, set } from "idb-keyval";
-import { cleaned, type Patch } from "./patch/graph";
+import { cleaned, held, type Patch } from "./patch/graph";
 import { compile } from "./patch/compile";
 export type Mix = {
   mute: boolean;
@@ -176,6 +176,12 @@ export function imported(raw: any) {
     p.scenes = raw.scenes.map((item: any) =>
       snapshot(imported({ ...item, scenes: undefined }), String(item.name)),
     );
+  return p;
+}
+
+/** From a file. GLSL written by hand waits in its shader until someone says yes to it. */
+export function visiting(p: Project): Project {
+  for (const g of [p.patch, ...p.scenes.map((s) => s.patch)]) if (g) held(g);
   return p;
 }
 

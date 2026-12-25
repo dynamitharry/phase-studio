@@ -3,7 +3,9 @@
 import { normalize } from "./expansion";
 import { arpValues } from "./arp";
 import { hexes } from "../artPalette";
-import { drumRows, modules, type Kind, type Param } from "./modules";
+import { drumRows, moduleOf, modules, type Kind, type Param } from "./modules";
+import { cleanedLab, type Lab } from "./lab/shader";
+import { worn } from "./lab/module";
 
 export type Key = { root: string; mode: string };
 export type Values = Record<string, any>;
@@ -99,7 +101,7 @@ export function blank(): Patch {
 export const channel = (p: Patch, id: string): Channel =>
   p.channels[id] ?? { level: 0.8, rests: [] };
 export const find = (p: Patch, id: string) => p.nodes.find((n) => n.id === id);
-export const title = (n: Node) => n.name || modules[n.type].called?.(n.values) || modules[n.type].title;
+export const title = (n: Node) => n.name || moduleOf(n).called?.(n.values) || moduleOf(n).title;
 export const inputs = (p: Patch, id: string, port?: string) =>
   p.cables.filter((c) => c.to === id && (port === undefined || c.port === port));
 
@@ -107,30 +109,30 @@ export const inputs = (p: Patch, id: string, port?: string) =>
 export function kindOf(p: Patch, id: string, seen: string[] = []): Kind | "any" {
   const n = find(p, id);
   if (!n || seen.includes(id)) return "any";
-  const out = modules[n.type].out;
+  const out = moduleOf(n).out;
   if (out !== "same") return out as Kind;
-  const own = modules[n.type].produces?.(n.values);
+  const own = moduleOf(n).produces?.(n.values);
   if (own) return own;
   const first = inputs(p, id, "in")[0];
   return first ? kindOf(p, first.from, [...seen, id]) : "any";
 }
-export function accepts(type: string, port: string): Kind[] {
-  const m = modules[type];
+export function accepts(n: Node, port: string): Kind[] {
+  const m = moduleOf(n);
   return (
     m.inputs.find((i) => i.port === port)?.kinds ??
-    (m.params.some((a) => a.key === port && a.mod) ? (seen(type) ? ["mod", "rhythm", "sound", "notes"] : ["mod"]) : [])
+    (m.params.some((a) => a.key === port && a.mod) ? (seen(n.type) ? ["mod", "rhythm", "sound", "notes"] : ["mod"]) : [])
   );
 }
 /** Pictures can be moved by anything that sounds, and not only by movement. */
 const seen = (type: string) => type === "screen" || modules[type].out === "image";
-const strikable = (type: string, port: string) => seen(type) && accepts(type, port).includes("rhythm");
+const strikable = (n: Node, port: string) => seen(n.type) && accepts(n, port).includes("rhythm");
 /** A cable with what belongs to it, and nothing that would mean nothing there. */
 function proper(p: Patch, c: Cable): Cable {
   const to = find(p, c.to)!,
     { rows, how, fall, depth, ...plain } = c,
     out: Cable = { ...plain };
-  if (rows?.length && find(p, c.from)!.type === "drums" && strikable(to.type, c.port)) out.rows = drumRows.filter((r) => rows.includes(r));
-  const voiced = seen(to.type) && modules[to.type].params.some((a) => a.key === c.port) && kindOf(p, c.from) !== "mod";
+  if (rows?.length && find(p, c.from)!.type === "drums" && strikable(to, c.port)) out.rows = drumRows.filter((r) => rows.includes(r));
+  const voiced = seen(to.type) && moduleOf(to).params.some((a) => a.key === c.port) && kindOf(p, c.from) !== "mod";
   if (voiced) {
     out.how = how ?? "strike";
     out.depth = Math.max(-1, Math.min(1, how && depth !== undefined ? depth : REACH));
@@ -145,7 +147,7 @@ export function outlet(p: Patch, id: string, seen: string[] = []): string | unde
   if (p.cables.some((c) => c.from === id && c.to === MIXER)) return id;
   for (const c of p.cables)
     if (c.from === id && c.port !== "key" && !seen.includes(c.to)) {
-      const end = modules[find(p, c.to)!.type].out === "sound" || modules[find(p, c.to)!.type].out === "same" ? outlet(p, c.to, [...seen, id]) : undefined;
+      const end = moduleOf(find(p, c.to)!).out === "sound" || moduleOf(find(p, c.to)!).out === "same" ? outlet(p, c.to, [...seen, id]) : undefined;
       if (end) return end;
     }
 }
@@ -160,11 +162,11 @@ const sound = (p: Patch) =>
     const kind = kindOf(p, c.from),
       n = find(p, c.to);
     if (!n) return false;
-    const takes = accepts(n.type, c.port),
-      only = modules[n.type].inputs.find((i) => i.port === c.port)?.only;
+    const takes = accepts(n, c.port),
+      only = moduleOf(n).inputs.find((i) => i.port === c.port)?.only;
     if (only && find(p, c.from)?.type !== only) return false;
     // What it hears is not known when the code is written, so only pictures can use it.
-    if (find(p, c.from)?.type === "listen" && n.type !== "screen" && modules[n.type].out !== "image") return false;
+    if (find(p, c.from)?.type === "listen" && n.type !== "screen" && moduleOf(n).out !== "image") return false;
     // Not known yet, but it will be notes, a rhythm or a sound. Never movement.
     return kind === "any" ? takes.some((k) => k !== "mod" && k !== "image") : takes.includes(kind);
   });
@@ -174,13 +176,13 @@ export function connected(p: Patch, cable: Cable): Patch | undefined {
     from = find(p, cable.from);
   if (!to || !from || from.id === MIXER || reaches(p, cable.to, cable.from))
     return;
-  if (!accepts(to.type, cable.port).length) return;
+  if (!accepts(to, cable.port).length) return;
   const old = p.cables.find((c) => same(c, cable));
   // One more drum joins the ones that are there. Anything else is there already.
-  if (old && !(cable.rows?.length && strikable(to.type, cable.port) && !cable.rows.every((r) => old.rows?.includes(r)))) return;
-  if (cable.rows?.length && !(from.type === "drums" && strikable(to.type, cable.port))) return;
+  if (old && !(cable.rows?.length && strikable(to, cable.port) && !cable.rows.every((r) => old.rows?.includes(r)))) return;
+  if (cable.rows?.length && !(from.type === "drums" && strikable(to, cable.port))) return;
   if (old) return { ...p, cables: p.cables.map((c) => (c === old ? proper(p, { ...old, rows: [...(old.rows ?? []), ...cable.rows!] }) : c)) };
-  const many = modules[to.type].inputs.find((i) => i.port === cable.port)?.many;
+  const many = moduleOf(to).inputs.find((i) => i.port === cable.port)?.many;
   const next = {
     ...p,
     cables: [
@@ -200,7 +202,7 @@ function sounds(p: Patch, id: string): boolean {
   return (
     id === MIXER ||
     p.cables.some((c) => {
-      const out = c.from === id && c.port !== "key" && modules[find(p, c.to)!.type].out;
+      const out = c.from === id && c.port !== "key" && moduleOf(find(p, c.to)!).out;
       return out && (c.to === MIXER || !["mod", "image", "none"].includes(out)) && sounds(p, c.to);
     })
   );
@@ -243,7 +245,7 @@ export function heard(p: Patch, section?: number): Set<string> {
   return found;
 }
 
-const forEye = (p: Patch, id: string) => ["mod", "image"].includes(modules[find(p, id)!.type].out) || !reaches(p, id, MIXER);
+const forEye = (p: Patch, id: string) => ["mod", "image"].includes(moduleOf(find(p, id)!).out) || !reaches(p, id, MIXER);
 /** Whether the picture on the screen is patched together here. */
 export const painted = (p: Patch) => {
   const n = pictured(p);
@@ -256,7 +258,7 @@ export function forShow(p: Patch): Set<string> {
     more = false;
     for (const n of p.nodes) {
       const next = p.cables.filter((c) => c.from === n.id);
-      if (!ids.has(n.id) && modules[n.type].out === "mod" && next.length && next.every((c) => ids.has(c.to))) more = !!ids.add(n.id);
+      if (!ids.has(n.id) && moduleOf(n).out === "mod" && next.length && next.every((c) => ids.has(c.to))) more = !!ids.add(n.id);
     }
   }
   return ids;
@@ -313,7 +315,7 @@ export function reformed(p: Patch, sections: Section[], moved?: (index: number) 
 /** What Mutate made of a module, with the pinned values put back. */
 export function pinned(n: Node, next: Values): Values {
   if (!n.pins?.length) return next;
-  const known = modules[n.type].params.map((a) => a.key);
+  const known = moduleOf(n).params.map((a) => a.key);
   return Object.fromEntries(
     Object.entries(next).map(([k, v]) => [k, n.pins!.includes(known.includes(k) ? k : "*") ? n.values[k] : v]),
   );
@@ -329,7 +331,7 @@ export function knob(p: Patch, k: Knob): Param | undefined {
   if (!n) return;
   if (n.type === "macro" && k.key === "value")
     return { key: "value", label: title(n), min: 0, max: 1, step: 0.01, show: (v) => Math.round(v * 100) + "%" };
-  return modules[n.type].params.find((a) => a.key === k.key);
+  return moduleOf(n).params.find((a) => a.key === k.key);
 }
 /** The outside of an instrument: its sockets, its knobs and its size. */
 export function outside(p: Patch, g: Group) {
@@ -338,11 +340,11 @@ export function outside(p: Patch, g: Group) {
   const outs = nodes
     .filter((n) => {
       const next = p.cables.filter((c) => c.from === n.id);
-      return modules[n.type].out !== "none" && (!next.length || next.some((c) => !has(c.to)));
+      return moduleOf(n).out !== "none" && (!next.length || next.some((c) => !has(c.to)));
     })
     .map((n) => n.id);
   const ins = nodes.flatMap((n) =>
-    modules[n.type].inputs
+    moduleOf(n).inputs
       .filter((i) => {
         const from = inputs(p, n.id, i.port);
         return !from.length || from.some((c) => !has(c.from));
@@ -351,7 +353,7 @@ export function outside(p: Patch, g: Group) {
   );
   // Whatever is moved from outside needs a socket, chosen as a knob or not.
   const moved = p.cables
-    .filter((c) => has(c.to) && !has(c.from) && modules[find(p, c.to)!.type].params.some((a) => a.key === c.port))
+    .filter((c) => has(c.to) && !has(c.from) && moduleOf(find(p, c.to)!).params.some((a) => a.key === c.port))
     .map((c) => ({ node: c.to, key: c.port }))
     .filter((k) => !g.knobs.some((a) => a.node === k.node && a.key === k.key));
   const knobs = [...g.knobs.filter((k) => knob(p, k)), ...moved];
@@ -363,7 +365,7 @@ export function through(p: Patch, g: Group, id: string, port: string) {
   const o = outside(p, g);
   if (port.startsWith("out")) {
     const i = Math.max(0, o.outs.indexOf(id));
-    return modules[find(p, id)!.type].out === "mod"
+    return moduleOf(find(p, id)!).out === "mod"
       ? { x: (o.w * (i + 1)) / (o.outs.length + 1), y: 0, dx: 0, dy: -1 }
       : { x: o.w, y: HEAD + 24 + i * 34, dx: 1, dy: 0 };
   }
@@ -406,7 +408,7 @@ export function grouped(p: Patch, ids: string[], name: string): Patch {
   const likely = members.map((n) =>
     n.type === "macro"
       ? [{ node: n.id, key: "value" }]
-      : modules[n.type].params
+      : moduleOf(n).params
           .filter((a) => !a.options && !inputs(p, n.id, a.key).length)
           .sort((a, b) => +!!b.mod - +!!a.mod)
           .map((a) => ({ node: n.id, key: a.key })),
@@ -457,7 +459,7 @@ export function kept(p: Patch): Patch {
 
 export function size(p: Patch, n: Node) {
   if (n.box) return n.box;
-  const m = modules[n.type];
+  const m = moduleOf(n);
   if (n.type === MIXER)
     return {
       w: m.w,
@@ -469,7 +471,7 @@ export function size(p: Patch, n: Node) {
 /** Where a socket sits, relative to its module, and which way it faces. */
 export function socket(p: Patch, n: Node, port: string, from?: string) {
   const { w, h } = size(p, n),
-    m = modules[n.type];
+    m = moduleOf(n);
   // Every drum has a socket beside its row, and the whole kit has one above them.
   if (n.type === "drums" && port.startsWith("out") && !n.fold && !n.box) {
     const i = drumRows.indexOf(port.slice(4));
@@ -534,7 +536,7 @@ function spread(p: Patch): Patch {
   const next = copy(p),
     done = new Set<string>(),
     depth = new Map<string, number>();
-  const isMod = (n: Node) => modules[n.type].out === "mod";
+  const isMod = (n: Node) => moduleOf(n).out === "mod";
   const measure = (id: string, d: number) => {
     // Seen from outside, two instruments may feed each other.
     if ((depth.get(id) ?? -1) >= d || d > next.nodes.length) return;
@@ -655,7 +657,7 @@ export function cleaned(raw: any): Patch | undefined {
       ...(n.off ? { off: true } : {}),
       ...(n.lock ? { lock: true } : {}),
       ...(n.fold ? { fold: true } : {}),
-      ...extras(n),
+      ...extras({ ...n, values: restored(n.type, n.values) }),
     }));
   p.nodes = p.nodes.filter(
     (n, i) =>
@@ -711,7 +713,7 @@ export function instruments(p: Patch, raw: any): Group[] {
   return list;
 }
 function extras(raw: any): Partial<Node> {
-  const params = modules[raw.type].params,
+  const params = moduleOf(raw).params,
     out: Partial<Node> = {};
   if (Array.isArray(raw.pins)) {
     const pins = raw.pins.filter((k: any) => k === "*" || params.some((a) => a.key === k));
@@ -731,9 +733,13 @@ function extras(raw: any): Partial<Node> {
 function restored(type: string, raw: any): Values {
   if(type==="steps" && Array.isArray(raw?.notes))raw=normalize(type,raw);
   if(type==="arp" && raw?.order?.length===8) raw=arpValues(raw);
-  const base = copy(modules[type].defaults),
-    params = modules[type].params;
+  // A shader brings its own knobs, so it is read before their values are.
+  const own = type === "vShader" ? { lab: cleanedLab(raw?.lab) } : undefined;
+  const m = own ? moduleOf({ type, values: own }) : modules[type],
+    base: Values = { ...copy(m.defaults), ...own },
+    params = m.params;
   for (const key of Object.keys(base)) {
+    if (own && key === "lab") continue;
     const v = raw?.[key],
       a = params.find((b) => b.key === key);
     if (v === undefined || typeof v !== typeof base[key]) continue;
@@ -796,4 +802,29 @@ export function placeIn(sections: Section[], cycle: number) {
     start += sections[i].length;
   }
   return { index: 0, start: 0, at: 0, total };
+}
+
+/** Another shader in a module. Cables, journeys and pins stay with the knobs that are still there. */
+export function reshaped(p: Patch, id: string, lab: Lab): Patch {
+  const n = find(p, id)!,
+    values = worn({ ...n.values, lab }),
+    m = moduleOf({ type: n.type, values }),
+    has = (key: string) => m.params.some((a) => a.key === key);
+  if (m === moduleOf(n)) return { ...p, nodes: p.nodes.map((k) => (k === n ? { ...n, values } : k)) };
+  const turns = n.turns && Object.fromEntries(Object.entries(n.turns).filter(([k]) => has(k))),
+    pins = n.pins?.filter((k) => k === "*" || has(k));
+  return {
+    ...p,
+    nodes: p.nodes.map((k) => (k === n ? { ...n, values, turns: turns && Object.keys(turns).length ? turns : undefined, pins: pins?.length ? pins : undefined } : k)),
+    cables: p.cables.filter((c) => c.to !== id || has(c.port) || m.inputs.some((i) => i.port === c.port)),
+    ...(p.groups ? { groups: p.groups.map((g) => ({ ...g, knobs: g.knobs.filter((k) => k.node !== id || has(k.key)) })) } : {}),
+  };
+}
+/** The values of a new module, with some of them chosen. */
+export const starting = (type: string, values: Values = {}): Values =>
+  type === "vShader" ? worn({ lab: copy(modules.vShader.defaults.lab), ...values }) : { ...copy(modules[type].defaults), ...values };
+/** GLSL that came with a file is not run until someone says yes to it. */
+export function held(p: Patch): Patch {
+  for (const n of p.nodes) if (n.type === "vShader" && n.values.lab.code !== undefined) n.values.lab.guest = true;
+  return p;
 }

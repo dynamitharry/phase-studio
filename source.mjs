@@ -48,6 +48,8 @@ for (const f of [
   "expansion-test.mjs",
   "arp-test.mjs",
   "pinch-test.mjs",
+  "lab-test.mjs",
+  "shader-test.mjs",
   "arp-pattern-test.mjs",
   "drift-test.mjs",
   "first-test.mjs",

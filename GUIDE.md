@@ -242,7 +242,7 @@ While you edit a patch the picture in the corner runs at half the frame rate. En
 
 Picture modules are patched like instruments, but what runs through their cables is an image. Connect the last one to **your own picture** on the Picture module and it plays in the corner, in Live and in fullscreen, where it is called **Your own**. Every module shows what it makes. Open **Rose Window**, **Long Tunnel**, **Quicksilver** or **Loud Letters** to take one apart, or choose from **Ready to see** in **Add**: those are added under the patch you have and follow its drums and tune.
 
-* **Pictures** start a chain: **Shape**, **Clouds**, **Lines**, **Spectrum** (the sound itself), **Notes**, **Text**, **Image**, **Camera**, **Scene**, **Background**, **Particles**, **Landscape** and **Solid**, a body in three dimensions that reflects whatever picture is connected to it.
+* **Pictures** start a chain: **Shader**, which you build yourself, **Shape**, **Clouds**, **Lines**, **Spectrum** (the sound itself), **Notes**, **Text**, **Image**, **Camera**, **Scene**, **Background**, **Particles**, **Landscape** and **Solid**, a body in three dimensions that reflects whatever picture is connected to it.
 * **Picture effects** change what comes in: **Kaleidoscope**, **Warp**, **Repeat**, **Move**, **Pixels**, **Light**, **Glitch**, **Outline** and **Colour**. **Blend** and **Mask** join two pictures, and **Layers** puts up to four on top of each other with room between them. **Feedback** keeps the last image and draws the next one on top, which makes tunnels and trails.
 * **background** on the Picture module takes a picture that lies behind your own. Any picture will do. **Background** is made for it: a wash of colour, a spot, a sunset, stars, a grid or a studio, with two colours and a horizon that you can move. It keeps still when the drums play, unless you connect something to one of its values.
 * **Landscape** is a flight over mountains, dunes or a sea. **sound** decides how much the music raises the ground. Its sky is empty, so the background shows there. Open **Night Drive Home** to see it.
@@ -275,6 +275,35 @@ Open **Drum Faces** to see all of this at work, or add it to a patch of yours fr
 A scene chosen for a section on the Picture module goes before your own picture in that section. Pictures move while the music plays and never change the code or the sound. Your own pictures need WebGL 2.
 
 `pictures.ts` describes the modules, each with a few lines of GLSL. `signals.ts` turns hits and notes into movement, `weave.ts` draws the modules in order on the graphics card and `photos.svelte.ts` keeps the images. `clips.svelte.ts` keeps the films and opens the camera. `node pictures-test.mjs` checks them in a browser.
+
+#### Shader Lab: build a picture from nothing
+
+**Shader**, first among the Pictures in **Add**, is a module whose inside you make yourself. Double-click its picture, or press **Lab**, to open it. The music, the patch and everything you had selected stay as they were, and **← Patch** takes you back. **Living Cell** and **Molten Letters** are examples to take apart.
+
+**The graph.** Every node shows what it makes, also when that is not yet a picture: coordinates are a coloured grid, distances are a map with rings, numbers go from black to white and below zero in blue.
+
+* Drag from a socket to another one. Those that fit light up, and the message under the cable says why one does not. Let go over nothing to choose among the nodes that fit. Press **A** or double-click the background to search all of them.
+* Drag inside a shape to move it and at its rim to size it. Drag in any other picture to turn its two main values. Drag the colours of a gradient, tap beside one for another colour, and pull one away to remove it. Drag a number, or tap it and type.
+* The eye on a node, or **S**, shows that step in the large view without changing anything.
+* Coordinates, numbers and colours turn into each other where it makes sense: a number becomes grey, a colour becomes its brightness, and a colour or a number that goes into a **picture** socket is worked out wherever the effect looks. Cables cannot go in circles. **Previous frame**, **Trails** and **Accumulate** remember the picture before this one instead.
+* **Image** and **Camera** are nodes too. The camera starts only when you press its button.
+
+**Knobs.** Press ◆ beside a number to bring it out to the module, where it is a value like any other: turn it, mutate it, or connect an LFO, a drum or a melody to it. Name, range, start and unit are under **⋯** to the right. The cable from Patch stays when you change the name. If you remove a knob that something is connected to, the Lab says what goes with it first. A shader has room for twelve.
+
+**GLSL.** The **GLSL** tab shows what the graph writes, as code that you can read. **Edit as GLSL** makes a copy that is yours. The graph is kept as it was, and **Play the graph** and **Play my GLSL** change between them at any time. **Start over from the graph** puts what you had written aside, and **Bring back the other** returns it. Choose **Write GLSL** under **Start from** to begin with code. Write one function:
+
+```glsl
+vec4 image(vec2 p) {                       // 0 in the middle, the short side is -1 to 1
+  float ring = 0.02 / (abs(length(p) - 0.5 - 0.2 * bass) + 0.02);
+  return vec4(palette(time * 0.05) * ring, 1);   // light, and how much it covers
+}
+```
+
+Everything you can use, with your own knobs first, is listed to the right and suggested as you type. A mistake is marked on its line and the last picture that worked keeps playing. A shader that is too heavy for the computer is stopped, and the Lab says so.
+
+**.frag** saves the shader as one GLSL file with everything it needs and a list of what to feed it. The project file keeps the graph, the code and the knobs. Code that arrives in a project file from somewhere else does not run until you press **Run it**. The Strudel export has the music only, as before.
+
+In the source, `lab/kinds.ts` describes the nodes, `lab/shader.ts` turns a graph into GLSL, `lab/host.ts` holds what surrounds it, and `shaders.ts` compiles in the background. `node lab-test.mjs` checks the graph without a browser, and `node shader-test.mjs` checks the Lab in one.
 
 ### Film the picture
 

@@ -4,6 +4,8 @@
 import type { Kind, Module, Param } from "./modules";
 import type { Values } from "./graph";
 import { additions } from "./expansion";
+import { cell } from "./lab/starts";
+import { worn } from "./lab/module";
 
 const percent = (v: number) => Math.round(v * 100) + "%";
 const times = (v: number) => "×" + +v.toFixed(2);
@@ -69,7 +71,24 @@ const made = (given: Omit<Made, "w" | "h" | "out" | "mutate">): Made => {
 
 const draw = "Pictures",
   change = "Picture effects";
+/** The one that people make themselves. Its knobs come from what is inside, see lab/. */
+const shader: Made = {
+  type: "vShader",
+  title: "Shader",
+  group: draw,
+  blurb: "A visual instrument of your own, built from nodes or written in GLSL",
+  hint: "Double-click its picture to see how it works and change it. Drag sideways and up to turn the first two knobs.",
+  w: 264,
+  h: 150,
+  inputs: [image("in", "picture"), image("b", "second picture"), strikes],
+  out: "image",
+  params: [],
+  defaults: worn({ lab: cell() }),
+  called: (v) => v.lab?.name,
+  look: { paint: "", drag: ["", ""] },
+};
 export const pictures: Made[] = [
+  shader,
   made({
     type: "vShape",
     title: "Shape",

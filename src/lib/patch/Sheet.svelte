@@ -2,7 +2,7 @@
   // Every value of one module: what Mutate may touch, and how it moves from
   // section to section.
   import { inputs, place, title, turnable, type Node, type Patch, type Turn } from "./graph";
-  import { modules, shown, type Param } from "./modules";
+  import { moduleOf, shown, type Param } from "./modules";
   import { Lock, LockOpen, Plus, X } from "lucide-svelte";
   let {
     graph,
@@ -28,8 +28,8 @@
     grow: () => void;
     close: () => void;
   } = $props();
-  const m = $derived(modules[node.type]);
-  const drawn = $derived(!!m.mutate && Object.keys(m.defaults).some((k) => k !== "scene" && k !== "sound" && k !== "ink" && k !== "paper" && !m.params.some((a) => a.key === k)));
+  const m = $derived(moduleOf(node));
+  const drawn = $derived(!!m.mutate && Object.keys(m.defaults).some((k) => k !== "scene" && k !== "sound" && k !== "ink" && k !== "paper" && k !== "lab" && !m.params.some((a) => a.key === k)));
   const pinned = (key: string) => !!node.pins?.includes(key);
   const pin = (key: string) => {
     begin();

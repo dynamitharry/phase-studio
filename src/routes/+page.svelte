@@ -61,7 +61,7 @@
     patched,
     newcomer,
     save,
-    imported,
+    imported, visiting,
     type Project,
     type Library,
   } from "$lib/projects";
@@ -1007,7 +1007,7 @@
       const text = await f.text();
       add(
         f.name.endsWith(".json")
-          ? imported(JSON.parse(text))
+          ? visiting(imported(JSON.parse(text)))
           : project(f.name, text),
       );
     } catch (e) {
@@ -1036,6 +1036,8 @@
     }
     if (!ready || e.target instanceof HTMLInputElement || e.repeat) return;
     if (e.target instanceof HTMLTextAreaElement && !(e.ctrlKey || e.metaKey)) return;
+    // Shader Lab has an editor of its own.
+    if ((e.target as HTMLElement).closest?.(".lab .cm-editor") && !(e.code === "Space" && (e.ctrlKey || e.metaKey))) return;
     if (view === "Patch" && e.key === "Enter") return;
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();

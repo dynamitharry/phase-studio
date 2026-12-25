@@ -3,6 +3,7 @@
 import { common } from "./scenes";
 import { modules } from "./patch/modules";
 import { looks } from "./patch/pictures";
+import { press, type Entry, type Wanted } from "./shaders";
 
 export type Thread = {
   id: string;
@@ -24,6 +25,20 @@ export type Thread = {
   inks?: number[][];
   /** The only track it hears. */
   sound?: string;
+  /** A program of its own, from Shader Lab. */
+  shader?: Wanted;
+};
+/** What Shader Lab has open. The engine paints straight onto its canvases. */
+export type Bench = {
+  id: string;
+  /** The large view, and how large it wants to be in pixels. */
+  view?: HTMLCanvasElement;
+  /** The small picture of every node in sight. */
+  small: Map<string, HTMLCanvasElement>;
+  /** Which number a node has in the program that shows one step at a time. */
+  stages: string[];
+  /** Show this node large, instead of the result. */
+  solo?: string;
 };
 /** The patch tells what to paint. The engine paints it when it is time. */
 export const yours = {
@@ -32,7 +47,14 @@ export const yours = {
   out: "",
   /** The faces in sight, which want a small copy of their picture. */
   faces: [] as string[],
+  bench: undefined as Bench | undefined,
+  /** Where the pointer is over the picture, and whether it is pressed. */
+  pointer: [0, 0, 0],
+  /** Shaders that have been told to forget what they remember. */
+  clear: new Set<string>(),
 };
+/** The sound wave of this moment, 512 steps from -1 to 1. */
+export const waveHeard = { ask: (): Float32Array | undefined => undefined };
 
 type GL = WebGL2RenderingContext;
 type Target = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number };
@@ -92,7 +114,8 @@ const copying = `${head}uniform sampler2D src; uniform vec2 res; out vec4 o; voi
 const small = `${head}uniform sampler2D src; uniform vec2 at,res,crop; out vec4 o;
 void main(){ vec2 u=((gl_FragCoord.xy-at)/res-.5)*crop+.5; vec3 c=max(texture(src,u).rgb-.0015,0.); c=(c*(6.2*c+.5))/(c*(6.2*c+1.7)+.06); o=vec4(c,1); }`;
 
-type State = { phase: number; hit: number; env: number; sheet?: WebGLTexture; ratio: number; shown?: string | ImageBitmap | HTMLVideoElement; at?: number };
+type Heard = { kick: number; loud: number; mid: number; bass: number; air: number; heave: number };
+type State = { view?: { e: Entry; from: Wanted }; time?: number; seen?: number; sums?: Map<string, number>; live?: Entry; from?: Wanted; fine?: number; calm?: number; phase: number; hit: number; env: number; sheet?: WebGLTexture; ratio: number; shown?: string | ImageBitmap | HTMLVideoElement; at?: number };
 
 /** Everything before a module, in the order it has to be painted. */
 export function order(threads: Thread[], out?: string): Thread[] {
@@ -126,6 +149,143 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
     slots = new Map<string, number>(),
     drawn = new Set<string>();
   let turn = 0;
+
+  // ------------------------------------------------------------ Shader Lab
+  const shop = press(gl, quad, { use });
+  const waves = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D, waves);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16F, 512, 1);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  /** Speeds are added up here, so that turning one bends the motion and never breaks it. */
+  function advance(t: Thread, s: State, dt: number) {
+    s.time = (s.time ?? 0) + dt;
+    s.sums ??= new Map();
+    for (const k of t.shader!.knobs) if (k.rate) s.sums.set(k.name, (s.sums.get(k.name) ?? 0) + dt * (k.param ? t.shader!.params[k.param] ?? 0 : k.value[0]));
+  }
+  type Around = { ear: Heard; colors: number[][]; listen: (w: number, h: number) => void };
+  let around: Around | undefined;
+  const ports = ["in", "b", "x1", "x2", "x3", "x4"];
+  function bind(e: Entry, t: Thread, s: State, from: Wanted, w: number, h: number, frames: number) {
+    const { ear, colors, listen } = around!;
+    use(e);
+    listen(w, h);
+    gl.uniform2f(uniform("resolution"), w, h);
+    num("time", s.time ?? 0);
+    num("frames", frames);
+    gl.uniform3fv(uniform("pointer"), yours.pointer);
+    num("treble", ear.air);
+    num("beat", ear.kick);
+    num("hit", s.hit);
+    gl.uniform3fv(uniform("inks"), Array.from({ length: INKS }, (_, i) => colors[i % colors.length]).flat());
+    num("inkCount", Math.min(INKS, colors.length));
+    let unit = 3;
+    for (const port of ports) {
+      const id = wiring.get(t.id)?.get(port),
+        tex = id ? pictures.get(id)?.tex : undefined;
+      num("wired_" + port, tex ? 1 : 0);
+      sampler(port + "_", tex ?? nothing.tex, unit++);
+    }
+    sampler("past", memory.get(t.id)?.tex ?? nothing.tex, unit++);
+    sampler("wave_", waves, unit++);
+    for (const [name, v] of Object.entries(from.params)) num(name, v);
+    for (const k of from.knobs) shop.set(e, k, k.rate ? [s.sums?.get(k.name) ?? 0] : k.value);
+  }
+  const wiring = new Map<string, Map<string, string>>();
+  const pad = target(320, 180, gl.RGBA16F, gl.LINEAR);
+  /** The program to paint with: the one that is wanted, or the last one that worked. */
+  function playing(t: Thread, s: State): Entry | undefined {
+    const want = t.shader!;
+    if (!want.held) {
+      const attempt = (texts: Wanted["texts"]) => {
+        const e = shop.ask(texts.paint);
+        shop.trial(e, (w, h) => {
+          bind(e, t, s, want, w, h, 1);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, pad.fbo);
+          gl.viewport(0, 0, w, h);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        });
+        return e;
+      };
+      const e = attempt(want.texts);
+      if (e.state === "fine") (s.live = e), (s.from = want);
+      else if (!s.live && want.back && (e.state === "wrong" || e.state === "heavy")) {
+        const old = attempt(want.back);
+        if (old.state === "fine") (s.live = old), (s.from = want);
+      }
+    }
+    if (s.live?.state === "heavy") s.live = undefined;
+    return s.live;
+  }
+  /** Less sharp when the graphics card cannot keep up, and sharp again when it can. */
+  function settle(s: State, took: number | undefined) {
+    if (took === undefined) return;
+    if (took > 60) (s.fine = Math.max(0.51, (s.fine ?? 1) * 0.8)), (s.calm = 0);
+    else if ((s.fine ?? 1) < 1 && took < 20 && (s.calm = (s.calm ?? 0) + 1) > 240) (s.fine = Math.min(1, s.fine! * 1.15)), (s.calm = 0);
+  }
+  let benched = 0,
+    next = 0,
+    pace = 16,
+    detail = 1;
+  /** What Shader Lab shows: the result large, and a few of its steps in small each time. */
+  function bench(room: (w: number, h: number) => void) {
+    const b = yours.bench,
+      t = b && yours.threads.find((k) => k.id === b.id);
+    const now = performance.now(),
+      gap = now - benched;
+    benched = now;
+    if (!b || !t?.shader || !around) return;
+    const s = state(t.id);
+    advance(t, s, Math.min(0.07, gap / 1000));
+    if (gap < 200) pace += (gap - pace) * 0.05;
+    if (pace > 26 && detail > 0.4) (detail *= 0.85), (pace = 16);
+    if (t.shader.held) return;
+    // An unconnected or bypassed module is tried here, since nobody else paints it.
+    const live = playing(t, s);
+    const probe = t.shader.texts.probe && b.stages.length ? shop.ask(t.shader.texts.probe, true) : undefined,
+      steps = probe?.state === "fine" && (live === undefined || live.source === t.shader.texts.paint) ? probe : undefined;
+    const view = b.view && live && (live.source === t.shader.texts.paint ? shop.ask(t.shader.texts.view, true) : t.shader.back && live.source === t.shader.back.paint ? shop.ask(t.shader.back.view, true) : undefined);
+    if (view?.state === "fine") s.view = { e: view, from: s.from! };
+    gl.disable(gl.BLEND);
+    const onto = (el: HTMLCanvasElement, w: number, h: number, x = 0, y = 0) => {
+      const c = el.getContext("2d")!;
+      c.globalCompositeOperation = "copy";
+      c.drawImage(canvas, x, canvas.height - y - h, w, h, 0, 0, el.width, el.height);
+    };
+    const el = b.view;
+    if (el?.width) {
+      const solo = b.solo && steps ? b.stages.indexOf(b.solo) : -1,
+        fit = Math.min(1, Math.sqrt((9e5 * detail) / (el.width * el.height))),
+        w = Math.max(2, Math.round(el.width * fit)),
+        h = Math.max(2, Math.round(el.height * fit));
+      const e = solo >= 0 ? steps : s.view?.e;
+      if (e) {
+        room(w, h);
+        bind(e, t, s, solo >= 0 ? t.shader : s.view!.from, w, h, 1);
+        gl.uniform2f(uniform("corner_"), 0, 0);
+        gl.uniform1i(uniform("stage"), solo);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, w, h);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        onto(el, w, h);
+      }
+    }
+    if (!steps) return;
+    const cells = [...b.small].filter(([id, c]) => c.width && b.stages.includes(id));
+    if (!cells.length) return;
+    const [W, H] = [cells[0][1].width, cells[0][1].height],
+      many = Math.min(cells.length, pace > 22 ? 2 : 6);
+    room(W * 2, H * 3);
+    bind(steps, t, s, t.shader, W, H, 1);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const batch = Array.from({ length: many }, (_, i) => [cells[next++ % cells.length], (i % 2) * W, (i >> 1) * H] as const);
+    for (const [[id], x, y] of batch) {
+      gl.viewport(x, y, W, H);
+      gl.uniform2f(uniform("corner_"), x, y);
+      gl.uniform1i(uniform("stage"), b.stages.indexOf(id));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    for (const [[, c], x, y] of batch) onto(c, W, H, x, y);
+  }
 
   const programFor = (type: string) => program("yours/" + type, quad, source(type));
   function borrow(w: number, h: number) {
@@ -221,18 +381,25 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
   }
   function ready() {
     let all = true;
-    for (const t of yours.threads) if (!t.off && !programFor(t.type)) all = false;
+    for (const t of yours.threads)
+      if (t.off) continue;
+      else if (!t.shader) {
+        if (t.type !== "vShader" && !programFor(t.type)) all = false;
+      } else if (!t.shader.held && !states.get(t.id)?.live && shop.ask(t.shader.texts.paint).state === "linking") all = false;
     return all && !!program("yours/small", quad, small) && !!program("yours/copy", quad, copying);
   }
 
   /** Paint every module once. Answers with the picture to show. */
-  function weave(w: number, h: number, dt: number, ear: { kick: number; loud: number; mid: number; heave: number }, colors: number[][], listen: (w: number, h: number) => void) {
+  function weave(w: number, h: number, dt: number, ear: Heard, colors: number[][], listen: (w: number, h: number) => void) {
     const known = new Map(yours.threads.map((t) => [t.id, t])),
       out = real(yours.out, known),
       previews = yours.faces.length > 0;
+    around = { ear, colors, listen };
     // For the faces every picture is kept. In fullscreen only what is shown is
     // painted, and each buffer is used again as soon as it has been read.
-    const list = order(yours.threads, previews ? undefined : out).filter((t) => !t.off);
+    // In Shader Lab the other modules rest, unless something shown needs them.
+    const wanting = yours.bench ? [...new Set([...(out ? order(yours.threads, out) : []), ...order(yours.threads, yours.bench.id)])] : order(yours.threads, previews ? undefined : out);
+    const list = wanting.filter((t) => !t.off || t.id === yours.bench?.id);
     if (!ready()) return pictures.get(out ?? "")?.tex;
     for (const t of held.values()) spare.push(t);
     held = new Map();
@@ -241,6 +408,14 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
     const reads = new Map<string, number>();
     const sources = new Map(list.map((t) => [t.id, Object.entries(t.from).map(([port, id]) => [port, real(id, known)] as const).filter((e): e is readonly [string, string] => !!e[1])]));
     for (const l of sources.values()) for (const [, id] of l) reads.set(id, (reads.get(id) ?? 0) + 1);
+    wiring.clear();
+    for (const [id, l] of sources) wiring.set(id, new Map(l));
+    if (list.some((t) => t.shader)) {
+      const wave = waveHeard.ask();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, waves);
+      if (wave) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 512, 1, gl.RED, gl.FLOAT, wave);
+    }
     gl.disable(gl.BLEND);
     for (const t of list) {
       const s = state(t.id),
@@ -261,11 +436,20 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       // A scene is a picture in itself, painted here before it is read.
       const stage = t.scene ? scene(t.scene, w, h, dt, t.inks) : undefined;
       if (t.type === "vScene") s.ratio = stage ? 1 : 0;
-      const k = look.scale ?? 1,
+      const own = t.shader ? playing(t, s) : undefined,
+        benched = yours.bench?.id === t.id;
+      if (t.shader && !benched) advance(t, s, dt);
+      if (t.type === "vShader" && !own) continue;
+      const loops = t.shader ? s.from!.loops : look.loops,
+        // While it is worked on it moves on without the music too.
+        beat = t.shader ? Math.min(0.1, (s.time ?? 0) - (s.seen ?? 0)) : dt;
+      s.seen = s.time;
+      const k = t.shader ? (s.fine ?? 1) : (look.scale ?? 1),
         a = Math.max(2, Math.round(w * k)),
         b = Math.max(2, Math.round(h * k));
       const to = borrow(a, b);
-      if (look.loops) {
+      if (yours.clear.delete(t.id) && memory.has(t.id)) (free(memory.get(t.id)!), memory.delete(t.id));
+      if (loops) {
         // What it remembers follows along when the picture changes size.
         const old = memory.get(t.id);
         if (!old || old.w !== a || old.h !== b) {
@@ -279,39 +463,45 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
         }
       }
       gl.disable(gl.BLEND);
-      use(programFor(t.type)!);
-      listen(a, b);
-      const alone = t.sound === undefined ? undefined : only(t.sound);
-      if (alone && strike === undefined) s.hit = alone.kick * 0.6;
-      const inks = t.inks ?? colors;
-      gl.uniform3fv(uniform("inks"), Array.from({ length: INKS }, (_, i) => inks[i % inks.length]).flat());
-      num("inkCount", Math.min(INKS, inks.length));
-      if (t.inks) for (let i = 0; i < 3; i++) gl.uniform3fv(uniform("ABC"[i]), inks[i % inks.length]);
-      num("hit", s.hit);
-      num("push", s.hit * push);
-      num("phase", s.phase);
-      num("beat", dt * 60);
-      num("ratio", s.ratio);
-      for (const [key, v] of Object.entries(t.values)) num("v_" + key, v);
-      const wired = new Map(sources.get(t.id));
-      let unit = 3;
-      for (const port of ["in", "b", "by", "c", "d"]) {
-        const id = wired.get(port);
-        const tex = id ? pictures.get(id)?.tex : undefined;
-        num("wired_" + port, tex ? 1 : 0);
-        sampler(port + "_", tex ?? nothing.tex, unit++);
+      if (own) {
+        bind(own, t, s, s.from!, a, b, beat * 60);
+        paint(to);
+        settle(s, shop.watch(own));
+      } else {
+        use(programFor(t.type)!);
+        listen(a, b);
+        const alone = t.sound === undefined ? undefined : only(t.sound);
+        if (alone && strike === undefined) s.hit = alone.kick * 0.6;
+        const inks = t.inks ?? colors;
+        gl.uniform3fv(uniform("inks"), Array.from({ length: INKS }, (_, i) => inks[i % inks.length]).flat());
+        num("inkCount", Math.min(INKS, inks.length));
+        if (t.inks) for (let i = 0; i < 3; i++) gl.uniform3fv(uniform("ABC"[i]), inks[i % inks.length]);
+        num("hit", s.hit);
+        num("push", s.hit * push);
+        num("phase", s.phase);
+        num("beat", dt * 60);
+        num("ratio", s.ratio);
+        for (const [key, v] of Object.entries(t.values)) num("v_" + key, v);
+        const wired = new Map(sources.get(t.id));
+        let unit = 3;
+        for (const port of ["in", "b", "by", "c", "d"]) {
+          const id = wired.get(port);
+          const tex = id ? pictures.get(id)?.tex : undefined;
+          num("wired_" + port, tex ? 1 : 0);
+          sampler(port + "_", tex ?? nothing.tex, unit++);
+        }
+        sampler("past", memory.get(t.id)?.tex ?? nothing.tex, unit++);
+        sampler("sheet", stage ?? s.sheet ?? nothing.tex, unit++);
+        if (t.notes) {
+          const data = new Float32Array(NOTES * 4);
+          data.set(t.notes.slice(0, NOTES * 4));
+          gl.uniform4fv(uniform("note"), data);
+          num("many", Math.min(NOTES, t.notes.length / 4));
+        }
+        paint(to);
       }
-      sampler("past", memory.get(t.id)?.tex ?? nothing.tex, unit++);
-      sampler("sheet", stage ?? s.sheet ?? nothing.tex, unit++);
-      if (t.notes) {
-        const data = new Float32Array(NOTES * 4);
-        data.set(t.notes.slice(0, NOTES * 4));
-        gl.uniform4fv(uniform("note"), data);
-        num("many", Math.min(NOTES, t.notes.length / 4));
-      }
-      paint(to);
       pictures.set(t.id, to);
-      if (look.loops && dt > 0) {
+      if (loops && beat > 0) {
         // The new picture is remembered, and the old memory becomes a buffer.
         const old = memory.get(t.id)!;
         memory.set(t.id, to);
@@ -328,6 +518,7 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
           }
         }
     }
+    shop.sweep(new Set([...states.values()].flatMap((s) => [s.live, s.view?.e]).filter((e) => !!e)));
     // Modules that are gone leave nothing behind.
     for (const [id, s] of states)
       if (!known.has(id)) {
@@ -405,5 +596,5 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
     if (at === undefined || !drawn.has(id)) return;
     return { from: atlas, x: (at % CELL.across) * CELL.w, y: Math.floor(at / CELL.across) * CELL.h, w: CELL.w, h: CELL.h };
   }
-  return { weave, faces, face, ready };
+  return { weave, faces, face, ready, bench, lost: shop.lost };
 }

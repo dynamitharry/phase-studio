@@ -8,6 +8,7 @@ import { loom } from "./cloth";
 import { forge } from "./forge";
 import { scales } from "./scales";
 import { weaver, yours } from "./weave";
+import { card } from "./shaders";
 import { grow as extend, WIDTH, HEIGHT } from "./growth";
 import { again } from "./rig";
 
@@ -364,9 +365,9 @@ function engine() {
     gl.deleteTexture(t.tex);
     gl.deleteFramebuffer(t.fbo);
   }
-  function paint(t: Target | null) {
+  function paint(t: Target | null, w = canvas.width, h = canvas.height) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fbo : null);
-    gl.viewport(0, 0, t ? t.w : canvas.width, t ? t.h : canvas.height);
+    gl.viewport(0, 0, t ? t.w : w, t ? t.h : h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -635,6 +636,13 @@ function engine() {
     }
     view.fresh = view.entered = false;
   }
+  /** Shader Lab borrows the canvas between two pictures, and may need a larger one. */
+  let least = { w: 0, h: 0 };
+  function room(w: number, h: number) {
+    least = { w: Math.max(least.w, w), h: Math.max(least.h, h) };
+    if (canvas.width < w) canvas.width = w;
+    if (canvas.height < h) canvas.height = h;
+  }
   let ink = "";
   /** A scene beside the one on the screen, for a picture module to read. */
   function aside(name: string, w: number, h: number, dt: number, inks?: number[][]): WebGLTexture | undefined {
@@ -676,7 +684,11 @@ function engine() {
       patchwork.weave(640, 360, dt * direct.speed, { ...ear, heave: heave() }, colors, (w, h) => audioInputs(colors, w, h, OWN));
       forgetOthers();
     }
-    patchwork.faces();
+    if (yours.bench) patchwork.bench(room);
+    else {
+      least = { w: 0, h: 0 };
+      patchwork.faces();
+    }
   }
   function draw(
     name: string,
@@ -687,7 +699,7 @@ function engine() {
     accent: string,
     sketch: (pen: CanvasRenderingContext2D, w: number, h: number) => void,
   ) {
-    if (gl.isContextLost()) throw new Error("Context lost");
+    if (gl.isContextLost()) return;
     const scene = scenes[name];
     const { base, cloud, mover } = programs(name);
     const down = program("shrink", quad, shrink),
@@ -745,9 +757,11 @@ function engine() {
     const fit = Math.min(1, Math.sqrt(2.6e6 / (w * h)));
     const width = Math.max(2, Math.round(w * fit)),
       height = Math.max(2, Math.round(h * fit));
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
+    const wide = Math.max(width, least.w),
+      high = Math.max(height, least.h);
+    if (canvas.width !== wide || canvas.height !== high) {
+      canvas.width = wide;
+      canvas.height = high;
     }
     const detail = (scene.scale ?? 1) * (quality.get(name) ?? 1);
     const tw = Math.max(2, Math.round(width * detail)),
@@ -815,22 +829,38 @@ function engine() {
     num("near", direct.near);
     gl.uniform3fv(uniform("paper"), ground);
     num("seed", Math.floor(seconds * 24) % 97);
-    paint(null);
-    return canvas;
+    paint(null, width, height);
+    return { from: canvas, w: width, h: height };
   }
-  return { draw, prepare, faces, face: patchwork.face };
+  /** The graphics card gave up. Everything is made again on a new canvas. */
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    patchwork.lost();
+    if (studio?.canvas !== canvas) return;
+    studio = undefined;
+    card.lost = true;
+    if (lives-- > 0) setTimeout(() => (tried = false), 600);
+  });
+  return { draw, prepare, faces, face: patchwork.face, canvas };
 }
 
-let studio: ReturnType<typeof engine>,
+/** How many times a lost graphics card is started again. */
+let lives = 20;
+let studio: { canvas: HTMLCanvasElement } & NonNullable<ReturnType<typeof engine>> | undefined,
   tried = false;
+function light() {
+  if (tried) return;
+  tried = true;
+  studio = engine();
+  if (studio) card.lost = false;
+  // A browser may say no for a while after a page has stalled the graphics card.
+  else if (card.lost && lives-- > 0) setTimeout(() => (tried = false), 10000);
+}
 /** Readies a scene in the background. Always true for the Canvas displays. */
 export function prepared(mode: string) {
   if (!cinematic(mode)) return true;
   try {
-    if (!tried) {
-      tried = true;
-      studio = engine();
-    }
+    light();
     return studio ? studio.prepare(mode) : true;
   } catch {
     return true;
@@ -838,12 +868,9 @@ export function prepared(mode: string) {
 }
 /** Paints the faces of the picture modules in sight. */
 export function paintFaces(frame: Float32Array | undefined, running: boolean, accent: string) {
-  if (!yours.faces.length) return;
+  if (!yours.faces.length && !yours.bench) return;
   try {
-    if (!tried) {
-      tried = true;
-      studio = engine();
-    }
+    light();
     studio?.faces(frame, running, accent);
   } catch (e) {
     console.warn("Picture modules unavailable", e);
@@ -865,10 +892,7 @@ export function cinema(
 ) {
   if (!cinematic(mode)) return false;
   try {
-    if (!tried) {
-      tried = true;
-      studio = engine();
-    }
+    light();
     if (!studio) return false;
     const { width, height } = c.canvas;
     const picture = studio.draw(mode, width, height, frame, audioTime, accent, sketch);
@@ -877,7 +901,7 @@ export function cinema(
       c.save();
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.globalCompositeOperation = "copy";
-      c.drawImage(picture, 0, 0, width, height);
+      c.drawImage(picture.from, 0, picture.from.height - picture.h, picture.w, picture.h, 0, 0, width, height);
       if (scenes[mode].rig) {
         const d = devicePixelRatio;
         c.globalCompositeOperation = "source-over";

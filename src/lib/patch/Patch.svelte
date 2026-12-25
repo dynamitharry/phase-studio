@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import {
-    Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, Pencil, Plus, Power,
+    Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
@@ -14,11 +14,11 @@
   import {
     FOOT, HEAD, MIXER, ROW, STRIP, accepts, blank, channel, clone, connected, copy, find, forShow, heard, inputs, kindOf,
     modes, painted, pictured, pinned, placeIn, reformed, roots, turnable, turned, turnsOf, same, size, socket, tidy, title, uid,
-    box, closed, grouped, instruments, kept, knob, leaves, opened, outlet, outside, pieces, place, placed, shell, shifted, through,
+    box, closed, grouped, instruments, kept, knob, leaves, opened, outlet, outside, pieces, place, placed, reshaped, starting, shell, shifted, through,
     type Cable, type Group, type Knob, type Node, type Patch, type Piece, type Values,
   } from "./graph";
   import { compile, type Compiled } from "./compile";
-  import { drumRows, modules, type Kind, type Module, type Param } from "./modules";
+  import { drumRows, moduleOf, modules, type Kind, type Module, type Param } from "./modules";
   import { follower } from "./signals";
   import { hexes, linear, wear } from "$lib/artPalette";
   import Wire from "./Wire.svelte";
@@ -30,6 +30,10 @@
   import { looks as painters } from "./pictures";
   import { adopt, forget, own } from "$lib/own.svelte";
   import Sheet from "./Sheet.svelte";
+  import LabView from "./lab/Lab.svelte";
+  import { written, loopsOf, type Lab } from "./lab/shader";
+  import { codeTexts, textsOf } from "./lab/host";
+  import { shownOn } from "$lib/cinema";
   import { examples, starter } from "./examples";
   import { divide, striking, surprise, takeOut, withPart, withSight, type Part as Ready } from "./ideas";
   import Detail from "./Detail.svelte";
@@ -88,6 +92,8 @@
 
   // The patch being worked on is plain, immutable data. The project gets a copy.
   let detail = $state("");
+  /** The Shader module that is open in Shader Lab. */
+  let lab = $state("");
   let graph = $state.raw<Patch>(blank());
   let made: Compiled = compile(blank());
   /** While the pictures are put away: the movement that was only there for them. */
@@ -96,9 +102,9 @@
   const hidden = $derived.by(() => {
     if (!away) return new Set<string>();
     const kept = away;
-    return new Set([...forShow(graph)].filter((id) => modules[find(graph, id)!.type].out !== "mod" || kept.has(id)));
+    return new Set([...forShow(graph)].filter((id) => moduleOf(find(graph, id)!).out !== "mod" || kept.has(id)));
   });
-  const shows = $derived(graph.nodes.filter((n) => n.type === "screen" || modules[n.type].out === "image").length);
+  const shows = $derived(graph.nodes.filter((n) => n.type === "screen" || moduleOf(n).out === "image").length);
   const seenPieces = $derived(pieces(graph).filter((k) => !hidden.size || !k.ids.every((id) => hidden.has(id))));
   /** Loose modules, and whole instruments, without the ones that are put away. */
   const inSight = $derived(new Set(seenPieces.flatMap((k) => k.ids)));
@@ -170,6 +176,7 @@
       show(loaded, false);
       if (fresh) {
         detail="";
+        lab = "";
         away = undefined;
         past = [];
         future = [];
@@ -256,6 +263,57 @@
       if (v !== n.values.value && v !== known) values(n.id, { value: +v.toFixed(3) });
     }
   }
+  // --- Shader Lab ----------------------------------------------------------
+  const inLab = $derived(lab && !detached ? graph.nodes.find((n) => n.id === lab && n.type === "vShader") : undefined);
+  function openLab(id: string) {
+    detail = "";
+    tuning = false;
+    wire = undefined;
+    ask = undefined;
+    lab = id;
+  }
+  /** Only steps that belong to this shader can be undone from inside it. */
+  const undoes = (list: Patch[]) => {
+    const old = list.at(-1);
+    return !!inLab && !!old && !!find(old, inLab.id) && find(old, inLab.id) !== inLab;
+  };
+  /** One long step for everything that is typed without a break. */
+  let typing: Patch | undefined;
+  function typedIn(next: Lab | undefined) {
+    if (!next) return void (typing = undefined);
+    if (!typing || past.at(-1) !== typing) {
+      typing = graph;
+      past = [...past.slice(-99), graph];
+      future = [];
+    }
+    show(reshaped(graph, lab, next));
+  }
+  /** What moves each knob, by the name it has here. */
+  const driven = $derived(Object.fromEntries(inLab ? inputs(graph, inLab.id).filter((c) => moduleOf(inLab).params.some((a) => a.key === c.port)).map((c) => [c.port, title(find(graph, c.from)!) + (c.rows ? " (" + c.rows.join(", ") + ")" : "")]) : []));
+  function labImage(done: (name: string) => void) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*,video/*";
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        done(await (pictureFile(file) ? adoptPhoto(file, clips.names) : adoptClip(file, photos.names)));
+      } catch (e) {
+        tell(e instanceof Error ? e.message : String(e));
+      }
+    };
+    input.click();
+  }
+  /** The last graph of each shader that was not too heavy to paint. */
+  const light = new Map<string, Lab>();
+  const backs = new WeakMap<Lab, ReturnType<typeof codeTexts>>();
+  function backOf(l: Lab) {
+    if (l.mode !== "code" || !l.good) return;
+    if (!backs.has(l)) backs.set(l, codeTexts(l.good, l.params));
+    return backs.get(l);
+  }
+
   const tweak = (ids: string[], change: (n: Node) => Partial<Node>) =>
     edit({ ...graph, nodes: graph.nodes.map((n) => (ids.includes(n.id) && n.id !== MIXER ? { ...n, ...change(n) } : n)) });
 
@@ -528,7 +586,7 @@
       s = g ? through(graph, g, id, port) : socket(graph, n as Node, port, from);
     return { x: (n.x + s.x) * view.z + view.x, y: (n.y + s.y) * view.z + view.y, dx: s.dx, dy: s.dy };
   };
-  const ports = (n: Node) => [...modules[n.type].inputs.map((i) => i.port), ...modules[n.type].params.filter((a) => a.mod).map((a) => a.key)];
+  const ports = (n: Node) => [...moduleOf(n).inputs.map((i) => i.port), ...moduleOf(n).params.filter((a) => a.mod).map((a) => a.key)];
   function options(g: Patch, node: string, port: string, back: boolean, more: More = {}): Cable[] {
     // Inside a closed instrument only what it brings out can be reached.
     const plain = (id: string, k: string) => {
@@ -628,7 +686,7 @@
   const strands = (c: Cable) => leaves(c).map((port) => curve(spot(c.from, port), spot(c.to, c.port, c.from)));
   const shape = (c: Cable) => strands(c)[0];
   /** The drums of a kit strike a picture here, all or some. */
-  const kitted = (c: Cable) => find(graph, c.from)?.type === "drums" && accepts(find(graph, c.to)!.type, c.port).includes("rhythm") && (find(graph, c.to)!.type === "screen" || !!painters[find(graph, c.to)!.type]);
+  const kitted = (c: Cable) => find(graph, c.from)?.type === "drums" && accepts(find(graph, c.to)!, c.port).includes("rhythm") && (find(graph, c.to)!.type === "screen" || !!painters[find(graph, c.to)!.type]);
   /** Cables inside a closed instrument are out of sight. */
   const plainCables = $derived(graph.cables.filter((c) => {
     if (hidden.size && !(inSight.has(c.from) && inSight.has(c.to))) return false;
@@ -651,7 +709,7 @@
   // --- adding ------------------------------------------------------------
   type Ask = { x: number; y: number; at: { x: number; y: number }; heading: string; lead?: (m: Module) => boolean; offer: (t: string) => boolean; done: (n: Node, g: Patch) => Patch };
   let ask = $state.raw<Ask>();
-  const fresh = (type: string, at = { x: 0, y: 0 }): Node => ({ id: uid(), type, x: Math.round(at.x / 8) * 8, y: Math.round(at.y / 8) * 8, values: { ...copy(modules[type].defaults), ...(type === "quantizer" ? inKey() : {}) } });
+  const fresh = (type: string, at = { x: 0, y: 0 }): Node => ({ id: uid(), type, x: Math.round(at.x / 8) * 8, y: Math.round(at.y / 8) * 8, values: starting(type, type === "quantizer" ? inKey() : {}) });
   /** A new Quantizer keeps to the key of the patch, where it has that scale. */
   const inKey = () => ({ root: graph.key.root, ...(modules.quantizer.params[1].options!.includes(graph.key.mode) ? { mode: graph.key.mode } : graph.key.mode.includes("minor") || graph.key.mode === "phrygian" ? { mode: "minor" } : {}) });
   function panel(q: { x: number; y: number }) {
@@ -681,14 +739,14 @@
       at: world(q),
       heading: back ? `Goes into ${title(n)}` : `Follows ${title(n)}`,
       // A value wants movement first of all, and what lies behind a picture a background.
-      lead: !back ? undefined : port === "back" ? (m) => m.type === "vBack" : modules[n.type].params.some((a) => a.key === port) ? (m) => m.out === "mod" : undefined,
+      lead: !back ? undefined : port === "back" ? (m) => m.type === "vBack" : moduleOf(n).params.some((a) => a.key === port) ? (m) => m.out === "mod" : undefined,
       offer: (type) => {
         const m = fresh(type);
         return !!join({ ...graph, nodes: [...graph.nodes, m] }, m, node, port, back);
       },
       done: (m, g) => {
         const s = size(g, m),
-          mod = modules[m.type].out === "mod";
+          mod = moduleOf(m).out === "mod";
         const placed = { ...m, x: back ? m.x - (mod ? s.w / 2 : s.w) : m.x, y: m.y - (mod && back ? 0 : HEAD + 24) };
         const next = { ...g, nodes: g.nodes.map((k) => (k.id === m.id ? placed : k)) };
         return join(next, placed, node, port, back) ?? next;
@@ -768,7 +826,7 @@
   /** Beside the module, on whichever side has room. */
   const sheetX = (x: number, w: number) => (x + w + 14 + 372 < room.w ? x + w + 14 : x - 386 > 0 ? x - 386 : Math.max(12, room.w - 384));
   function merge() {
-    const last = chosen.find((n) => modules[n.type].group === "Instruments") ?? chosen[0];
+    const last = chosen.find((n) => moduleOf(n).group === "Instruments") ?? chosen[0];
     const name = prompt("Name this instrument", title(last))?.trim().slice(0, 40);
     if (!name) return;
     const ids = picked;
@@ -785,7 +843,7 @@
   const candidates = (g: Group) =>
     g.members.map((id) => {
       const n = find(graph, id)!;
-      return { n, keys: n.type === "macro" ? ["value"] : modules[n.type].params.map((a) => a.key) };
+      return { n, keys: n.type === "macro" ? ["value"] : moduleOf(n).params.map((a) => a.key) };
     }).filter((c) => c.keys.length);
   const isKnob = (g: Group, k: Knob) => g.knobs.some((a) => a.node === k.node && a.key === k.key);
   const toggleKnob = (g: Group, k: Knob) =>
@@ -824,7 +882,7 @@
     edit({
       ...graph,
       nodes: graph.nodes.map((n) => {
-        const change = modules[n.type].mutate;
+        const change = moduleOf(n).mutate;
         return change && !n.lock && (ids?.length || !hidden.has(n.id)) && (!ids?.length || ids.includes(n.id)) ? { ...n, values: pinned(n, change(n.values, amount)) } : n;
       }),
     });
@@ -962,7 +1020,7 @@
     let problem = "";
     if (text.startsWith(".") && !feeds) problem = "Patch something in: a line that starts with a dot changes what arrives";
     else if (text && !text.startsWith(".") && feeds) problem = "Start with a dot to change what comes in";
-    else if (!next.cables.every((c) => c.from !== n.id || accepts(find(next, c.to)!.type, c.port).includes(kindOf(next, n.id) as Kind)))
+    else if (!next.cables.every((c) => c.from !== n.id || accepts(find(next, c.to)!, c.port).includes(kindOf(next, n.id) as Kind)))
       problem = "This makes something else than the cable after it can carry";
     else if (text) problem = await trial(compile(next).probes[n.id] ?? "silence");
     wrong = { ...wrong, [n.id]: problem };
@@ -973,6 +1031,7 @@
   }
 
   function keys(e: KeyboardEvent) {
+    if (inLab) return;
     if(detail&&e.key==="Escape"){detail="";return}
     if (!visible) return;
     const target = e.target as HTMLElement;
@@ -1027,7 +1086,7 @@
   }
   // It goes off with the last module that shows it.
   $effect(() => {
-    if ((camera.on || camera.waiting) && !(p.patch && graph.nodes.some((n) => n.type === "vCamera"))) stopLooking();
+    if ((camera.on || camera.waiting) && !(p.patch && graph.nodes.some((n) => n.type === "vCamera" || (n.type === "vShader" && n.values.lab.nodes.some((k: any) => k.type === "camera"))))) stopLooking();
   });
   /** The channel of the mixer where a module is heard. */
   const track = (id: string) => "track:" + (made.labels[outlet(graph, id) ?? ""] ?? "");
@@ -1143,8 +1202,10 @@
     const list = p.patch && !detached ? graph.nodes.filter((n) => painters[n.type]) : [];
     for (const id of threads.keys()) if (!list.some((n) => n.id === id)) threads.delete(id), reach.delete(id), cuts.delete(id);
     const cps = repl.scheduler.cps || 0.5;
+    const inner: Thread[] = [];
+    for (const id of light.keys()) if (!list.some((n) => n.id === id)) light.delete(id);
     yours.threads = list.map((n) => {
-      const m = modules[n.type],
+      const m = moduleOf(n),
         old = threads.get(n.id);
       const t: Thread = { id: n.id, type: n.type, off: n.off, from: {}, values: {} };
       for (const c of inputs(graph, n.id)) if (m.inputs.some((i) => i.port === c.port && i.kinds.includes("image"))) t.from[c.port] = c.from;
@@ -1168,10 +1229,28 @@
       if (n.type === "vPhoto") t.photo = photo(n.values.image) ?? film(n.values.image);
       if (n.type === "vCamera") t.photo = lensView();
       if (n.type === "vScene") t.scene = n.values.scene;
+      if (n.type === "vShader") {
+        const now = n.values.lab as Lab;
+        if (now.mode === "code" || !written(now).wrong) light.set(n.id, now);
+        const l = light.get(n.id) ?? now,
+          w = written(l);
+        t.shader = { texts: textsOf(l), back: backOf(l), knobs: l.mode === "graph" ? w.knobs : [], params: t.values, loops: loopsOf(l), held: (l.mode === "code" && !!l.guest) || !!(l.mode === "graph" && w.wrong) };
+        t.values = {};
+        // An image inside a shader is painted by the same module that shows images in Patch.
+        w.images.forEach((id, i) => {
+          const from = l.nodes.find((k) => k.id === id)!,
+            type = from.type === "camera" ? "vCamera" : "vPhoto",
+            m = modules[type],
+            name = n.id + "/" + id;
+          inner.push({ id: name, type, from: {}, strike: 0, values: Object.fromEntries(m.params.map((a) => [a.key, a.options ? a.options.indexOf(m.defaults[a.key]) : m.defaults[a.key]])), photo: type === "vCamera" ? lensView() : (photo(from.values.image) ?? film(from.values.image)) });
+          t.from["x" + (i + 1)] = name;
+        });
+      }
       if (n.type === "vCut" && !n.off) cut(n, t, song, index, !stopped && blow(n.id, "hit", cycle, index) > 0);
       threads.set(n.id, t);
       return t;
     });
+    yours.threads.push(...inner);
     yours.out = painted(graph) ?? "";
     // With a background as well, one more pass lays the picture over it.
     const shown = p.patch && !detached && yours.out ? pictured(graph) : undefined,
@@ -1181,7 +1260,7 @@
       yours.threads.push({ id: BEHIND, type: "vBlend", from: { in: behind, b: front }, values: { way: 0, amount: 1 } });
       yours.out = BEHIND;
     }
-    rollClips(clock.status === "Playing", new Set(list.filter((n) => n.type === "vPhoto").map((n) => n.values.image)));
+    rollClips(clock.status === "Playing", new Set(list.flatMap((n) => (n.type === "vPhoto" ? [n.values.image] : n.type === "vShader" ? n.values.lab.nodes.filter((k: any) => k.type === "image").map((k: any) => k.values.image) : []))));
   }
   function steer() {
     const n = p.patch && !detached ? pictured(graph) : undefined;
@@ -1246,6 +1325,13 @@
   function paint(now: number) {
     if (!stage || !p.patch) return;
     const playing = clock.status === "Playing";
+    if (inLab) {
+      // The patch rests underneath, and only the shader and what feeds it are painted.
+      yours.faces = [lab];
+      paintFaces(spectrumFrame(), playing, artAccent());
+      stale = true;
+      return;
+    }
     if (!stale && now - drawnAt < (playing ? 14 : 200)) return;
     drawnAt = now;
     stale = false;
@@ -1289,7 +1375,7 @@
         desk(surface(el, s.w, s.h, res), cycle, song, cps, sounding);
         continue;
       }
-      const m = modules[n.type],
+      const m = moduleOf(n),
         w = m.w,
         h = m.h,
         on = !stopped && sounding.has(n.id) && !n.off;
@@ -1321,7 +1407,7 @@
       const x = g.x * view.z + view.x,
         y = g.y * view.z + view.y;
       if (x > room.w || y > room.h || x + o.w * view.z < 0 || y + o.h * view.z < 0) continue;
-      const main = o.outs.find((id) => modules[find(graph, id)!.type].out !== "mod") ?? o.outs[0];
+      const main = o.outs.find((id) => moduleOf(find(graph, id)!).out !== "mod") ?? o.outs[0];
       const on = !stopped && !!main && sounding.has(main);
       passage(surface(el, o.w, o.face, res), o.w, o.face, on ? cycle : -1, on ? around(main) : [], solid(main ? kindOf(graph, main) : "sound"), css.getPropertyValue("--line").trim() || "#262730");
     }
@@ -1412,7 +1498,7 @@
       o.beginPath();
       o.moveTo(q[0], q[1]);
       o.bezierCurveTo(q[2], q[3], q[4], q[5], q[6], q[7]);
-      o.strokeStyle = solid(pull.back ? accepts(find(graph, pull.node)!.type, pull.port)[0] : kindOf(graph, pull.node));
+      o.strokeStyle = solid(pull.back ? accepts(find(graph, pull.node)!, pull.port)[0] : kindOf(graph, pull.node));
       o.lineWidth = 2;
       if (!pull.to) o.setLineDash([5, 5]);
       o.stroke();
@@ -1561,6 +1647,16 @@
         if (!detached) flush();
       }
     };
+    // A shader can follow the pointer over the picture, wherever it is shown.
+    const point = (e: PointerEvent) => {
+      const el = shownOn();
+      if (lab || !el || !threads.size) return;
+      const b = el.getBoundingClientRect(),
+        s = Math.min(b.width, b.height);
+      if (!s || e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) return;
+      yours.pointer = [((e.clientX - b.left) * 2 - b.width) / s, (b.height - (e.clientY - b.top) * 2) / s, e.buttons & 1];
+    };
+    for (const k of ["pointermove", "pointerdown", "pointerup"] as const) window.addEventListener(k, point, true);
     frame = requestAnimationFrame(loop);
     window.addEventListener("keydown", keys);
     return () => {
@@ -1573,6 +1669,7 @@
       rollClips(false, new Set());
       Object.assign(direct, { led: false, strike: 0, hue: 0, near: 1, speed: 1, force: 1, glow: 1, pulse: 1 });
       window.removeEventListener("keydown", keys);
+      for (const k of ["pointermove", "pointerdown", "pointerup"] as const) window.removeEventListener(k, point, true);
       if (waiting && !detached) flush();
     };
   });
@@ -1613,7 +1710,7 @@
     const x = Math.max(tray.w / 2 + 8, Math.min(room.w - tray.w / 2 - 8, (b.x + b.w / 2) * view.z + view.x));
     // While modules are being picked, the tools keep away from the next one.
     if (marking) return { x: room.w / 2, y: room.h - (room.w < 1000 ? 190 : 14) };
-    const above = b.y * view.z + view.y - (chosen.some((n) => modules[n.type].out === "mod") ? 24 : 12);
+    const above = b.y * view.z + view.y - (chosen.some((n) => moduleOf(n).out === "mod") ? 24 : 12);
     if (above >= tray.h + 8) return { x, y: above };
     // No room above: below, as long as that is still in sight.
     const below = (b.y + b.h) * view.z + view.y + tray.h + 24;
@@ -1649,7 +1746,7 @@
   </section>
 {:else}
   <section class="patch" hidden={!visible}>
-    <div class="tools">
+    <div class="tools" hidden={!!inLab}>
       <button class="add" onclick={() => add()}><Plus />Add</button>
       <button title="Undo" disabled={!past.length} onclick={() => back("past")}><Undo2 /></button>
       <button title="Redo" disabled={!future.length} onclick={() => back("future")}><Redo2 /></button>
@@ -1729,7 +1826,7 @@
             {@render instrument(k, k.group!)}
           {/each}
           {#each graph.nodes.filter((n) => !shell(graph, n.id) && inSight.has(n.id)) as n (n.id)}
-            {const m = $derived(modules[n.type])}
+            {const m = $derived(moduleOf(n))}
             {const s = $derived(size(graph, n))}
             {const kind = $derived(kindOf(graph, n.id))}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1773,13 +1870,16 @@
                 />
               {:else if !n.fold}
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))}>
+                <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))} ondblclick={(e) => n.type === "vShader" && !(e.target as Element).closest(".choice") && openLab(n.id)}>
                   <canvas {@attach face(n.id)}></canvas>
-                  {#if n.type === "screen" || n.type === "own" || ["vLetters", "vPhoto", "vScene", "vCamera"].includes(n.type)}
+                  {#if n.type === "screen" || n.type === "own" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader"].includes(n.type)}
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
                       {#if n.type === "vLetters"}
                         <input aria-label="Words" maxlength="80" placeholder="write something" value={n.values.text} onfocus={begin} onblur={end} onkeydown={(e) => (e.stopPropagation(), e.key === "Enter" && e.currentTarget.blur())} oninput={(e) => values(n.id, { text: e.currentTarget.value })} />
+                      {:else if n.type === "vShader"}
+                        <button class="open-lab" onclick={() => openLab(n.id)}><FlaskConical />Open Lab</button>
+                        {#if n.values.lab.guest && n.values.lab.mode === "code"}<small>Its code came with a file. Open Lab to run it.</small>{/if}
                       {:else if n.type === "vPhoto"}
                         <select aria-label="Which image" value={n.values.image} onchange={(e) => (begin(), values(n.id, { image: e.currentTarget.value }), end())}>
                           <option value="" disabled>{photos.names.length + clips.names.length ? "choose an image" : "no images yet"}</option>
@@ -1854,7 +1954,7 @@
               {#each ports(n) as port (port)}
                 {#each port === "in" && n.id === MIXER ? [...inputs(graph, MIXER).map((c) => c.from), undefined] : [undefined] as from}
                   {const q = $derived(socket(graph, n, port, from))}
-                  {const kinds = $derived(accepts(n.type, port))}
+                  {const kinds = $derived(accepts(n, port))}
                   <button
                     class={["socket", lights(n, port, false), { full: !!from || (n.id !== MIXER && inputs(graph, n.id, port).length > 0) }]}
                     data-port={port}
@@ -1915,7 +2015,7 @@
               title={title(n) + " · " + label}
               style:left={q.x + "px"}
               style:top={q.y + "px"}
-              style:--plug={hues[back ? kindOf(graph, id) : accepts(n.type, port).length > 1 ? kindOf(graph, id) : accepts(n.type, port)[0]] ?? "#8d8f9f"}
+              style:--plug={hues[back ? kindOf(graph, id) : accepts(n, port).length > 1 ? kindOf(graph, id) : accepts(n, port)[0]] ?? "#8d8f9f"}
               onpointerdown={(e) => plug(e, n, port)}
               onkeydown={(e) => e.key === "Enter" && suggest(id, port, !back, spot(id, port))}
             ></button>
@@ -1954,13 +2054,13 @@
                     {begin}
                     {end}
                     change={(v) => values(a.node, { [a.key]: v })}
-                    reset={() => (begin(), values(a.node, { [a.key]: copy(modules[n.type].defaults[a.key]) }), end())}
+                    reset={() => (begin(), values(a.node, { [a.key]: copy(moduleOf(n).defaults[a.key]) }), end())}
                   />
                 {/each}
               </div>
             {/if}
             <div class="name" aria-hidden="true"><span>{g.name}</span></div>
-            {#each o.ins as i (i.node + "/" + i.key)}{@render hole(i.node, i.key, modules[find(graph, i.node)!.type].inputs.find((a) => a.port === i.key)!.label)}{/each}
+            {#each o.ins as i (i.node + "/" + i.key)}{@render hole(i.node, i.key, moduleOf(find(graph, i.node)!).inputs.find((a) => a.port === i.key)!.label)}{/each}
             {#each o.knobs.filter((a) => knob(graph, a)?.mod) as i (i.node + "/" + i.key)}{@render hole(i.node, i.key, "move " + knob(graph, i)!.label)}{/each}
             {#each o.outs as id (id)}{@render hole(id, "out", "out")}{/each}
           </div>
@@ -1974,6 +2074,7 @@
               <button title="Put a module in this cable" onclick={() => wire && splice(wire)}><Plus />Insert</button>
               <button title="Pull out this cable" onclick={remove}><Scissors /></button>
             {:else}
+              {#if chosen.length === 1 && chosen[0].type === "vShader"}<button title="Open Shader Lab" onclick={() => openLab(chosen[0].id)}><FlaskConical />Lab</button>{/if}
               {#if mergeable}
                 <button title="Make one instrument of these" onclick={merge}><Boxes />Instrument</button>
               {/if}
@@ -1984,7 +2085,7 @@
                 <button title="Rename" onclick={() => renameGroup(g)}><Pencil /></button>
                 <button title="Take apart" onclick={() => split(g)}><Ungroup /></button>
               {:else if chosen.length === 1}
-                {#if modules[chosen[0].type].params.length}<button title="Each value, section by section" aria-pressed={tuning} onclick={() => ((tuning = !tuning), (detail = ""))}><SlidersVertical />Values</button>{/if}
+                {#if moduleOf(chosen[0]).params.length}<button title="Each value, section by section" aria-pressed={tuning} onclick={() => ((tuning = !tuning), (detail = ""))}><SlidersVertical />Values</button>{/if}
                 <button title="Rename" onclick={() => rename(chosen[0])}><Pencil /></button>
               {/if}
               <button title="Mutate" onclick={() => mutate(picked)}><Dices /></button>
@@ -2048,7 +2149,7 @@
             {/key}
           </div>
         {/if}
-        {#if tuning && chosen.length === 1 && !played && !pull && modules[chosen[0].type].params.length}
+        {#if tuning && chosen.length === 1 && !played && !pull && moduleOf(chosen[0]).params.length}
           {const n = $derived(chosen[0])}
           {const s = $derived(size(graph, n))}
           <div class="sheet" style:--hue={hues[kindOf(graph, n.id)] ?? "var(--ink)"} style:left={sheetX(n.x * view.z + view.x, s.w * view.z) + "px"} style:top={Math.max(12, Math.min(room.h - 400, n.y * view.z + view.y)) + "px"}>
@@ -2102,6 +2203,34 @@
           <div class="banner" role="alert"><p>{error}</p></div>
         {/if}
       </div>
+      {#if inLab}
+        {const n = $derived(inLab)}
+        {#key n.id}
+          <LabView
+            id={n.id}
+            lab={n.values.lab}
+            values={n.values}
+            {driven}
+            fed={inputs(graph, n.id).map((c) => c.port)}
+            images={[...photos.names, ...clips.names]}
+            camera={camera.on ? "Turn off the camera" : camera.waiting ? "Waiting for the camera…" : "Turn on the camera"}
+            playing={clock.status === "Playing"}
+            resting={covered || !visible}
+            undoable={undoes(past)}
+            redoable={undoes(future)}
+            set={(next) => show(reshaped(graph, n.id, next))}
+            turn={(key, v) => values(n.id, { [key]: v })}
+            {begin}
+            {end}
+            typed={typedIn}
+            undo={() => undoes(past) && back("past")}
+            redo={() => undoes(future) && back("future")}
+            close={() => ((picked = [lab]), (lab = ""), (stale = true))}
+            turnCamera={shootCamera}
+            chooseImage={labImage}
+          />
+        {/key}
+      {/if}
       {#if drawer}
         {const out = $derived(exported())}
         <aside class="drawer">
@@ -2137,6 +2266,9 @@
   }
   .patch[hidden],
   .welcome[hidden] {
+    display: none;
+  }
+  .tools[hidden] {
     display: none;
   }
   .tools {
@@ -2212,6 +2344,7 @@
     text-overflow: ellipsis;
   }
   .desk {
+    position: relative;
     flex: 1;
     min-height: 0;
     display: flex;

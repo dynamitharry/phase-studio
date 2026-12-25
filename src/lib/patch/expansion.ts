@@ -416,11 +416,10 @@ export function sequence(v: Values, scale: number[], held: boolean[]) {
   if (timed) return parts.length ? "stack(" + parts.join(",") + ")" : "silence";
   return "timeCat(" + parts.join(",") + ")";
 }
-export function drum(v: Values, i: number, source: string) {
+/** One row of drums, step by step. As a rhythm it is only when, and not how. */
+export function drum(v: Values, i: number, source: string, beat = false) {
   if (v.mute[i] || (v.solo.some(Boolean) && !v.solo[i])) return "";
-  const length = v.lengths[i],
-    name = v["sample" + i];
-  if (/^\w+$/.test(name)) source = 's("' + name + '")';
+  const length = v.lengths[i];
   const row = v.rows[i].slice(0, length);
   if (!row.some(Boolean)) return "";
   const parts = row.map((a: number, k: number) => {
@@ -428,20 +427,15 @@ export function drum(v: Values, i: number, source: string) {
     if (!a) return "silence";
     return (
       source +
-      ".velocity(" +
-      a +
-      ")" +
+      (beat ? "" : ".velocity(" + a + ")") +
       (v.roll[j] > 1 ? ".ply(" + v.roll[j] + ")" : "") +
       (v.chance[j] < 1 ? ".degradeBy(" + num(1 - v.chance[j]) + ")" : "")
     );
   });
+  const line = "fastcat(" + parts.join(",") + ").slow(" + length + "/16)" + (v.rotate[i] ? ".late(" + v.rotate[i] + "/16)" : "");
+  if (beat) return line;
   return (
-    "fastcat(" +
-    parts.join(",") +
-    ").slow(" +
-    length +
-    "/16)" +
-    (v.rotate[i] ? ".late(" + v.rotate[i] + "/16)" : "") +
+    line +
     (v.pan[i] !== 0.5 ? ".pan(" + v.pan[i] + ")" : "") +
     (v.pitch[i] ? ".speed(" + num(2 ** (v.pitch[i] / 12)) + ")" : "") +
     (v.volume[i] !== 1 ? ".mul(velocity(" + v.volume[i] + "))" : "")

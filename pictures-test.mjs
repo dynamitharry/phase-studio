@@ -138,7 +138,14 @@ if (part("words")) {
   };
   await t.until(shows(0, 2), "the image is red");
   // Dropped on the module, a new image takes the place of the old one.
-  const box = await t.module("vPhoto").locator(".title").boundingBox();
+  // The view may still be gliding on a busy computer, so wait until it stands.
+  let box;
+  await t.until(async () => {
+    const was = box;
+    box = await t.module("vPhoto").locator(".title").boundingBox();
+    const seen = await t.page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-module]")?.dataset.module, [box.x + 12, box.y + box.height / 2]);
+    return seen === "vPhoto" && was?.x === box.x && was.y === box.y;
+  }, "the module stands still");
   await drop("#0022ff", box.x + 12, box.y + box.height / 2);
   await t.until(shows(2, 0), "the image is blue");
   assert.equal(await t.page.locator("[data-module=vPhoto]").count(), 1, "still one Image");

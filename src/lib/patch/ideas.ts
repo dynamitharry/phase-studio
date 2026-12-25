@@ -1,11 +1,24 @@
 import { build } from "./examples";
-import { MIXER, accepts, find, painted, pictured, clone, connected, inputs, modes, roots, size, tidy, type Patch } from "./graph";
+import { drumRows, modules } from "./modules";
+import { MIXER, accepts, apart, channel, find, painted, pictured, clone, connected, copy, inputs, uid, modes, roots, size, tidy, type Node, type Patch, type Values } from "./graph";
 
 type Nodes = Parameters<typeof build>[1];
 /** A few modules that already sound like something, and end in the mixer. */
 export type Part = { name: string; blurb: string; nodes: Nodes; cables: string[] };
 const o = 0;
 const none = () => Array(16).fill(0);
+/** The drums of a kit made with ordinary synths, first the voice and then what shapes it. */
+const noise = (decay: number, level: number) => ({ wave: "noise", attack: 0.001, decay, sustain: 0, release: 0.03, level });
+const voices: Record<string, [type: string, values: Values, name?: string][]> = {
+  kick: [
+    ["synth", { wave: "sine", octave: 1, fm: 0.4, attack: 0.001, decay: 0.34, sustain: 0, release: 0.05, level: 0.9 }, "Synth kick"],
+    ["bend", { from: 12, time: 0.07 }],
+  ],
+  snare: [["synth", noise(0.15, 0.6), "Synth snare"], ["filter", { shape: "band", cutoff: 1900, bite: 1 }]],
+  clap: [["synth", noise(0.1, 0.7), "Synth clap"], ["filter", { shape: "band", cutoff: 1200, bite: 5 }]],
+  hat: [["synth", noise(0.04, 0.35), "Synth hat"], ["filter", { shape: "high", cutoff: 8000, bite: 1 }]],
+  open: [["synth", noise(0.24, 0.28), "Synth open"], ["filter", { shape: "high", cutoff: 6500, bite: 1 }]],
+};
 
 export const parts: Part[] = [
   {
@@ -34,6 +47,25 @@ export const parts: Part[] = [
       turn: ["twist", { every: 4, twist: "stutter" }],
     },
     cables: ["beat > turn > mixer"],
+  },
+  {
+    name: "Synth kit",
+    blurb: "Drums played by five synths, each with knobs of its own",
+    nodes: {
+      kit: ["drums", { level: 1, rows: [
+        [1, o, o, o, o, o, 0.8, o, o, o, 1, o, o, o, o, o],
+        [o, o, o, o, 1, o, o, o, o, o, o, o, 1, o, o, 0.4],
+        [o, o, o, o, o, o, o, o, o, o, o, o, 0.8, o, o, o],
+        [0.9, o, 0.5, 0.3, 0.9, o, 0.5, o, 0.9, o, 0.5, 0.3, 0.9, o, 0.5, o],
+        [o, o, o, o, o, o, o, o, o, o, o, o, o, o, 0.8, o],
+      ] }],
+      ...Object.fromEntries(drumRows.flatMap((row): [string, Nodes[string]][] => [
+        [row, ["trigger", { row }]],
+        ...voices[row].map(([type, values, name], i): [string, Nodes[string]] => [row + i, [type, values, name]]),
+      ])),
+      room: ["space", { size: 1.5, amount: 0.12 }, "Synth kit"],
+    },
+    cables: drumRows.flatMap((row) => [`kit > ${row}`, `${row} > ${row}0.rhythm`, [...voices[row].map((_, i) => row + i), "room"].join(" > ")]).concat("room > mixer"),
   },
   {
     name: "Deep bass",
@@ -228,6 +260,41 @@ function tuneOf(p: Patch) {
   const voices = p.nodes.filter((n) => ["synth", "sampler"].includes(n.type) && !n.off);
   const busy = (id: string): number => Math.max(0, ...inputs(p, id, "in").map((c) => (["arp", "wander"].includes(find(p, c.from)!.type) ? 3 : find(p, c.from)!.type === "steps" ? 1 + (find(p, c.from)!.values.length > 4 ? 1 : 0) : busy(c.from))));
   return voices.sort((a, b) => busy(b.id) - busy(a.id))[0]?.id;
+}
+
+/** Give drums of a kit a channel each, with their own sound or played by synths. */
+export function takeOut(p: Patch, id: string, rows: string[], how: "sound" | "synth"): { patch: Patch; ids: string[] } {
+  // They keep the level and the rests that the kit has in the mixer.
+  const end = (at: string, seen: string[] = []): string | undefined =>
+    p.cables.some((c) => c.from === at && c.to === MIXER)
+      ? at
+      : p.cables.filter((c) => c.from === at && c.port !== "key" && !seen.includes(c.to)).map((c) => end(c.to, [...seen, at])).find(Boolean);
+  const desk = channel(p, end(id) ?? id),
+    kit = find(p, id)!;
+  let next = p,
+    y = Math.max(...p.nodes.map((n) => n.y + size(p, n).h)) + 60;
+  const ids: string[] = [],
+    there = apart(p, id).map((i) => drumRows[i]);
+  for (const row of rows.filter((name) => !there.includes(name))) {
+    const chain: [string, Values, string?][] = how === "sound" ? [["pick", { row }]] : [["trigger", { row }], ...voices[row]];
+    let x = kit.x,
+      from = id,
+      tall = 0;
+    for (const [type, values, name] of chain) {
+      const n: Node = { id: uid(), type, x, y, values: { ...copy(modules[type].defaults), ...values }, ...(name ? { name } : {}) };
+      next = { ...next, nodes: [...next.nodes, n] };
+      next = connected(next, { from, to: n.id, port: from !== id && type === "synth" ? "rhythm" : "in" }) ?? next;
+      const s = size(next, n);
+      x += s.w + 52;
+      tall = Math.max(tall, s.h);
+      from = n.id;
+      ids.push(n.id);
+    }
+    next = connected(next, { from, to: MIXER, port: "in" }) ?? next;
+    next = { ...next, channels: { ...next.channels, [from]: { ...desk, rests: [...desk.rests] } } };
+    y += tall + 44;
+  }
+  return { patch: next, ids };
 }
 
 /** Put a part under everything else, already playing through the mixer. */

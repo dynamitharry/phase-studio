@@ -2,6 +2,7 @@
 // macro and for anything that is used in more than one place.
 import {
   MIXER,
+  apart,
   modes,
   channel,
   find,
@@ -16,7 +17,7 @@ import {
 } from "./graph";
 import { arpContext } from "./arp";
 import { merged } from "./expansion";
-import { modules, num, type As, type Line, type Param, type Sweep } from "./modules";
+import { drumRows, modules, num, type As, type Line, type Param, type Sweep } from "./modules";
 
 export type Compiled = {
   code: string;
@@ -97,26 +98,39 @@ export function compile(p: Patch, heading = ""): Compiled {
     const n = find(p, id)!;
     if (n.off) return;
     const trigger = n.type === "envelope" ? inputs(p, id, "in")[0] : undefined;
-    const l = trigger && line(trigger.from, probe);
+    const l = trigger && line(trigger.from, probe, whole(trigger.from));
     const make = modules[n.type].sweep!(n.values, l ? print(l) : undefined);
     if (n.type !== "macro") return make;
     const source = probe ? `signal(() => phaseMacro('${id}'))` : macros[id];
     return (...range) => source + make(...range);
   };
+  const every = drumRows.map((_, i) => i);
+  /** Those that only follow a drum machine follow all of it, also what plays elsewhere. */
+  const whole = (id: string) => (find(p, id)!.type === "drums" && apart(p, id).length ? every : undefined);
+  const named = (l: Line, name: string): Line => ({ ...l, head: name, calls: [], ...(l.force ? { force: { ...l.force, of: name } } : {}) });
+  /** What one cable carries, where a drum machine gives more than one thing. */
+  const carried = (n: Node, c: { from: string; port: string }, probe: boolean) => {
+    const from = find(p, c.from)!;
+    if (n.type === "pick" || n.type === "trigger") return line(c.from, probe, [drumRows.indexOf(n.values.row)], n.type === "trigger");
+    // A kick with another sound, or one that plays elsewhere, still pushes the pump.
+    if (c.port === "key" && from.type === "drums" && (from.values.sample0 || whole(c.from))) return line(c.from, probe, [0]);
+    return line(c.from, probe);
+  };
   // Probes stand alone, so they never lean on constants.
-  function line(id: string, probe: boolean): Line | undefined {
+  function line(id: string, probe: boolean, rows?: number[], beat = false): Line | undefined {
     const n = find(p, id)!;
-    const known = !probe && shared.get(id);
-    if (known) return { ...known.line, head: known.name, calls: [] };
+    const known = !probe && !rows && shared.get(id);
+    if (known) return named(known.line, known.name);
     const m = modules[n.type];
     const input = (port: string): Line | undefined => {
       const parts = inputs(p, id, port)
-        .map((c) => line(c.from, probe))
+        .map((c) => carried(n, c, probe))
         .filter((a) => !!a);
       if (parts.length < 2) return parts[0];
       return merged(parts, (a) => indent(print(a)));
     };
-    if (n.off) return input("in");
+    if (n.off) return n.type === "pick" || n.type === "trigger" ? undefined : input("in");
+    const gone = n.type === "drums" && !rows ? apart(p, id) : [];
     const cable = (param: string) => {
       const c = inputs(p, id, param)[0];
       const move = c && sweep(c.from, probe);
@@ -130,6 +144,8 @@ export function compile(p: Patch, heading = ""): Compiled {
       arp: arp && { voices: arp.voices, size: modes[arp.key.mode].length },
       v: n.values,
       key: p.key,
+      rows: rows ?? (gone.length ? every.filter((i) => !gone.includes(i)) : undefined),
+      beat,
       input,
       patched: (param) => {
         const list =
@@ -151,11 +167,11 @@ export function compile(p: Patch, heading = ""): Compiled {
         return list && !still(list) ? form(p, list, log) : num(to(n.values[param]));
       },
     });
-    if (result && !result.parts && !probe && p.cables.filter((c) => c.from === id && !["image", "none"].includes(c.to === MIXER ? "" : modules[find(p, c.to)!.type].out)).length > 1) {
+    if (result && !result.parts && !probe && !rows && p.cables.filter((c) => c.from === id && !["pick", "trigger"].includes(find(p, c.to)!.type) && !["image", "none"].includes(c.to === MIXER ? "" : modules[find(p, c.to)!.type].out)).length > 1) {
       const name = constant(title(n));
       statements.push(`const ${name} = ${print(result)}`);
       shared.set(id, { name, line: result });
-      return { ...result, head: name, calls: [] };
+      return named(result, name);
     }
     return result;
   }
@@ -191,7 +207,7 @@ export function compile(p: Patch, heading = ""): Compiled {
       const code = sweep(n.id, true)?.(0, 1);
       if (code) probes[n.id] = code;
     } else {
-      const out = line(n.id, true);
+      const out = line(n.id, true, whole(n.id));
       if (out) probes[n.id] = print(out);
     }
   }

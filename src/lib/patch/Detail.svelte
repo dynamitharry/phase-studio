@@ -4,9 +4,10 @@
   import { soundMap } from "@strudel/web";
   import { audition, played } from "../midi.svelte";
   import { own } from "../own.svelte";
-  import { type Node, type Values, type Cable, type Patch, title, find } from "./graph";
+  import { type Node, type Values, type Cable, type Patch, apart, title, find } from "./graph";
   import { chordRows, kinds } from "./expansion";
-  import { drumRows } from "./modules";
+  import { drumRows, drumSounds } from "./modules";
+  import { audition as listen, instruments } from "../library";
   let {
     n,
     graph,
@@ -18,7 +19,10 @@
     change,
     close,
     depth,
+    separate,
   }: {
+    /** Give drums a channel of their own, as they are or played by synths. */
+    separate: (rows: string[], how: "sound" | "synth") => void;
     n: Node;
     graph: Patch;
     scale: number[];
@@ -138,14 +142,23 @@
     const value = +(min + Math.round((x * (max - min)) / step) * step).toFixed(3);
     if (v[k][start + i] !== value) set(k, value, start + i);
   }
-  const sounds = $derived([
-    ...new Set([
-      ...own.names,
-      ...Object.keys((soundMap as any).get())
-        .filter((x) => /^\w+$/.test(x))
-        .sort(),
-    ]),
-  ]);
+  // Drums come first. Everything else there is stays out of the way until asked for.
+  let wide = $state(false);
+  const sounds = $derived(
+    wide
+      ? Object.keys((soundMap as any).get())
+          .filter((x) => /^\w+$/.test(x) && !own.names.includes(x))
+          .sort()
+      : [],
+  );
+  const elsewhere = $derived(t === "drums" ? apart(graph, n.id) : []);
+  function sample(name: string) {
+    if (name === "*") return void (wide = true);
+    change({ ["sample" + row]: name });
+    // Standing still there is nothing to hear it in, so it is played once.
+    const found = name && place() < 0 && instruments().find((a) => a.name === name);
+    if (found) listen(found, 0).catch(() => {});
+  }
 </script>
 
 {#snippet slider(k: string, name: string, min: number, max: number, step: number, i = -1)}
@@ -222,13 +235,33 @@
       <div>
         {#each drumRows as name, i}<button class={{ on: row === i }} onclick={() => (index = i)}>{name}</button>{/each}
       </div>
-      <select
-        aria-label="Row sample"
-        value={v["sample" + row]}
-        onchange={(e) => change({ ["sample" + row]: e.currentTarget.value })}
-      >
-        <option value="">Kit default</option>{#each sounds as name}<option>{name}</option>{/each}
+      {const chosen = $derived(v["sample" + row])}
+      <select aria-label="Row sample" value={chosen} onchange={(e) => (sample(e.currentTarget.value), wide && (e.currentTarget.value = v["sample" + row]))}>
+        <option value="">Kit default</option>
+        {#if chosen && !drumSounds[row][chosen] && !own.names.includes(chosen) && !wide}<option value={chosen}>{chosen}</option>{/if}
+        <optgroup label={"For the " + drumRows[row]}>
+          {#each Object.entries(drumSounds[row]) as [name, label]}<option value={name}>{label}</option>{/each}
+        </optgroup>
+        {#if own.names.length}
+          <optgroup label="Your own">
+            {#each own.names as name}<option value={name}>{name.replace(/^own_/, "").replaceAll("_", " ")}</option>{/each}
+          </optgroup>
+        {/if}
+        {#if wide}
+          <optgroup label="Every sound">
+            {#each sounds as name}<option value={name}>{name}</option>{/each}
+          </optgroup>
+        {:else}<option value="*">Show every sound…</option>{/if}
       </select>
+      {#if elsewhere.includes(row)}
+        <p>The {drumRows[row]} plays through a module of its own. Bypass or delete that module to put it back in the kit. When a synth plays it, sound, pan and pitch are set in the synth.</p>
+      {:else}
+        <div>
+          <button title="Take it out of the kit, so that effects reach only this drum" onclick={() => separate([drumRows[row]], "sound")}>Own channel</button>
+          <button title="Let a synth play these steps instead" onclick={() => separate([drumRows[row]], "synth")}>Play on a synth</button>
+          <button title="A synth for each drum that has any steps" onclick={() => separate(drumRows.filter((_, i) => v.rows[i].some(Boolean)), "synth")}>Whole kit on synths</button>
+        </div>
+      {/if}
       <div>
         {#each ["mute", "solo"] as k}<button class={{ on: v[k][row] }} onclick={() => toggle(k, row)}>{k}</button>{/each}
       </div>

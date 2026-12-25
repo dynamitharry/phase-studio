@@ -27,7 +27,7 @@
   import { adopt, forget, own } from "$lib/own.svelte";
   import Sheet from "./Sheet.svelte";
   import { examples, starter } from "./examples";
-  import { surprise, withPart, withSight, type Part as Ready } from "./ideas";
+  import { surprise, takeOut, withPart, withSight, type Part as Ready } from "./ideas";
   import Detail from "./Detail.svelte";
   import { additions,normalize } from "./expansion";
   import { modes as scales } from "./graph";
@@ -768,6 +768,15 @@
     clearTimeout(noticed);
     noticed = setTimeout(() => (notice = ""), 6000);
   }
+  /** Drums leave the kit, for effects or synths of their own. */
+  function separate(id: string, rows: string[], how: "sound" | "synth") {
+    const made = takeOut(graph, id, rows, how);
+    edit(made.patch);
+    detail = "";
+    picked = made.ids;
+    fit();
+    tell(how === "sound" ? `The ${rows[0]} has its own channel. Put effects between it and the mixer.` : "Played by synths now, from the steps in Drums. Each has a channel of its own.");
+  }
   async function take(files: Iterable<File>, to?: string, q?: { x: number; y: number }) {
     let at = q && world(q);
     for (const file of files) {
@@ -930,9 +939,11 @@
       for (const c of inputs(graph, id, port)) {
         if (!awake[index]?.has(c.from)) continue;
         // A whole drum kit would strike all the time, so its kick speaks for it.
-        const kit = port === "hit" && find(graph, c.from)?.type === "drums";
+        const kit = port === "hit" && find(graph, c.from)?.type === "drums",
+          chosen = String((kit && find(graph, c.from)!.values.sample0) || ""),
+          kick = chosen === "syn:tom" ? "sine" : chosen.startsWith("syn:") ? "" : chosen;
         for (const e of live.around(c.from, cycle))
-          if (e.s > struck && e.s <= cycle && (!kit || e.v?.s === "sbd" || e.v?.s === "bd")) hard = Math.max(hard, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1)));
+          if (e.s > struck && e.s <= cycle && (!kit || (kick ? e.v?.s === kick : e.v?.s === "sbd" || e.v?.s === "bd"))) hard = Math.max(hard, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1)));
       }
     return hard;
   }
@@ -1088,6 +1099,7 @@
       const value = (param: string) => current(n, m.params.find((b) => b.key === param)!, cycle, song);
       const pen: Pen = {
         id: n.id,
+        kit: n.type === "pick" || n.type === "trigger" ? find(graph, inputs(graph, n.id, "in")[0]?.from ?? "")?.values : undefined,
         arp: n.type === "arp" ? arpContext(graph, n,scales) : undefined,
         c: surface(el, w, h, res),
         w, h, v: n.values, key: ["steps","chords"].includes(n.type)?arpContext(graph,n).key:graph.key, cps,
@@ -1780,6 +1792,7 @@
                 change={(delta) => (before ? values(active.id, delta) : (begin(), values(active.id, delta), end()))}
                 depth={(c, x) => (before ? show : edit)({ ...graph, cables: graph.cables.map((k) => (same(k, c) ? { ...k, depth: x } : k)) })}
                 close={() => (detail = "")}
+                separate={(rows, how) => separate(active.id, rows, how)}
               />
             {/key}
           </div>

@@ -35,6 +35,8 @@ export type Line = {
   pitched?: boolean;
   /** Has a drum machine in it, so a pump can listen for the kick alone. */
   drums?: boolean;
+  /** How hard each hit of a rhythm lands, as long as nothing has changed it. */
+  force?: { of: string; code: string };
   /** Silent hits that press the whole channel down. Written where it ends. */
   pumps?: string[];
 };
@@ -51,6 +53,9 @@ export type Writer = {
   /** A parameter as code: its number, or the modulation patched into it. */
   value: (param: string, as?: As) => string;
   patched: (param: string) => boolean;
+  /** Only these rows of a drum machine, and only when they strike. */
+  rows?: number[];
+  beat?: boolean;
 };
 export type Module = {
   type: string;
@@ -62,7 +67,8 @@ export type Module = {
   hint: string;
   w: number;
   h: number;
-  inputs: { port: string; label: string; kinds: Kind[]; many?: boolean }[];
+  /** `only` is the one kind of module that fits, where not every sound does. */
+  inputs: { port: string; label: string; kinds: Kind[]; many?: boolean; only?: string }[];
   out: Kind | "same" | "none";
   produces?: (v: Values) => Kind | undefined;
   params: Param[];
@@ -104,16 +110,55 @@ export function beats(row: (number | null)[], word: (v: number) => string): stri
 }
 
 export const drumRows = ["kick", "snare", "clap", "hat", "open"];
-const drumVoice: Record<string, string[]> = {
+/** The five sounds of a kit. The ones that are made and not recorded are tuned here. */
+const drumVoice: Record<string, ((tune: number) => string)[]> = {
   synth: [
-    's("sbd")',
-    's("pink").decay(0.13).sustain(0).hpf(900).gain(0.7)',
-    's("pink").decay(0.09).sustain(0).bpf(1500).bpq(2)',
-    's("white").decay(0.035).sustain(0).hpf(8000).gain(0.4)',
-    's("white").decay(0.2).sustain(0).hpf(6500).gain(0.3)',
+    (t) => `s("sbd")${t ? `.note(${num(29 + t)})` : ""}`,
+    (t) => `s("pink").decay(0.13).sustain(0).hpf(${tuned(900, t)}).gain(0.7)`,
+    (t) => `s("pink").decay(0.09).sustain(0).bpf(${tuned(1500, t)}).bpq(2)`,
+    (t) => `s("white").decay(0.035).sustain(0).hpf(${tuned(8000, t)}).gain(0.4)`,
+    (t) => `s("white").decay(0.2).sustain(0).hpf(${tuned(6500, t)}).gain(0.3)`,
   ],
-  acoustic: ['s("bd")', 's("sd")', 's("cp")', 's("hh").gain(0.6)', 's("oh").gain(0.5)'],
+  acoustic: ['s("bd")', 's("sd")', 's("cp")', 's("hh").gain(0.6)', 's("oh").gain(0.5)'].map((code) => () => code),
 };
+const tuned = (hz: number, t: number) => Math.round(Math.min(18000, hz * 2 ** (t / 12)));
+/** Drums are chosen among a few that suit the row. A made sound is kept as "syn:tom". */
+export const drumSounds: Record<string, string>[] = [
+  { "syn:kick": "Synth kick", "syn:tom": "Synth tom", bd: "Bass drum", vcsl_bass_drum_2: "Concert bass drum", vcsl_bass_drum_3_legacy: "Big bass drum", vcsl_cajon: "Cajon", vcsl_frame_drum: "Frame drum", vcsl_tom_2_mallet: "Low tom" },
+  { "syn:snare": "Synth snare", "syn:rim": "Synth rim", sd: "Snare", vcsl_snare_drum_modern_2: "Bright snare", vcsl_snare_drum_modern_3: "Tight snare", vcsl_snare_drum_rope_tension_low: "Rope snare", vcsl_legacy_snares_oldsnare: "Old snare", vcsl_slapstick: "Slapstick" },
+  { "syn:clap": "Synth clap", "syn:rim": "Synth rim", cp: "Claps", vcsl_claps: "More claps", vcsl_claves: "Claves", vcsl_woodblock: "Woodblock", vcsl_bongos: "Bongos", vcsl_conga: "Conga", cb: "Cowbell" },
+  { "syn:hat": "Synth hat", "syn:shaker": "Synth shaker", hh: "Hi-hat", shaker: "Shaker", vcsl_shaker_small: "Small shaker", vcsl_cabasa: "Cabasa", vcsl_tambourine_1: "Tambourine", vcsl_triangles: "Triangle" },
+  { "syn:bell": "Synth bell", "syn:shaker": "Synth shaker", oh: "Open hi-hat", vcsl_hi_hat_cymbal: "Hi-hat cymbal", vcsl_suspended_cymbal_1: "Cymbal", vcsl_clash_cymbals_1: "Crash", vcsl_sleigh_bells: "Sleigh bells", vcsl_tambourine_2: "Tambourine" },
+];
+/** What a row sounds like, and whether its pitch is already in it. */
+function rowSound(v: Values, i: number): { code: string; pitched: boolean } {
+  const name = v["sample" + i] as string,
+    made = name.startsWith("syn:") && Object.hasOwn(hits, name.slice(4)) && hits[name.slice(4)];
+  if (made) {
+    const code = made.code((as) => num((as.to ?? ((t: number) => t))(v.pitch[i])), num(made.length));
+    return { code: code + (["kick", "tom"].includes(name.slice(4)) ? "" : `.gain(${i > 2 ? 0.4 : 0.6})`), pitched: true };
+  }
+  if (/^\w+$/.test(name)) return { code: `s("${name}")`, pitched: false };
+  return { code: drumVoice[v.kit][i](v.kit === "synth" ? v.pitch[i] : 0), pitched: v.kit === "synth" };
+}
+/** One row as a rhythm for something else to play, with how hard each hit lands. */
+function rowBeat(v: Values, i: number): Line {
+  const length = v.lengths[i],
+    row = v.rows[i].slice(0, length) as number[],
+    plain = length === 16 && !v.rotate[i] && ["chance", "roll"].every((k) => v[k].slice(i * 16, i * 16 + 16).every((x: number) => x === 1)),
+    swing = v.swing ? `.swingBy(${num(v.swing)}, 8)` : "";
+  const code = v.mute[i] || (v.solo.some(Boolean) && !v.solo[i]) || !row.some(Boolean) ? "" : plain ? `"${beats(row, () => "x")}"` : drum(v, i, '"x"', true);
+  if (!code) return { head: "silence", calls: [], kind: "rhythm" };
+  const hard = row.map((h) => (h ? h * v.volume[i] : 0)),
+    struck = hard.filter((_, k) => row[k]),
+    head = code + swing;
+  const force = struck.every((h) => h === struck[0])
+    ? num(struck[0])
+    : `"${hard.map((h, k) => (row[k] ? num(h) : 1)).join(" ")}"${length === 16 ? "" : `.slow(${length}/16)`}${v.rotate[i] ? `.late(${v.rotate[i]}/16)` : ""}`;
+  return { head, calls: [], kind: "rhythm", ...(force === "1" ? {} : { force: { of: head, code: force } }) };
+}
+/** Hits from a drum machine keep how hard they were drawn. */
+const dynamics = (rhythm?: Line) => (rhythm?.force && rhythm.force.of === rhythm.head && !rhythm.calls.length ? `.mul(velocity(${rhythm.force.code}))` : "");
 export const twists: Record<string, string> = {
   backwards: "x => x.rev()",
   double: "x => x.fast(2)",
@@ -156,7 +201,7 @@ export const hits: Record<string, { length: number; code: (tune: (as: As) => str
   shaker: { length: 0.07, code: (tune, d) => `s("white").bpf(${tune(up(5200))}).attack(0.02).decay(${d}).sustain(0)` },
 };
 const seconds = (v: number) => (v < 1 ? Math.round(v * 1000) + "ms" : num(+v.toFixed(1)) + "s");
-const waves: Record<string, string> = { sine: "sine", triangle: "tri", square: "sqr", sawtooth: "saw", supersaw: "super" };
+const waves: Record<string, string> = { sine: "sine", triangle: "tri", square: "sqr", sawtooth: "saw", supersaw: "super", noise: "noise" };
 const strudelMode = (key: Key) => key.mode.replace(" ", ":");
 
 /** Notes reach an instrument as scale degrees. Here they become pitches. */
@@ -177,7 +222,7 @@ function voice(w: Writer, ...calls: string[]): Line | undefined {
     calls: [
       ...(line.parts ? [] : line.calls),
       ...(line.parts ? [] : pitches(line)),
-      rhythm ? ".struct(" + inline(rhythm) + ")" : "",
+      rhythm ? ".struct(" + inline(rhythm) + ")" + dynamics(rhythm) : "",
       calls.filter(Boolean).join(""),
     ].filter(Boolean),
     kind: "sound",
@@ -260,9 +305,12 @@ const list: Module[] = [
       ],
     },
     write: (w) => {
-      const voices = drumVoice[w.v.kit]
-        .map((code, i) => {
-          const v = normalize("drums", w.v);
+      const v = normalize("drums", w.v);
+      if (w.beat) return rowBeat(v, w.rows![0]);
+      const voices = drumRows
+        .map((_, i) => {
+          if (w.rows && !w.rows.includes(i)) return "";
+          const { code, pitched } = rowSound(v, i);
           if (
             v.lengths[i] !== 16 ||
             v.rotate[i] ||
@@ -274,7 +322,7 @@ const list: Module[] = [
             v.volume[i] !== 1 ||
             ["chance", "roll"].some((k) => v[k].slice(i * 16, i * 16 + 16).some((x: number) => x !== 1))
           )
-            return drum(v, i, code);
+            return drum(pitched ? { ...v, pitch: v.pitch.map(() => 0) } : v, i, code);
           const row = w.v.rows[i] as number[],
             hits = row.filter(Boolean);
           if (!hits.length) return "";
@@ -288,7 +336,7 @@ const list: Module[] = [
         head: !voices.length ? "silence" : voices.length === 1 ? voices[0] : "stack(\n  " + voices.join(",\n  ") + "\n)",
         calls: [],
         kind: "sound",
-        drums: true,
+        drums: !w.rows || w.rows.length > 1,
       };
       return more(
         line,
@@ -603,7 +651,7 @@ const list: Module[] = [
     ],
     out: "sound",
     params: [
-      { key: "wave", label: "wave", options: ["sine", "triangle", "square", "sawtooth", "supersaw"], show: (v) => waves[v] },
+      { key: "wave", label: "wave", options: ["sine", "triangle", "square", "sawtooth", "supersaw", "noise"], show: (v) => waves[v] },
       { key: "octave", label: "octave", min: 1, max: 7, step: 1 },
       { key: "fm", label: "metal", min: 0, max: 8, step: 0.1, mod: true },
       { key: "attack", label: "attack", min: 0.001, max: 2, step: 0.001, log: true, mod: true, show: seconds },
@@ -615,7 +663,7 @@ const list: Module[] = [
       const v = w.v;
       return voice(
         w,
-        `.s("${v.wave}")`,
+        `.s("${v.wave === "noise" ? "white" : v.wave}")`,
         w.patched("fm") || v.fm ? `.fm(${w.value("fm")})` : "",
         `.attack(${w.value("attack")}).decay(${num(v.decay)}).sustain(${num(v.sustain)}).release(${w.value("release")})`,
         `.gain(${w.value("level")})`,
@@ -623,7 +671,7 @@ const list: Module[] = [
     },
     mutate: (v, amount) => ({
       ...v,
-      wave: maybe(amount * 0.4) ? pick(["sine", "triangle", "square", "sawtooth", "supersaw"]) : v.wave,
+      wave: v.wave !== "noise" && maybe(amount * 0.4) ? pick(["sine", "triangle", "square", "sawtooth", "supersaw"]) : v.wave,
       fm: maybe(amount * 0.4) ? pick([0, 0, 0.5, 1, 2, 3]) : v.fm,
       decay: near(v.decay, amount * 0.25, 0.03, 1.5),
       sustain: near(v.sustain, amount * 0.4, 0, 1),
@@ -684,7 +732,7 @@ const list: Module[] = [
       const [head, ...rest] = hit.code((as) => w.value("tune", as), w.value("length", { to: (v) => v * hit.length, log: true })).split(/(?<=^s\("\w+"\))/);
       return {
         head,
-        calls: [`.struct(${inline(rhythm)})`, rest.join("") + `.gain(${w.value("level")})`],
+        calls: [`.struct(${inline(rhythm)})` + dynamics(rhythm), rest.join("") + `.gain(${w.value("level")})`],
         kind: "sound",
       };
     },
@@ -693,6 +741,36 @@ const list: Module[] = [
       tune: Math.round(near(v.tune, amount * 0.3, -12, 12, 1)),
       length: near(v.length, amount * 0.25, 0.3, 3, 0.05),
     }),
+  },
+  {
+    type: "pick",
+    title: "One drum",
+    called: (v) => v.row[0].toUpperCase() + v.row.slice(1),
+    group: "Instruments",
+    blurb: "Takes one drum out of Drums, for effects of its own",
+    hint: "Tap the drum to take out. It leaves the kit while this plays, and comes back if you bypass it.",
+    w: 224,
+    h: 124,
+    inputs: [{ port: "in", label: "drums", kinds: ["sound"], only: "drums" }],
+    out: "sound",
+    params: [{ key: "row", label: "drum", options: drumRows }],
+    defaults: { row: "kick" },
+    write: (w) => w.input("in"),
+  },
+  {
+    type: "trigger",
+    title: "Trigger",
+    called: (v) => v.row[0].toUpperCase() + v.row.slice(1) + " trigger",
+    group: "Rhythm",
+    blurb: "One drum's hits from Drums, for a synth to play instead",
+    hint: "Tap the drum to follow. Connect it to rhythm on any instrument, which then plays that drum in the kit.",
+    w: 224,
+    h: 124,
+    inputs: [{ port: "in", label: "drums", kinds: ["sound"], only: "drums" }],
+    out: "rhythm",
+    params: [{ key: "row", label: "drum", options: drumRows }],
+    defaults: { row: "kick" },
+    write: (w) => w.input("in"),
   },
   {
     type: "own",
@@ -729,7 +807,7 @@ const list: Module[] = [
         head: `s("${w.v.sound}")`,
         // Alone it is a loop, stretched to a number of bars. A rhythm cuts it.
         calls: rhythm
-          ? [`.struct(${inline(rhythm)})`, speed + tail.join("")]
+          ? [`.struct(${inline(rhythm)})${dynamics(rhythm)}`, speed + tail.join("")]
           : [w.v.bars ? `.loopAt(${w.v.bars})` + (speed ? `.mul(speed(${w.value("speed")}))` : "") : speed, tail.join("")].filter(Boolean),
         kind: "sound",
       };

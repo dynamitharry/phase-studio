@@ -29,10 +29,17 @@
   color: var(--ink);
   background: var(--bg);
 }
+/* Pay for the device insets once, inside the dynamic viewport. */
+body {
+  box-sizing: border-box;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
 body > div {
   display: flex !important;
   flex-direction: column;
-  height: 100dvh;
+  height: 100%;
   min-width: 744px;
   min-height: 540px;
 }
@@ -90,10 +97,15 @@ header {
 .monitor svg {
   color: inherit;
 }
+/* Let long project names yield space to the workspace controls. */
+header > .relative:has(> .project) {
+  min-width: 90px;
+  max-width: 31vw;
+}
 .project {
   gap: 10px;
   margin: 0 6px;
-  max-width: 31vw;
+  max-width: calc(100% - 12px);
 }
 strong {
   font-weight: 550;
@@ -867,7 +879,7 @@ footer a:last-child {
     font-size: 12px;
     padding: 6px;
   }
-  .project {
+  header > .relative:has(> .project) {
     max-width: 22vw;
   }
   .analyzer-head {
@@ -1297,10 +1309,6 @@ html,
 body {
   overscroll-behavior: none;
 }
-body {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right)
-    env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
 button,
 select,
 label,
@@ -1357,8 +1365,8 @@ a {
     height: 32px;
   }
 }
-/* An upright tablet: the pictures say enough. */
-@media (max-width: 900px) {
+/* Compact actions leave room for the workspace tabs on tablets. */
+@media (max-width: 1000px) {
   header > button,
   header > .liblink,
   header .bordered {
@@ -1374,7 +1382,7 @@ a {
   header .bordered svg:last-child {
     display: none;
   }
-  .project {
+  header > .relative:has(> .project) {
     max-width: 18vw;
   }
 }

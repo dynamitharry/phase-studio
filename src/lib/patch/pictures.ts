@@ -401,6 +401,127 @@ vec4 image(vec2 p){
     },
   }),
   made({
+    type: "vBack",
+    title: "Background",
+    group: draw,
+    blurb: "A calm place to put pictures in: a wash, a sunset, stars, a floor or a studio",
+    hint: "Connect it to background on Picture. Drag sideways for colour, up to raise the horizon.",
+    inputs: [],
+    params: [
+      choose("form", "form", ["wash", "spot", "sunset", "stars", "grid", "studio"]),
+      colour,
+      move("to", "second", 0, 1, 0.01, { show: percent, round: true }),
+      move("light", "light", 0, 1.5, 0.01, { show: percent }),
+      move("place", "horizon", -1, 1, 0.01, { show: percent }),
+      move("turn", "turn", -0.5, 0.5, 0.005, { show: degrees }),
+      pace("speed", "drift"),
+    ],
+    defaults: { form: "wash", tone: 0.05, to: 0.6, light: 0.6, place: 0, turn: 0, speed: 0.4 },
+    look: {
+      drag: ["tone", "place"],
+      paint: `
+vec4 image(vec2 p){
+  vec2 q=rot(v_turn*TAU)*p; float y=q.y-v_place,up=max(y,0.),low=max(-y,1e-3); vec3 a=tone(v_tone),b=tone(v_to),c;
+  if(v_form<.5) c=mix(b,a,smoothstep(-1.,1.,y+1.1*(fbm(vec3(q*.7,phase*.15))-.47)))*.4;
+  else if(v_form<1.5){ float d=dot(vec2(q.x,y),vec2(q.x,y)); c=a*exp(-d*1.6)*.6+b*exp(-d*.4)*.14; }
+  else if(v_form<2.5){ float r=length(vec2(q.x,y-.2)),px=2./min(res.x,res.y); vec3 sun=mix(a,vec3(1.,.86,.66),.3);
+    if(y>0.) c=mix(mix(a,b,smoothstep(0.,1.1,up))*(.07+.5*exp(-up*2.)),sun*1.15,1.-smoothstep(.4-px,.4+px,r))+a*exp(-max(r-.4,0.)*4.)*.2;
+    else { float k=.3/low,n=noise(vec3(q.x*(2.+k*3.),k*7.+phase*1.6,phase*.5)); c=mix(a,b,smoothstep(0.,.8,low))*(.04+.24*exp(-low*3.))+sun*smoothstep(.5,.8,n)*exp(-sq(q.x/(.34+low*.35)))*exp(-low*.9)*.75; } }
+  else if(v_form<3.5){ vec2 s=q+vec2(phase*.05,-v_place); float f=fbm(vec3(s*1.2,3.+phase*.02)); c=mix(b,a,smoothstep(.3,.65,f))*pow(f,3.)*1.3+vec3(1.,.95,.9)*(stars(s,6.)+.8*stars(s+3.7,11.)+.6*stars(s+9.1,19.)); }
+  else if(v_form<4.5){ c=mix(a,b,smoothstep(0.,.7,up))*exp(-abs(y)*3.6)*.42;
+    if(y<0.){ float k=.42/low; vec2 g=vec2(q.x*k*3.,(k+phase*.4)*3.),w=max(vec2(3.*k,3.*k/low)*2./min(res.x,res.y),1e-4),f=abs(fract(g-.5)-.5); vec2 v=(1.-smoothstep(w*.6,w*2.,f))*min(vec2(1.),.35/w); c+=a*max(v.x,v.y)*exp(-k*.16)*.75; } }
+  else { float g=smoothstep(.3,-.3,y),l=dot(q-vec2(-.35,v_place+.75),q-vec2(-.35,v_place+.75)); vec2 z=vec2(q.x*.75,(y+.55)*1.7); c=a*mix(.4*exp(-l*.75),.55*exp(-dot(z,z)*.9),g)+b*.05*(1.+exp(-l)); }
+  return vec4(c*v_light*1.6,1.); }`,
+    },
+  }),
+  made({
+    type: "vDust",
+    title: "Particles",
+    group: draw,
+    blurb: "Snow, rain, fireflies, bubbles or a flight through the stars",
+    hint: "Drag sideways for colour, up for how many.",
+    inputs: [strikes],
+    params: [
+      choose("form", "form", ["snow", "rain", "fireflies", "bubbles", "warp"]),
+      move("amount", "amount", 0, 1, 0.01, { show: percent }),
+      move("size", "size", 0.1, 3, 0.01, { log: true, show: times }),
+      move("wind", "wind", -1, 1, 0.01, { show: percent }),
+      pace(),
+      colour,
+    ],
+    defaults: { form: "fireflies", amount: 0.5, size: 1, wind: 0.15, speed: 0.6, tone: 0.1 },
+    look: {
+      drag: ["tone", "amount"],
+      paint: `
+vec4 image(vec2 p){
+  vec3 c=vec3(0); float all=0.,px=1.4/min(res.x,res.y); bool rain=v_form>.5&&v_form<1.5,flies=v_form>1.5&&v_form<2.5,bubbles=v_form>2.5&&v_form<3.5,warp=v_form>3.5;
+  for(int l=0;l<6;l++){
+    float k=float(l),near=1.-k/7.,seen=1.,seed=k*17.; vec2 q=p,n=vec2(mix(5.2,1.7,near));
+    if(warp){ float t=k/6.+phase*.16,i=floor(t); t-=i; near=mix(.12,1.,t*t); n=vec2(mix(9.,1.1,sqrt(t))); seen=smoothstep(0.,.25,t)*smoothstep(1.,.75,t); seed+=i*31.; q+=v_wind*.3*(1.-t); }
+    else if(rain){ n*=vec2(1.9,.55); q.x+=q.y*v_wind*.45; q.y+=phase*(1.6+1.6*near); }
+    else if(bubbles){ q.y-=phase*(.12+.3*near); q.x-=v_wind*phase*.2*near; }
+    else if(flies) q-=vec2(v_wind,.12)*phase*.12*near;
+    else { q.y+=phase*(.12+.3*near); q.x-=v_wind*phase*.45*near; }
+    vec2 g=q*n+k*3.7,cell=floor(g);
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+      vec2 i=cell+vec2(x,y); vec3 h=vec3(hash(vec3(i,seed)),hash(vec3(i,seed+1.)),hash(vec3(i,seed+2.))); if(h.z>=v_amount*.9) continue;
+      float m=fract(h.z*91.7); vec2 at=i+.5+(h.xy-.5)*.7; if(!rain&&!warp) at+=(flies?.32:.16)*sin(phase*(.5+m)*vec2(1.3,.9)+h.xy*TAU);
+      vec2 d=(at-g)/n; float r=v_size*(.006+.016*m)*mix(.35,1.3,near)*(1.+.8*push),len=length(d),v;
+      if(rain){ float w=max(r*.13,px*.5),u=clamp(abs(d.y)/(r*5.),0.,1.); v=exp(-sq(d.x/w))*(1.-u)*(1.-u)*.8; }
+      else if(bubbles){ r*=2.2; float w=max(r*.1,px); v=exp(-sq((len-r)/w))*.7+.12*smoothstep(r,0.,len)+exp(-dot(d+r*.38,d+r*.38)/(r*r*.035+px*px*.4))*.9; }
+      else if(flies){ float blink=pow(.5+.5*sin(phase*(1.2+2.*m)+h.x*40.),3.); v=(exp(-len*len/(r*r*.18+px*px*.4))*1.6+exp(-len/(r*1.5))*.28)*(.08+blink+1.2*hit); }
+      else if(warp){ vec2 out_=p/max(length(p),.05); float s=dot(d,out_),a=length(vec2(s/(1.+min(9.,abs(v_speed)*11.)*length(p)*near),d.x*out_.y-d.y*out_.x)); r*=1.5; v=1.6*exp(-a*a/(r*r*.12+px*px*.35))+exp(-a/r)*.15; }
+      else v=1.-smoothstep(r*mix(.1,.6,near),r+px,len);
+      v*=seen*(.25+.75*near); all+=v; c+=tone(v_tone+.25*h.x)*v; } }
+  return vec4(c*(.7+1.2*hit),clamp(all,0.,1.)); }`,
+    },
+  }),
+  made({
+    type: "vLand",
+    title: "Landscape",
+    group: draw,
+    blurb: "A flight over mountains, dunes or a sea that the sound raises",
+    hint: "The sky is empty, so a background shows there. Drag sideways for colour, up for height.",
+    inputs: [strikes],
+    params: [
+      choose("form", "form", ["mountains", "dunes", "sea"]),
+      move("height", "height", 0, 1.5, 0.01, { show: percent }),
+      move("sound", "sound", 0, 1.5, 0.01, { show: percent }),
+      move("lines", "lines", 0, 1, 0.01, { show: percent }),
+      move("mist", "mist", 0, 1, 0.01, { show: percent }),
+      pace("speed", "flight"),
+      colour,
+    ],
+    defaults: { form: "mountains", height: 0.8, sound: 0.6, lines: 0.35, mist: 0.4, speed: 0.5, tone: 0.05 },
+    look: {
+      drag: ["tone", "height"],
+      scale: 0.9,
+      paint: `
+float cam;
+float bump(vec2 q){ vec2 i=floor(q),f=q-i; f=f*f*(3.-2.*f); vec2 e=vec2(0,1);
+  return mix(mix(hash(vec3(i,7.)),hash(vec3(i+e.yx,7.)),f.x),mix(hash(vec3(i+e.xy,7.)),hash(vec3(i+e.yy,7.)),f.x),f.y); }
+float ground(vec2 q,int n){
+  float f=0.,a=.55,side=smoothstep(.1,1.9,abs(q.x)); vec2 k=q*.8;
+  if(v_form<.5){ for(int i=0;i<n;i++){ float r=1.-abs(2.*bump(k)-1.); f+=a*r*r; k=rot(.6)*k*2.07+3.1; a*=.42; } f=f*f*1.7; }
+  else if(v_form<1.5){ float u=q.y*.75+q.x*.4+1.5*bump(q*.55); u-=floor(u); f=.75*(u<.72?smoothstep(0.,.72,u):1.-smoothstep(.72,1.,u))+.35*bump(q*.4)+(n>3?.012*sin(q.x*46.+q.y*30.+6.*bump(q*3.)):0.); side=.25+.75*side; }
+  else { for(int i=0;i<n;i++){ f+=a*(1.-abs(sin(k.x*1.6+phase*(.9+.3*float(i))+2.4*bump(k*.8+phase*.25)))); k=rot(1.1)*k*1.9; a*=.42; } f*=.5; side=.45+.55*side; }
+  // Smooth from one moment to the next, or the sound would leave steps in the ground.
+  float u=clamp(abs(q.x)*.2,.02,.95),ago=max(0.,(q.y-cam)*4.5),m=fract(ago),b=mix(hist(u,ago-m+.5),hist(u,ago-m+1.5),m*m*(3.-2.*m)); b=.5*b+.25*(hist(u+.05,ago)+hist(max(u-.05,.02),ago));
+  return f*v_height*(.1+.9*side)+b*b*v_sound*.8*(.2+.8*smoothstep(.1,1.2,abs(q.x))); }
+vec4 image(vec2 p){
+  cam=phase*1.1; vec3 o=vec3(0.,.85,cam),d=normalize(vec3(p.x,p.y-.28,1.6)),q=o; float z=.25,far=12.; bool found=false;
+  for(int i=0;i<120;i++){ q=o+d*z; float h=q.y-ground(q.xz,3); if(h<.0025*z){ found=true; break; } z+=max(.005*z,h*.42); if(z>far||(d.y>0.&&q.y>3.6)) break; }
+  if(!found) return vec4(0);
+  float back=max(.25,z-.3); for(int i=0;i<5;i++){ float half_=(back+z)*.5; q=o+d*half_; if(q.y<ground(q.xz,3)+.0025*half_) z=half_; else back=half_; } q=o+d*z;
+  float e=.004*z+.002,h=ground(q.xz,5); vec3 n=normalize(vec3(h-ground(q.xz+vec2(e,0),5),e,h-ground(q.xz+vec2(0,e),5))),s=normalize(vec3(-.65,.5,.42));
+  float key=max(dot(n,s),0.),rim=pow(1.-max(dot(n,-d),0.),3.); vec3 base=tone(v_tone+.28*h),c=base*(.035+.8*key)+tone(v_tone+.5)*rim*.22;
+  if(v_form>1.5) c=base*(.03+.2*key)+tone(v_tone+.35)*(pow(max(dot(reflect(d,n),s),0.),26.)*1.6+rim*.3);
+  float u=abs(fract(h*15.)-.5)*2.,w=clamp(.1+.05*z,.1,.8),L=smoothstep(1.-w,1.,u)*smoothstep(6.5,2.,z);
+  c=c*mix(1.,.2,v_lines)*(1.+.35*hit)+tone(v_tone+.12+.3*h)*L*v_lines*(.55+1.8*hit);
+  float cover=1.-smoothstep(mix(9.,3.2,v_mist),mix(12.,8.5,v_mist),z); return vec4(c*cover,cover); }`,
+    },
+  }),
+  made({
     type: "vKaleido",
     title: "Kaleidoscope",
     group: change,
@@ -572,6 +693,115 @@ vec4 image(vec2 p){ vec4 a=from(p),b=above(p); float k=v_amount; if(wired_in<.5)
   if(v_way<1.5) c=a.rgb+b.rgb; else if(v_way<2.5){ vec3 x=a.rgb/(1.+a.rgb),y=b.rgb/(1.+b.rgb); x=1.-(1.-x)*(1.-y); c=x/max(1.-x,.04); }
   else if(v_way<3.5) c=a.rgb*b.rgb*2.2; else c=abs(a.rgb-b.rgb);
   return vec4(mix(a.rgb,c,k),max(a.a,b.a*k)); }`,
+    },
+  }),
+  made({
+    type: "vLight",
+    title: "Light",
+    group: change,
+    blurb: "Lets what is bright glow, throw rays or stretch into streaks",
+    hint: "Drag to move where the rays come from.",
+    inputs: [image(), strikes],
+    params: [
+      choose("form", "form", ["glow", "rays", "streaks"]),
+      move("amount", "amount", 0, 2, 0.01, { show: percent }),
+      move("reach", "reach", 0.05, 1, 0.01, { show: percent }),
+      move("edge", "only bright", 0, 1, 0.01, { show: percent }),
+      move("x", "sideways", -1.5, 1.5, 0.01),
+      move("y", "up", -1, 1, 0.01),
+    ],
+    defaults: { form: "rays", amount: 0.8, reach: 0.6, edge: 0.25, x: 0, y: 0 },
+    look: {
+      drag: ["x", "y"],
+      scale: 0.85,
+      paint: `
+vec3 lit(vec2 p){ vec3 c=min(from(p).rgb,8.); float l=dot(c,vec3(.25,.6,.15)); return c*smoothstep(v_edge*.5,v_edge*.5+.2,l/(l+.4)); }
+vec4 image(vec2 p){
+  vec4 old=from(p); vec3 c=vec3(0); float j=hash(vec3(gl_FragCoord.xy,1.)),all=0.;
+  if(v_form<.5) for(int i=0;i<44;i++){ float t=(float(i)+j)/44.,a=float(i)*2.39996+j*TAU,w=exp(-t*2.2); c+=lit(p+vec2(cos(a),sin(a))*t*v_reach*.75)*w; all+=w; }
+  else if(v_form<1.5){ vec2 o=vec2(v_x,v_y); for(int i=0;i<44;i++){ float t=(float(i)+j)/44.,w=1.-t*.75; c+=lit(mix(p,o,t*v_reach*.95))*w; all+=w*.55; } }
+  else for(int i=0;i<44;i++){ float t=(float(i)+j)/22.-1.,w=exp(-abs(t)*2.6); c+=lit(p+vec2(sign(t)*t*t*v_reach*1.9,0.))*w; all+=w*.7; }
+  c*=v_amount*(1.+1.3*hit)/all; return vec4(old.rgb+c,clamp(max(old.a,dot(c,vec3(.6))),0.,1.)); }`,
+    },
+  }),
+  made({
+    type: "vGlitch",
+    title: "Glitch",
+    group: change,
+    blurb: "Tears a picture apart when something strikes, and splits its colours",
+    hint: "Connect the snare to hit. Drag sideways to split the colours, up for more.",
+    inputs: [image(), strikes],
+    params: [
+      choose("form", "form", ["slices", "blocks", "tape", "melt"]),
+      move("amount", "amount", 0, 1, 0.01, { show: percent }),
+      move("rest", "at rest", 0, 1, 0.01, { show: percent }),
+      move("split", "split", 0, 1, 0.01, { show: percent }),
+      move("rate", "changes", 1, 30, 1, { log: true, show: (v) => Math.round(v) + "/s" }),
+    ],
+    defaults: { form: "slices", amount: 0.6, rest: 0.08, split: 0.4, rate: 12 },
+    look: {
+      drag: ["split", "amount"],
+      paint: `
+vec4 image(vec2 p){
+  float m=v_amount*mix(v_rest,1.,clamp(hit*1.3,0.,1.)),k=floor(time*v_rate),dim=1.; vec2 q=p;
+  if(v_form<.5){ for(int i=0;i<2;i++){ float r=floor(p.y*mix(3.,17.,hash(vec3(k,float(i),5.)))+k*.37); q.x+=step(1.-m*.75,hash(vec3(r,k,1.)))*(hash(vec3(r,k,2.))-.5)*m*1.3; } }
+  else if(v_form<1.5){ for(int i=0;i<2;i++){ vec2 b=floor(p*vec2(2.5,4.)*(1.+float(i)*1.7)+k*.31); if(hash(vec3(b,k))>1.-m*.6) q+=(vec2(hash(vec3(b,k+1.)),hash(vec3(b,k+2.)))-.5)*m*vec2(1.5,.8); } }
+  else if(v_form<2.5){ float roll=fract(p.y*.4-time*.23),bar=exp(-sq((roll-.5)*14.)); q.x+=m*(.14*(noise(vec3(p.y*5.,time*3.,0.))-.5)+.03*(noise(vec3(p.y*90.,time*20.,1.))-.5)+bar*.35*(noise(vec3(p.y*40.,k,3.))-.3));
+    dim=(1.-.35*m*(.5+.5*sin(p.y*res.y*.7)))*(1.+bar*m*.8); }
+  else { float x=floor(p.x*34.)/34.,l=noise(vec3(x*7.,k*.05,2.)); q.y+=m*1.3*l*l*(.4+noise(vec3(x*31.,1.,4.))); }
+  vec2 s=vec2(v_split*(.012+.16*m),0.); vec4 a=from(q+s),b=from(q),c=from(q-s);
+  return vec4(vec3(a.r,b.g,c.b)*dim,max(max(a.a,b.a),c.a)); }`,
+    },
+  }),
+  made({
+    type: "vEdges",
+    title: "Outline",
+    group: change,
+    blurb: "Draws only the edges, like neon or a pencil",
+    hint: "Try it on Camera or Image. Drag sideways for colour, up for how much of the picture is left.",
+    inputs: [image(), strikes],
+    params: [
+      move("width", "width", 0.5, 8, 0.1, { log: true, show: times }),
+      move("edge", "detail", 0, 1, 0.01, { show: percent }),
+      move("keep", "picture", 0, 1, 0.01, { show: percent }),
+      move("spread", "colours", 0, 1, 0.01, { show: percent }),
+      colour,
+    ],
+    defaults: { width: 1.6, edge: 0.6, keep: 0, spread: 0.3, tone: 0.1 },
+    look: {
+      drag: ["tone", "keep"],
+      paint: `
+float tall(vec2 p){ vec4 c=from(p); float l=dot(max(c.rgb,0.),vec3(.25,.6,.15)); return l/(l+.25)+.35*c.a; }
+vec4 image(vec2 p){
+  vec2 e=vec2(v_width*(1.+.7*push)*2.4/min(res.x,res.y),0.); vec4 old=from(p);
+  float a=tall(p-e.xx),b=tall(p+vec2(e.x,-e.x)),c=tall(p+vec2(-e.x,e.x)),d=tall(p+e.xx),l=tall(p-e),r=tall(p+e),u=tall(p+e.yx),o=tall(p-e.yx);
+  vec2 g=vec2(b+d+2.*r-a-c-2.*l,c+d+2.*u-a-b-2.*o)*.25; float s=length(g),k=mix(.5,.03,sqrt(v_edge)),v=smoothstep(k,k*1.8+.04,s);
+  vec3 n=tone(v_tone+v_spread*(atan(g.y,g.x)/TAU+.5))*v*(.9+1.6*hit); return vec4(old.rgb*v_keep*(1.-v)+n,max(old.a*v_keep,v)); }`,
+    },
+  }),
+  made({
+    type: "vLayers",
+    title: "Layers",
+    group: change,
+    blurb: "Up to four pictures on top of each other, with room between them",
+    hint: "Connect the furthest one first. Drag up for more depth, sideways for how fast it sways.",
+    inputs: [image("in", "furthest back"), image("b", "second"), image("c", "third"), image("d", "in front"), strikes],
+    params: [
+      choose("way", "way", ["over", "add", "screen"]),
+      move("depth", "depth", 0, 1, 0.01, { show: percent }),
+      pace("speed", "sway"),
+    ],
+    defaults: { way: "over", depth: 0.35, speed: 0.6 },
+    look: {
+      drag: ["speed", "depth"],
+      paint: `
+vec4 image(vec2 p){
+  vec2 eye=v_depth*.32*vec2(sin(phase*.6),.55*sin(phase*.43+1.)); vec4 o=vec4(0);
+  for(int i=0;i<4;i++){ float z=float(i)/3.; vec2 u=fold(flat_((p-eye*(z-.35))/(1.+v_depth*(.12*z+.3*z*push)))); vec4 l=i==0?texture(in_,u):i==1?texture(b_,u):i==2?texture(c_,u):texture(d_,u);
+    if(v_way<.5) o=vec4(o.rgb*(1.-l.a)+l.rgb,max(o.a,l.a));
+    else if(v_way<1.5) o=vec4(o.rgb+l.rgb,max(o.a,l.a));
+    else { vec3 x=o.rgb/(1.+o.rgb),y=l.rgb/(1.+l.rgb); x=1.-(1.-x)*(1.-y); o=vec4(x/max(1.-x,.04),max(o.a,l.a)); } }
+  return o; }`,
     },
   }),
   made({

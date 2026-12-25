@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import {
-    Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, Orbit, Pencil, Plus, Power,
+    Zap, Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, Orbit, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
@@ -655,8 +655,12 @@
             d = Math.hypot(s.x - a.x, s.y - a.y);
           if (d < best) [best, to] = [d, c];
         }
-        // Dropped anywhere on a module, it finds the socket that fits.
-        if (!to) {
+        // A named trigger is a drop target across its whole label, even when
+        // another socket is closer or the first compatible input is different.
+        const target = !back && document.elementFromPoint(m.clientX, m.clientY)?.closest<HTMLElement>("[data-trigger]");
+        if (target) {
+          to = pull.fits.find((c) => c.to === target.dataset.trigger && c.port === target.dataset.port);
+        } else if (!to) {
           const w = world(a),
             over = seenPieces.findLast((k) => w.x > k.x && w.x < k.x + k.w && w.y > k.y && w.y < k.y + k.h);
           if (over) to = pull.fits.find((c) => over.ids.includes(back ? c.from : c.to));
@@ -2036,17 +2040,23 @@
                 {#each port === "in" && n.id === MIXER ? [...inputs(graph, MIXER).map((c) => c.from), undefined] : [undefined] as from}
                   {const q = $derived(socket(graph, n, port, from))}
                   {const kinds = $derived(accepts(n, port))}
+                  {const trigger = $derived(n.type === "vWorld" && port.startsWith("hit_") ? m.inputs.find((i) => i.port === port)?.label : undefined)}
                   <button
                     class={["socket", lights(n, port, false), { full: !!from || (n.id !== MIXER && inputs(graph, n.id, port).length > 0) }]}
                     data-port={port}
+                    data-trigger={trigger ? n.id : undefined}
                     aria-label={(m.inputs.find((i) => i.port === port)?.label ?? m.params.find((a) => a.key === port)?.label) + " into " + title(n)}
-                    title={kinds.length > 1 && m.inputs.some((i) => i.port === port) ? "in" : (m.inputs.find((i) => i.port === port)?.label ?? "move " + m.params.find((a) => a.key === port)?.label)}
+                    title={trigger ? "Strike " + trigger : kinds.length > 1 && m.inputs.some((i) => i.port === port) ? "in" : (m.inputs.find((i) => i.port === port)?.label ?? "move " + m.params.find((a) => a.key === port)?.label)}
                     style:left={q.x + "px"}
                     style:top={q.y + "px"}
                     style:--plug={!m.inputs.some((i) => i.port === port) ? hues.mod : kinds.length > 1 ? (hues[kind] ?? "#8d8f9f") : hues[kinds[0]]}
                     onpointerdown={(e) => plug(e, n, port, from)}
                     onkeydown={(e) => e.key === "Enter" && suggest(n.id, port, true, spot(n.id, port))}
-                  ></button>
+                  >
+                    {#if trigger && !n.fold}
+                      <span class="trigger-label" aria-hidden="true"><Zap /><span>{trigger}</span></span>
+                    {/if}
+                  </button>
                 {/each}
               {/each}
               {#if m.out !== "none"}
@@ -2731,6 +2741,35 @@
     border: 1.5px solid var(--plug);
     background: #08090c;
   }
+  .trigger-label {
+    position: absolute;
+    left: calc(50% + 9px);
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 154px;
+    height: 26px;
+    padding: 0 8px;
+    background: #08090ce6;
+    color: #fff;
+    border: 1px solid color-mix(in srgb, var(--plug) 55%, transparent);
+    border-radius: 5px;
+    font: 600 12px var(--mono);
+  }
+  .trigger-label span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .trigger-label :global(svg) {
+    width: 13px;
+    height: 13px;
+    color: var(--plug);
+  }
+  .full .trigger-label :global(svg) { fill: currentColor; }
+  .fits .trigger-label, .socket:hover .trigger-label { border-color: var(--plug); }
   .socket.full:before {
     background: var(--plug);
   }

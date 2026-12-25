@@ -7,6 +7,7 @@
     x,
     y,
     offer,
+    lead,
     heading,
     blocks,
     hues,
@@ -21,6 +22,8 @@
     y: number;
     /** Which modules make sense here. */
     offer: (type: string) => boolean;
+    /** What is most likely wanted here, and so comes first. */
+    lead?: (m: Module) => boolean;
     heading: string;
     blocks: Block[];
     hues: Record<string, string>;
@@ -39,7 +42,8 @@
       const all = [m.title, m.group, m.blurb, m.type, ...m.params.map((p) => p.label + " " + (p.options ?? []).join(" "))].join(" ").toLowerCase();
       return words.every((w) => all.includes(w));
     };
-    return groups.flatMap((g) => catalog.filter((m) => m.group === g && match(m) && offer(m.type)));
+    const all = groups.flatMap((g) => catalog.filter((m) => m.group === g && match(m) && offer(m.type)));
+    return lead ? [...all.filter(lead), ...all.filter((m) => !lead(m))] : all;
   });
   const kept = $derived(blocks.filter((b) => b.name.toLowerCase().includes(query.toLowerCase())));
   const has = (p: Part) => query.toLowerCase().split(/\s+/).every((w) => (p.name + " " + p.blurb).toLowerCase().includes(w));

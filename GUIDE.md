@@ -221,6 +221,7 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 | F | Show the selection, or everything |
 | M | Mutate |
 | B | Bypass the selection |
+| H | Hide or show the picture modules |
 | G | Make an instrument of the selection |
 | Delete | Remove the selection and join the chain around it |
 | Arrows, with Shift for longer steps | Move the selection |
@@ -241,8 +242,12 @@ While you edit a patch the picture in the corner runs at half the frame rate. En
 
 Picture modules are patched like instruments, but what runs through their cables is an image. Connect the last one to **your own picture** on the Picture module and it plays in the corner, in Live and in fullscreen, where it is called **Your own**. Every module shows what it makes. Open **Rose Window**, **Long Tunnel**, **Quicksilver** or **Loud Letters** to take one apart, or choose from **Ready to see** in **Add**: those are added under the patch you have and follow its drums and tune.
 
-* **Pictures** start a chain: **Shape**, **Clouds**, **Lines**, **Spectrum** (the sound itself), **Notes**, **Text**, **Image**, **Camera**, **Scene** and **Solid**, a body in three dimensions that reflects whatever picture is connected to it.
-* **Picture effects** change what comes in: **Kaleidoscope**, **Warp**, **Repeat**, **Move**, **Pixels** and **Colour**. **Blend** and **Mask** join two pictures. **Feedback** keeps the last image and draws the next one on top, which makes tunnels and trails.
+* **Pictures** start a chain: **Shape**, **Clouds**, **Lines**, **Spectrum** (the sound itself), **Notes**, **Text**, **Image**, **Camera**, **Scene**, **Background**, **Particles**, **Landscape** and **Solid**, a body in three dimensions that reflects whatever picture is connected to it.
+* **Picture effects** change what comes in: **Kaleidoscope**, **Warp**, **Repeat**, **Move**, **Pixels**, **Light**, **Glitch**, **Outline** and **Colour**. **Blend** and **Mask** join two pictures, and **Layers** puts up to four on top of each other with room between them. **Feedback** keeps the last image and draws the next one on top, which makes tunnels and trails.
+* **background** on the Picture module takes a picture that lies behind your own. Any picture will do. **Background** is made for it: a wash of colour, a spot, a sunset, stars, a grid or a studio, with two colours and a horizon that you can move. It keeps still when the drums play, unless you connect something to one of its values.
+* **Landscape** is a flight over mountains, dunes or a sea. **sound** decides how much the music raises the ground. Its sky is empty, so the background shows there. Open **Night Drive Home** to see it.
+* **Particles** are snow, rain, fireflies, bubbles or a flight through stars.
+* **Light** makes what is bright glow, throw rays or stretch into streaks. **Glitch** tears the picture apart on every strike, so connect the snare to **hit**. **at rest** is how much is torn in between. **Outline** draws only the edges, which suits Camera and Image.
 * **Scene** is one of the painted scenes, such as Galaxy or Aurora, to put through a Kaleidoscope or any other effect. All of them can be used except the few that are line drawings. The heavy ones cost as much here as they do on their own, so use one or two at a time.
 * **Cut** changes between up to four pictures: with the bars, on every strike, with the sections or by hand. **fade** makes the change soft.
 * **Listen**, under Movement, follows the bass, middle, treble, kick or volume of everything you hear, or of a single sound that you connect to it. It moves pictures only, since the sound is written before it is heard.
@@ -253,6 +258,10 @@ Picture modules are patched like instruments, but what runs through their cables
 * Movement works as everywhere else: an LFO, a Macro or a journey through the sections can turn any value of a picture.
 * Drag on the picture in a module to change its two main values. Type words directly in **Text**. In **Image**, choose a file or drop it on the canvas, up to 25 MB. A film works too, up to 100 MB. It plays in a loop without its sound. Files stay in this browser and are not part of an exported project.
 * Colours come from the palette above the picture. **Edit** on a picture module gives it colours of its own, from one to six. **Edit** on the Picture module gives the whole song its colours and its background, and those follow the project when you export it.
+
+When you want to work on the music alone, press the picture button to the right in the toolbar, or H. Every picture module goes out of sight, together with movement that only they use, and the picture itself plays on. Hidden modules are left alone by Mutate and Select all. Press again, or add a picture, to bring them back.
+
+Tap the socket of a value, or drag from it to an empty place, to choose what moves it. Wave, Macro and the other movements come first in the list.
 
 #### Let the music play the picture
 

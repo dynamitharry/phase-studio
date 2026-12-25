@@ -9,14 +9,14 @@ import { transpiler } from "@strudel/transpiler";
 const result = await build({
   stdin: {
     contents:
-      'export {divide,striking} from "./src/lib/patch/ideas";export {build as make} from "./src/lib/patch/examples";export {compile} from "./src/lib/patch/compile";export {cleaned,connected,outlet,MIXER} from "./src/lib/patch/graph";export {follower} from "./src/lib/patch/signals";export {takes,instrumentNames,moreInstruments} from "./src/lib/patch/modules";export {arpContext} from "./src/lib/patch/arp";',
+      'export {divide,striking} from "./src/lib/patch/ideas";export {build as make} from "./src/lib/patch/examples";export {compile} from "./src/lib/patch/compile";export {cleaned,connected,forShow,outlet,painted,MIXER} from "./src/lib/patch/graph";export {follower} from "./src/lib/patch/signals";export {takes,instrumentNames,moreInstruments} from "./src/lib/patch/modules";export {arpContext} from "./src/lib/patch/arp";',
     resolveDir: process.cwd(),
   },
   bundle: true,
   format: "esm",
   write: false,
 });
-const { divide, striking, make, compile, cleaned, connected, outlet, follower, MIXER, takes, instrumentNames, moreInstruments, arpContext } = await import(
+const { divide, striking, make, compile, cleaned, connected, forShow, outlet, painted, follower, MIXER, takes, instrumentNames, moreInstruments, arpContext } = await import(
   "data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64")
 );
 const env = { ...C, ...M, ...T, setcpm() {}, samples() {}, slider: (v) => C.pure(v) };
@@ -198,5 +198,15 @@ for (const take of ["lowest", "highest"]) {
   const pitch = run("pitch");
   assert.ok(pitch[60] > pitch[40] && pitch.every((v) => v >= 0 && v <= 1));
   assert.ok(Math.abs(run("loud")[100] - 0.5) < 0.01);
+}
+// A background is a picture too, and only what is made for the eye can be put away.
+{
+  const p = make(["C", "minor"], { notes: ["steps"], synth: ["synth"], filter: ["filter"], both: ["lfo"], eye: ["lfo"], ear: ["listen"], sky: ["vBack"], shown: ["screen"] },
+    ["notes > synth > filter > mixer", "both > filter.cutoff", "both > sky.place", "eye > sky.turn", "ear > sky.light", "sky > shown.back"]);
+  const id = (type, i = 0) => p.nodes.filter((n) => n.type === type)[i].id;
+  assert.equal(painted(p), id("vBack"));
+  assert.deepEqual([...forShow(p)].sort(), [id("lfo", 1), id("listen"), id("vBack"), id("screen")].sort());
+  assert.equal(cleaned(JSON.parse(JSON.stringify(p))).cables.length, p.cables.length, "it survives saving");
+  assert.ok(!compile(p, "x").code.includes("vBack"));
 }
 console.log("PASS One voice, Master, recordings, Listen, strikes, single drums, moved values and own colours");

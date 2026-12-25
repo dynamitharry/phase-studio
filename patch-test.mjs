@@ -565,11 +565,14 @@ async function voices() {
   await add("Drums");
   await edit("drums");
   await page.getByRole("button", { name: "Strike the picture" }).click();
-  assert.equal(await page.locator("[data-module=trigger]").count(), 1);
+  assert.ok(await page.locator('[data-module=drums] [data-port="out.kick"].full').count(), "a cable from that drum");
+  assert.equal(await page.locator("[data-module=trigger]").count(), 0);
   // A Master needs no cable. Turned down, everything is quiet.
   await add("Master");
   await page.keyboard.press("Escape");
-  const box = await t.at(t.module("master").locator(".face"));
+  // The overview may lie over its left side.
+  const lid = await t.module("master").locator(".face").boundingBox(),
+    box = { x: lid.x + lid.width - 6, y: lid.y + lid.height / 2 };
   await t.drag(box, { x: box.x - 40, y: box.y });
   const code = await t.code();
   assert.match(code, /const master = \(?x\)? =>[\s\S]*\.djf\(/);

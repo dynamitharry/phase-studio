@@ -13,12 +13,15 @@
   import type { Dial } from "$lib/performance";
   import {
     FOOT, HEAD, MIXER, ROW, STRIP, accepts, blank, channel, clone, connected, copy, find, heard, inputs, kindOf,
-    modes, painted, pictured, pinned, placeIn, reformed, roots, turned, turnsOf, same, size, socket, tidy, title, uid,
-    box, closed, grouped, instruments, kept, knob, opened, outside, pieces, shell, shifted, through,
+    modes, painted, pictured, pinned, placeIn, reformed, roots, turnable, turned, turnsOf, same, size, socket, tidy, title, uid,
+    box, closed, grouped, instruments, kept, knob, leaves, opened, outlet, outside, pieces, place, placed, shell, shifted, through,
     type Cable, type Group, type Knob, type Node, type Patch, type Piece, type Values,
   } from "./graph";
   import { compile, type Compiled } from "./compile";
-  import { modules, type Kind, type Param } from "./modules";
+  import { drumRows, modules, type Kind, type Param } from "./modules";
+  import { follower } from "./signals";
+  import { hexes, linear, wear } from "$lib/artPalette";
+  import Wire from "./Wire.svelte";
   import { OWN, direct, hearing, nestable, paintFaces, prepared } from "$lib/cinema";
   import { yours, type Thread } from "$lib/weave";
   import { spectrumFrame } from "$lib/audio";
@@ -117,6 +120,7 @@
     for(const n of next.nodes)if(additions[n.type]&&Object.keys(additions[n.type]).some(k=>!(k in n.values)))n.values=normalize(n.type,n.values);
     graph = next;
     made = compile(next, heading());
+    signals.keep(new Set(next.cables.filter((c) => c.how).map((c) => cableKey(c) + "/" + c.how)));
     awake = next.sections.map((_, i) => heard(next, i));
     for (const n of next.nodes) if (n.type === "macro") live.knob(n.id, n.values.value);
     live.follow(made).then(() => {
@@ -477,6 +481,9 @@
   }
 
   // --- cables ------------------------------------------------------------
+  /** What a cable needs to know beside its ends: the drum it left, or how it was set. */
+  type More = Partial<Cable>;
+  const drumOf = (port: string): More => (port.startsWith("out.") ? { rows: [port.slice(4)] } : {});
   type Pull = { node: string; port: string; back: boolean; x: number; y: number; fits: Cable[]; to?: Cable; lost?: Cable };
   let pull = $state.raw<Pull>();
   const spot = (id: string, port: string, from?: string) => {
@@ -486,7 +493,7 @@
     return { x: (n.x + s.x) * view.z + view.x, y: (n.y + s.y) * view.z + view.y, dx: s.dx, dy: s.dy };
   };
   const ports = (n: Node) => [...modules[n.type].inputs.map((i) => i.port), ...modules[n.type].params.filter((a) => a.mod).map((a) => a.key)];
-  function options(g: Patch, node: string, port: string, back: boolean): Cable[] {
+  function options(g: Patch, node: string, port: string, back: boolean, more: More = {}): Cable[] {
     // Inside a closed instrument only what it brings out can be reached.
     const plain = (id: string, k: string) => {
       const s = shell(g, id);
@@ -495,8 +502,10 @@
       return k === "out" ? o.outs.includes(id) : [...o.ins, ...o.knobs].some((a) => a.node === id && a.key === k);
     };
     return back
-      ? g.nodes.map((n) => ({ from: n.id, to: node, port })).filter((c) => c.from !== MIXER && plain(c.from, "out") && connected(g, c))
-      : g.nodes.flatMap((n) => ports(n).map((k) => ({ from: node, to: n.id, port: k }))).filter((c) => plain(c.to, c.port) && connected(g, c));
+      ? g.nodes
+          .flatMap((n): Cable[] => [{ from: n.id, to: node, port }, ...(n.type === "drums" && !n.fold && !shell(g, n.id) ? drumRows.map((r) => ({ from: n.id, to: node, port, rows: [r] })) : [])])
+          .filter((c) => c.from !== MIXER && plain(c.from, "out") && connected(g, c))
+      : g.nodes.flatMap((n) => ports(n).map((k): Cable => ({ ...more, ...drumOf(port), from: node, to: n.id, port: k }))).filter((c) => plain(c.to, c.port) && connected(g, c));
   }
   function plug(e: PointerEvent, n: Node, port: string, from?: string) {
     if (e.button) return;
@@ -506,10 +515,10 @@
     begin();
     const q = local(e);
     // A cable already here comes loose in your hand.
-    const lost = port === "out" ? undefined : graph.cables.findLast((c) => c.to === n.id && c.port === port && (!from || c.from === from));
+    const lost = port.startsWith("out") ? undefined : graph.cables.findLast((c) => c.to === n.id && c.port === port && (!from || c.from === from));
     let node = n.id,
       side = port,
-      back = port !== "out";
+      back = !port.startsWith("out");
     drag(
       e,
       (_dx, _dy, m) => {
@@ -522,13 +531,13 @@
             side = "out";
             back = false;
           }
-          pull = { node, port: side, back, x: q.x, y: q.y, fits: options(g, node, side, back), lost };
+          pull = { node, port: side, back, x: q.x, y: q.y, fits: options(g, node, side, back, lost && { rows: lost.rows, how: lost.how, depth: lost.depth, fall: lost.fall }), lost };
         }
         const a = local(m);
         let to: Cable | undefined,
           best = m.pointerType === "mouse" ? 30 : 46;
         for (const c of pull.fits) {
-          const s = back ? spot(c.from, "out") : spot(c.to, c.port),
+          const s = back ? spot(c.from, leaves(c)[0]) : spot(c.to, c.port),
             d = Math.hypot(s.x - a.x, s.y - a.y);
           if (d < best) [best, to] = [d, c];
         }
@@ -550,7 +559,12 @@
           if (!lost) suggest(node, side, back, q);
           return;
         }
-        if (held?.to) show(connected(graph, held.to) ?? graph);
+        if (held?.to) {
+          show(connected(graph, held.to) ?? graph);
+          // A sound that moves a picture can do it in many ways, so they are shown at once.
+          const c = graph.cables.find((k) => same(k, held.to!));
+          if (c && !held.lost && (c.how || kitted(c))) (picked = []), (wire = c), (detail = "");
+        }
         else if (held?.lost) show(graph);
         end();
         const box = { x: held!.x, y: held!.y };
@@ -568,7 +582,11 @@
     const f = (i: number) => u * u * u * q[i] + 3 * u * u * t * q[i + 2] + 3 * u * t * t * q[i + 4] + t * t * t * q[i + 6];
     return { x: f(0), y: f(1) };
   };
-  const shape = (c: Cable) => curve(spot(c.from, "out"), spot(c.to, c.port, c.from));
+  /** One line for each drum that a cable listens to. */
+  const strands = (c: Cable) => leaves(c).map((port) => curve(spot(c.from, port), spot(c.to, c.port, c.from)));
+  const shape = (c: Cable) => strands(c)[0];
+  /** The drums of a kit strike a picture here, all or some. */
+  const kitted = (c: Cable) => find(graph, c.from)?.type === "drums" && accepts(find(graph, c.to)!.type, c.port).includes("rhythm") && (find(graph, c.to)!.type === "screen" || !!painters[find(graph, c.to)!.type]);
   /** Cables inside a closed instrument are out of sight. */
   const plainCables = $derived(graph.cables.filter((c) => {
     const g = shell(graph, c.from);
@@ -577,8 +595,7 @@
   function nearCable(q: { x: number; y: number }) {
     let best = matchMedia("(pointer: coarse)").matches ? 16 : 8,
       hit: Cable | undefined;
-    for (const c of plainCables) {
-      const s = shape(c);
+    for (const c of plainCables) for (const s of strands(c)) {
       for (let i = 0; i <= 40; i++) {
         const a = along(s, i / 40),
           d = Math.hypot(a.x - q.x, a.y - q.y);
@@ -605,6 +622,10 @@
   /** The first way a new module can join on to a socket, if there is one. */
   function join(g: Patch, n: Node, node: string, port: string, back: boolean): Patch | undefined {
     if (back) return connected(g, { from: n.id, to: node, port });
+    const only = drumOf(port);
+    // These take one drum out of a kit, and this is the one.
+    if (only.rows && (n.type === "trigger" || n.type === "pick")) g = { ...g, nodes: g.nodes.map((k) => (k.id === n.id ? { ...k, values: { ...k.values, row: only.rows![0] } } : k)) };
+    else if (only.rows) return ports(n).map((k) => connected(g, { ...only, from: node, to: n.id, port: k })).find(Boolean);
     for (const k of ports(n)) {
       const next = connected(g, { from: node, to: n.id, port: k });
       if (next) return next;
@@ -945,7 +966,8 @@
     if (n?.type !== "listen") return live.level(id, cycle);
     const now = performance.now(),
       old = calm.get(id),
-      goal = Math.min(1, hearing(n.values.to) * n.values.reach);
+      only = inputs(graph, id, "sound")[0],
+      goal = Math.min(1, hearing(n.values.to, only && track(only.from)) * n.values.reach);
     if (!old || now - old.at > 500) return calm.set(id, { at: now, v: goal }), goal;
     // Asked many times in a frame, it answers the same.
     if (now - old.at < 4) return old.v;
@@ -961,11 +983,49 @@
   $effect(() => {
     if ((camera.on || camera.waiting) && !(p.patch && graph.nodes.some((n) => n.type === "vCamera"))) stopLooking();
   });
+  /** The channel of the mixer where a module is heard. */
+  const track = (id: string) => "track:" + (made.labels[outlet(graph, id) ?? ""] ?? "");
+  const signals = follower();
+  const cableKey = (c: Cable) => c.from + ">" + c.to + "." + c.port;
+  /** What a cable from something that sounds amounts to right now, 0 to 1. */
+  const sound = (c: Cable, cycle: number, index: number, round?: boolean) =>
+    signals.read(cableKey(c) + "/" + c.how, {
+      how: c.how!,
+      fall: c.fall ?? 0.3,
+      round,
+      now: performance.now(),
+      cycle,
+      height,
+      events: () => (awake[index]?.has(c.from) ? hits(c, cycle) : []),
+      loud: () => {
+        if (cycle <= 0 || !awake[index]?.has(c.from)) return 0;
+        return 1 + (20 * Math.log10(wave(null, "", track(c.from)) || 1e-6)) / 42;
+      },
+    });
+  /** The events that a cable into a picture carries. A whole kit would strike
+   *  all the time, so its kick speaks for it, unless some drums are chosen. */
+  function hits(c: Cable, cycle: number, whole = false): Ev[] {
+    if (c.rows?.length) return c.rows.flatMap((r) => live.around(c.from + "." + r, cycle).map((e) => ({ ...e, v: { s: r, velocity: Number(e.v?.velocity ?? 1) } })));
+    const list = live.around(c.from, cycle),
+      n = find(graph, c.from);
+    if (whole || n?.type !== "drums") return list;
+    const chosen = String(n.values.sample0 || ""),
+      kick = chosen === "syn:tom" ? "sine" : chosen.startsWith("syn:") ? "" : chosen;
+    return list.filter((e) => (kick ? e.v?.s === kick : e.v?.s === "sbd" || e.v?.s === "bd"));
+  }
   /** A value as it is this moment: moved by a cable, or by the section. */
   function current(n: Node, a: Param, cycle: number, song: number) {
     const c = inputs(graph, n.id, a.key)[0],
-      level = c && !find(graph, c.from)?.off ? moving(c.from, cycle) : undefined,
+      level = c && !c.how && !find(graph, c.from)?.off ? moving(c.from, cycle) : undefined,
       u = level === undefined ? undefined : level * (c.depth ?? 1);
+    if (c?.how) {
+      // A sound moves it from where its knob stands, up or down.
+      const at = placeIn(graph.sections, song).index,
+        rest = turnable(a) ? turned(graph, n, a, song) : n.values[a.key];
+      if (find(graph, c.from)?.off) return rest;
+      const to = place(a, rest) + sound(c, cycle, at, a.round) * (c.depth ?? 0);
+      return placed(a, a.round ? to - Math.floor(to) : to);
+    }
     if (u === undefined) return a.mod && !a.options && !c ? turned(graph, n, a, song) : n.values[a.key];
     const low = a.min ?? (a.options![0] as number),
       high = a.max ?? (a.options!.at(-1) as number);
@@ -980,12 +1040,8 @@
     if (cycle > struck && cycle - struck < 0.5)
       for (const c of inputs(graph, id, port)) {
         if (!awake[index]?.has(c.from)) continue;
-        // A whole drum kit would strike all the time, so its kick speaks for it.
-        const kit = port === "hit" && find(graph, c.from)?.type === "drums",
-          chosen = String((kit && find(graph, c.from)!.values.sample0) || ""),
-          kick = chosen === "syn:tom" ? "sine" : chosen.startsWith("syn:") ? "" : chosen;
-        for (const e of live.around(c.from, cycle))
-          if (e.s > struck && e.s <= cycle && (!kit || (kick ? e.v?.s === kick : e.v?.s === "sbd" || e.v?.s === "bd"))) hard = Math.max(hard, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1)));
+        for (const e of hits(c, cycle, port !== "hit"))
+          if (e.s > struck && e.s <= cycle) hard = Math.max(hard, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1)));
       }
     return hard;
   }
@@ -1025,6 +1081,16 @@
     // What is not seen need not be painted either.
     t.from = Object.fromEntries(Object.entries(t.from).filter(([port]) => [s.now, mixed < 1 ? s.was : s.now].includes(sockets.indexOf(port))));
   }
+  /** Colours of its own, worked out once for as long as they stay the same. */
+  const mixed = new Map<string, number[][]>();
+  function inksOf(text: string) {
+    let list = mixed.get(text);
+    if (!list) {
+      if (mixed.size > 200) mixed.clear();
+      mixed.set(text, (list = hexes(text).map(linear)));
+    }
+    return list.length ? list : undefined;
+  }
   /** Everything the picture modules need to know at this moment. */
   function weave(stopped: boolean, cycle: number, song: number, index: number) {
     const list = p.patch && !detached ? graph.nodes.filter((n) => painters[n.type]) : [];
@@ -1037,9 +1103,12 @@
       for (const c of inputs(graph, n.id)) if (m.inputs.some((i) => i.port === c.port && i.kinds.includes("image"))) t.from[c.port] = c.from;
       for (const a of m.params) t.values[a.key] = a.options ? a.options.indexOf(n.values[a.key]) : Number(current(n, a, cycle, song));
       if (inputs(graph, n.id, "hit").length) t.strike = stopped ? 0 : Math.max(old?.strike ?? 0, blow(n.id, "hit", cycle, index));
+      if (n.values.ink) t.inks = inksOf(n.values.ink);
+      const only = inputs(graph, n.id, "sound")[0];
+      if (only) t.sound = track(only.from);
       if (n.type === "vNotes") {
         const stay = t.values.stay * 1.8 + 0.2;
-        t.notes = (stopped ? [] : inputs(graph, n.id, "notes").filter((c) => awake[index]?.has(c.from)).flatMap((c) => live.around(c.from, cycle)))
+        t.notes = (stopped ? [] : inputs(graph, n.id, "notes").filter((c) => awake[index]?.has(c.from)).flatMap((c) => hits(c, cycle, true)))
           .filter((e) => e.s <= cycle && (cycle - e.s) / cps < stay)
           .sort((a, b) => b.s - a.s)
           .slice(0, 24)
@@ -1069,12 +1138,14 @@
     if (!n || n.off) {
       struck = cycle;
       if (steering) Object.assign(direct, { led: false, strike: 0, hue: 0, near: 1, speed: 1, force: 1, glow: 1, pulse: 1 });
+      wear();
       steering = false;
       look = "";
       return;
     }
     steering = true;
     for (const a of modules.screen.params) (direct as any)[a.key] = current(n, a, cycle, song);
+    wear(n.values.ink, n.values.paper);
     direct.led = inputs(graph, n.id, "flash").length > 0;
     if (!stopped) direct.strike = Math.max(direct.strike, blow(n.id, "flash", cycle, index));
     const next = (graph.sections.length > 1 && n.looks?.[index]) || (painted(graph) ? OWN : n.values.scene);
@@ -1207,12 +1278,14 @@
       width = Math.max(0.7, Math.min(1.6, view.z * 1.7));
     curves.clear();
     for (const k of plainCables) {
-      const q = shape(k),
-        kind = kindOf(graph, k.from),
+      const lines = strands(k),
+        kind = k.rows?.length ? "rhythm" : kindOf(graph, k.from),
+        picks = kitted(k) && k.port !== "notes",
         color = solid(kind),
         on = !stopped && sounding.has(k.from) && (k.to === MIXER || sounding.has(k.to)) && !find(graph, k.from)!.off;
       const level = kind === "mod" && on ? (moving(k.from, cycle) ?? 0) : 0,
         selected = wire && same(wire, k);
+      for (const [strand, q] of lines.entries()) {
       c.beginPath();
       c.moveTo(q[0], q[1]);
       c.bezierCurveTo(q[2], q[3], q[4], q[5], q[6], q[7]);
@@ -1245,7 +1318,7 @@
         continue;
       }
       let drawn = 0;
-      for (const e of around(k.from)) {
+      for (const e of k.rows ? live.around(k.from + "." + k.rows[strand], cycle) : picks ? hits(k, cycle) : around(k.from)) {
         const t = 1 - (e.s - cycle) / travel;
         if (t <= 0 || t > 1.5 || ++drawn > 40) continue;
         const r = 2.6 * Math.max(0.7, view.z);
@@ -1273,12 +1346,13 @@
           c.stroke();
         }
       }
+      }
     }
     c.globalAlpha = 1;
     const o = surface(over, room.w, room.h, devicePixelRatio);
     if (pull) {
-      const a = pull.back ? spot(pull.node, pull.port) : spot(pull.node, "out"),
-        end = pull.to ? (pull.back ? spot(pull.to.from, "out") : spot(pull.to.to, pull.to.port)) : { x: pull.x, y: pull.y, dx: 0, dy: 0 },
+      const a = spot(pull.node, pull.port),
+        end = pull.to ? (pull.back ? spot(pull.to.from, leaves(pull.to)[0]) : spot(pull.to.to, pull.to.port)) : { x: pull.x, y: pull.y, dx: 0, dy: 0 },
         q = curve(a, end);
       o.beginPath();
       o.moveTo(q[0], q[1]);
@@ -1463,6 +1537,14 @@
   });
   const part = (i: number): Part => ({ name: graph.sections[i].name, length: graph.sections[i].length, start: graph.sections.slice(0, i).reduce((n, s) => n + s.length, 0) }) as Part;
   let tray = $state({ w: 300, h: 32 });
+  /** Next to the module that a cable moves, so that it can be watched meanwhile. */
+  function besideOf(c: Cable) {
+    const k = seenPieces.find((a) => a.ids.includes(c.to))!,
+      left = k.x * view.z + view.x,
+      right = left + k.w * view.z,
+      x = left >= 324 ? left - 316 : right <= room.w - 324 ? right + 16 : room.w - left > right ? room.w - 312 : 12;
+    return { x: Math.max(12, Math.min(room.w - 312, x)), y: Math.max(12, Math.min(room.h - 262, k.y * view.z + view.y)) };
+  }
   const bar = $derived.by(() => {
     if (pressing) return;
     // Tools for the selection sit right above it.
@@ -1483,7 +1565,7 @@
     return { x, y: below < room.h - 8 ? below : tray.h + 8 };
   });
   const lights = (n: Node, port: string, back: boolean) =>
-    pull ? (pull.fits.some((c) => (back ? c.from === n.id && port === "out" : c.to === n.id && c.port === port) && pull!.back === back) ? "fits" : "dull") : "";
+    pull ? (pull.fits.some((c) => (back ? c.from === n.id && port === leaves(c)[0] : c.to === n.id && c.port === port) && pull!.back === back) ? "fits" : "dull") : "";
 </script>
 
 {#if !p.patch}
@@ -1696,7 +1778,7 @@
                       <Readout
                         param={a}
                         value={n.values[a.key]}
-                        moved={!!a.mod && inputs(graph, n.id, a.key).length > 0}
+                        moved={!!a.mod && inputs(graph, n.id, a.key).some((c) => !c.how)}
                         turned={!!turnsOf(graph, n, a.key)}
                         pinned={!!n.pins?.includes(a.key)}
                         {begin}
@@ -1717,10 +1799,10 @@
                     class={["socket", lights(n, port, false), { full: !!from || (n.id !== MIXER && inputs(graph, n.id, port).length > 0) }]}
                     data-port={port}
                     aria-label={(m.inputs.find((i) => i.port === port)?.label ?? m.params.find((a) => a.key === port)?.label) + " into " + title(n)}
-                    title={kinds.length > 1 ? "in" : (m.inputs.find((i) => i.port === port)?.label ?? "move " + m.params.find((a) => a.key === port)?.label)}
+                    title={kinds.length > 1 && m.inputs.some((i) => i.port === port) ? "in" : (m.inputs.find((i) => i.port === port)?.label ?? "move " + m.params.find((a) => a.key === port)?.label)}
                     style:left={q.x + "px"}
                     style:top={q.y + "px"}
-                    style:--plug={kinds.length > 1 ? (hues[kind] ?? "#8d8f9f") : hues[kinds[0]]}
+                    style:--plug={!m.inputs.some((i) => i.port === port) ? hues.mod : kinds.length > 1 ? (hues[kind] ?? "#8d8f9f") : hues[kinds[0]]}
                     onpointerdown={(e) => plug(e, n, port, from)}
                     onkeydown={(e) => e.key === "Enter" && suggest(n.id, port, true, spot(n.id, port))}
                   ></button>
@@ -1739,6 +1821,22 @@
                   onpointerdown={(e) => plug(e, n, "out")}
                   onkeydown={(e) => e.key === "Enter" && suggest(n.id, "out", false, spot(n.id, "out"))}
                 ></button>
+                {#if n.type === "drums" && !n.fold}
+                  {#each drumRows as row}
+                    {const r = $derived(socket(graph, n, "out." + row))}
+                    <button
+                      class={["socket", "out", lights(n, "out." + row, true), { full: graph.cables.some((c) => c.from === n.id && c.rows?.includes(row)) }]}
+                      data-port={"out." + row}
+                      aria-label={row[0].toUpperCase() + row.slice(1) + " out of " + title(n)}
+                      title={row + " · drag it to a picture"}
+                      style:left={r.x + "px"}
+                      style:top={r.y + "px"}
+                      style:--plug={hues.rhythm}
+                      onpointerdown={(e) => plug(e, n, "out." + row)}
+                      onkeydown={(e) => e.key === "Enter" && suggest(n.id, "out." + row, false, spot(n.id, "out." + row))}
+                    ></button>
+                  {/each}
+                {/if}
               {/if}
             </div>
           {/each}
@@ -1790,7 +1888,7 @@
                   <Readout
                     param={{ ...knob(graph, a)!, label: caption(o.knobs, a) }}
                     value={n.values[a.key]}
-                    moved={n.type !== "macro" && inputs(graph, a.node, a.key).length > 0}
+                    moved={n.type !== "macro" && inputs(graph, a.node, a.key).some((c) => !c.how)}
                     turned={n.type !== "macro" && !!turnsOf(graph, n, a.key)}
                     pinned={!!n.pins?.includes(a.key)}
                     {begin}
@@ -1858,6 +1956,14 @@
             </div>
           </div>
         {/if}
+        {#if wire && bar && !pull}
+          {const c = $derived(graph.cables.find((k) => wire && same(k, wire)))}
+          {#if c && (c.how || kitted(c) || kindOf(graph, c.from) === "mod")}
+            <div class="sheet cable" style:left={besideOf(c).x + "px"} style:top={besideOf(c).y + "px"}>
+              <Wire {graph} {c} {begin} {end} set={(change) => (before ? show : edit)({ ...graph, cables: graph.cables.map((k) => (same(k, c) ? { ...k, ...change } : k)) })} close={() => (wire = undefined)} />
+            </div>
+          {/if}
+        {/if}
         {#if detail && find(graph, detail)}
           {const active = $derived(find(graph, detail)!)}
           {const key = $derived(arpContext(graph, active).key)}
@@ -1873,6 +1979,7 @@
                 {end}
                 change={(delta) => (before ? values(active.id, delta) : (begin(), values(active.id, delta), end()))}
                 depth={(c, x) => (before ? show : edit)({ ...graph, cables: graph.cables.map((k) => (same(k, c) ? { ...k, depth: x } : k)) })}
+                accent={artAccent}
                 close={() => (detail = "")}
                 separate={(rows, how) => separate(active.id, rows, how)}
                 divide={(note) => apartFrom(active.id, note)}
@@ -2216,6 +2323,12 @@
   .detail:hover {
     background: var(--ink);
     color: var(--bg);
+  }
+  .sheet.cable {
+    width: 300px;
+  }
+  .drums .title {
+    padding-right: 22px;
   }
   .sheet.deep {
     width: 420px;

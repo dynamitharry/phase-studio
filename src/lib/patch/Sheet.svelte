@@ -29,7 +29,7 @@
     close: () => void;
   } = $props();
   const m = $derived(modules[node.type]);
-  const drawn = $derived(!!m.mutate && Object.keys(m.defaults).some((k) => k !== "scene" && k !== "sound" && !m.params.some((a) => a.key === k)));
+  const drawn = $derived(!!m.mutate && Object.keys(m.defaults).some((k) => k !== "scene" && k !== "sound" && k !== "ink" && k !== "paper" && !m.params.some((a) => a.key === k)));
   const pinned = (key: string) => !!node.pins?.includes(key);
   const pin = (key: string) => {
     begin();
@@ -140,7 +140,7 @@
       </div>
     {/if}
     {#each m.params as a (a.key)}
-      {const cabled = $derived(inputs(graph, node.id, a.key).length > 0)}
+      {const cabled = $derived(inputs(graph, node.id, a.key).some((c) => !c.how))}
       <div class="line">
         <span class="label">
           {#if m.mutate}

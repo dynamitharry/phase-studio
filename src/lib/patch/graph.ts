@@ -2,6 +2,7 @@
 // can be saved, undone, shared and compiled without anything else running.
 import { normalize } from "./expansion";
 import { arpValues } from "./arp";
+import { hexes } from "../artPalette";
 import { drumRows, modules, type Kind, type Param } from "./modules";
 
 export type Key = { root: string; mode: string };
@@ -39,7 +40,23 @@ export type Group = {
   members: string[];
   knobs: Knob[];
 };
-export type Cable = { depth?: number; from: string; to: string; port: string };
+/** What a sound does to a value in a picture. */
+export type How = "strike" | "step" | "jump" | "pitch" | "loud";
+export type Cable = {
+  depth?: number;
+  from: string;
+  to: string;
+  port: string;
+  /** The drums of a kit that this cable listens to. Without it, all of them. */
+  rows?: string[];
+  /** Set where a sound moves a value: how it does it, and for how many seconds. */
+  how?: How;
+  fall?: number;
+};
+export const hows: How[] = ["strike", "step", "jump", "pitch", "loud"];
+/** How far and for how long a new cable moves a value, before anyone has said. */
+export const REACH = 0.5,
+  FALL = 0.3;
 export type Section = { name: string; length: number };
 export type Channel = {
   level: number;
@@ -101,8 +118,36 @@ export function accepts(type: string, port: string): Kind[] {
   const m = modules[type];
   return (
     m.inputs.find((i) => i.port === port)?.kinds ??
-    (m.params.some((a) => a.key === port && a.mod) ? ["mod"] : [])
+    (m.params.some((a) => a.key === port && a.mod) ? (seen(type) ? ["mod", "rhythm", "sound", "notes"] : ["mod"]) : [])
   );
+}
+/** Pictures can be moved by anything that sounds, and not only by movement. */
+const seen = (type: string) => type === "screen" || modules[type].out === "image";
+const strikable = (type: string, port: string) => seen(type) && accepts(type, port).includes("rhythm");
+/** A cable with what belongs to it, and nothing that would mean nothing there. */
+function proper(p: Patch, c: Cable): Cable {
+  const to = find(p, c.to)!,
+    { rows, how, fall, depth, ...plain } = c,
+    out: Cable = { ...plain };
+  if (rows?.length && find(p, c.from)!.type === "drums" && strikable(to.type, c.port)) out.rows = drumRows.filter((r) => rows.includes(r));
+  const voiced = seen(to.type) && modules[to.type].params.some((a) => a.key === c.port) && kindOf(p, c.from) !== "mod";
+  if (voiced) {
+    out.how = how ?? "strike";
+    out.depth = Math.max(-1, Math.min(1, how && depth !== undefined ? depth : REACH));
+    out.fall = Math.max(0.05, Math.min(4, fall ?? FALL));
+  } else if (depth !== undefined) out.depth = Math.max(0, Math.min(1, how ? 1 : depth));
+  return out;
+}
+/** The sockets a cable leaves from: one for each drum it listens to. */
+export const leaves = (c: Cable) => (c.rows?.length ? c.rows.map((r) => "out." + r) : ["out"]);
+/** The module that brings a sound to the mixer, where it can be heard on its own. */
+export function outlet(p: Patch, id: string, seen: string[] = []): string | undefined {
+  if (p.cables.some((c) => c.from === id && c.to === MIXER)) return id;
+  for (const c of p.cables)
+    if (c.from === id && c.port !== "key" && !seen.includes(c.to)) {
+      const end = modules[find(p, c.to)!.type].out === "sound" || modules[find(p, c.to)!.type].out === "same" ? outlet(p, c.to, [...seen, id]) : undefined;
+      if (end) return end;
+    }
 }
 function reaches(p: Patch, from: string, to: string): boolean {
   return (
@@ -130,7 +175,11 @@ export function connected(p: Patch, cable: Cable): Patch | undefined {
   if (!to || !from || from.id === MIXER || reaches(p, cable.to, cable.from))
     return;
   if (!accepts(to.type, cable.port).length) return;
-  if (p.cables.some((c) => same(c, cable))) return;
+  const old = p.cables.find((c) => same(c, cable));
+  // One more drum joins the ones that are there. Anything else is there already.
+  if (old && !(cable.rows?.length && strikable(to.type, cable.port) && !cable.rows.every((r) => old.rows?.includes(r)))) return;
+  if (cable.rows?.length && !(from.type === "drums" && strikable(to.type, cable.port))) return;
+  if (old) return { ...p, cables: p.cables.map((c) => (c === old ? proper(p, { ...old, rows: [...(old.rows ?? []), ...cable.rows!] }) : c)) };
   const many = modules[to.type].inputs.find((i) => i.port === cable.port)?.many;
   const next = {
     ...p,
@@ -138,7 +187,7 @@ export function connected(p: Patch, cable: Cable): Patch | undefined {
       ...p.cables.filter(
         (c) => many || c.to !== cable.to || c.port !== cable.port,
       ),
-      cable,
+      proper(p, cable),
     ],
   };
   return sound(next) ? next : undefined;
@@ -300,7 +349,7 @@ export function outside(p: Patch, g: Group) {
 /** Where a module's socket comes out on the instrument it sits in. */
 export function through(p: Patch, g: Group, id: string, port: string) {
   const o = outside(p, g);
-  if (port === "out") {
+  if (port.startsWith("out")) {
     const i = Math.max(0, o.outs.indexOf(id));
     return modules[find(p, id)!.type].out === "mod"
       ? { x: (o.w * (i + 1)) / (o.outs.length + 1), y: 0, dx: 0, dy: -1 }
@@ -409,7 +458,12 @@ export function size(p: Patch, n: Node) {
 export function socket(p: Patch, n: Node, port: string, from?: string) {
   const { w, h } = size(p, n),
     m = modules[n.type];
-  if (port === "out")
+  // Every drum has a socket beside its row, and the whole kit has one above them.
+  if (n.type === "drums" && port.startsWith("out") && !n.fold && !n.box) {
+    const i = drumRows.indexOf(port.slice(4));
+    return { x: w, y: i < 0 ? HEAD / 2 : HEAD + 7 + ((m.h - 14) * (i + 0.5)) / 5, dx: 1, dy: 0 };
+  }
+  if (port.startsWith("out"))
     return m.out === "mod"
       ? { x: w / 2, y: 0, dx: 0, dy: -1 }
       : { x: w, y: n.fold ? HEAD / 2 : HEAD + 24, dx: 1, dy: 0 };
@@ -599,7 +653,9 @@ export function cleaned(raw: any): Patch | undefined {
   if (!find(p, MIXER)) p.nodes.push(blank().nodes[0]);
   let next = p;
   for (const c of Array.isArray(raw.cables) ? raw.cables : [])
-    next = connected(next, { from: String(c?.from), to: String(c?.to), port: String(c?.port), depth: Math.max(0, Math.min(1,number(c?.depth,1))) }) ?? next;
+    next = connected(next, { from: String(c?.from), to: String(c?.to), port: String(c?.port), depth: Math.max(-1, Math.min(1,number(c?.depth,1))),
+      ...(Array.isArray(c?.rows) && c.rows.some((r: any) => drumRows.includes(r)) ? { rows: drumRows.filter((r) => c.rows.includes(r)) } : {}),
+      ...(hows.includes(c?.how) ? { how: c.how, fall: number(c?.fall, FALL) } : {}) }) ?? next;
   const sections = (Array.isArray(raw.sections) ? raw.sections : [])
     .slice(0, 16)
     .map((s: any) => ({
@@ -673,6 +729,10 @@ function restored(type: string, raw: any): Values {
     if (a?.options && !a.options.includes(v)) continue;
     if (typeof v === "number" && !Number.isFinite(v)) continue;
     if (Array.isArray(v) && !fits(base[key], v)) continue;
+    if (key === "ink" || key === "paper") {
+      base[key] = hexes(v).slice(0, key === "paper" ? 1 : undefined).join(" ");
+      continue;
+    }
     if (typeof v === "string" && v.length > 80 && key === "text") {
       base[key] = v.slice(0, 80);
       continue;

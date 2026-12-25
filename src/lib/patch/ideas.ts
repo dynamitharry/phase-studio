@@ -1,6 +1,6 @@
 import { build } from "./examples";
 import { drumRows, modules } from "./modules";
-import { MIXER, accepts, apart, channel, find, painted, pictured, clone, connected, copy, inputs, uid, modes, roots, size, tidy, type Node, type Patch, type Values } from "./graph";
+import { MIXER, accepts, apart, channel, find, painted, pictured, clone, connected, copy, inputs, uid, modes, roots, size, tidy, type Cable, type Node, type Patch, type Values } from "./graph";
 
 type Nodes = Parameters<typeof build>[1];
 /** A few modules that already sound like something, and end in the mixer. */
@@ -138,8 +138,28 @@ export const parts: Part[] = [
 
 /** Pictures that already move. They end in Picture, and look for something in
  *  the patch to follow: `beat` strikes them, and `tune` is painted note by note. */
-export type Sight = Part & { beat?: string[]; tune?: string[]; /** Needs a stronger machine, so it is only shown when asked for. */ heavy?: boolean };
+/** One drum into one socket of a picture, as a cable is written in the examples. */
+type Struck = [drum: string, node: string, port: string, more?: Partial<Cable>];
+export type Sight = Part & { drums?: Struck[]; beat?: string[]; tune?: string[]; /** Needs a stronger machine, so it is only shown when asked for. */ heavy?: boolean };
 export const sights: Sight[] = [
+  {
+    name: "Drum faces",
+    blurb: "The kick, the snare and the hat each strike a shape of their own",
+    nodes: {
+      ticks: ["vLines", { form: "rings", count: 9, width: 0.12, speed: 0.3, tone: 0.66 }, "Hat rings"],
+      deep: ["vShape", { form: "circle", size: 0.5, line: 0.35, soft: 0.05, speed: 0, tone: 0, pulse: 2 }, "Kick circle"],
+      crack: ["vShape", { form: "star", sides: 9, size: 0.3, line: 0, soft: 0.05, speed: 0.4, tone: 0.33, pulse: 1.4 }, "Snare star"],
+      first: ["vBlend", { way: "add", amount: 0.8 }],
+      second: ["vBlend", { way: "over", amount: 1 }],
+    },
+    cables: ["ticks > first > second > screen.image", "deep > first.b", "crack > second.b"],
+    drums: [
+      ["kick", "deep", "hit"],
+      ["snare", "crack", "hit"],
+      ["snare", "crack", "tone", { how: "jump", depth: 1, fall: 0.05 }],
+      ["hat", "ticks", "hit"],
+    ],
+  },
   {
     name: "Tunnel",
     blurb: "A shape that falls into its own memory",
@@ -273,6 +293,13 @@ export function withSight(p: Patch, sight: Sight): { patch: Patch; ids: string[]
     const from = port === "hit" ? beatOf(p) : tuneOf(p);
     if (accepts(placed(name).type, port).length) join(from, placed(name).id, port);
   }
+  const kit = p.nodes.find((n) => n.type === "drums" && !n.off);
+  for (const [drum, name, port, more] of sight.drums ?? []) {
+    // Without that drum another one steps in, and without a kit whatever keeps the beat.
+    const row = kit && [drum, ...(drum === "kick" ? [] : drum === "snare" ? ["clap", "open", "hat"] : ["open", "clap"])].find((r) => kit.values.rows[drumRows.indexOf(r)].some(Boolean));
+    if (kit && row) next = connected(next, { from: kit.id, to: placed(name).id, port, rows: [row], ...more }) ?? next;
+    else if (port === "hit") join(beatOf(p), placed(name).id, port);
+  }
   return { patch: next, ids: copy.nodes.map((n) => n.id) };
 }
 /** The kick if there is one, or else the drums, or else any rhythm. */
@@ -370,9 +397,6 @@ export function striking(p: Patch, id: string, row: string): { patch: Patch; ids
     next = { ...next, nodes: [...next.nodes, n] };
     return n;
   };
-  const old = p.nodes.find((n) => n.type === "trigger" && n.values.row === row && !n.off && inputs(p, n.id, "in")[0]?.from === id);
-  const trigger = old ?? put("trigger", kit.x, { row });
-  if (!old) next = connected(next, { from: id, to: trigger.id, port: "in" }) ?? next;
   shown ??= put("screen", kit.x + 300);
   // What the whole kit struck before is now struck by this drum alone.
   const spots: [string, string][] = [[shown.id, "flash"]];
@@ -386,8 +410,8 @@ export function striking(p: Patch, id: string, row: string): { patch: Patch; ids
   };
   visit(shown.id);
   next = { ...next, cables: next.cables.filter((c) => !(c.from === id && spots.some(([k, port]) => k === c.to && port === c.port))) };
-  for (const [to, port] of spots) next = connected(next, { from: trigger.id, to, port }) ?? next;
-  return { patch: next, ids: [trigger.id, ...(pictured(p) ? [] : [shown.id])] };
+  for (const [to, port] of spots) next = connected(next, { from: id, to, port, rows: [row] }) ?? next;
+  return { patch: next, ids: pictured(p) ? [shown.id] : [id, shown.id] };
 }
 
 /** Put a part under everything else, already playing through the mixer. */

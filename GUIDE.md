@@ -102,7 +102,7 @@ Thirty-four displays are rendered as light through a shared WebGL 2 lens: Night 
 
 Each frequency band is measured against its own recent floor and ceiling, so quiet and loud mixes both use the full range. Bass onsets swell softly instead of flashing. Long passages steer slow changes such as how far Bloom opens. Motion follows the audio clock, freezes on pause and settles to rest in silence.
 
-The **Visual palette** selector beside Visualization lets you choose Neon, Dusk, Ice, Jade, Lava or Mono independently of the editor. Your choice persists locally across projects. Theme restores the original colors. Cinema uses the full palette, while simpler displays use its main accent. Terminal palettes keep the companion hues close to the accent. Scenes run at up to 60 frames per second outside the timeline's own pace and lower their internal resolution if the computer cannot keep up. Shaders compile in the background where the browser supports it. Without WebGL 2 and float render targets Phase uses the original Canvas drawings described below.
+The **Visual palette** selector beside Visualization lets you choose Neon, Dusk, Ice, Jade, Lava or Mono independently of the editor. Your choice persists locally across projects. Theme restores the original colors. The round swatch beside it opens **your own colours**: choose up to six, paste them as `#rrggbb`, let chance suggest some, and pick a background, light or dark. Changing a palette that came with Phase makes a copy, which you can name. Your palettes stay in this browser. The painted scenes use the first three colors, and your own pictures blend through all of them. The background works in every scene painted with light. Fluid and the simple displays keep theirs. Cinema uses the full palette, while simpler displays use its main accent. Terminal palettes keep the companion hues close to the accent. Scenes run at up to 60 frames per second outside the timeline's own pace and lower their internal resolution if the computer cannot keep up. Shaders compile in the background where the browser supports it. Without WebGL 2 and float render targets Phase uses the original Canvas drawings described below.
 
 ## Touch editing in projection mode
 
@@ -245,18 +245,27 @@ Picture modules are patched like instruments, but what runs through their cables
 * **Picture effects** change what comes in: **Kaleidoscope**, **Warp**, **Repeat**, **Move**, **Pixels** and **Colour**. **Blend** and **Mask** join two pictures. **Feedback** keeps the last image and draws the next one on top, which makes tunnels and trails.
 * **Scene** is one of the painted scenes, such as Galaxy or Aurora, to put through a Kaleidoscope or any other effect. All of them can be used except the few that are line drawings. The heavy ones cost as much here as they do on their own, so use one or two at a time.
 * **Cut** changes between up to four pictures: with the bars, on every strike, with the sections or by hand. **fade** makes the change soft.
-* **Listen**, under Movement, follows the bass, middle, treble, kick or volume of everything you hear. It moves pictures only, since the sound is written before it is heard.
+* **Listen**, under Movement, follows the bass, middle, treble, kick or volume of everything you hear, or of a single sound that you connect to it. It moves pictures only, since the sound is written before it is heard.
 * **Camera** starts when you press **Turn on the camera** in the module, and goes off when the module or the patch is closed. What it sees is only shown. It is never saved or sent, unless you film the picture yourself.
-* **hit** takes any drum, rhythm or instrument and strikes the module each time it plays. From a whole drum kit it follows the kick. With nothing connected it follows the bass drum it hears in the mix.
+* **hit** takes any drum, rhythm or instrument and strikes the module each time it plays. From a whole drum kit it follows the kick, until you choose other drums. With nothing connected it follows the bass drum it hears in the mix.
 * **notes** on the Notes module paints every note where its pitch belongs, low to the left and high to the right.
 * **pulse** decides how much a module grows when it is struck. At 0% it keeps its size and only the light answers. The Picture module has a **pulse** for the whole picture, and **Pulse** above the picture turns it off for every painted scene and every picture of your own. That choice is remembered in the browser.
 * Movement works as everywhere else: an LFO, a Macro or a journey through the sections can turn any value of a picture.
 * Drag on the picture in a module to change its two main values. Type words directly in **Text**. In **Image**, choose a file or drop it on the canvas, up to 25 MB. A film works too, up to 100 MB. It plays in a loop without its sound. Files stay in this browser and are not part of an exported project.
-* Colours come from the theme, so the picture follows when you change it. **Colour** can give it a palette of its own.
+* Colours come from the palette above the picture. **Edit** on a picture module gives it colours of its own, from one to six. **Edit** on the Picture module gives the whole song its colours and its background, and those follow the project when you export it.
+
+#### Let the music play the picture
+
+Open **Drum Faces** to see all of this at work, or add it to a patch of yours from **Ready to see**.
+
+* Every row in **Drums** has a socket of its own. Drag from the snare to one picture and from the kick to another, and each grows and lights up with its own drum. Drag one more drum to the same place and it joins the cable. The drums sound as before.
+* Any sound, rhythm or melody can also be connected to any **value** of a picture, along the lower edge of the module. The cable then decides what happens: **push** moves the value on every hit and lets it fall back, **step** moves it on in four steps, **jump** throws it somewhere new, **pitch** follows how high the notes are and **loudness** how loud the sound is in the mixer. A snare that makes the colour jump, or a bass that bends a shape by its notes, takes one cable.
+* Tap a cable to choose its drums, how far it moves the value, up or down, and how long it takes. It starts from where you have set the value.
+* **Spectrum** shows the whole mix, or only the sound you connect to **only this sound**. Loudness, Listen and Spectrum hear the channel in the mixer that the sound ends up in, so a muted channel is still.
 
 A scene chosen for a section on the Picture module goes before your own picture in that section. Pictures move while the music plays and never change the code or the sound. Your own pictures need WebGL 2.
 
-`pictures.ts` describes the modules, each with a few lines of GLSL. `weave.ts` draws them in order on the graphics card and `photos.svelte.ts` keeps the images. `clips.svelte.ts` keeps the films and opens the camera. `node pictures-test.mjs` checks them in a browser.
+`pictures.ts` describes the modules, each with a few lines of GLSL. `signals.ts` turns hits and notes into movement, `weave.ts` draws the modules in order on the graphics card and `photos.svelte.ts` keeps the images. `clips.svelte.ts` keeps the films and opens the camera. `node pictures-test.mjs` checks them in a browser.
 
 ### Film the picture
 

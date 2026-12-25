@@ -83,7 +83,7 @@ for (const e of examples) {
 const garden = withSight(examples.find((e) => e.name === "Undertow").make(), sights.find((s) => s.name === "Night garden")).patch;
 assert.ok(garden.cables.some((c) => c.port === "notes") && garden.cables.some((c) => c.port === "hit"), "a picture finds the tune and the kick");
 // Sound does not fit where a picture goes, and the other way round.
-const mixed = withSight(starter(), sights[0]).patch;
+const mixed = withSight(starter(), sights.find((s) => s.name === "Tunnel")).patch;
 const synth = mixed.nodes.find((n) => n.type === "synth"), shape = mixed.nodes.find((n) => n.type === "vShape"), memory = mixed.nodes.find((n) => n.type === "vFeedback");
 assert.ok(!connected(mixed, { from: synth.id, to: memory.id, port: "in" }) && !connected(mixed, { from: shape.id, to: MIXER, port: "in" }), "pictures and sound keep apart");
 console.log("ok pictures", sights.length);

@@ -1,4 +1,4 @@
-import { MIXER, blank, connected, copy, find, tidy, uid, type Node, type Patch, type Section, type Values } from "./graph";
+import { MIXER, blank, connected, copy, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { modules } from "./modules";
@@ -27,12 +27,15 @@ export function build(
       ...extra,
     });
   }
+  // "kit:snare > star.tone*jump" is one drum of a kit, and what it does to a value.
   // "a > b > mixer" follows the main sockets. "lfo > filter.cutoff" names one.
   for (const chain of cables) {
     const stops = chain.split(" > ");
     for (let i = 1; i < stops.length; i++) {
-      const [to, port = "in"] = stops[i].split(".");
-      const cable = { from: ids[stops[i - 1].split(".")[0]], to: ids[to], port };
+      const [to, way = "in"] = stops[i].split("."),
+        [port, how, depth, fall] = way.split("*"),
+        [from, row] = stops[i - 1].split(".")[0].split(":");
+      const cable: Cable = { from: ids[from], to: ids[to], port, ...(row ? { rows: [row] } : {}), ...(how ? { how: how as Cable["how"], depth: +(depth ?? 0.5), fall: +(fall ?? 0.3) } : {}) };
       const next = connected(p, cable);
       if (!next || !find(p, cable.from)) throw Error("Example cable does not fit: " + chain);
       p = next;
@@ -46,6 +49,52 @@ const o = 0;
 export type Example = { name: string; blurb: string; bpm: number; make: () => Patch };
 const off = (n: number) => Array(n).fill(0);
 export const examples: Example[] = [
+  {
+    name: "Drum Faces",
+    blurb: "Every drum has a picture of its own, in colours chosen by hand",
+    bpm: 112,
+    make: () =>
+      build(
+        ["D", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, 0.8, o, 1, o, o, 0.5, o, o, o, o],
+              [o, o, o, o, 1, o, o, o, o, o, o, o, 1, o, o, 0.4],
+              Array(16).fill(0),
+              [0.7, 0.3, 0.6, 0.3, 0.7, 0.3, 0.6, 0.3, 0.7, 0.3, 0.6, 0.3, 0.7, 0.3, 0.6, 0.3],
+              [o, o, o, o, o, o, o, o, o, o, 0.8, o, o, o, o, o],
+            ],
+          }],
+          line: ["steps", { length: 16, notes: [0, null, null, 0, null, 7, null, null, 3, null, 0, null, null, 4, null, 2] }],
+          bass: ["synth", { wave: "sawtooth", octave: 1, attack: 0.005, decay: 0.2, sustain: 0.3, release: 0.1, level: 0.6 }, "Bass"],
+          warm: ["filter", { cutoff: 600, bite: 7, snap: 1.4 }],
+          chords: ["chords", { chords: [0, 5, 3, 4, ...off(4)], count: 4, voices: 3, bars: 2 }],
+          keys: ["sampler", { sound: "fm piano", octave: 4, ring: 0.8, level: 0.5 }, "Keys"],
+          room: ["space", { size: 4, amount: 0.35 }],
+          deep: ["vShape", { form: "circle", size: 0.5, line: 0.35, soft: 0.05, speed: 0, tone: 0, pulse: 2, ink: "#ff3d2e" }, "Kick circle"],
+          crack: ["vShape", { form: "star", sides: 9, size: 0.3, line: 0, soft: 0.05, speed: 0.4, tone: 0, pulse: 1.4, ink: "#ffe14d #38f2c2 #ff7ad9 #6a5cff" }, "Snare star"],
+          ticks: ["vLines", { form: "rings", count: 9, width: 0.12, speed: 0.3, tone: 0, ink: "#2447ff #1aa7ff" }, "Hat rings"],
+          first: ["vBlend", { way: "add", amount: 0.8 }],
+          second: ["vBlend", { way: "over", amount: 1 }],
+          picture: ["screen", { ink: "#ff3d2e #ffe14d #2447ff", paper: "#140a24" }],
+        },
+        [
+          "drums > mixer",
+          "line > bass > warm > mixer",
+          "chords > keys > room > mixer",
+          "ticks > first > second > picture.image",
+          "deep > first.b",
+          "crack > second.b",
+          "drums:kick > deep.hit",
+          "drums:snare > crack.hit",
+          "drums:snare > crack.tone*jump*1*0.05",
+          "drums:hat > ticks.hit",
+          "drums:hat > ticks.width*strike*0.4*0.2",
+          "bass > deep.line*pitch*0.5*0.3",
+        ],
+      ),
+  },
   {
     name: "First Light",
     blurb: "Ambient. Slow chords, wandering chimes and one knob for the sky",

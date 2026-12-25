@@ -1253,7 +1253,7 @@ const painting = (type: string): Face => ({
       if (key === x && x === y && by === q.dx / q.w) continue;
       const u = a.log ? Math.log(v[key] / a.min!) / Math.log(a.max! / a.min!) : (v[key] - a.min!) / (a.max! - a.min!);
       // Colours go round. Everything else stops at its ends.
-      const to = key === "tone" || key === "shift" ? (((u + by) % 1) + 1) % 1 : clamp(u + by);
+      const to = a.round ? (((u + by) % 1) + 1) % 1 : clamp(u + by);
       const n = a.log ? a.min! * (a.max! / a.min!) ** to : a.min! + to * (a.max! - a.min!);
       next[key] = +(Math.round(n / a.step!) * a.step!).toFixed(3);
     }

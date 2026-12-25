@@ -323,6 +323,7 @@ export const additions: Record<string, Values> = {
     sample3: "",
     sample4: "",
   },
+  screen: { ink: "", paper: "" },
   chance: { action: 0, field: fill(16, 1), span: 1 },
   lfo: { phase: 0, points: contour() },
   drum: { sound: "" },

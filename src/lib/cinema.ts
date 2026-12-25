@@ -1,4 +1,4 @@
-import {art, linearColors} from "./artPalette";
+import { art, linearColors, paper as ground } from "./artPalette";
 // Light engine for the art scenes. Every scene paints linear HDR light into a
 // half-float buffer, then shares one lens: trails, bloom, film curve and grain.
 // The finished picture is copied to the ordinary 2D canvas, so the caller can
@@ -57,12 +57,12 @@ export const showing = (el: HTMLCanvasElement) => (canvasSeen = el);
 // ---------------------------------------------------------------- listening
 // Raw FFT levels sit in a narrow range. Track each band's own floor and
 // ceiling so that quiet and loud mixes both use the full expressive range.
-const spectrum = new Float32Array(BANDS),
-  ceiling = new Float32Array(BANDS).fill(0.3),
-  ground = new Float32Array(BANDS);
-let heard: Float32Array | undefined;
-let prior = new Float32Array(BANDS);
-const ear = {
+const listening = () => ({
+  spectrum: new Float32Array(BANDS),
+  ceiling: new Float32Array(BANDS).fill(0.3),
+  ground: new Float32Array(BANDS),
+  prior: new Float32Array(BANDS),
+  heard: undefined as Float32Array | undefined,
   bass: 0,
   mid: 0,
   air: 0,
@@ -72,8 +72,13 @@ const ear = {
   flow: 0,
   hit: 0,
   usual: 0.02,
-};
-function listen(frame: Float32Array, dt: number) {
+});
+type Ear = ReturnType<typeof listening>;
+/** The whole mix. */
+const ear = listening(),
+  { spectrum } = ear;
+function listen(e: Ear, frame: Float32Array, dt: number, led = false) {
+  const { spectrum, ceiling, ground, prior } = e;
   if (dt <= 0) return;
   const ease = (rate: number) => 1 - Math.exp(-dt * rate);
   const up = ease(20),
@@ -96,35 +101,49 @@ function listen(frame: Float32Array, dt: number) {
     else if (i < 152) mid += spectrum[i] / 96;
     else air += spectrum[i] / 72;
   }
-  ear.bass = bass;
-  ear.mid = mid;
-  ear.air = air;
-  ear.loud += (clamp(level * 2.6 * direct.force) - ear.loud) * ease(level > 0.02 ? 2.4 : 0.9);
-  ear.swell += (ear.loud * (0.5 + 0.5 * mid + 0.4 * bass) - ear.swell) * ease(0.3);
+  e.bass = bass;
+  e.mid = mid;
+  e.air = air;
+  e.loud += (clamp(level * 2.6 * direct.force) - e.loud) * ease(level > 0.02 ? 2.4 : 0.9);
+  e.swell += (e.loud * (0.5 + 0.5 * mid + 0.4 * bass) - e.swell) * ease(0.3);
   // Onsets are judged against the recent average, so busy passages stay calm.
-  if (frame !== heard) {
+  if (frame !== e.heard) {
     let flux = 0;
     for (let i = 0; i < 56; i++) flux += Math.max(0, frame[i] - prior[i]) / 56;
-    if (!direct.led && flux > ear.usual * 1.7 && flux > 0.012)
-      ear.hit = Math.max(ear.hit, clamp(0.45 + flux * 5));
-    ear.usual += (flux - ear.usual) * 0.08;
+    if (!led && flux > e.usual * 1.7 && flux > 0.012)
+      e.hit = Math.max(e.hit, clamp(0.45 + flux * 5));
+    e.usual += (flux - e.usual) * 0.08;
     prior.set(frame);
-    heard = frame;
+    e.heard = frame;
   }
-  if (direct.led) {
-    ear.hit = Math.max(ear.hit, direct.strike);
+  if (led) {
+    e.hit = Math.max(e.hit, direct.strike);
     direct.strike = 0;
   }
-  ear.hit *= Math.exp(-dt * 3.4);
-  ear.kick += (ear.hit - ear.kick) * ease(24);
+  e.hit *= Math.exp(-dt * 3.4);
+  e.kick += (e.hit - e.kick) * ease(24);
   // Silence brings the motion to rest instead of cutting it.
-  const awake = clamp(ear.loud * 5);
-  ear.flow += dt * direct.speed * awake * (0.42 + 0.5 * ear.loud + 0.35 * mid + 0.5 * ear.kick * heave());
+  const awake = clamp(e.loud * 5);
+  e.flow += dt * direct.speed * awake * (0.42 + 0.5 * e.loud + 0.35 * mid + 0.5 * e.kick * heave());
 }
 export const restless = () => ear.loud > 0.004;
-/** What is heard at this moment, 0 to 1. */
-export const hearing = (part: string) =>
-  clamp(part === "bass" ? ear.bass : part === "middle" ? ear.mid : part === "treble" ? ear.air : part === "kick" ? ear.kick : ear.loud);
+/** What is heard at this moment, 0 to 1: in the whole mix, or in one track. */
+export const hearing = (part: string, track?: string) => {
+  const e = track === undefined ? ear : side(track);
+  return clamp(part === "bass" ? e.bass : part === "middle" ? e.mid : part === "treble" ? e.air : part === "kick" ? e.kick : e.loud);
+};
+/** An ear for each track that a picture listens to on its own. */
+type Side = Ear & { asked: number; fresh?: boolean };
+const sides = new Map<string, Side>();
+function side(track: string): Side {
+  let e = sides.get(track);
+  if (!e) sides.set(track, (e = { ...listening(), asked: 0 }));
+  e.asked = performance.now();
+  return e;
+}
+/** The studio answers with the sound of one track, as bands from low to high. */
+export const tracksHeard = { ask: (_track: string): Float32Array | undefined => undefined };
+const silence = new Float32Array(BANDS);
 
 // ------------------------------------------------------------------- colour
 // Companion hues are found in OKLCH, keeping equal visual weight per theme.
@@ -161,6 +180,14 @@ function palette(accent: string, [second, third]: [number, number]) {
     rgb(0.56, chroma * 1.05, hue + third * turn),
   ];
 }
+
+/** The colours a picture has when it goes by one accent, for a start on making your own. */
+export const companions = (accent: string) =>
+  palette(accent, scenes[OWN].hues).map(
+    (c) => "#" + c.map((v) => Math.round(clamp(v) ** (1 / 2.2) * 255).toString(16).padStart(2, "0")).join(""),
+  );
+/** Scenes are painted with three. Fewer go round, and more are left to own pictures. */
+const trio = (c: number[][]) => [0, 1, 2].map((i) => c[i] ?? c[i - c.length] ?? c[0]);
 
 // ------------------------------------------------------------------ shaders
 const quad = `#version 300 es
@@ -210,7 +237,7 @@ void main(){ vec2 u=gl_FragCoord.xy/res,d=1./res;
    +2.*(texture(src,u+d).rgb+texture(src,u-d).rgb
    +texture(src,u+vec2(d.x,-d.y)).rgb+texture(src,u+vec2(-d.x,d.y)).rgb);
   o=vec4(c/12.*gain,1); }`;
-const lens = `${head}uniform sampler2D src,halo; uniform vec2 res; uniform float glow,expose,seed,hue,near;
+const lens = `${head}uniform sampler2D src,halo; uniform vec2 res; uniform float glow,expose,seed,hue,near; uniform vec3 paper;
 out vec4 o;
 float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){
@@ -225,6 +252,8 @@ void main(){
   float l=dot(c,vec3(.25,.6,.15)); c=mix(c,vec3(l),smoothstep(1.2,9.,l)*.55);
   c=max(c-.0015,0.);
   c=(c*(6.2*c+.5))/(c*(6.2*c+1.7)+.06);
+  // On a background of another colour, light lies as ink: as much of it as it is strong.
+  if(paper.r+paper.g+paper.b>0.){ float a=max(c.r,max(c.g,c.b)); c=mix(paper,c/max(a,1e-4),clamp(a*1.08,0.,1.)); }
   c+=(h(gl_FragCoord.xy+seed)+h(gl_FragCoord.yx+seed+71.)-1.)*(.011+.014*(1.-c));
   o=vec4(c,1); }`;
 const drift = `${head}${common}
@@ -360,7 +389,7 @@ function engine() {
   let sheet: WebGLTexture | undefined;
   const tools = { program, use, uniform, sampler };
   const solids = { cloth: loom(gl, tools), machine: forge(gl, tools), beast: scales(gl, tools) };
-  const patchwork = weaver(gl, { ...tools, target, free, paint, scene: aside }, canvas);
+  const patchwork = weaver(gl, { ...tools, target, free, paint, scene: aside, only: hearOnly }, canvas);
   const paper = document.createElement("canvas");
   const pen = paper.getContext("2d")!;
 
@@ -398,7 +427,7 @@ function engine() {
     num("kick", ear.kick);
     num("heave", heave());
     num("rows", rows + rowClock);
-    colors.forEach((c, i) => gl.uniform3fv(uniform("ABC"[i]), c));
+    trio(colors).forEach((c, i) => gl.uniform3fv(uniform("ABC"[i]), c));
     sampler("spec", spec, 0);
     sampler("history", past, 1);
     sampler("plate", sheet && scenes[name].rig?.sheet ? sheet : plate, 2);
@@ -428,18 +457,57 @@ function engine() {
       gl[`uniform${size}fv`](uniform(name), data);
   }
 
+  /** What one track sounds like now and a while ago, for pictures that follow only that. */
+  const sheets = new Map<string, { spec: WebGLTexture; past: WebGLTexture }>();
+  function hearOnly(track: string) {
+    const e = side(track);
+    let t = sheets.get(track);
+    if (!t) {
+      t = { spec: texture(gl.LINEAR), past: texture(gl.LINEAR, gl.REPEAT) };
+      for (const [tex, high] of [[t.spec, 1], [t.past, ROWS]] as const) {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16F, BANDS, high);
+      }
+      sheets.set(track, t);
+    }
+    num("bass", e.bass);
+    num("mid", e.mid);
+    num("air", e.air);
+    num("loud", e.loud);
+    num("kick", e.kick);
+    sampler("spec", t.spec, 0);
+    sampler("history", t.past, 1);
+    return e;
+  }
   /** Take in the sound of this moment, for whatever is painted next. */
   function hear(frame: Float32Array, dt: number) {
     seconds += dt * direct.speed;
     ticks++;
-    listen(frame, dt);
+    listen(ear, frame, dt, direct.led);
+    const now = performance.now();
+    for (const [track, e] of sides) {
+      if (now - e.asked > 4000) {
+        sides.delete(track);
+        const t = sheets.get(track);
+        if (t) gl.deleteTexture(t.spec), gl.deleteTexture(t.past), sheets.delete(track);
+      } else listen(e, tracksHeard.ask(track) ?? silence, dt);
+    }
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, spec);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, BANDS, 1, gl.RED, gl.FLOAT, spectrum);
+    for (const [track, t] of sheets) {
+      const e = sides.get(track)!;
+      gl.bindTexture(gl.TEXTURE_2D, t.spec);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, BANDS, 1, gl.RED, gl.FLOAT, e.spectrum);
+    }
     rowClock += dt * 18;
     while (rowClock >= 1) {
       rowClock--;
+      for (const [track, t] of sheets) {
+        gl.bindTexture(gl.TEXTURE_2D, t.past);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, (rows + 1) % ROWS, BANDS, 1, gl.RED, gl.FLOAT, sides.get(track)!.spectrum);
+      }
       rows = (rows + 1) % (ROWS * 1000);
       gl.bindTexture(gl.TEXTURE_2D, past);
       gl.texSubImage2D(
@@ -569,18 +637,20 @@ function engine() {
   }
   let ink = "";
   /** A scene beside the one on the screen, for a picture module to read. */
-  function aside(name: string, w: number, h: number, dt: number): WebGLTexture | undefined {
+  function aside(name: string, w: number, h: number, dt: number, inks?: number[][]): WebGLTexture | undefined {
     if (!nestable(name)) return;
     // The same scene is not painted twice in one moment.
-    if (mode === name && performance.now() - lastWall < 200) return main.trail[0]?.tex;
-    let view = others.get(name);
+    if (!inks && mode === name && performance.now() - lastWall < 200) return main.trail[0]?.tex;
+    // In colours of its own it is another picture.
+    const key = inks ? name + "/" + inks : name;
+    let view = others.get(key);
     if (view?.used === ticks) return view.trail[0].tex;
     if (!prepare(name)) return;
-    if (!view) others.set(name, (view = unseen()));
+    if (!view) others.set(key, (view = unseen()));
     view.used = ticks;
     const k = scenes[name].scale ?? 1;
     sized(view, Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)));
-    expose(name, view, view.trail[0].w, view.trail[0].h, dt, colorsOf(name, ink));
+    expose(name, view, view.trail[0].w, view.trail[0].h, dt, inks ?? colorsOf(name, ink));
     return view.trail[0].tex;
   }
   /** Scenes that nobody has read for a while give back their memory. */
@@ -603,7 +673,7 @@ function engine() {
       if (!patchwork.ready()) return;
       const colors = palette(accent, scenes[OWN].hues);
       ink = accent;
-      patchwork.weave(640, 360, dt * direct.speed, { ...ear, heave: heave() }, (w, h) => audioInputs(colors, w, h, OWN));
+      patchwork.weave(640, 360, dt * direct.speed, { ...ear, heave: heave() }, colors, (w, h) => audioInputs(colors, w, h, OWN));
       forgetOthers();
     }
     patchwork.faces();
@@ -710,7 +780,7 @@ function engine() {
     let own: WebGLTexture | undefined;
     if (name === OWN) {
       ink = accent;
-      own = patchwork.weave(tw, th, dt * direct.speed, { ...ear, heave: heave() }, (w, h) => audioInputs(colors, w, h));
+      own = patchwork.weave(tw, th, dt * direct.speed, { ...ear, heave: heave() }, colors, (w, h) => audioInputs(colors, w, h));
       if (!own) return;
       forgetOthers();
     }
@@ -743,6 +813,7 @@ function engine() {
     num("expose", (scene.expose ?? 1) * direct.glow ** 0.7);
     num("hue", direct.hue * Math.PI * 2);
     num("near", direct.near);
+    gl.uniform3fv(uniform("paper"), ground);
     num("seed", Math.floor(seconds * 24) % 97);
     paint(null);
     return canvas;

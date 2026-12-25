@@ -3,8 +3,8 @@ import { build } from "esbuild";
 import assert from "node:assert/strict";
 const result = await build({
   stdin: {
-    contents: `export * from "./src/lib/patch/lab/shader";export {kinds,offers,OUTPUT,PARAM} from "./src/lib/patch/lab/kinds";export {starts,cell,liquid} from "./src/lib/patch/lab/starts";
-export {textsOf,exportedGlsl,faults} from "./src/lib/patch/lab/host";export {cleaned,reshaped,clone,connected,starting,blank,find,held} from "./src/lib/patch/graph";export {moduleOf} from "./src/lib/patch/modules";
+    contents: `export * from "./src/lib/patch/lab/shader";export {kinds,offers,OUTPUT,PARAM} from "./src/lib/patch/lab/kinds";export {starts,cell,liquid,coral,metal} from "./src/lib/patch/lab/starts";
+export {parsed} from "./src/lib/patch/lab/custom";export {textsOf,exportedGlsl,faults,passesOf} from "./src/lib/patch/lab/host";export {cleaned,reshaped,clone,connected,starting,blank,find,held} from "./src/lib/patch/graph";export {moduleOf} from "./src/lib/patch/modules";
 export {examples} from "./src/lib/patch/examples";export {compile} from "./src/lib/patch/compile";`,
     resolveDir: process.cwd(),
   },
@@ -182,11 +182,71 @@ for (const e of L.examples) {
   if (s) assert.equal(L.compile(L.reshaped(p, s.id, L.liquid()), e.name).code, code, "another shader, the same music");
 }
 
+// A buffer is painted first, and only its last picture may go round.
+{
+  const lab = L.coral(),
+    w = L.written(lab);
+  assert.deepEqual(L.textsOf(lab).passes, [{ n: 1, times: 16, lines: 360 }]);
+  assert.match(w.text, /vec4 pass1\(vec2 p\)[\s\S]*vec4 image\(vec2 p\)/);
+  assert.match(L.exportedGlsl(lab), /pass_ == 1/);
+  assert.match(L.trouble(lab, { from: "dish", out: "out", to: "rule", port: "before" }), /circle/);
+  assert.equal(L.trouble(lab, { from: "dish", out: "old", to: "rule", port: "before" }), "");
+  // The text is the whole truth: as code it is painted in the same steps.
+  assert.deepEqual(L.textsOf({ ...lab, mode: "code", code: w.text }).passes, L.textsOf(lab).passes);
+  // A chain of blurs that is too much becomes possible with a buffer in between.
+  const chain = (between) => L.sketch("Blurs", [], { a: ["voronoi"], b: ["palette"], one: ["blur"], ...(between ? { rest: ["buffer"] } : {}), two: ["blur"] }, ["a > b.t", "b > one.in", ...(between ? ["one > rest.in", "rest > two.in"] : ["one > two.in"]), "two > output.in"]);
+  assert.match(L.written(chain(false)).wrong.text, /Put a Buffer in front/);
+  assert.equal(L.written(chain(true)).wrong, undefined);
+}
+
+// Bodies fit bodies, and need light to become a picture.
+{
+  const lab = L.metal();
+  assert.match(L.trouble(lab, { from: "heart", out: "out", to: "output", port: "in" }), /Render 3D/);
+  assert.match(L.trouble(lab, { from: "wobble", out: "out", to: "one", port: "a" }), /Only a body/);
+}
+
+// A node of one's own has its sockets from its text.
+{
+  const p = L.parsed("float half_(float x) { return x * .5; }\nvec2 bend(vec2 p, picture src, float much /* 2 to 6, starts at 3 */, vec4 ink) { return p + src(p).xy * half_(much); }");
+  assert.deepEqual(p.ins.map((i) => [i.key, i.type]), [["p", "vec"], ["src", "tex"], ["much", "num"], ["ink", "col"]]);
+  assert.deepEqual([p.ins[2].min, p.ins[2].max, p.ins[2].value, p.out], [2, 6, 3, "vec"]);
+  for (const [text, says] of [["", /Write a function/], ["mat2 a(float x) { return mat2(x); }", /must answer/], ["float a(int x) { return 1.0; }", /cannot be a socket/], ["float a() { return 1.0;", /missing/], ["#define X\nfloat a() { return 1.0; }", /#/]]) assert.match(L.parsed(text).wrong, says);
+  const one = (x) => `float own(float ${x}, float b) { return ${x} + b; }`;
+  let lab = L.sketch("Two", [], { a: ["glsl", { code: one("a") }], b: ["glsl", { code: one("a") }], sum: ["math"] }, ["a > sum.a", "b > sum.b", "sum > output.in"]);
+  const names = [...L.written(lab).text.matchAll(/float (own_\w+)\(/g)].map((m) => m[1]);
+  assert.equal(new Set(names).size, 2, "two nodes can use the same words");
+  // Sockets that are still there keep what they have. Half a word loses nothing.
+  lab = L.joined(set(lab, "b", { b: 0.25 }), { from: "a", out: "out", to: "b", port: "a" });
+  const typing = L.recoded(lab, "b", "float own(float a, float b) { return a +");
+  assert.equal(L.written(typing).wrong.node, "b");
+  assert.equal(typing.cables.length, lab.cables.length);
+  assert.equal(L.recoded(typing, "b", one("a")).nodes.find((n) => n.id === "b").values.b, 0.25);
+  assert.equal(L.recoded(lab, "b", one("z")).cables.length, lab.cables.length - 1);
+  assert.equal(L.cleanedLab(again(lab)).cables.length, lab.cables.length, "and it survives being saved");
+}
+
+// Knobs that people had before the new nodes came keep their names.
+for (const key of ["spin", "block", "many", "ring", "swell", "q", "body3"]) assert.ok(L.nameable(key), key);
+
+// Other values, but the same graph and always within what is allowed.
+{
+  const lab = L.metal();
+  for (let i = 0; i < 40; i++) {
+    const other = L.varied(lab, 1);
+    assert.deepEqual(other.cables, lab.cables);
+    assert.equal(L.written(L.cleanedLab(again(other))).text, L.written(other).text);
+    assert.equal(L.written(other).wrong, undefined);
+  }
+  assert.notDeepEqual(L.varied(lab).nodes, lab.nodes);
+}
+
 // Code from a file waits. A graph does not have to.
 {
   const p = inPatch();
   const file = (lab) => L.held(L.cleaned(again(L.reshaped(p, "s", lab))));
   assert.equal(L.find(file({ ...L.cell(), code: "// hi", mode: "code" }), "s").values.lab.guest, true);
   assert.equal(L.find(file(L.cell()), "s").values.lab.guest, undefined);
+  assert.equal(L.find(file(L.coral()), "s").values.lab.guest, true, "a graph with code of its own does");
 }
 console.log("PASS graphs, GLSL, knobs, files, copies and limits");

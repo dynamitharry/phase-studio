@@ -278,19 +278,35 @@ A scene chosen for a section on the Picture module goes before your own picture 
 
 #### Shader Lab: build a picture from nothing
 
-**Shader**, first among the Pictures in **Add**, is a module whose inside you make yourself. Double-click its picture, or press **Lab**, to open it. The music, the patch and everything you had selected stay as they were, and **← Patch** takes you back. **Living Cell** and **Molten Letters** are examples to take apart.
+**Shader**, first among the Pictures in **Add**, is a module whose inside you make yourself. Double-click its picture, or press **Lab**, to open it. The music, the patch and everything you had selected stay as they were, and **← Patch** takes you back. **Living Cell**, **Molten Letters**, **Coral Garden** and **Mercury** are examples to take apart.
 
 **The graph.** Every node shows what it makes, also when that is not yet a picture: coordinates are a coloured grid, distances are a map with rings, numbers go from black to white and below zero in blue.
 
 * Drag from a socket to another one. Those that fit light up, and the message under the cable says why one does not. Let go over nothing to choose among the nodes that fit. Press **A** or double-click the background to search all of them.
 * Drag inside a shape to move it and at its rim to size it. Drag in any other picture to turn its two main values. Drag the colours of a gradient, tap beside one for another colour, and pull one away to remove it. Drag a number, or tap it and type.
 * The eye on a node, or **S**, shows that step in the large view without changing anything.
-* Coordinates, numbers and colours turn into each other where it makes sense: a number becomes grey, a colour becomes its brightness, and a colour or a number that goes into a **picture** socket is worked out wherever the effect looks. Cables cannot go in circles. **Previous frame**, **Trails** and **Accumulate** remember the picture before this one instead.
+* Coordinates, numbers and colours turn into each other where it makes sense: a number becomes grey, a colour becomes its brightness, and a colour or a number that goes into a **picture** socket is worked out wherever the effect looks. Cables cannot go in circles, except out of **before** on a Buffer. **Previous frame**, **Trails** and **Accumulate** remember the picture before this one instead.
 * **Image** and **Camera** are nodes too. The camera starts only when you press its button.
+
+**The gallery.** **Gallery** shows shaders to begin from. The bookmark beside it keeps the one you are working on, with its knobs as they are now, for every project in this browser. **Vary** tries other values in the same graph. Press it until something surprises you, and undo to go back.
+
+**Buffers.** A **Buffer** paints what comes into it as a picture of its own first. Effects after it are cheap, so several blurs can follow each other. Its **before** socket is the same picture as it was the last time, and that cable may go back to where it came from: this is how things grow, flow and spread. **times** repeats it for every picture, and **medium** and **small** paint it 360 and 180 lines high, so that a simulation looks the same in the small picture and in fullscreen. **Clear** empties it. There is room for four.
+
+**Three dimensions.** Ball, Block, Ring and Gyroid are bodies. **Fuse bodies** melts two together, cuts one out of the other or keeps what they share, and others turn, twist, repeat and roughen them. **Render 3D** gives them light and a camera and makes a picture. Connect a picture to **skin** to wrap it around the body, or to **reflects** to see it mirrored.
+
+**Nodes of your own.** Add **GLSL** and write a function. Every argument becomes a socket: `float` a number, `vec2` coordinates, `vec4` a colour and `picture` a picture that you read with `src(p)`. A comment after a number sets its range:
+
+```glsl
+vec4 stripes(vec2 p, picture src, float count /* 1 to 40, starts at 12 */) {
+  return src(p) * step(0.5, fract(p.x * count));
+}
+```
+
+Cables stay on the sockets that keep their name. Mistakes are marked on their line, and the last version that worked keeps playing.
 
 **Knobs.** Press ◆ beside a number to bring it out to the module, where it is a value like any other: turn it, mutate it, or connect an LFO, a drum or a melody to it. Name, range, start and unit are under **⋯** to the right. The cable from Patch stays when you change the name. If you remove a knob that something is connected to, the Lab says what goes with it first. A shader has room for twelve.
 
-**GLSL.** The **GLSL** tab shows what the graph writes, as code that you can read. **Edit as GLSL** makes a copy that is yours. The graph is kept as it was, and **Play the graph** and **Play my GLSL** change between them at any time. **Start over from the graph** puts what you had written aside, and **Bring back the other** returns it. Choose **Write GLSL** under **Start from** to begin with code. Write one function:
+**GLSL.** The **GLSL** tab shows what the graph writes, as code that you can read. **Edit as GLSL** makes a copy that is yours. The graph is kept as it was, and **Play the graph** and **Play my GLSL** change between them at any time. **Start over from the graph** puts what you had written aside, and **Bring back the other** returns it. Choose **Write GLSL** in the **Gallery** to begin with code. Write one function:
 
 ```glsl
 vec4 image(vec2 p) {                       // 0 in the middle, the short side is -1 to 1
@@ -301,9 +317,13 @@ vec4 image(vec2 p) {                       // 0 in the middle, the short side is
 
 Everything you can use, with your own knobs first, is listed to the right and suggested as you type. A mistake is marked on its line and the last picture that worked keeps playing. A shader that is too heavy for the computer is stopped, and the Lab says so.
 
+A function called `pass1` is painted before the picture and read with `buffer1(p)`, and `before1(p)` is how it was the last time. A line such as `// pass1: 8 times, medium size` says how it is painted.
+
+Code from Shadertoy with a `mainImage` can be pasted as it is, if it is a single image without tabs for buffers or sound. `iChannel0` and `iChannel1` are the picture sockets, `iChannel2` is the spectrum and `iChannel3` the last picture. Shaders there belong to those who wrote them, so check the licence before you publish one.
+
 **.frag** saves the shader as one GLSL file with everything it needs and a list of what to feed it. The project file keeps the graph, the code and the knobs. Code that arrives in a project file from somewhere else does not run until you press **Run it**. The Strudel export has the music only, as before.
 
-In the source, `lab/kinds.ts` describes the nodes, `lab/shader.ts` turns a graph into GLSL, `lab/host.ts` holds what surrounds it, and `shaders.ts` compiles in the background. `node lab-test.mjs` checks the graph without a browser, and `node shader-test.mjs` checks the Lab in one.
+In the source, `lab/kinds.ts` describes the nodes, `lab/shader.ts` turns a graph into GLSL, `lab/custom.ts` reads the nodes people write, `lab/host.ts` holds what surrounds it, and `shaders.ts` compiles in the background. `node lab-test.mjs` checks the graph without a browser, and `node shader-test.mjs` checks the Lab in one.
 
 ### Film the picture
 

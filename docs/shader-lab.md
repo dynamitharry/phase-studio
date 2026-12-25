@@ -111,5 +111,14 @@ On an Apple M1 Max, headless, 1440 × 900, with the music playing:
 
 - No physical iPad or iPad simulator was available. The layout was checked in WebKit at 1180 × 820, and touch with synthetic pointers.
 - A shader that stalls the graphics card already on the smallest trial can still take every WebGL picture down with it. The browser may then refuse new ones until the page is reloaded.
-- There are no multi-pass programs, vertex or compute shaders, buffers of your own or groups of nodes. 3D is one ray-marched body in the **Solid** node.
+- There are no vertex or compute shaders, and no groups of nodes.
 - Export is GLSL for WebGL 2. There is no export to Shadertoy, TouchDesigner or other hosts.
+
+## The second round
+
+- **Buffer** gives a graph up to four passes with 16-bit floats, each up to 16 times a frame. They share one program and are chosen with `pass_`. Medium and small ones have a fixed height, so a simulation does not change with the size of the picture.
+- **GLSL nodes** read their sockets from the signature of the last function. Each node has line numbers of its own, so that a mistake can be shown where it is. Their names get a suffix in the program, so two nodes can use the same words. A project from a file with such nodes waits for **Run it**.
+- **Bodies** are a socket type of their own, a function of a place in space. **Render 3D** walks towards them in at most 64 steps.
+- **Gallery** keeps up to 40 shaders in the browser. They are not synchronised or shared.
+- **Shadertoy** code is wrapped, and names that are taken here are renamed around it. Several buffers, cube maps, sound and keyboard are not supported.
+- Coral Garden (16 passes a frame) and Mercury (3D) ran at 60 fps in Chrome and 59 to 60 in WebKit on the same computer, in Patch and in the Lab. No other device was measured.

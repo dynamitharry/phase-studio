@@ -2,17 +2,19 @@
   // Shader Lab: the inside of a Shader module. A graph on the left, or its
   // GLSL, and the picture it makes on the right, for as long as you work.
   import { onMount } from "svelte";
-  import { ArrowLeft, Braces, CopyPlus, Download, Eraser, Eye, Maximize, Maximize2, Plus, Redo2, Trash2, Undo2, WandSparkles, Workflow, X } from "lucide-svelte";
+  import { ArrowLeft, BookmarkPlus, Braces, CopyPlus, Dices, Download, Eraser, Eye, LayoutGrid, Maximize, Maximize2, Plus, Redo2, Trash2, Undo2, WandSparkles, Workflow, X } from "lucide-svelte";
   import { yours } from "$lib/weave";
   import { card, compiled, retry, verdictOf, type Verdict } from "$lib/shaders";
   import Code from "./Code.svelte";
   import Num from "./Num.svelte";
-  import { families, kindOf, offers, sorts, OUTPUT, PARAM, type In, type Offer, type Sort } from "./kinds";
+  import { families, kindFor, kindOf, offers, sorts, CUSTOM, OUTPUT, PARAM, type In, type Offer, type Sort } from "./kinds";
+  import Gallery from "./Gallery.svelte";
+  import { parsed } from "./custom";
+  import { keep, waits } from "./shelf";
   import { exportedGlsl, offered, textsOf } from "./host";
-  import { starts } from "./starts";
   import {
     FACE, MOST_NODES, MOST_PARAMS, OPT, ROW, TOP, WIDE, conversion, copies, exposed, firstCode, fresh, high, inSort, into, joined, mentions, node, outSort,
-    tidied, trouble, withParam, without, withoutParam, written, type Lab, type LabCable, type LabNode, type LabParam, type Stop,
+    tidied, trouble, withParam, without, withoutParam, written, recoded, varied, type Lab, type LabCable, type LabNode, type LabParam, type Stop,
   } from "./shader";
 
   let {
@@ -208,7 +210,7 @@
   }
   /** A drag on the picture of a node: a shape follows the finger, anything else turns two values. */
   function grab(e: PointerEvent, n: LabNode) {
-    const k = kindOf[n.type];
+    const k = kindFor(n)!;
     if (e.button || e.shiftKey || (!k.centre && !k.drag)) return carry(e, n);
     e.stopPropagation();
     stage!.focus({ preventScroll: true });
@@ -245,9 +247,9 @@
   }
 
   // --- cables ------------------------------------------------------------------
-  const rowsFrom = (n: LabNode) => high(n) - 6 - kindOf[n.type].ins.length * ROW;
-  const inAt = (n: LabNode, port: string) => ({ x: n.x, y: n.y + rowsFrom(n) + (kindOf[n.type].ins.findIndex((i) => i.key === port) + 0.5) * ROW });
-  const outAt = (n: LabNode, out: string) => ({ x: n.x + WIDE, y: n.y + TOP + 18 + kindOf[n.type].outs.findIndex((o) => o.key === out) * 24 });
+  const rowsFrom = (n: LabNode) => high(n) - 6 - kindFor(n)!.ins.length * ROW;
+  const inAt = (n: LabNode, port: string) => ({ x: n.x, y: n.y + rowsFrom(n) + (kindFor(n)!.ins.findIndex((i) => i.key === port) + 0.5) * ROW });
+  const outAt = (n: LabNode, out: string) => ({ x: n.x + WIDE, y: n.y + TOP + 18 + kindFor(n)!.outs.findIndex((o) => o.key === out) * 24 });
   const bow = (a: { x: number; y: number }, b: { x: number; y: number }) => {
     const k = Math.max(30, Math.min(150, Math.abs(b.x - a.x) * 0.5 + Math.abs(b.y - a.y) * 0.1));
     return `M${a.x},${a.y} C${a.x + k},${a.y} ${b.x - k},${b.y} ${b.x},${b.y}`;
@@ -277,7 +279,7 @@
         why = "";
       for (const k of lab.nodes) {
         if (k.id === from.node) continue;
-        for (const s of from.back ? kindOf[k.type].outs : kindOf[k.type].ins) {
+        for (const s of from.back ? kindFor(k)!.outs : kindFor(k)!.ins) {
           const q = from.back ? outAt(k, s.key) : inAt(k, s.key),
             d = Math.hypot(q.x - w.x, q.y - w.y);
           if (d >= best) continue;
@@ -291,7 +293,7 @@
         // Anywhere on a node will do: the first free socket that fits.
         const over = lab.nodes.findLast((k) => k.id !== from.node && w.x > k.x && w.x < k.x + WIDE && w.y > k.y && w.y < k.y + high(k));
         if (over) {
-          const all = (from.back ? kindOf[over.type].outs : kindOf[over.type].ins).map((s) => between(from, over.id, s.key));
+          const all = (from.back ? kindFor(over)!.outs : kindFor(over)!.ins).map((s) => between(from, over.id, s.key));
           to = all.filter((c) => !trouble(lab, c)).sort((a, b) => +!!into(lab, a.to, a.port).length - +!!into(lab, b.to, b.port).length || +(outSort(lab, a.from, a.out) !== inSort(lab, a.to, a.port)) - +(outSort(lab, b.from, b.out) !== inSort(lab, b.to, b.port)))[0];
           if (!to && all.length) why = trouble(lab, all[0]);
         }
@@ -325,7 +327,7 @@
   }
   /** How a new node of this type would join on, if it can. */
   function link(g: Lab, n: LabNode, from: NonNullable<Adding["from"]>): Lab | undefined {
-    const k = kindOf[n.type],
+    const k = kindFor(n)!,
       sort = from.back ? inSort(g, from.node, from.key) : outSort(g, from.node, from.key);
     const all = [...(from.back ? k.outs : k.ins)].sort((a, b) => +(b.type === sort) - +(a.type === sort));
     for (const s of all) {
@@ -373,6 +375,7 @@
     next = { ...next, nodes: [...next.nodes, n] };
     once((a.from && link(next, n, a.from)) ?? next);
     picked = [n.id];
+    if (n.type === CUSTOM) (coding = ""), reveal(n);
     stage?.focus({ preventScroll: true });
   }
 
@@ -407,7 +410,7 @@
     else if (key === "a" || key === "/") act(() => open());
     else if (key === "f") act(() => fit(picked));
     else if (key === "s" && picked.length === 1) act(() => (solo = solo === picked[0] ? "" : picked[0]));
-    else if (key === "escape") (adding = undefined), (picked = []), (cut = undefined), (solo = "");
+    else if (key === "escape") (adding = undefined), (picked = []), (cut = undefined), (solo = coding = "");
   }
 
   // --- parameters ----------------------------------------------------------------
@@ -452,19 +455,47 @@
     const good = lab.mode === "code" && verdictOf(textsOf(lab).paint).state === "fine" ? lab.code : lab.good;
     typed({ ...lab, code: text, good });
   }
-  function begins(name: string) {
-    const s = starts.find((k) => k.name === name);
-    if (!s) return;
-    const lost = Object.entries(driven).filter(([key]) => !s.make().params.some((a) => a.key === key)).map(([, by]) => by);
+  let gallery = $state(false);
+  function begins(name: string, next: Lab) {
+    const lost = Object.entries(driven).filter(([key]) => !next.params.some((a) => a.key === key)).map(([, by]) => by);
     if (lost.length && !confirm(`${name} has other knobs, so the cables from ${[...new Set(lost)].join(", ")} go. Undo brings them back.`)) return;
-    const next = s.make();
+    gallery = false;
     // Text by hand is kept beside the new graph.
     once({ ...next, ...(next.code === undefined && lab.code !== undefined ? { shelf: lab.code } : next.code !== undefined && lab.code !== undefined && lab.code !== firstCode ? { shelf: lab.code } : {}) });
     tab = next.mode;
-    solo = "";
+    solo = coding = "";
     picked = [];
     requestAnimationFrame(() => stage && fit());
   }
+  /** Put it in the gallery, with the picture it makes right now. */
+  function keepIt() {
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [320, 180];
+    const x = c.getContext("2d")!;
+    x.fillRect(0, 0, 320, 180);
+    if (large?.width) x.drawImage(large, 0, 0, 320, 180);
+    tell(keep({ ...lab, params: lab.params.map((a) => ({ ...a, value: values[a.key] ?? a.value })) }, c.toDataURL("image/jpeg", 0.7)) ?? `${lab.name} is in the gallery, for every project in this browser.`);
+  }
+  // --- nodes with code of their own ----------------------------------------------------
+  let coding = $state("");
+  const coded = $derived(tab === "graph" ? lab.nodes.find((n) => n.id === coding && n.type === CUSTOM) : undefined);
+  const nodeFaults = $derived.by(() => {
+    if (!coded) return [];
+    const p = parsed(coded.values.code);
+    if ("wrong" in p) return [{ line: p.line, text: p.wrong }];
+    const at = out.customs.indexOf(coded.id);
+    return lab.mode === "graph" ? verdict.faults.filter((f) => f.custom === at) : [];
+  });
+  /** Open the code of a node, and keep the node in sight above it. */
+  function reveal(n: LabNode) {
+    picked = [n.id];
+    coding = coding === n.id ? "" : n.id;
+    if (!coding) return;
+    const low = (n.y + high(n)) * view.z + view.y,
+      over = low - room.h * 0.54;
+    if (over > 0) view = { ...view, y: view.y - Math.min(over, n.y * view.z + view.y - 12) };
+  }
+  const writeNode = (id: string) => (text: string) => node(lab, id) && text !== node(lab, id)!.values.code && typed(recoded(lab, id, text));
   function save() {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([exportedGlsl(lab)], { type: "text/plain" }));
@@ -509,7 +540,7 @@
       yours.bench = { id, view: large, small: seen, stages: out.stages, solo: tab === "graph" && node(lab, solo) ? solo : undefined };
       if (now - last > 150) {
         last = now;
-        const v = lab.guest && lab.mode === "code" ? { state: "waiting" as const, faults: [] } : verdictOf(textsOf(lab).paint);
+        const v = waits(lab) ? { state: "waiting" as const, faults: [] } : verdictOf(textsOf(lab).paint);
         if (v !== verdict) verdict = v;
         made = compiled();
         gone = card.lost;
@@ -539,13 +570,14 @@
   const trouble_ = $derived(
     out.wrong && lab.mode === "graph" ? out.wrong.text
     : gone ? "The graphics card stopped every picture for a moment. They come back when you reload the page, or by themselves within a few minutes."
-    : lab.guest && lab.mode === "code" ? "This code came with a file, and has not been run."
+    : waits(lab) ? "This code came with a file, and has not been run."
     : verdict.state === "heavy" ? "This is too heavy for this computer, so it was stopped before it could freeze the picture."
-    : verdict.state === "wrong" ? (lab.mode === "code" ? "The last version that worked is still playing." : "The graphics card in this device cannot run this graph. " + (verdict.faults[0]?.text ?? ""))
+    : verdict.state === "wrong" ? (lab.mode === "code" ? "The last version that worked is still playing." : verdict.faults[0]?.custom !== undefined ? `Line ${verdict.faults[0].line} in ${kindFor(node(lab, out.customs[verdict.faults[0].custom]))?.title ?? "a GLSL node"} is wrong. The last version that worked is still playing.` : "The graphics card in this device cannot run this graph. " + (verdict.faults[0]?.text ?? ""))
     : missing ? `Nothing is connected to ${missing} in Patch, so a test picture stands in for it here.`
     : "",
   );
-  let written_ = $state<ReturnType<typeof Code>>();
+  let written_ = $state<ReturnType<typeof Code>>(),
+    nodeCode = $state<ReturnType<typeof Code>>();
   const ramp = (stops: Stop[]) => `linear-gradient(90deg, ${[...stops].sort((a, b) => a[0] - b[0]).map(([at, c]) => `${c} ${at * 100}%`).join(", ")})`;
   /** The strip of a gradient: drag a colour, tap it to change it, tap beside it for another one. */
   function stopAt(e: PointerEvent, n: LabNode) {
@@ -595,21 +627,23 @@
     <button title="Redo" disabled={!redoable} onclick={redo}><Redo2 /></button>
     <span class="grow"></span>
     {#if tab === "graph"}
+      <button title="Try other values. Press again for more, and undo to go back" onclick={() => once(varied(lab))}><Dices />Vary</button>
       <button title="Tidy up the graph" onclick={() => (once(tidied(lab)), requestAnimationFrame(() => fit()))}><WandSparkles /></button>
       <button title="See the whole graph" onclick={() => fit()}><Maximize /></button>
     {/if}
-    <select aria-label="Start from" value="" onchange={(e) => (begins(e.currentTarget.value), (e.currentTarget.value = ""))}>
-      <option value="" disabled>Start from…</option>
-      {#each starts as s}<option value={s.name} title={s.blurb}>{s.name}</option>{/each}
-    </select>
+    <button title="Ready-made shaders, and those you keep" aria-expanded={gallery} onclick={() => (gallery = !gallery)}><LayoutGrid />Gallery</button>
+    <button title="Keep this shader in the gallery" aria-label="Keep in the gallery" onclick={keepIt}><BookmarkPlus /></button>
     <button title="Save as a GLSL file" onclick={save}><Download />.frag</button>
   </header>
 
+  {#if gallery}<Gallery close={() => (gallery = false)} choose={begins} />{/if}
   <div class="body">
     <div class="work">
       {#if tab === "graph"}
         {#if lab.mode === "code"}
           <div class="banner"><p><b>Your GLSL is playing, not this graph.</b> Both are kept.</p><button onclick={playGraph}>Play the graph</button></div>
+        {:else if waits(lab)}
+          <div class="banner"><p><b>This graph has code that came with a file.</b> A heavy shader can make the browser stop for a while, so look at its GLSL nodes first.</p><button class="strong" onclick={() => once({ ...lab, guest: undefined })}>Run it</button></div>
         {/if}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div
@@ -648,7 +682,7 @@
               {/if}
             </svg>
             {#each lab.nodes as n (n.id)}
-              {const k = $derived(kindOf[n.type])}
+              {const k = $derived(kindFor(n)!)}
               {const hue = $derived(sorts[k.outs[0]?.type ?? "col"].hue)}
               {const p = $derived(n.type === PARAM ? lab.params.find((a) => a.key === n.values.param) : undefined)}
               <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -708,11 +742,14 @@
                 {:else if n.type === "camera"}
                   <div class="opt"><button class="cam" onpointerdown={(e) => e.stopPropagation()} onclick={turnCamera}>{camera}</button></div>
                 {/if}
+                {#if n.type === CUSTOM}
+                  <div class="opt"><button class="cam" aria-pressed={coding === n.id} onpointerdown={(e) => e.stopPropagation()} onclick={() => reveal(n)}>{coding === n.id ? "Close the code" : "Edit the code"}</button></div>
+                {/if}
                 {#each k.ins as i}
                   {const c = $derived(into(lab, n.id, i.key)[0])}
                   <div class={["row", { fed: !!c }]} style:--hue={sorts[i.type].hue}>
                     <span>{i.label}</span>
-                    {#if c}<em>{node(lab, c.from)?.type === PARAM ? (lab.params.find((a) => a.key === node(lab, c.from)!.values.param)?.label ?? "Parameter") : kindOf[node(lab, c.from)?.type ?? OUTPUT].title}</em>
+                    {#if c}<em>{node(lab, c.from)?.type === PARAM ? (lab.params.find((a) => a.key === node(lab, c.from)!.values.param)?.label ?? "Parameter") : (kindFor(node(lab, c.from)) ?? kindOf[OUTPUT]).title}</em>
                     {:else if i.type === "num"}
                       <Num label={k.title + " " + i.label} value={n.values[i.key]} min={i.min!} max={i.max!} step={i.step} {begin} {end} change={(v) => change(n, { [i.key]: v })} />
                       <button class="expose" title="Make this a knob on the module" aria-label={"Make " + i.label + " a knob"} onpointerdown={(e) => e.stopPropagation()} onclick={() => (lab.params.length < MOST_PARAMS ? once(exposed(lab, n.id, i.key)) : tell(`A module has room for ${MOST_PARAMS} knobs.`))}>◆</button>
@@ -775,6 +812,13 @@
             </div>
           {/if}
         </div>
+        {#if coded}
+          <section class="drawer" aria-label={"Code of " + kindFor(coded)!.title}>
+            <div class="top"><h3>{kindFor(coded)!.title}</h3><span>every argument of the last function is a socket</span><button title="Close" onclick={() => (coding = "")}><X /></button></div>
+            {#key coded.id}<Code bind:this={nodeCode} text={coded.values.code} params={lab.params} faults={nodeFaults} change={writeNode(coded.id)} blur={() => typed(undefined)} />{/key}
+            {#if nodeFaults.length}<div class="faults" role="alert">{#each nodeFaults.slice(0, 3) as f}<button onclick={() => nodeCode?.show(f.line)}><b>line {f.line}</b>{f.text}</button>{/each}</div>{/if}
+          </section>
+        {/if}
       {:else}
         <div class="banner">
           {#if lab.mode === "graph"}
@@ -807,9 +851,9 @@
       <div class="view">
         <canvas bind:this={large} aria-label="The picture this shader makes" onpointermove={(e) => point(e)} onpointerdown={(e) => point(e, 1)} onpointerup={(e) => point(e, 0)} onpointerleave={(e) => point(e, 0)}></canvas>
         <div class="over">
-          {#if solo && tab === "graph" && node(lab, solo)}<button onclick={() => (solo = "")}><X />{kindOf[node(lab, solo)!.type].title} only</button>{/if}
+          {#if solo && tab === "graph" && node(lab, solo)}<button onclick={() => (solo = "")}><X />{kindFor(node(lab, solo))!.title} only</button>{/if}
           <span class="grow"></span>
-          {#if (lab.mode === "code" ? mentions(lab.code, "previous") : out.loops)}<button title="Forget everything it remembers" onclick={() => yours.clear.add(id)}><Eraser />Clear</button>{/if}
+          {#if (lab.mode === "code" ? mentions(lab.code, "previous") : out.loops) || textsOf(lab).passes.length}<button title="Forget everything it remembers" onclick={() => yours.clear.add(id)}><Eraser />Clear</button>{/if}
           <button title={wide ? "Smaller picture" : "Larger picture"} aria-pressed={wide} onclick={() => (wide = !wide)}><Maximize2 /></button>
         </div>
         {#if trouble_}<div class="state" role="status"><p>{trouble_}</p>{#if verdict.state === "heavy"}<button onclick={() => retry(textsOf(lab).paint)}>Try again</button>{/if}</div>{/if}
@@ -843,6 +887,7 @@
           <details open={lab.mode === "code"}>
             <summary>What you can use</summary>
             <p>Write <code>vec4 image(vec2 p)</code>. The middle of the picture is 0 and the short side goes from -1 to 1. Answer with light, and in the last number how much it covers. Light above 1 glows.</p>
+            <p>Code from Shadertoy with a <code>mainImage</code> can be pasted as it is. iChannel0 and 1 are the picture sockets, 2 is the spectrum and 3 the last picture.</p>
             <dl>
               {#each lab.params as a}<dt class="own">{a.key}</dt><dd>float · your {a.label}, {a.min} to {a.max}</dd>{/each}
               {#each offered as o}<dt>{o.call ?? o.name}</dt><dd>{o.says}</dd>{/each}
@@ -870,7 +915,6 @@
   .switch button { position: relative; padding: 5px 12px; }
   .switch [aria-selected="true"] { color: var(--bg); background: var(--ink); }
   .switch i { width: 6px; height: 6px; border-radius: 50%; background: #ff5d8f; }
-  header select { padding: 5px 24px 5px 8px; font: 12px var(--ui); background-color: transparent; border: 1px solid var(--edge); width: 128px; }
   .body { flex: 1; min-height: 0; display: flex; }
   .work { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .plane { position: relative; flex: 1; min-height: 0; overflow: hidden; outline: none; touch-action: none; cursor: grab; background-image: radial-gradient(#ffffff17 1px, transparent 1.4px); }
@@ -919,6 +963,7 @@
   .socket::after { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--panel); box-shadow: 0 0 0 2px var(--hue); }
   .socket.vec::after { border-radius: 0; }
   .socket.tex::after { border-radius: 0; transform: rotate(45deg); }
+  .socket.body::after { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); width: 13px; height: 12px; background: var(--hue); box-shadow: none; }
   .socket.full::after, .socket:hover::after { background: var(--hue); }
   .socket:focus-visible::after { outline: 2px solid var(--ink); outline-offset: 4px; }
   .pulling .socket.dull { opacity: 0.2; }
@@ -938,6 +983,9 @@
   .list i { width: 7px; height: 7px; background: var(--hue); }
   .list small { margin-left: auto; color: inherit; opacity: 0.6; }
   .list p { padding: 12px; color: var(--sub); }
+  .drawer { height: 44%; min-height: 150px; flex-shrink: 0; display: flex; flex-direction: column; border-top: 2px solid var(--ink); background: var(--panel); }
+  .drawer .top { padding: 0 4px 0 14px; gap: 12px; border-bottom: 1px solid var(--line); }
+  .drawer .top span { flex: 1; color: var(--sub); }
   .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
   .banner p { flex: 1; min-width: 200px; color: var(--sub); line-height: 1.45; }
   .banner b { color: var(--ink); }

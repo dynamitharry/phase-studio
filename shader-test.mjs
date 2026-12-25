@@ -95,7 +95,15 @@ async function open(example, { shots, ...context } = {}) {
       await page.getByLabel("Search nodes").fill(name);
       await page.getByLabel("Search nodes").press("Enter");
     },
-    start: (name) => page.getByLabel("Start from").selectOption(name),
+    async start(name) {
+      const yes = (d) => d.accept();
+      // Some parts answer for themselves.
+      if (!page.listenerCount("dialog")) page.on("dialog", yes);
+      await page.getByRole("button", { name: "Gallery", exact: true }).click();
+      await page.locator(".shaders .card", { hasText: name }).first().click();
+      await page.locator(".shaders").waitFor({ state: "detached" });
+      page.off("dialog", yes);
+    },
   };
   return t;
 }
@@ -133,10 +141,10 @@ if (part("cell")) {
   assert.notEqual(await t.node("circle").getByRole("slider", { name: "centre across" }).getAttribute("aria-valuenow"), "0", "the shape followed the pointer");
   assert.ok(await t.page.getByTitle("Pause", { exact: true }).isVisible(), "and the music has not noticed");
   // One drag is one step to undo, and only what was done in here can be undone here.
-  await t.lab.getByTitle("Undo").click();
+  await t.lab.getByTitle("Undo", { exact: true }).click();
   assert.equal(await t.node("circle").getByRole("slider", { name: "centre across" }).getAttribute("aria-valuenow"), "0");
-  await t.lab.getByTitle("Undo").click();
-  assert.ok(await t.lab.getByTitle("Undo").isDisabled(), "undo stops at the door");
+  await t.lab.getByTitle("Undo", { exact: true }).click();
+  assert.ok(await t.lab.getByTitle("Undo", { exact: true }).isDisabled(), "undo stops at the door");
   await t.lab.getByTitle("Redo").click();
   // One step in the large view, and nothing is rewired by it.
   await t.node("noise").getByRole("button", { name: /large/ }).click();
@@ -400,6 +408,104 @@ if (part("touch")) {
   assert.equal(r.drift, r.zoom, "the last finger does not pan");
   assert.equal(r.still, r.zoom);
   assert.equal(r.after, r.place, "and nothing was dragged");
+  await t.page.context().close();
+}
+
+// What a buffer remembers grows, looks the same large and small, and can be forgotten.
+if (part("buffer")) {
+  const t = await open("Coral Garden");
+  await t.page.getByTitle("Play", { exact: true }).click();
+  await t.until(async () => (await t.face()).light > 4, "it grows in Patch");
+  await t.enter();
+  await t.until(async () => (await t.large()).light > 8, "it goes on growing in the Lab");
+  await t.until(async () => (await t.light(t.node("buffer").locator("canvas"))).light > 4, "the buffer shows what it holds");
+  const made = await t.made(),
+    grown = (await t.large()).light;
+  await t.page.getByTitle("Forget everything it remembers").click();
+  await t.page.waitForTimeout(250);
+  assert.ok((await t.large()).light < grown * 0.6, "it can begin again");
+  assert.equal(await t.made(), made, "and nothing was compiled");
+  await t.page.context().close();
+}
+
+// A node with code of its own: sockets follow the text, and mistakes have a line.
+if (part("node")) {
+  const t = await open("Molten Letters");
+  await t.enter();
+  await t.start("Empty graph");
+  await t.add("GLSL");
+  const own = t.node("glsl"),
+    drawer = t.lab.locator(".drawer");
+  await drawer.locator(".cm-content").waitFor();
+  assert.deepEqual(await own.locator("[data-in]").evaluateAll((l) => l.map((e) => e.dataset.in)), ["p", "count", "bend"]);
+  await t.write("vec4 mine(vec2 p, float red, vec4 other) {\n  return vec4(red, 0, 0, 1);\n}");
+  await t.until(async () => (await own.locator("[data-in]").count()) === 3 && (await own.locator("[data-in=other]").count()) === 1, "the sockets follow the text");
+  const from = await own.locator("[data-out]").boundingBox(),
+    to = await t.node("output").locator("[data-in]").boundingBox();
+  await t.page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await t.page.mouse.down();
+  await t.page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await t.page.mouse.up();
+  await t.until(async () => (await t.large()).light > 20, "it is painted");
+  const good = await t.large();
+  await t.write("vec4 mine(vec2 p, float red, vec4 other) {\n  return vec4(red, 0, 0, 1) * nothing;\n}");
+  await drawer.locator(".faults", { hasText: "line 2" }).waitFor();
+  assert.ok(apart(await t.large(), good) < 4, "the last one that worked is still there");
+  await t.write("vec4 mine(vec2 p, float red");
+  await drawer.locator(".faults").waitFor();
+  assert.equal(await own.locator("[data-in]").count(), 3, "the sockets stay while it is written");
+  await t.page.context().close();
+}
+
+// Shaders are kept for other projects, and one can be varied and brought back.
+if (part("gallery")) {
+  const t = await open("Mercury");
+  await t.enter();
+  await t.until(async () => (await t.large()).light > 3, "the body is painted");
+  const values = () => t.lab.locator(".node").allInnerTexts(),
+    first = await values();
+  await t.page.getByRole("button", { name: "Vary" }).click();
+  await t.page.waitForTimeout(300);
+  assert.notDeepEqual(await values(), first);
+  await t.lab.getByTitle("Undo", { exact: true }).click();
+  await t.page.waitForTimeout(300);
+  assert.deepEqual(await values(), first, "undo brings the values back");
+  await t.page.getByLabel("Name of the shader").fill("My metal");
+  await t.page.getByLabel("Name of the shader").press("Enter");
+  await t.page.getByTitle("Keep this shader in the gallery").click();
+  await t.page.locator(".notice", { hasText: "My metal is in the gallery" }).waitFor();
+  await t.start("Empty graph");
+  await t.until(async () => (await t.lab.locator(".node").count()) === 1, "empty");
+  await t.start("My metal");
+  await t.until(async () => (await t.node("render").count()) === 1, "it came back");
+  await t.page.getByRole("button", { name: "Gallery", exact: true }).click();
+  for (const img of await t.page.locator(".shaders img").all()) await t.until(() => img.evaluate((i) => i.complete && i.naturalWidth > 0), "every card has its picture");
+  t.page.once("dialog", (d) => d.accept());
+  await t.page.getByLabel("Remove My metal").click();
+  assert.equal(await t.page.locator(".shaders .own").count(), 0);
+  await t.page.context().close();
+}
+
+// Code from elsewhere, with names that are taken here.
+if (part("toy")) {
+  const t = await open("Molten Letters");
+  await t.enter();
+  await t.start("Write GLSL");
+  await t.write(`#define PI 3.14159
+const float TAU = 6.2831;
+float beat(float t) { return 0.5 + 0.5 * sin(t); }
+vec3 palette(float t) { return vec3(1.0, beat(t * PI), 0.0); }
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = fragCoord / iResolution.xy;
+  float time = iTime * 0.5;
+  fragColor = vec4(uv.x > 0.5 ? palette(time) : texture(iChannel0, uv).rgb * 0.0, 1.0);
+}`);
+  // Red to the right and nothing to the left: the corner is where it is over there.
+  const red = async (x) => (await t.large()).print[(9 * 32 + x) * 3];
+  await t.until(async () => (await red(28)) > 150 && (await red(4)) < 20, "it is painted the right way round");
+  assert.equal(await t.lab.locator(".faults").count(), 0);
+  await t.write("void mainImage(out vec4 c, in vec2 f) {\n  c = vec4(wrong);\n}");
+  await t.lab.locator(".faults", { hasText: "line 2" }).waitFor();
   await t.page.context().close();
 }
 

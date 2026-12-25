@@ -51,6 +51,7 @@ for (const f of [
   "lab-test.mjs",
   "shader-test.mjs",
   "world-test.mjs",
+  "tablet-scroll-test.mjs",
   "arp-pattern-test.mjs",
   "drift-test.mjs",
   "first-test.mjs",

@@ -15,6 +15,7 @@ import {
   type Patch,
 } from "./graph";
 import { arpContext } from "./arp";
+import { merged } from "./expansion";
 import { modules, num, type As, type Line, type Param, type Sweep } from "./modules";
 
 export type Compiled = {
@@ -95,7 +96,9 @@ export function compile(p: Patch, heading = ""): Compiled {
   const sweep = (id: string, probe: boolean): Sweep | undefined => {
     const n = find(p, id)!;
     if (n.off) return;
-    const make = modules[n.type].sweep!(n.values);
+    const trigger = n.type === "envelope" ? inputs(p, id, "in")[0] : undefined;
+    const l = trigger && line(trigger.from, probe);
+    const make = modules[n.type].sweep!(n.values, l ? print(l) : undefined);
     if (n.type !== "macro") return make;
     const source = probe ? `signal(() => phaseMacro('${id}'))` : macros[id];
     return (...range) => source + make(...range);
@@ -111,29 +114,31 @@ export function compile(p: Patch, heading = ""): Compiled {
         .map((c) => line(c.from, probe))
         .filter((a) => !!a);
       if (parts.length < 2) return parts[0];
-      return {
-        head: "stack(\n  " + parts.map((a) => indent(print(a))).join(",\n  ") + "\n)",
-        calls: [],
-        kind: parts[0].kind,
-        key: parts.find((a) => a.key)?.key,
-        pitched: parts.some((a) => a.pitched),
-        drums: parts.some((a) => a.drums),
-        pumps: parts.flatMap((a) => a.pumps ?? []),
-      };
+      return merged(parts, (a) => indent(print(a)));
     };
     if (n.off) return input("in");
     const cable = (param: string) => {
       const c = inputs(p, id, param)[0];
-      return c && sweep(c.from, probe);
+      const move = c && sweep(c.from, probe);
+      if (!move || c.depth === undefined || c.depth === 1) return move;
+      const depth = c.depth;
+      return (lo: number, hi: number, log?: boolean) => move(lo, log ? lo * (hi / lo) ** depth : lo + (hi - lo) * depth, log);
     };
-    const arp = n.type === "arp" ? arpContext(p, n) : undefined;
+    const arp = ["arp", "steps", "chords", "chance"].includes(n.type) ? arpContext(p, n, modes) : undefined;
     const result = m.write?.({
+      scale: modes[arp?.key.mode ?? p.key.mode],
       arp: arp && { voices: arp.voices, size: modes[arp.key.mode].length },
       v: n.values,
       key: p.key,
       input,
       patched: (param) => {
-        const list = !cable(param) && ends(p, n, m.params.find((b) => b.key === param)!);
+        const list =
+          !cable(param) &&
+          ends(
+            p,
+            n,
+            m.params.find((b) => b.key === param)!,
+          );
         return !!cable(param) || (!!list && !still(list));
       },
       value: (param, as = {}) => {
@@ -146,7 +151,7 @@ export function compile(p: Patch, heading = ""): Compiled {
         return list && !still(list) ? form(p, list, log) : num(to(n.values[param]));
       },
     });
-    if (result && !probe && p.cables.filter((c) => c.from === id).length > 1) {
+    if (result && !result.parts && !probe && p.cables.filter((c) => c.from === id).length > 1) {
       const name = constant(title(n));
       statements.push(`const ${name} = ${print(result)}`);
       shared.set(id, { name, line: result });

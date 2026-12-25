@@ -44,6 +44,8 @@ for (const f of [
   "stage-test.mjs",
   "live-test.mjs",
   "patch-test.mjs",
+  "expansion-browser.mjs",
+  "expansion-test.mjs",
   "arp-test.mjs",
   "arp-pattern-test.mjs",
   "drift-test.mjs",

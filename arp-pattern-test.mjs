@@ -2,13 +2,16 @@
 import assert from "node:assert/strict";
 import { n } from "@strudel/core";
 import { mini } from "@strudel/mini";
-import {
-  arpCalls,
-  arpRows,
-  arpValues,
-  asCustom,
-  directions,
-} from "./src/lib/patch/arp.ts";
+import { build } from "esbuild";
+const result = await build({
+  entryPoints: ["src/lib/patch/arp.ts"],
+  bundle: true,
+  write: false,
+  format: "esm",
+});
+const { arpCalls, arpRows, arpValues, asCustom, directions } = await import(
+  "data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64")
+);
 
 function events(values, voices, size) {
   const calls = arpCalls(values, voices, size)

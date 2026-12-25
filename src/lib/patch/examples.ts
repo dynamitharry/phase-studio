@@ -1,4 +1,5 @@
 import { MIXER, blank, connected, copy, find, tidy, uid, type Node, type Patch, type Section, type Values } from "./graph";
+import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { modules } from "./modules";
 
@@ -45,6 +46,22 @@ const o = 0;
 export type Example = { name: string; blurb: string; bpm: number; make: () => Patch };
 const off = (n: number) => Array(n).fill(0);
 export const examples: Example[] = [
+  {
+    name: "Glass Circuit",
+    blurb: "Inverted chords, drifting filters and a seven-step kick. Open EDIT to reshape each part",
+    bpm: 112,
+    make:()=>build(["F","minor"],{
+      harmony:["chords",{quality:[kinds.indexOf("m7"),kinds.indexOf("maj7"),kinds.indexOf("sus2"),kinds.indexOf("Minor"),0,0,0,0],inversion:[0,1,1,0,0,0,0,0],leading:1}],
+      arp:["arp",{direction:"Bounce",length:8,octaves:2,rate:1,gate:.65}],
+      human:["humanize",{time:.002}],
+      synth:["synth",{wave:"triangle",fm:1.6,release:.42}],
+      movement:["walk",{bars:8}],
+      tone:["filter",{cutoff:2300}],
+      shade:["filter",{cutoff:4500}],
+      echo:["delay",{amount:.18}],
+      beat:["drums",{lengths:[7,16,16,13,16],level:.5}],
+    },["harmony > arp > human > synth > tone > shade > echo > mixer","movement > tone.cutoff","beat > mixer"])
+  },
   {
     name: "Prism Steps",
     blurb: "Two octaves of glassy synth. Draw a new path in Arp",

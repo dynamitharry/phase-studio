@@ -1,5 +1,6 @@
 // What each module is, does and writes. Every module turns into ordinary
 // Strudel, so what you read in the code panel is exactly what you hear.
+import { extra, additions, normalize, chordRows, advanced, sequence, drum, sampleTail, curve, split } from "./expansion";
 import type { Key, Values } from "./graph";
 
 export type Kind = "rhythm" | "notes" | "mod" | "sound";
@@ -18,6 +19,14 @@ export type Param = {
 /** A pattern on its way to becoming code: a source and what is done to it. */
 export type Line = {
   head: string;
+  /** Semitones to add once the steps have become pitches, as code. */
+  transpose?: string[];
+  /** Counted in semitones and not in steps of the scale. */
+  chromatic?: boolean;
+  /** Melodies that count differently, for the instrument to resolve. */
+  parts?: Line[];
+  /** It has been through an instrument and has a pitch to move. */
+  tuned?: boolean;
   calls: string[];
   kind: Kind;
   key?: Key;
@@ -33,6 +42,7 @@ export type Sweep = (low: number, high: number, log?: boolean) => string;
 export type As = { to?: (v: number) => number; log?: boolean };
 import { arpCalls, arpDefaults } from "./arp";
 export type Writer = {
+  scale:number[];
   arp?: {voices:number; size:number};
   v: Values;
   key: Key;
@@ -57,7 +67,7 @@ export type Module = {
   params: Param[];
   defaults: Values;
   write?: (w: Writer) => Line | undefined;
-  sweep?: (v: Values) => Sweep;
+  sweep?: (v: Values,trigger?:string) => Sweep;
   mutate?: (v: Values, amount: number) => Values;
 };
 
@@ -154,16 +164,23 @@ function voice(w: Writer, ...calls: string[]): Line | undefined {
   let line = w.input("in");
   if (!line && !rhythm) return;
   line ??= { head: 'n("0")', calls: [], kind: "notes" };
-  const key = line.key ?? w.key;
+  const pitches = (l: Line) => {
+    const key = l.key ?? w.key;
+    return [
+      l.pitched ? "" : `.scale("${key.root}${w.v.octave}:${l.chromatic ? "chromatic" : strudelMode(key)}")`,
+      ...(l.transpose ?? []).map((t) => `.add(note(${t}))`),
+    ];
+  };
   return {
-    head: line.head,
+    head: line.parts ? "stack(\n  " + split(line).map((l) => inline(l) + pitches(l).join("")).join(",\n  ") + "\n)" : line.head,
     calls: [
-      ...line.calls,
+      ...(line.parts ? [] : line.calls),
+      ...(line.parts ? [] : pitches(line)),
       rhythm ? ".struct(" + inline(rhythm) + ")" : "",
-      line.pitched ? "" : `.scale("${key.root}${w.v.octave}:${strudelMode(key)}")`,
       calls.filter(Boolean).join(""),
     ].filter(Boolean),
     kind: "sound",
+    tuned: true,
   };
 }
 export const inline = (line: Line) => line.head + line.calls.join("");
@@ -171,6 +188,7 @@ const isSound = (code: string) => /(^|[^\w])(s|sound)\s*\(/.test(code);
 const isNotes = (code: string) => /(^|[^\w])(n|note|freq)\s*\(/.test(code);
 
 const list: Module[] = [
+  ...extra,
   {
     type: "euclid",
     title: "Euclid",
@@ -242,6 +260,19 @@ const list: Module[] = [
     write: (w) => {
       const voices = drumVoice[w.v.kit]
         .map((code, i) => {
+          const v = normalize("drums", w.v);
+          if (
+            v.lengths[i] !== 16 ||
+            v.rotate[i] ||
+            v.solo.some(Boolean) ||
+            v.mute[i] ||
+            v["sample" + i] ||
+            v.pan[i] !== 0.5 ||
+            v.pitch[i] ||
+            v.volume[i] !== 1 ||
+            ["chance", "roll"].some((k) => v[k].slice(i * 16, i * 16 + 16).some((x: number) => x !== 1))
+          )
+            return drum(v, i, code);
           const row = w.v.rows[i] as number[],
             hits = row.filter(Boolean);
           if (!hits.length) return "";
@@ -252,11 +283,7 @@ const list: Module[] = [
         })
         .filter(Boolean);
       const line: Line = {
-        head: !voices.length
-          ? "silence"
-          : voices.length === 1
-            ? voices[0]
-            : "stack(\n  " + voices.join(",\n  ") + "\n)",
+        head: !voices.length ? "silence" : voices.length === 1 ? voices[0] : "stack(\n  " + voices.join(",\n  ") + "\n)",
         calls: [],
         kind: "sound",
         drums: true,
@@ -291,7 +318,7 @@ const list: Module[] = [
     inputs: [],
     out: "notes",
     params: [
-      { key: "length", label: "steps", min: 2, max: 16, step: 1 },
+      { key: "length", label: "steps", min: 2, max: 64, step: 1 },
       { key: "bars", label: "bars", options: [0.25, 0.5, 1, 2, 4, 8] },
     ],
     defaults: {
@@ -301,7 +328,14 @@ const list: Module[] = [
       holds: Array(16).fill(0),
       force: Array(16).fill(1),
     },
-    write: ({ v }) => {
+    write: ({ v: raw, scale }) => {
+      const v = normalize("steps", raw);
+      if (
+        v.register ||
+        ["poly", "shift", "slide"].some((k) => v[k].some(Boolean)) ||
+        ["gate", "chance", "roll"].some((k) => v[k].some((x: number) => x !== 1))
+      )
+        return { head: sequence(v, scale, tied(v)), calls: [slower(v.bars)].filter(Boolean), kind: "notes" };
       const held = tied(v),
         force = v.force.slice(0, v.length) as number[],
         sounding = force.filter((_, i) => !held[i] && v.notes[i] !== null);
@@ -313,9 +347,7 @@ const list: Module[] = [
             .map((d: number | null, i: number) => (held[i] ? "_" : d === null ? "~" : d))
             .join(" ") +
           '")',
-        calls: [
-          (sounding.some((f) => f !== 1) ? `.velocity("${force.map(num).join(" ")}")` : "") + slower(v.bars),
-        ].filter(Boolean),
+        calls: [(sounding.some((f) => f !== 1) ? `.velocity("${force.map(num).join(" ")}")` : "") + slower(v.bars)].filter(Boolean),
         kind: "notes",
       };
     },
@@ -347,25 +379,33 @@ const list: Module[] = [
       { key: "bars", label: "bars each", options: [0.5, 1, 2, 4] },
     ],
     defaults: { count: 4, voices: 3, bars: 1, chords: [0, 5, 2, 6, 0, 3, 4, 4] },
-    write: ({ v }) => ({
-      head:
-        'n("<' +
-        v.chords
-          .slice(0, v.count)
-          .map(
-            (d: number) =>
-              "[" + Array.from({ length: v.voices }, (_, i) => d + i * 2).join(",") + "]",
-          )
-          .join(" ") +
-        '>")',
-      calls: [slower(v.bars)].filter(Boolean),
-      kind: "notes",
-    }),
+    write: ({ v, scale }) =>
+      advanced(v)
+        ? {
+            head:
+              "timeCat(" +
+              chordRows(v, scale)
+                .map((ns, i) => "[" + v.duration[i] + ',n("[' + ns.join(",") + ']")]')
+                .join(",") +
+              ")",
+            calls: [".slow(" + v.duration.slice(0, v.count).reduce((a: number, b: number) => a + b, 0) * v.bars + ")"],
+            kind: "notes",
+            chromatic: true,
+          }
+        : {
+            head:
+              'n("<' +
+              v.chords
+                .slice(0, v.count)
+                .map((d: number) => "[" + Array.from({ length: v.voices }, (_, i) => d + i * 2).join(",") + "]")
+                .join(" ") +
+              '>")',
+            calls: [slower(v.bars)].filter(Boolean),
+            kind: "notes",
+          },
     mutate: (v, amount) => ({
       ...v,
-      chords: v.chords.map((d: number, i: number) =>
-        i && maybe(amount * 0.7) ? pick([0, 2, 3, 4, 5, 6].filter((n) => n !== d)) : d,
-      ),
+      chords: v.chords.map((d: number, i: number) => (i && maybe(amount * 0.7) ? pick([0, 2, 3, 4, 5, 6].filter((n) => n !== d)) : d)),
     }),
   },
   {
@@ -432,7 +472,7 @@ const list: Module[] = [
     write(w) {
       const line = w.input("in");
       if (!line) return;
-      const calls = arpCalls(w.v, w.arp?.voices ?? 3, line.pitched ? 12 : (w.arp?.size ?? 7), line.pitched);
+      const calls = arpCalls(w.v, w.arp?.voices ?? 3, line.pitched || line.chromatic ? 12 : (w.arp?.size ?? 7), line.pitched);
       return { ...line, calls: [...line.calls, ...calls] };
     },
     mutate: (v, amount) => maybe(amount) ? { ...v, direction: "Shuffle", seed: Math.floor(Math.random()*1e9) } : v,
@@ -475,14 +515,41 @@ const list: Module[] = [
       { key: "seed", label: "seed", min: 0, max: 99, step: 1 },
     ],
     defaults: { keep: 0.6, seed: 0 },
-    write: (w) =>
-      more(
+    write: (w) => {
+      const v = w.v;
+      if (v.action || v.field?.some((x: number) => x !== 1)) {
+        const line = w.input("in");
+        const prob =
+          (w.patched("keep") ? w.value("keep") + ".segment(16)" : "pure(" + w.value("keep") + ")") +
+          '.mul("' +
+          v.field.map(Number).join(" ") +
+          '").slow(' +
+          v.span +
+          ")";
+        const fn = [
+          "",
+          "x.ply(2)",
+          "x.add(n(" + (line?.chromatic ? 12 : w.scale.length) + "))",
+          "x.mul(velocity(0.45))",
+          "x.late(1/16)",
+          "x.rev()",
+        ][v.action];
+        return more(
+          line,
+          fn ? ".sometimesBy(" + prob + ",x=>" + fn + ")" : ".degradeBy(" + prob + ".mul(-1).add(1))",
+          v.seed ? ".seed(" + v.seed + ")" : "",
+        );
+      }
+      return more(
         w.input("in"),
         w.patched("keep")
           ? `.degradeBy(${w.value("keep", { to: (v) => 1 - v })}.segment(8))`
-          : w.v.keep < 1 ? `.degradeBy(${num(1 - w.v.keep)})` : "",
+          : w.v.keep < 1
+            ? `.degradeBy(${num(1 - w.v.keep)})`
+            : "",
         (w.patched("keep") || w.v.keep < 1) && w.v.seed ? `.seed(${w.v.seed})` : "",
-      ),
+      );
+    },
     mutate: (v) => ({ ...v, seed: Math.floor(Math.random() * 100) }),
   },
   {
@@ -585,7 +652,7 @@ const list: Module[] = [
     write: (w) =>
       voice(
         w,
-        `.s("${instrumentNames[w.v.sound]}").clip(${w.value("ring")}).release(0.2)`,
+        `.s("${instrumentNames[w.v.sound]}").mul(clip(${w.value("ring")}))${w.v.start && !w.v.slices ? ".begin(" + w.v.start + ")" : ""}${w.v.speed !== 1 ? ".speed(" + w.v.speed + ")" : ""}${sampleTail(w.v)}`,
         `.gain(${w.value("level")})`,
       ),
     mutate: (v) => ({ ...v, sound: pick(Object.keys(instrumentNames)) }),
@@ -652,10 +719,8 @@ const list: Module[] = [
       if (!/^\w+$/.test(w.v.sound)) return;
       const notes = w.input("in"),
         rhythm = w.input("rhythm");
-      const tail = [
-        w.patched("start") || w.v.start ? `.begin(${w.value("start")})` : "",
-        `.gain(${w.value("level")})`,
-      ];
+      const tail = [!w.v.slices && (w.patched("start") || w.v.start) ? `.begin(${w.value("start")})` : "", `.gain(${w.value("level")})`];
+      tail.push(sampleTail(w.v));
       const speed = w.patched("speed") || w.v.speed !== 1 ? `.speed(${w.value("speed")})` : "";
       if (notes) return voice(w, `.s("${w.v.sound}")`, speed, ...tail);
       return {
@@ -663,7 +728,7 @@ const list: Module[] = [
         // Alone it is a loop, stretched to a number of bars. A rhythm cuts it.
         calls: rhythm
           ? [`.struct(${inline(rhythm)})`, speed + tail.join("")]
-          : [w.v.bars ? `.loopAt(${w.v.bars})` : speed, tail.join("")].filter(Boolean),
+          : [w.v.bars ? `.loopAt(${w.v.bars})` + (speed ? `.mul(speed(${w.value("speed")}))` : "") : speed, tail.join("")].filter(Boolean),
         kind: "sound",
       };
     },
@@ -690,9 +755,10 @@ const list: Module[] = [
       const f = ({ low: "lp", band: "bp", high: "hp" } as Record<string, string>)[w.v.shape];
       return more(
         w.input("in"),
-        `.${f}f(${w.value("cutoff")})`,
+        `.FX(steady({}).${f}f(${w.value("cutoff")})`,
         w.patched("bite") || w.v.bite ? `.${f}q(${w.value("bite")})` : "",
         w.patched("snap") || w.v.snap ? `.${f}env(${w.value("snap")}).${f}decay(0.16).${f}sustain(0)` : "",
+        ")",
       );
     },
     mutate: (v, amount) => ({
@@ -799,7 +865,10 @@ const list: Module[] = [
         w.input("in"),
         w.v.twin === "none"
           ? `.pan(${w.value("place")})`
-          : `.juxBy(${num(w.v.width)}, ${mirrors[w.v.twin]})`,
+          : `.juxBy(${num(w.v.width)}, ${mirrors[w.v.twin]})` +
+              (w.patched("place") || w.v.place !== 0.5
+                ? `.add(pan(pure(${w.value("place")}).sub(0.5))).withValue(v=>({...v,pan:Math.max(0,Math.min(1,v.pan))}))`
+                : ""),
       ),
     mutate: (v) => ({ ...v, place: near(v.place, 0.3, 0.1, 0.9), twin: pick(["none", ...Object.keys(mirrors)]) }),
   },
@@ -937,14 +1006,15 @@ const list: Module[] = [
     inputs: [],
     out: "mod",
     params: [
-      { key: "shape", label: "shape", options: ["sine", "tri", "saw", "square", "perlin"] },
+      { key: "shape", label: "shape", options: ["sine", "tri", "saw", "square", "perlin", "draw", "hold"] },
       { key: "bars", label: "round", options: [0.25, 0.5, 1, 2, 4, 8, 16, 32], show: (v) => fraction(v) + (v > 1 ? " bars" : " bar") },
     ],
     defaults: { shape: "sine", bars: 4, low: 0.2, high: 0.8 },
     sweep: (v) => (low, high, log) => {
       const at = (u: number) => (log ? low * (high / low) ** u : low + (high - low) * u);
       const range = `${num(at(v.low))}, ${num(at(v.high))}`;
-      return `${v.shape}.${log ? "rangex" : "range"}(${range})${slower(v.bars)}`;
+      const wave = v.shape === "draw" ? curve(v.points) : v.shape === "hold" ? "rand.segment(16)" : v.shape;
+      return `${wave}${v.phase ? ".early(" + v.phase + ")" : ""}.${log ? "rangex" : "range"}(${range})${slower(v.bars)}`;
     },
     mutate: (v, amount) => ({
       shape: maybe(amount * 0.4) ? pick(["sine", "tri", "saw", "perlin"]) : v.shape,
@@ -1034,6 +1104,7 @@ const list: Module[] = [
     defaults: {},
   },
 ];
+for(const m of list) if(additions[m.type])m.defaults=normalize(m.type,m.defaults)
 export const modules: Record<string, Module> = Object.fromEntries(list.map((m) => [m.type, m]));
 export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "Picture", "Custom"];
 export const catalog = list.filter((m) => m.type !== "mixer");

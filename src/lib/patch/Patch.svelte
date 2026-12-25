@@ -23,6 +23,9 @@
   import { adopt, forget, own } from "$lib/own.svelte";
   import Sheet from "./Sheet.svelte";
   import { examples, starter } from "./examples";
+  import Detail from "./Detail.svelte";
+  import { additions,normalize } from "./expansion";
+  import { modes as scales } from "./graph";
   import { arpContext, arpValues } from "./arp";
   import { faces, passage, renewed, warm, type Pen, type Touch } from "./faces";
   import { listener, trial, type Ev } from "./live";
@@ -72,6 +75,7 @@
   const solid = (kind: string) => (kind === "sound" ? accent : (hues[kind] ?? "#8d8f9f"));
 
   // The patch being worked on is plain, immutable data. The project gets a copy.
+  let detail = $state("");
   let graph = $state.raw<Patch>(blank());
   let made: Compiled = compile(blank());
   const seenPieces = $derived(pieces(graph));
@@ -101,6 +105,7 @@
   }
   function show(next: Patch, tell = true) {
     next = kept(next);
+    for(const n of next.nodes)if(additions[n.type]&&Object.keys(additions[n.type]).some(k=>!(k in n.values)))n.values=normalize(n.type,n.values);
     graph = next;
     made = compile(next, heading());
     awake = next.sections.map((_, i) => heard(next, i));
@@ -127,6 +132,7 @@
       for(const n of loaded.nodes) if(n.type === "arp") n.values = arpValues(n.values);
       show(loaded, false);
       if (fresh) {
+        detail="";
         past = [];
         future = [];
         picked = [];
@@ -177,7 +183,7 @@
     if ("octaves" in change) {
       const n = find(graph, id)!;
       if (n.type === "arp" && n.values.direction !== "Custom") {
-        const rows = arpContext(graph, n).voices * change.octaves;
+        const rows = arpContext(graph, n,scales).voices * change.octaves;
         const span = n.values.direction === "Bounce" ? 2 * rows - 2 : rows;
         change = { ...change, length: Math.max(n.values.length, Math.min(32, span)) };
       }
@@ -440,7 +446,7 @@
       dy: (m.clientY - y) / view.z,
       tap,
     });
-    const change = face.grab(find(graph, n.id)!.values, at(e, true), n.type === "arp" ? arpContext(graph, n) : undefined);
+    const change = face.grab(find(graph, n.id)!.values, at(e, true), n.type === "arp" ? arpContext(graph, n,scales) : undefined);
     if (!change) return;
     begin();
     const put = (t: Touch) => {
@@ -827,6 +833,7 @@
   }
 
   function keys(e: KeyboardEvent) {
+    if(detail&&e.key==="Escape"){detail="";return}
     if (!visible) return;
     const target = e.target as HTMLElement;
     if (target.closest("input, textarea, select, .palette") || ask) return;
@@ -970,12 +977,13 @@
       const kind = kindOf(graph, n.id);
       const value = (param: string) => current(n, m.params.find((b) => b.key === param)!, cycle, song);
       const pen: Pen = {
-        arp: n.type === "arp" ? arpContext(graph, n) : undefined,
+        arp: n.type === "arp" ? arpContext(graph, n,scales) : undefined,
         c: surface(el, w, h, res),
-        w, h, v: n.values, key: graph.key, cps,
+        w, h, v: n.values, key: ["steps","chords"].includes(n.type)?arpContext(graph,n).key:graph.key, cps,
         now: on ? cycle : -1,
         song: on ? song : 0,
         out: on ? around(n.id) : [],
+        right:n.type==="logic"?inputs(graph,n.id,"b").flatMap(c=>live.local(c.from,Math.floor(on?song:0))):undefined,
         in: on ? fed(n) : [],
         cycle: (k, of = "out") => (of === "out" ? live.local(n.id, k) : inputs(graph, n.id, "in").flatMap((c) => live.local(c.from, k))),
         at: value,
@@ -1288,6 +1296,14 @@
   </section>
 {:else}
   <section class="patch" hidden={!visible}>
+    {#if detail && find(graph,detail)}
+      {const active=$derived(find(graph,detail)!)}
+      {#key detail}
+      <Detail n={active} {graph} scale={scales[arpContext(graph,active).key.mode]} close={()=>detail=""}
+      change={(delta)=>{begin();values(active.id,delta);end()}}
+      depth={(c,x)=>edit({...graph,cables:graph.cables.map(k=>k===c?{...k,depth:x}:k)})}/>
+      {/key}
+    {/if}
     <div class="tools">
       <button class="add" onclick={() => add()}><Plus />Add</button>
       <button title="Undo" disabled={!past.length} onclick={() => back("past")}><Undo2 /></button>
@@ -1383,6 +1399,10 @@
               <div class="title" title={m.blurb + ". " + m.hint}>
                 <span role="heading" aria-level="3" ondblclick={() => n.id !== MIXER && rename(n)}>{title(n)}</span>
                 {#if n.name && n.name !== m.title}<small>{m.title}</small>{/if}
+                {#if additions[n.type]}
+                  <button class="detail" aria-label={"Edit "+m.title} onpointerdown={e=>e.stopPropagation()} onclick={()=>detail=detail===n.id?"":n.id}>EDIT ↗</button>
+                {/if}
+
                 {#if n.lock}<Lock />{/if}
                 {#if n.off}<small>bypassed</small>{/if}
               </div>
@@ -1921,6 +1941,7 @@
   .far .choice {
     visibility: hidden;
   }
+  .detail { margin-left:auto; font: bold 10px monospace; color:inherit; border:1px solid currentColor; padding:2px 6px; border-radius:4px; background:transparent }
   .title {
     display: flex;
     align-items: center;
@@ -2059,6 +2080,17 @@
   .far .title > :global(*),
   .far .values {
     visibility: hidden;
+  }
+  .far .title .detail {
+    visibility:visible;
+    position:absolute;
+    top:0; right:0; z-index:3;
+    height:calc(15px / var(--z));
+    font-size:calc(9px / var(--z));
+    border:none;
+    background:var(--hue);
+    color:#08080a;
+    padding:0 6px;
   }
   .silent .name span,
   .off .name span {

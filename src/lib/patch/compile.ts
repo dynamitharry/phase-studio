@@ -95,7 +95,9 @@ export function compile(p: Patch, heading = ""): Compiled {
   const sweep = (id: string, probe: boolean): Sweep | undefined => {
     const n = find(p, id)!;
     if (n.off) return;
-    const make = modules[n.type].sweep!(n.values);
+    const trigger = n.type === "envelope" ? inputs(p, id, "in")[0] : undefined;
+    const l = trigger && line(trigger.from, probe);
+    const make = modules[n.type].sweep!(n.values, l ? print(l) : undefined);
     if (n.type !== "macro") return make;
     const source = probe ? `signal(() => phaseMacro('${id}'))` : macros[id];
     return (...range) => source + make(...range);
@@ -124,16 +126,26 @@ export function compile(p: Patch, heading = ""): Compiled {
     if (n.off) return input("in");
     const cable = (param: string) => {
       const c = inputs(p, id, param)[0];
-      return c && sweep(c.from, probe);
+      const move = c && sweep(c.from, probe);
+      if (!move || c.depth === undefined || c.depth === 1) return move;
+      const depth = c.depth;
+      return (lo: number, hi: number, log?: boolean) => move(lo, log ? lo * (hi / lo) ** depth : lo + (hi - lo) * depth, log);
     };
-    const arp = n.type === "arp" ? arpContext(p, n) : undefined;
+    const arp = ["arp", "steps", "chords", "chance"].includes(n.type) ? arpContext(p, n, modes) : undefined;
     const result = m.write?.({
+      scale: modes[arp?.key.mode ?? p.key.mode],
       arp: arp && { voices: arp.voices, size: modes[arp.key.mode].length },
       v: n.values,
       key: p.key,
       input,
       patched: (param) => {
-        const list = !cable(param) && ends(p, n, m.params.find((b) => b.key === param)!);
+        const list =
+          !cable(param) &&
+          ends(
+            p,
+            n,
+            m.params.find((b) => b.key === param)!,
+          );
         return !!cable(param) || (!!list && !still(list));
       },
       value: (param, as = {}) => {

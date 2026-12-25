@@ -19,6 +19,7 @@ export type Pen = {
   cps: number;
   /** What leaves the module around now, and what reaches it. */
   out: Ev[];
+  right?:Ev[];
   in: Ev[];
   /** Events of any single cycle: of the module itself, or of its input. */
   cycle: (n: number, of?: "out" | "in") => Ev[];
@@ -157,22 +158,26 @@ const drums: Face = {
       here = f < 0 ? -1 : Math.floor(f * 16);
     for (let r = 0; r < 5; r++) {
       const y = 7 + r * rh;
+      const len = v.lengths[r],
+        offset = v.rotate[r];
+      const play = p.now < 0 ? -1 : (((Math.floor(p.song * 16) - offset) % len) + len) % len;
       let struck = 0;
       const now = p.now < 0 ? 0 : p.now;
       for (let i = 0; i < 16; i++) {
-        const hit = v.rows[r][i],
+        if (i >= len) continue;
+        const hit = v.mute[r] || (v.solo.some(Boolean) && !v.solo[r]) ? 0 : v.rows[r][i],
           late = i % 2 ? (v.swing * cw) / 2 : 0,
           x = LEFT + i * cw + late;
-        const at = Math.floor(now) + i / 16 + (late / cw) / 16;
+        const at = now - ((((p.song * 16 - i - offset - late / cw) % len) + len) % len) / 16;
         const g = hit && p.now >= at ? Math.exp(-(p.now - at) / p.cps / 0.16) : 0;
         struck = Math.max(struck, g);
-        bar(p, LEFT + i * cw + 1, y + 1, cw - 2, rh - 3, p.ink, i === here ? 0.1 : i % 4 === 0 ? 0.055 : 0.028);
+        bar(p, LEFT + i * cw + 1, y + 1, cw - 2, rh - 3, p.ink, i === play ? 0.1 : i % 4 === 0 ? 0.055 : 0.028);
         if (hit) {
           const k = (rh - 3) * (0.25 + 0.75 * hit);
           bar(p, x + 1, y + rh - 2 - k, cw - 2, k, g > 0.45 ? p.ink : p.accent, 0.55 + 0.45 * Math.max(hit, g));
         }
       }
-      text(p, drumRows[r], 10, y + rh / 2, 10, struck > 0.3 ? p.ink : p.dim);
+      text(p, v.mute[r] ? "MUTE" : v.solo[r] ? "SOLO" : drumRows[r], 10, y + rh / 2, 10, struck > 0.3 ? p.ink : p.dim);
     }
   },
   grab(v, t) {
@@ -180,14 +185,14 @@ const drums: Face = {
       i: clamp(Math.floor(((q.x - LEFT) / (q.w - LEFT - 10)) * 16), 0, 15),
       r: clamp(Math.floor(((q.y - 7) / (q.h - 14)) * 5), 0, 4),
     });
-    if (t.x < LEFT) return;
+    if (t.x < LEFT || cell(t).i >= v.lengths[cell(t).r]) return;
     const first = cell(t),
       was = v.rows[first.r][first.i];
     const rows = v.rows.map((row: number[]) => [...row]);
     if (!was) {
       return (q) => {
         const { i } = cell(q);
-        rows[first.r][i] ||= 1;
+        if (i < v.lengths[first.r]) rows[first.r][i] ||= 1;
         return { rows: rows.map((row: number[]) => [...row]) };
       };
     }
@@ -197,7 +202,6 @@ const drums: Face = {
     };
   },
 };
-
 const TOP = 12,
   LANE = 32;
 const steps: Face = {
@@ -229,6 +233,7 @@ const steps: Face = {
       bar(p, x + 1, h + 2, cw - 2, LANE - 8, p.ink, 0.035);
       if (held[i]) bar(p, x, h + LANE - 8, cw - 2, 2, p.accent);
       else bar(p, x + 1, h + LANE - 6 - (LANE - 8) * f, cw - 2, (LANE - 8) * f, p.accent, d === null ? 0.12 : 0.3 + 0.35 * f);
+      for(let k=0;k<=TOP;k++)if(v.poly?.[from]&(1<<k))bar(p,x+1,h-17-k*rh,cw-2,5,p.accent,.65)
       if (held[i]) {
         const y = h - 14 - d * rh,
           g = (heard.get(from) ?? 0) * 0.8;
@@ -282,7 +287,7 @@ const steps: Face = {
         notes[i] = d;
         holds[i] = 0;
       }
-      return { notes: [...notes], holds: [...holds] };
+      const poly=[...v.poly];for(let i=0;i<notes.length;i++)if(notes[i]!==v.notes[i])poly[i]=0;return { notes: [...notes], holds: [...holds],poly };
     };
   },
 };
@@ -302,6 +307,33 @@ const chords: Face = {
     const { w, h, v, key } = p,
       cw = (w - 16) / v.count,
       rh = (h - 44) / 15;
+    if (advanced(v)) {
+      const rows = chordRows(v, modes[key.mode]),
+        lo = Math.min(...rows.flat()),
+        hi = Math.max(...rows.flat(), lo + 12);
+      const span = v.duration.slice(0, v.count).reduce((a: number, b: number) => a + b, 0);
+      let x = 8;
+      const y = (d: number) => h - 31 - ((d - lo) * (h - 51)) / (hi - lo);
+      const head = phase(p, v.bars * span) * (w - 16) + 8;
+      rows.forEach((notes, i) => {
+        const width = (v.duration[i] * (w - 16)) / span;
+        if (head >= x && head < x + width) bar(p, x, 4, width, h - 8, p.accent, 0.1);
+        notes.forEach((d, k) => {
+          if (i && rows[i - 1][k] != null) {
+            path(p, [
+              [x - 5, y(rows[i - 1][k])],
+              [x + 5, y(d)],
+            ]);
+            stroke(p, p.accent, 1, 0.7);
+          }
+          bar(p, x + 4, y(d), Math.max(2, width - 8), 4, k ? p.accent : p.ink);
+          if (width > 42) text(p, pitchName(midi(key, 4, 0) + d), x + 6, y(d) - 5, 8, p.dim);
+        });
+        text(p, numeral(key, v.chords[i]), x + width / 2, h - 12, 10, p.ink, "center");
+        x += width;
+      });
+      return;
+    }
     const f = phase(p, v.count * v.bars),
       here = f < 0 ? -1 : Math.floor(f * v.count);
     for (let i = 0; i < v.count; i++) {
@@ -321,7 +353,9 @@ const chords: Face = {
     }
   },
   grab(v, t) {
-    const i = clamp(Math.floor(((t.x - 8) / (t.w - 16)) * v.count), 0, v.count - 1);
+    let i = 0,
+      pos = ((t.x - 8) / (t.w - 16)) * v.duration.slice(0, v.count).reduce((a: number, b: number) => a + b, 0);
+    while (i < v.count - 1 && pos >= v.duration[i]) pos -= v.duration[i++];
     return (q) => {
       const next = [...v.chords];
       next[i] = clamp(Math.round(v.chords[i] - q.dy / 11), 0, 6);
@@ -329,7 +363,6 @@ const chords: Face = {
     };
   },
 };
-
 const wander: Face = {
   draw(p) {
     const { w, h, v } = p,
@@ -448,12 +481,13 @@ const arp: Face = {
       .filter((e) => holds(p, e))
       .map(degree)
       .filter(Number.isFinite);
-    const notes = live.length === voices ? live : ctx.degrees;
+    const notes = live.length ? live : ctx.degrees;
     const x = (i: number) => 40 + (i + 0.5) * cw,
       y = (k: number) => bottom - (k + 0.5) * rh;
     for (let k = 0; k < count; k++) {
       const root = k % voices === 0;
-      const label = pitchName(midi(key, octave + Math.floor(k / voices), notes[k % voices]));
+      const register=octave+Math.floor(k/voices),d=notes[(k%voices)%notes.length]
+      const label=pitchName(ctx.chromatic?midi(key,register,0)+d:midi(key,register,d));
       if (rh >= 10 || root)
         text(p, label, 33, y(k), Math.min(11, Math.max(9, rh - 1)), rows[here] === k ? p.ink : root ? p.accent : p.dim, "right");
       bar(p, 40, y(k) - rh / 2 + 1, w - 48, rh - 2, root ? p.accent : p.ink, root ? 0.065 : 0.026);
@@ -802,10 +836,11 @@ const sampler: Face = {
       text(p, o === "waiting" ? "fetching the recording…" : "needs a network connection once", w / 2, y - 14, 10, p.dim, "center");
       return;
     }
+    region(p);
     const unit = (w - 20) / o.shape.length;
     const heads = p.out
       .filter((e) => p.now >= e.s)
-      .map((e) => ({ t: (p.now - e.s) / p.cps, g: glow(p, e, 0.9) }))
+      .map((e) => ({ t: sampleTime(p,e,o.whole), g: glow(p, e, 0.9) }))
       .filter((a) => a.t < o.seconds && a.g > 0.03);
     const loud = Math.max(0, ...heads.map((a) => a.g));
     o.shape.forEach(([a, b], i) => bar(p, 10 + i * unit, y - b * (h / 2 - 10), Math.max(1, unit - 0.4), Math.max(1, (b - a) * (h / 2 - 10)), p.accent, 0.45 + 0.4 * loud));
@@ -880,11 +915,12 @@ const own: Face = {
       text(p, o === "waiting" ? "reading the file…" : v.sound ? "this sound is not on this device" : "no sound yet", w / 2, y - 14, 10, p.dim, "center");
       return;
     }
+    region(p);
     const unit = (w - 20) / o.shape.length,
       start = p.at("start");
     const heads = p.out
       .filter((e) => p.now >= e.s)
-      .map((e) => ({ t: start * o.whole + ((p.now - e.s) / p.cps) * (v.bars ? (o.whole * p.cps) / v.bars : p.at("speed")), g: Math.exp(-(p.now - e.s) / p.cps / 3) }))
+      .map((e) => ({ t: sampleTime(p,e,o.whole), g: Math.exp(-(p.now - e.s) / p.cps / 3) }))
       .filter((a) => a.t < o.seconds);
     o.shape.forEach(([a, b], i) => bar(p, 10 + i * unit, y - b * (low / 2 - 6), Math.max(1, unit - 0.4), Math.max(1, (b - a) * (low / 2 - 6)), p.accent, (i / o.shape.length) * o.seconds < start * o.whole ? 0.18 : 0.75));
     bar(p, 10 + Math.min(1, (start * o.whole) / o.seconds) * (w - 20), 4, 2, low, p.ink);
@@ -1277,7 +1313,7 @@ const stereo: Face = {
       const a = Math.PI * (1 + clamp(pan));
       return [x + Math.cos(a) * r * k, y + Math.sin(a) * r * k];
     };
-    const places = v.twin === "none" ? [p.at("place")] : [0.5 - v.width / 2, 0.5 + v.width / 2];
+    const places = v.twin === "none" ? [p.at("place")] : [clamp(p.at("place") - v.width / 2), clamp(p.at("place") + v.width / 2)];
     for (const pan of places) {
       const [a, b] = spot(pan);
       path(p, [[x, y], [a, b]]);
@@ -1377,7 +1413,162 @@ const code: Face = {
   },
 };
 
+import { extra, advanced, chordRows } from "./expansion";
+const machines: Record<string, Face> = {};
+for (const m of extra) {
+  machines[m.type] = {
+    draw(p) {
+      const { w, h, v } = p;
+      const steps = v.steps ?? 16;
+      const left = 12,
+        span = w - 24;
+      const f = phase(p);
+      if (m.out === "mod") {
+        const points = Array.from({ length: 97 }, (_, i) => [
+          left + (i * span) / 96,
+          h - 16 - (h - 32) * (m.type === "walk" ? p.level((i * v.bars) / 96) : v.points[Math.round((i * 15) / 96)]),
+        ]);
+        for (const [x, y] of points) bar(p, x, y, 1, h - 12 - y, p.accent, 0.13);
+        path(p, points);
+        stroke(p, p.accent, 1.8);
+        const pos =
+          m.type === "walk"
+            ? phase(p, v.bars)
+            : p.in.filter((e) => e.s <= p.now).reduce((a, e) => Math.min(a, (p.now - e.s) / v.span), 2);
+        if (pos >= 0 && pos <= 1) dot(p, left + span * pos, h - 16 - (h - 32) * p.level(p.song), 4, p.ink);
+        return;
+      }
+      const events = p.cycle(Math.max(0, Math.floor(p.song)));
+      if (m.type === "freeze") {
+        const slot = span / v.bars;
+        const frame = Math.floor(phase(p, v.bars) * v.bars);
+        for (let i = 0; i < v.bars; i++) {
+          bar(p, left + slot * i, 12, slot - 2, h - 24, p.accent, i === frame ? 0.2 : 0.045);
+          for (const e of events)
+            bar(
+              p,
+              left + slot * (i + (e.s % 1)),
+              h / 2 - (degree(e) || 0) * 2,
+              Math.max(1, (e.e - e.s) * slot),
+              4,
+              i === frame ? p.ink : p.accent,
+            );
+        }
+        text(p, "HOLD  × " + v.bars, left + 4, h - 23, 10, p.ink);
+        return;
+      }
+      if (m.type === "quantizer") {
+        const pitches = modes[v.mode];
+        for (let i = 0; i < 12; i++) {
+          const x = left + (i * span) / 12;
+          bar(p, x, 15, span / 12 - 2, h - 30, p.accent, pitches.includes(i) ? 0.3 : 0.05);
+          if (pitches.includes(i)) text(p, roots[(roots.indexOf(v.root) + i) % 12], x + span / 24, h - 25, 9, p.ink, "center");
+        }
+        for (const e of events) {
+          const d = degree(e);
+          if (Number.isFinite(d))
+            dot(
+              p,
+              left + ((pitches[((d % pitches.length) + pitches.length) % pitches.length] + 0.5) * span) / 12,
+              24 + (e.s % 1) * (h - 62),
+              3,
+              p.accent,
+            );
+        }
+        return;
+      }
+      const input = p.cycle(Math.max(0, Math.floor(p.song)), "in");
+      if (m.type === "logic") {
+        const right = p.right ?? [];
+        for (const [i, row] of [input, right, events].entries()) {
+          const top = 18 + i * 34;
+          text(p, ["A", "B", "="][i], 8, top + 9, 10, p.dim);
+          for (let k = 0; k < steps; k++) {
+            const hit = row.some((e) => Math.floor((e.s % 1) * steps + 1e-7) === k);
+            bar(p, 22 + (k * (w - 32)) / steps, top, (w - 32) / steps - 2, 20, i === 2 ? p.accent : p.ink, hit ? 0.85 : 0.06);
+          }
+        }
+        return;
+      }
+      for (let i = 0; i < steps; i++) bar(p, left + (i * span) / steps, 14, 1, h - 28, p.line, i % 4 ? 0.5 : 1);
+      if (m.type === "morph" || m.type === "switch") {
+        for (let i = 0; i < 64; i++) {
+          const a = m.type === "switch" ? +(i >= 32) : 1 - Math.abs(i / 32 - 1);
+          bar(p, left + (span * i) / 64, 10, span / 64 - 1, 18 * a, p.accent, 0.55);
+          bar(p, left + (span * i) / 64, h - 28 + 18 * a, span / 64 - 1, 18 * (1 - a), p.ink, 0.4);
+        }
+      }
+      const y = (e: Ev) => (Number.isFinite(degree(e)) ? clamp(degree(e) * 2, -20, 20) : 0);
+      for (const e of input) {
+        const x = left + (e.s % 1) * span;
+        bar(p, x, 36 - y(e), Math.max(3, span * (e.e - e.s) - 2), 4, p.dim, 0.7);
+      }
+      for (const e of events) {
+        const x = left + (e.s % 1) * span,
+          b = h - 39 - y(e);
+        const a = input.find((i) => Math.abs(i.s - e.s) < 0.04);
+        if (m.type === "ratchet") dot(p, x + 2, b - 9, 2, p.accent);
+        if (m.type === "humanize" && a) {
+          const offset = (e.s - a.s) * span * 5;
+          bar(p, x, 57, Math.max(1, offset), 2, p.accent, 0.7);
+        }
+        if (a) {
+          path(p, [
+            [left + (a.s % 1) * span, 38 - y(a)],
+            [x, b],
+          ]);
+          stroke(p, p.accent, 1, 0.35);
+        }
+        bar(p, x, b, Math.max(2, Math.min(w - left - x, span * (e.e - e.s) - 2)), 6, p.accent, 0.9);
+      }
+      if (!events.length && !input.length)
+        text(p, "Connect " + m.inputs.map((i) => i.label).join(" + "), w / 2, h / 2, 11, p.dim, "center");
+      if (f >= 0) bar(p, left + span * f, 9, 1, h - 18, p.ink, 0.9);
+    },
+    grab(v, t) {
+      if (m.type === "envelope") {
+        const points = [...v.points];
+        return (q) => {
+          points[clamp(Math.round(((q.x - 12) * 15) / (t.w - 24)), 0, 15)] = +clamp(1 - (q.y - 16) / (t.h - 32)).toFixed(2);
+          return { points: [...points] };
+        };
+      }
+      return (q) => {
+        const delta: Values = {};
+        m.params.slice(0, 2).forEach((a, i) => {
+          if (a.options || a.min == null || a.max == null) return;
+          const d = (i === 1 || m.type === "transpose" ? -q.dy : q.dx) / 150;
+          delta[a.key] = +clamp(Math.round((v[a.key] + d * (a.max - a.min)) / a.step!) * a.step!, a.min, a.max).toFixed(4);
+        });
+        return delta;
+      };
+    },
+  };
+}
+function sampleTime(p: Pen, e: Ev, duration: number) {
+  const start = e.v?.begin ?? 0,
+    end = e.v?.end ?? 1;
+  const speed = e.v?.speed ?? 1;
+  const elapsed = ((p.now - e.s) / p.cps) * Math.abs(speed) * (e.v?.unit === "c" ? duration : 1);
+  const distance = e.v?.loop ? elapsed % Math.max(0.001, (end - start) * duration) : elapsed;
+  if (distance > (end - start) * duration) return Infinity;
+  return speed < 0 ? end * duration - distance : start * duration + distance;
+}
+function region(p: Pen) {
+  const { v, w, h } = p;
+  const last = p.out.findLast((e) => e.s <= p.now);
+  if (v.slices) {
+    const width = (w - 20) / v.slices;
+    for (let i = 0; i < v.slices; i++) {
+      bar(p, 10 + i * width, 6, 1, h - 12, p.ink, 0.36);
+      if (last && Math.round(last.v?.begin * v.slices) === i) bar(p, 10 + i * width, 6, width, h - 12, p.ink, 0.2);
+    }
+  } else {
+    for (const x of [v.start, v.end]) bar(p, 10 + x * (w - 20), 6, 1, h - 12, p.ink, 0.7);
+  }
+}
 export const faces: Record<string, Face> = {
+  ...machines,
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
   synth, sampler, drum, own, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
 };

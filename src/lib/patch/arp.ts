@@ -1,3 +1,4 @@
+import { advanced, chordRows } from "./expansion";
 import type { Node, Patch, Values, Key } from "./graph";
 
 export const directions = ["Up", "Down", "Bounce", "Outside", "Shuffle"];
@@ -25,21 +26,26 @@ export function arpValues(raw: Values): Values {
 }
 
 const names = "C C# D D# E F F# G G# A A# B".split(" ");
-export type ArpContext = { voices: number; key: Key; octave: number; degrees: number[] };
-export function arpContext(p: Patch, node: Node): ArpContext {
+export type ArpContext = { chromatic?: boolean; voices: number; key: Key; octave: number; degrees: number[] };
+export function arpContext(p: Patch, node: Node, scales?: Record<string, number[]>): ArpContext {
   let key = p.key,
     octave = 4;
+  let harmony: Values | undefined;
   const seen = new Set<string>();
   function source(n: Node): number[] {
     if (seen.has(n.id)) return [];
     seen.add(n.id);
     if (!n.off && n.id !== node.id) {
+      if (n.type === "chords" && advanced(n.values)) harmony = n.values;
       if (n.type === "chords") return Array.from({ length: n.values.voices }, (_, i) => n.values.chords[0] + 2 * i);
       if (n.type === "steps") return [n.values.notes.find((d: unknown) => d !== null) ?? 0];
+      if (n.type === "quantizer") key = { root: n.values.root, mode: n.values.mode };
       if (n.type === "scale") key = { root: names[n.values.root], mode: n.values.mode };
       if (["arp", "wander", "code"].includes(n.type)) return [0];
     }
-    return p.cables.filter((c) => c.to === n.id && c.port === "in").flatMap((c) => source(p.nodes.find((m) => m.id === c.from)!));
+    return p.cables
+      .filter((c) => c.to === n.id && c.port === "in")
+      .flatMap((c) => source(p.nodes.find((m) => m.id === c.from)!));
   }
   const degrees = source(node);
   // Follow the first instrument branch for the register shown by the face.
@@ -50,11 +56,16 @@ export function arpContext(p: Patch, node: Node): ArpContext {
     if (!n) break;
     id = n.id;
     if (n.off) continue;
+    if (n.type === "quantizer") key = { root: n.values.root, mode: n.values.mode };
     if (n.type === "scale") key = { root: names[n.values.root], mode: n.values.mode };
     if (n.values.octave != null) {
       octave = n.values.octave;
       break;
     }
+  }
+  if (harmony && scales) {
+    const rows = chordRows(harmony, scales[key.mode]);
+    return { voices: Math.max(...rows.map((row) => row.length)), degrees: rows[0], chromatic: true, key, octave };
   }
   return { voices: Math.max(1, degrees.length), key, octave, degrees };
 }
@@ -80,7 +91,8 @@ export function arpRows(v: Values, voices: number): (number | null)[] {
       default:
         return v.order[i] === null
           ? null
-          : (Math.abs(Math.trunc(v.order[i])) % voices) + voices * Math.min(v.octaves - 1, Math.max(0, Math.trunc(v.shifts[i])));
+          : (Math.abs(Math.trunc(v.order[i])) % voices) +
+              voices * Math.min(v.octaves - 1, Math.max(0, Math.trunc(v.shifts[i])));
     }
   });
 }
@@ -96,9 +108,12 @@ export function asCustom(rows: (number | null)[], voices: number) {
 export function arpCalls(raw: Values, voices: number, octaveSize: number, pitched = false) {
   const v = arpValues(raw);
   const rows = arpRows(v, voices).slice(0, v.length);
-  const pattern = (xs: (string | number)[]) => '"' + (v.rate === 1 ? xs.join(" ") : "[" + xs.join(" ") + "]*" + v.rate) + '"';
+  const pattern = (xs: (string | number)[]) =>
+    '"' + (v.rate === 1 ? xs.join(" ") : "[" + xs.join(" ") + "]*" + v.rate) + '"';
   // Let Strudel wrap custom indices itself, even for opaque Code inputs.
-  const indices = rows.map((r, i) => (r === null ? "~" : v.direction === "Custom" ? Math.trunc(v.order[i]) : r % voices));
+  const indices = rows.map((r, i) =>
+    r === null ? "~" : v.direction === "Custom" ? Math.trunc(v.order[i]) : r % voices,
+  );
   const offsets = rows.map((r) => Math.floor((r ?? 0) / voices) * octaveSize);
   const force = v.force.slice(0, v.length);
   return [

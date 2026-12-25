@@ -1,7 +1,7 @@
 import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
-import { cell, liquid } from "./lab/starts";
+import { cell, coral, liquid, metal } from "./lab/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -264,6 +264,84 @@ export const examples: Example[] = [
           "slow > glass.heat",
           "drums:snare > glass.melting*strike*0.55*0.6",
           "drums:kick > glass.split*strike*0.35*0.25",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Coral Garden",
+    blurb: "Two dyes that grow into each other in Shader Lab. The snare plants more, and the bass makes them shine",
+    bpm: 98,
+    make: () =>
+      build(
+        ["D", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, 0.6, o, o, 1, o, o, o, 0.8, o, o, o, o, o],
+              [o, o, o, o, 1, o, o, o, o, o, o, o, 1, o, o, o],
+              Array(16).fill(0),
+              [0.5, 0.2, 0.4, 0.2, 0.5, 0.2, 0.4, 0.3, 0.5, 0.2, 0.4, 0.2, 0.5, 0.3, 0.4, 0.2],
+              Array(16).fill(0),
+            ],
+          }],
+          line: ["steps", { length: 16, notes: [0, null, null, 0, null, null, 4, null, null, null, 3, null, 0, null, null, null] }, "Bass line"],
+          bass: ["synth", { wave: "triangle", octave: 2, attack: 0.01, decay: 0.3, sustain: 0.45, release: 0.2, level: 0.62 }, "Bass"],
+          chords: ["chords", { chords: [0, 5, 2, 6, ...off(4)], count: 4, voices: 4, bars: 2 }],
+          keys: ["sampler", { sound: "fm piano", octave: 4, ring: 1.6, level: 0.42 }, "Keys"],
+          wobble: ["chorus", {}],
+          room: ["space", { size: 7, amount: 0.5 }],
+          drift: ["lfo", { shape: "sine", bars: 16, low: 0.02, high: 0.4 }, "Tide"],
+          reef: ["vShader", { lab: coral() }],
+          glow: ["vLight", { form: "glow", amount: 0.45, reach: 0.35, edge: 0.3 }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > mixer",
+          "chords > keys > wobble > room > mixer",
+          "drums:snare > reef.plant*strike*1*0.05",
+          "bass > reef.shine*strike*0.5*0.4",
+          "drift > reef.colour",
+          "reef > glow > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Mercury",
+    blurb: "A body of liquid metal, built in three dimensions in Shader Lab. The kick swells it and the tune makes it tremble",
+    bpm: 112,
+    make: () =>
+      build(
+        ["E", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, 1, o, o, o, 1, o, o, o, 1, o, o, 0.4],
+              [o, o, o, o, 0.8, o, o, o, o, o, o, o, 0.8, o, o, o],
+              Array(16).fill(0),
+              [o, o, 0.6, o, o, o, 0.6, 0.2, o, o, 0.6, o, o, 0.2, 0.6, o],
+              Array(16).fill(0),
+            ],
+          }],
+          line: ["steps", { length: 16, notes: [null, null, 0, null, null, null, 0, 0, null, null, 3, null, null, null, 2, null] }, "Bass line"],
+          bass: ["synth", { wave: "sawtooth", octave: 1, attack: 0.01, decay: 0.2, sustain: 0.3, release: 0.12, level: 0.55 }, "Bass"],
+          warm: ["filter", { cutoff: 620, bite: 7, snap: 1.4 }],
+          tune: ["wander", { notes: 8, reach: 8, loop: 4, seed: 31 }, "Tune"],
+          bells: ["synth", { wave: "sine", octave: 4, fm: 2, attack: 0.004, decay: 0.35, sustain: 0.1, release: 0.5, level: 0.28 }, "Bells"],
+          echo: ["delay", { time: 3 / 16, repeats: 0.5, amount: 0.4 }],
+          mercury: ["vShader", { lab: metal() }],
+          glow: ["vLight", { form: "glow", amount: 0.5, reach: 0.4, edge: 0.3 }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > warm > mixer",
+          "tune > bells > echo > mixer",
+          "drums:kick > mercury.swell*strike*0.6*0.1",
+          "tune > mercury.wobble*strike*0.4*0.3",
+          "mercury > glow > picture.image",
         ],
         [{ name: "A", length: 8 }],
       ),

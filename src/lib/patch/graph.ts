@@ -825,6 +825,6 @@ export const starting = (type: string, values: Values = {}): Values =>
   type === "vShader" ? worn({ lab: copy(modules.vShader.defaults.lab), ...values }) : { ...copy(modules[type].defaults), ...values };
 /** GLSL that came with a file is not run until someone says yes to it. */
 export function held(p: Patch): Patch {
-  for (const n of p.nodes) if (n.type === "vShader" && n.values.lab.code !== undefined) n.values.lab.guest = true;
+  for (const n of p.nodes) if (n.type === "vShader" && (n.values.lab.code !== undefined || n.values.lab.nodes.some((k: any) => k.type === "glsl"))) n.values.lab.guest = true;
   return p;
 }

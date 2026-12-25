@@ -31,7 +31,7 @@
   import { adopt, forget, own } from "$lib/own.svelte";
   import Sheet from "./Sheet.svelte";
   import LabView from "./lab/Lab.svelte";
-  import { written, loopsOf, type Lab } from "./lab/shader";
+  import { byHand, written, loopsOf, type Lab } from "./lab/shader";
   import { codeTexts, textsOf } from "./lab/host";
   import { shownOn } from "$lib/cinema";
   import { examples, starter } from "./examples";
@@ -1234,7 +1234,7 @@
         if (now.mode === "code" || !written(now).wrong) light.set(n.id, now);
         const l = light.get(n.id) ?? now,
           w = written(l);
-        t.shader = { texts: textsOf(l), back: backOf(l), knobs: l.mode === "graph" ? w.knobs : [], params: t.values, loops: loopsOf(l), held: (l.mode === "code" && !!l.guest) || !!(l.mode === "graph" && w.wrong) };
+        t.shader = { texts: textsOf(l), back: backOf(l), knobs: l.mode === "graph" ? w.knobs : [], params: t.values, loops: loopsOf(l), held: (byHand(l) && !!l.guest) || !!(l.mode === "graph" && w.wrong) };
         t.values = {};
         // An image inside a shader is painted by the same module that shows images in Patch.
         w.images.forEach((id, i) => {
@@ -1879,7 +1879,7 @@
                         <input aria-label="Words" maxlength="80" placeholder="write something" value={n.values.text} onfocus={begin} onblur={end} onkeydown={(e) => (e.stopPropagation(), e.key === "Enter" && e.currentTarget.blur())} oninput={(e) => values(n.id, { text: e.currentTarget.value })} />
                       {:else if n.type === "vShader"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><FlaskConical />Open Lab</button>
-                        {#if n.values.lab.guest && n.values.lab.mode === "code"}<small>Its code came with a file. Open Lab to run it.</small>{/if}
+                        {#if n.values.lab.guest && byHand(n.values.lab)}<small>Its code came with a file. Open Lab to run it.</small>{/if}
                       {:else if n.type === "vPhoto"}
                         <select aria-label="Which image" value={n.values.image} onchange={(e) => (begin(), values(n.id, { image: e.currentTarget.value }), end())}>
                           <option value="" disabled>{photos.names.length + clips.names.length ? "choose an image" : "no images yet"}</option>

@@ -54,6 +54,7 @@ for (const f of [
   "drift-test.mjs",
   "first-test.mjs",
   "static/favicon.svg",
+  "static/shaders",
 ])
   collect(f);
 for (const dep of ["@strudel", "superdough"])

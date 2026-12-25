@@ -1,13 +1,15 @@
 // The building blocks of Shader Lab. Each one is a line or two of GLSL with
 // typed sockets. shader.ts puts them together into one program.
+import { customKind } from "./custom";
 
-/** What runs through a cable: a number, coordinates, a colour with coverage, or a whole picture. */
-export type Sort = "num" | "vec" | "col" | "tex";
+/** What runs through a cable: a number, coordinates, a colour with coverage, a whole picture, or a body in three dimensions. */
+export type Sort = "num" | "vec" | "col" | "tex" | "body";
 export const sorts: Record<Sort, { label: string; hue: string; glsl: string }> = {
   num: { label: "number", hue: "#2fe0b5", glsl: "float" },
   vec: { label: "coordinates", hue: "#57a0ff", glsl: "vec2" },
   col: { label: "colour", hue: "#ff5d8f", glsl: "vec4" },
   tex: { label: "picture", hue: "#c792ff", glsl: "vec4" },
+  body: { label: "body", hue: "#ffb02e", glsl: "float" },
 };
 export type In = {
   key: string;
@@ -39,7 +41,7 @@ export type Kind = {
   needs?: string[] | ((o: Record<string, string>) => string[]);
   /** Roughly what it costs, counted in simple steps. */
   cost?: number | ((o: Record<string, string>) => number);
-  /** Every output as an expression. For a picture, the name of a function. */
+  /** Every output as an expression. For a picture, the name of a function. For a body, how far away `q` is. */
   gl: (x: Record<string, string>, o: Record<string, string>) => Record<string, string>;
   /** What a drag on the face does: moves a centre and a size, or two values. */
   centre?: string;
@@ -220,6 +222,13 @@ const put = (code: string, x: Record<string, string>) => code.replace(/\b([ab])\
 
 export const OUTPUT = "output";
 export const PARAM = "param";
+export const BUFFER = "buffer";
+export const CUSTOM = "glsl";
+export const RENDER = "render";
+const body = (key = "in", label = "body", reads = 1): In => ({ key, label, type: "body", reads });
+const form: Out[] = [{ key: "out", label: "body", type: "body" }];
+const middle = [spot("centre", "centre"), num("deep", "nearer", 0, -2, 2)];
+const from = (x: Record<string, string>) => `q_ - vec3(${x.centre}, ${x.deep})`;
 export const kinds: Kind[] = [
   // ------------------------------------------------------------- sources
   { type: "coords", title: "Coordinates", family: "Sources", blurb: "Where each point is. The middle is 0, and the short side goes from -1 to 1.", ins: [], outs: place, gl: () => ({ out: "p" }) },
@@ -291,7 +300,22 @@ export const kinds: Kind[] = [
   { type: "previous", title: "Previous frame", family: "Temporal", blurb: "What this shader showed a moment ago. This is how it looks back without going in a circle.", ins: [], outs: [{ key: "out", label: "picture", type: "tex" }], gl: () => ({ out: "previous" }) },
   { type: "trails", title: "Trails", family: "Temporal", blurb: "What was there before fades away slowly, and can drift, turn and fall inwards", ins: [colour(), num("keep", "keeps", 0.8, 0, 1), num("zoom", "falls", 0.1, -1, 1), num("turn", "turn", 0, -1, 1), num("clear", "clear", 0, 0, 1)], outs: light, needs: ["trails"], drag: ["turn", "zoom"], cost: 3, gl: (x) => ({ out: `trails(${x.in}, p, ${x.keep}, ${x.zoom}, ${x.turn}, ${x.clear})` }) },
   { type: "accumulate", title: "Accumulate", family: "Temporal", blurb: "Light that builds up for as long as it shines, as on film", ins: [colour(), num("amount", "adds", 0.1, 0, 1), num("fade", "fades", 0.05, 0, 1), num("clear", "clear", 0, 0, 1)], outs: light, needs: ["accumulate"], drag: ["amount", "fade"], cost: 2, gl: (x) => ({ out: `accumulate(${x.in}, p, ${x.amount}, ${x.fade}, ${x.clear})` }) },
+  { type: BUFFER, title: "Buffer", family: "Temporal", blurb: "Paints what comes in as a picture of its own first. Effects after it are cheap, and its last picture can go round and come back in.", ins: [colour()], outs: [{ key: "out", label: "picture", type: "tex" }, { key: "old", label: "before", type: "tex" }], opts: [choose("times", "times", ["1", "2", "4", "8", "16"]), choose("size", "size", ["full", "medium", "small"])], gl: () => ({ out: "blank", old: "blank" }) },
+  // ---------------------------------------------------------------- code
+  { type: CUSTOM, title: "GLSL", family: "Code", blurb: "A node of your own. Write a function, and its arguments become sockets.", ins: [], outs: light, cost: 12, gl: () => ({ out: "vec4(0)" }) },
   // ------------------------------------------------------------------ 3D
+  { type: "ball", title: "Ball", family: "3D", blurb: "A body like a ball. Bodies need Render 3D to become a picture.", ins: [...middle, num("radius", "radius", 0.6, 0.02, 2)], outs: form, centre: "centre", size: "radius", gl: (x) => ({ out: `length(${from(x)}) - ${x.radius}` }) },
+  { type: "block", title: "Block", family: "3D", blurb: "A body with six sides and round or sharp corners", ins: [...middle, num("width", "width", 0.45, 0.01, 2), num("height", "height", 0.45, 0.01, 2), num("depth", "depth", 0.45, 0.01, 2), num("round", "round", 0.08, 0, 1)], outs: form, centre: "centre", size: "width", needs: ["roundBlock"], cost: 2, gl: (x) => ({ out: `roundBlock(${from(x)}, vec3(${x.width}, ${x.height}, ${x.depth}), ${x.round})` }) },
+  { type: "ring", title: "Ring", family: "3D", blurb: "A body like a doughnut, thick or thin", ins: [...middle, num("radius", "radius", 0.65, 0.02, 2), num("thick", "thick", 0.16, 0.005, 1)], outs: form, centre: "centre", size: "radius", gl: (x) => ({ out: `length(vec2(length((${from(x)}).xy) - ${x.radius}, q_.z - ${x.deep})) - ${x.thick}` }) },
+  { type: "gyroid", title: "Gyroid", family: "3D", blurb: "An endless web of thin walls. Keep what it shares with a Ball or a Block.", ins: [num("scale", "detail", 6, 1, 20, 0.1), num("thick", "thick", 0.12, 0.005, 0.8), rate(0.4)], outs: form, needs: ["gyroidWall"], cost: 3, drag: ["thick", "scale"], gl: (x) => ({ out: `gyroidWall(q_, ${x.scale}, ${x.thick}, ${x.speed})` }) },
+  { type: "fuse", title: "Fuse bodies", family: "3D", blurb: "Melts two bodies together, cuts one out of the other or keeps what they share", ins: [body("a", "first"), body("b", "second"), num("soft", "soft", 0.3, 0, 1.5)], outs: form, opts: [choose("way", "way", ["together", "cut out", "shared"])], needs: ["melt"], cost: 2, drag: ["soft", "soft"],
+    gl: (x, o) => ({ out: o.way === "cut out" ? `-melt(-${x.a}(q_), ${x.b}(q_), ${x.soft})` : o.way === "shared" ? `-melt(-${x.a}(q_), -${x.b}(q_), ${x.soft})` : `melt(${x.a}(q_), ${x.b}(q_), ${x.soft})` }) },
+  { type: "spin", title: "Turn body", family: "3D", blurb: "Turns a body, and goes on turning if you like", ins: [body(), num("across", "turn", 0, -1, 1), num("up", "tilt", 0.1, -1, 1), rate(0.5)], outs: form, needs: ["spinBody"], cost: 3, drag: ["across", "up"], gl: (x) => ({ out: `${x.in}(spinBody(q_, vec2(${x.across} * TAU + ${x.speed}, ${x.up} * TAU)))` }) },
+  { type: "wring", title: "Twist body", family: "3D", blurb: "Wrings a body around its middle, as a wet cloth", ins: [body(), num("amount", "amount", 1.2, -5, 5, 0.05)], outs: form, needs: ["turn"], cost: 3, drag: ["amount", "amount"], gl: (x) => ({ out: `${x.in}(vec3(turn(q_.y * ${x.amount}) * q_.xz, q_.y).xzy) * 0.7` }) },
+  { type: "many", title: "Repeat body", family: "3D", blurb: "The same body again and again, as far as you can see", ins: [body(), num("every", "every", 1.2, 0.2, 4, 0.05), num("reach", "how many", 2, 0, 6, 1)], outs: form, needs: ["manyBodies"], cost: 2, drag: ["reach", "every"], gl: (x) => ({ out: `${x.in}(manyBodies(q_, ${x.every}, ${x.reach}))` }) },
+  { type: "swell", title: "Swell", family: "3D", blurb: "Makes the skin of a body swell by a number, such as noise or the bass", ins: [body(), num("by", "by", 1, -4, 4), num("amount", "amount", 0.1, -1, 1)], outs: form, drag: ["amount", "amount"], gl: (x) => ({ out: `(${x.in}(q_) - ${x.by} * ${x.amount}) * 0.75` }) },
+  { type: "rough", title: "Rough skin", family: "3D", blurb: "Living bumps all over a body", ins: [body(), num("amount", "amount", 0.18, 0, 1), num("scale", "detail", 2.2, 0.2, 12, 0.1), rate(0.4)], outs: form, needs: ["simplex"], cost: 7, drag: ["amount", "scale"], gl: (x) => ({ out: `(${x.in}(q_) + simplex(q_ * ${x.scale} + vec3(0, 0, ${x.speed})) * ${x.amount}) * 0.75` }) },
+  { type: RENDER, title: "Render 3D", family: "3D", blurb: "Light and a camera for a body. A picture can lie on its skin, and another one can be reflected in it.", ins: [body("in", "body", 74), here, colour("colour", "colour", "#8f86ff"), { key: "skin", label: "skin", type: "tex", reads: 1 }, { key: "sky", label: "reflects", type: "tex", reads: 1 }, num("shine", "shine", 0.6, 0, 2), num("across", "turn", 0.05, -1, 1), num("up", "tilt", 0.05, -1, 1), rate(0.3), num("zoom", "closer", 1, 0.3, 3)], outs: [{ key: "out", label: "colour", type: "col" }, { key: "light", label: "light", type: "num" }, { key: "rim", label: "rim", type: "num" }, { key: "mask", label: "mask", type: "num" }], needs: ["spinBody", "studioLamp"], cost: 30, drag: ["across", "up"], gl: () => ({ out: "" }) },
   { type: "solid", title: "Solid", family: "3D", blurb: "A sphere, a torus or a cube with light on it", ins: [here, num("size", "size", 0.8, 0.05, 1.5), num("ripple", "ripple", 0, 0, 2), num("across", "turn", 0.08, -1, 1), num("up", "tilt", 0.08, -1, 1), rate(0.4)], outs: [{ key: "out", label: "light", type: "num" }, { key: "rim", label: "rim", type: "num" }, { key: "mask", label: "mask", type: "num" }], opts: [choose("form", "form", ["sphere", "torus", "cube"])], needs: ["march"], cost: 190, drag: ["across", "up"],
     gl: (x, o) => { const m = `march(${x.p}, ${["sphere", "torus", "cube"].indexOf(o.form)}, ${x.size}, ${x.ripple}, vec2(${x.across} * TAU + ${x.speed}, ${x.up} * TAU), ${x.speed} * 3.0)`; return { out: m + ".x", rim: m + ".y", mask: m + ".z" }; } },
   { type: OUTPUT, title: "Output", family: "", blurb: "What the module shows in Patch", ins: [colour("in", "colour")], outs: [], look: "col", gl: () => ({}) },
@@ -346,8 +370,27 @@ float edge(float zero, float one, float x) {
 }` },
 });
 
+Object.assign(helpers, {
+  roundBlock: { code: `float roundBlock(vec3 q, vec3 size, float round) {
+  round = min(round, min(size.x, min(size.y, size.z)));
+  vec3 d = abs(q) - size + round;
+  return length(max(d, 0.0)) + min(max(d.x, max(d.y, d.z)), 0.0) - round;
+}` },
+  gyroidWall: { code: `float gyroidWall(vec3 q, float detail, float thick, float phase) {
+  q = q * detail + vec3(0, 0, phase);
+  return (abs(dot(sin(q), cos(q.zxy))) - thick * 2.0) / detail * 0.6;
+}` },
+  spinBody: { needs: ["turn"], code: `vec3 spinBody(vec3 q, vec2 angle) { q.yz = turn(angle.y) * q.yz; q.xz = turn(angle.x) * q.xz; return q; }` },
+  manyBodies: { code: `vec3 manyBodies(vec3 q, float every, float reach) { return q - every * clamp(round(q / every), -vec3(floor(reach)), vec3(floor(reach))); }` },
+  noBody: { code: `float noBody(vec3 q) { return 9.0; }` },
+  studioLamp: { code: `// A room with one large lamp, for bodies that have nothing else to reflect.
+vec3 studioLamp(vec3 r) { return palette(r.x * 0.22 + r.y * 0.12 + 0.35) * smoothstep(-0.7, 0.8, r.y) + 1.6 * smoothstep(0.62, 0.7, r.y) * smoothstep(0.75, 0.6, abs(r.x)); }` },
+});
+
 export const kindOf: Record<string, Kind> = Object.fromEntries(kinds.map((k) => [k.type, k]));
-export const families = ["Sources", "Audio", "Fields", "Math", "Coordinates", "Colour", "Effects", "Temporal", "3D"];
+/** What a node is. One that people write themselves has its sockets from its code. */
+export const kindFor = (n: { type: string; values?: Record<string, any> } | undefined): Kind | undefined => (n?.type === CUSTOM ? customKind(kindOf[CUSTOM], n.values?.head ?? "") : kindOf[n?.type ?? ""]);
+export const families = ["Sources", "Audio", "Fields", "Math", "Coordinates", "Colour", "Effects", "Temporal", "3D", "Code"];
 /** What can be added. Choices worth looking for by name have a place of their own. */
 export type Offer = { title: string; blurb: string; family: string; type: string; values?: Record<string, string> };
 const each = (type: string, key: string, names?: Record<string, string>): Offer[] => {

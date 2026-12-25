@@ -115,7 +115,7 @@ const small = `${head}uniform sampler2D src; uniform vec2 at,res,crop; out vec4 
 void main(){ vec2 u=((gl_FragCoord.xy-at)/res-.5)*crop+.5; vec3 c=max(texture(src,u).rgb-.0015,0.); c=(c*(6.2*c+.5))/(c*(6.2*c+1.7)+.06); o=vec4(c,1); }`;
 
 type Heard = { kick: number; loud: number; mid: number; bass: number; air: number; heave: number };
-type State = { view?: { e: Entry; from: Wanted }; time?: number; seen?: number; sums?: Map<string, number>; live?: Entry; from?: Wanted; fine?: number; calm?: number; phase: number; hit: number; env: number; sheet?: WebGLTexture; ratio: number; shown?: string | ImageBitmap | HTMLVideoElement; at?: number };
+type State = { texts?: Wanted["texts"]; view?: { e: Entry; from: Wanted }; time?: number; seen?: number; sums?: Map<string, number>; live?: Entry; from?: Wanted; fine?: number; calm?: number; phase: number; hit: number; env: number; sheet?: WebGLTexture; ratio: number; shown?: string | ImageBitmap | HTMLVideoElement; at?: number };
 
 /** Everything before a module, in the order it has to be painted. */
 export function order(threads: Thread[], out?: string): Thread[] {
@@ -165,7 +165,45 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
   type Around = { ear: Heard; colors: number[][]; listen: (w: number, h: number) => void };
   let around: Around | undefined;
   const ports = ["in", "b", "x1", "x2", "x3", "x4"];
-  function bind(e: Entry, t: Thread, s: State, from: Wanted, w: number, h: number, frames: number) {
+  /** What the passes of a shader have painted, now and the last time. */
+  const wells = new Map<string, Map<number, { now: Target; old: Target }>>();
+  function drain(id: string, keep: number[] = []) {
+    for (const [n, well] of wells.get(id) ?? []) if (!keep.includes(n)) (free(well.now), free(well.old), wells.get(id)!.delete(n));
+    if (!wells.get(id)?.size) wells.delete(id);
+  }
+  /** The same picture in another size. */
+  function resized(old: Target | undefined, w: number, h: number) {
+    if (old?.w === w && old.h === h) return old;
+    const next = target(w, h, gl.RGBA16F, gl.LINEAR);
+    use(program("yours/copy", quad, copying)!);
+    gl.uniform2f(uniform("res"), w, h);
+    sampler("src", (old ?? nothing).tex, 0);
+    paint(next);
+    if (old) free(old);
+    return next;
+  }
+  /** Paint what comes before the picture. Each pass can read its own last one. */
+  function pour(e: Entry, t: Thread, s: State, w: number, h: number, frames: number) {
+    const passes = s.texts?.passes ?? [];
+    if (wells.has(t.id)) drain(t.id, passes.map((p) => p.n));
+    if (!passes.length) return;
+    if (!wells.has(t.id)) wells.set(t.id, new Map());
+    const all = wells.get(t.id)!;
+    for (const { n, times, lines } of passes) {
+      // A simulation looks the same in the small picture and in fullscreen.
+      const b = lines || Math.max(540, h),
+        a = Math.max(2, Math.min(4096, Math.round((w / h) * b))),
+        had = all.get(n),
+        well = { now: resized(had?.now, a, b), old: resized(had?.old, a, b) };
+      all.set(n, well);
+      for (let i = 0; i < (frames ? times : 1); i++) {
+        if (frames) [well.now, well.old] = [well.old, well.now];
+        bind(e, t, s, s.from!, a, b, frames / times, n);
+        paint(well.now);
+      }
+    }
+  }
+  function bind(e: Entry, t: Thread, s: State, from: Wanted, w: number, h: number, frames: number, pass = 0) {
     const { ear, colors, listen } = around!;
     use(e);
     listen(w, h);
@@ -187,6 +225,15 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
     }
     sampler("past", memory.get(t.id)?.tex ?? nothing.tex, unit++);
     sampler("wave_", waves, unit++);
+    gl.uniform1i(uniform("pass_"), pass);
+    const all = wells.get(t.id);
+    for (let n = 1; n < 5; n++) {
+      const well = all?.get(n);
+      // It cannot be read while it is painted.
+      if (uniform(`buf${n}_`)) sampler(`buf${n}_`, (n === pass ? undefined : well?.now.tex) ?? nothing.tex, unit);
+      if (uniform(`old${n}_`)) sampler(`old${n}_`, well?.old.tex ?? nothing.tex, unit + 1);
+      unit += 2;
+    }
     for (const [name, v] of Object.entries(from.params)) num(name, v);
     for (const k of from.knobs) shop.set(e, k, k.rate ? [s.sums?.get(k.name) ?? 0] : k.value);
   }
@@ -199,18 +246,22 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       const attempt = (texts: Wanted["texts"]) => {
         const e = shop.ask(texts.paint);
         shop.trial(e, (w, h) => {
-          bind(e, t, s, want, w, h, 1);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, pad.fbo);
-          gl.viewport(0, 0, w, h);
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          for (const p of [...texts.passes, { n: 0, times: 1, lines: 0 }])
+            for (let i = 0; i < p.times; i++) {
+              const [a, b] = p.lines ? [Math.ceil(w / 2), Math.ceil(h / 2)] : [w, h];
+              if (!i) bind(e, t, s, want, a, b, 1, p.n);
+              gl.bindFramebuffer(gl.FRAMEBUFFER, pad.fbo);
+              gl.viewport(0, 0, a, b);
+              gl.drawArrays(gl.TRIANGLES, 0, 3);
+            }
         });
         return e;
       };
       const e = attempt(want.texts);
-      if (e.state === "fine") (s.live = e), (s.from = want);
+      if (e.state === "fine") (s.live = e), (s.from = want), (s.texts = want.texts);
       else if (!s.live && want.back && (e.state === "wrong" || e.state === "heavy")) {
         const old = attempt(want.back);
-        if (old.state === "fine") (s.live = old), (s.from = want);
+        if (old.state === "fine") (s.live = old), (s.from = want), (s.texts = want.back);
       }
     }
     if (s.live?.state === "heavy") s.live = undefined;
@@ -448,22 +499,17 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
         a = Math.max(2, Math.round(w * k)),
         b = Math.max(2, Math.round(h * k));
       const to = borrow(a, b);
-      if (yours.clear.delete(t.id) && memory.has(t.id)) (free(memory.get(t.id)!), memory.delete(t.id));
+      if (yours.clear.delete(t.id)) {
+        if (memory.has(t.id)) (free(memory.get(t.id)!), memory.delete(t.id));
+        drain(t.id);
+      }
       if (loops) {
         // What it remembers follows along when the picture changes size.
-        const old = memory.get(t.id);
-        if (!old || old.w !== a || old.h !== b) {
-          const next = target(a, b, gl.RGBA16F, gl.LINEAR);
-          use(program("yours/copy", quad, copying)!);
-          gl.uniform2f(uniform("res"), a, b);
-          sampler("src", (old ?? nothing).tex, 0);
-          paint(next);
-          if (old) free(old);
-          memory.set(t.id, next);
-        }
+        memory.set(t.id, resized(memory.get(t.id), a, b));
       }
       gl.disable(gl.BLEND);
       if (own) {
+        pour(own, t, s, a, b, beat * 60);
         bind(own, t, s, s.from!, a, b, beat * 60);
         paint(to);
         settle(s, shop.watch(own));
@@ -532,6 +578,7 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
         free(t);
         memory.delete(id);
       }
+    for (const id of wells.keys()) if (!known.has(id)) drain(id);
     return (out ? pictures.get(out) : undefined)?.tex ?? nothing.tex;
   }
   /** Copy a few faces at a time to an ordinary canvas. They take turns. */

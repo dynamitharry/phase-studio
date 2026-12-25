@@ -47,6 +47,7 @@ for (const f of [
   "expansion-browser.mjs",
   "expansion-test.mjs",
   "arp-test.mjs",
+  "pinch-test.mjs",
   "arp-pattern-test.mjs",
   "drift-test.mjs",
   "first-test.mjs",

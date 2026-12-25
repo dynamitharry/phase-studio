@@ -864,7 +864,8 @@
   async function welcome() {
     intro = true;
     menu = "";
-    const [first] = patches;
+    // By name, since the introduction speaks of what is in this one.
+    const first = patches.find((e) => e.name === "First Light")!;
     let next = db.list.find((x) => x.name === first.name && x.patch);
     if (!next) db.list.push((next = patched(first.name, first.bpm, first.make())));
     analyzer = "Rhizome";

@@ -1,6 +1,6 @@
 // What each module is, does and writes. Every module turns into ordinary
 // Strudel, so what you read in the code panel is exactly what you hear.
-import { extra, additions, normalize, chordRows, advanced, sequence, drum, sampleTail, curve } from "./expansion";
+import { extra, additions, normalize, chordRows, advanced, sequence, drum, sampleTail, curve, split } from "./expansion";
 import type { Key, Values } from "./graph";
 
 export type Kind = "rhythm" | "notes" | "mod" | "sound";
@@ -19,8 +19,14 @@ export type Param = {
 /** A pattern on its way to becoming code: a source and what is done to it. */
 export type Line = {
   head: string;
-  transpose?:number;
-  chromatic?:boolean;
+  /** Semitones to add once the steps have become pitches, as code. */
+  transpose?: string[];
+  /** Counted in semitones and not in steps of the scale. */
+  chromatic?: boolean;
+  /** Melodies that count differently, for the instrument to resolve. */
+  parts?: Line[];
+  /** It has been through an instrument and has a pitch to move. */
+  tuned?: boolean;
   calls: string[];
   kind: Kind;
   key?: Key;
@@ -158,17 +164,23 @@ function voice(w: Writer, ...calls: string[]): Line | undefined {
   let line = w.input("in");
   if (!line && !rhythm) return;
   line ??= { head: 'n("0")', calls: [], kind: "notes" };
-  const key = line.key ?? w.key;
+  const pitches = (l: Line) => {
+    const key = l.key ?? w.key;
+    return [
+      l.pitched ? "" : `.scale("${key.root}${w.v.octave}:${l.chromatic ? "chromatic" : strudelMode(key)}")`,
+      ...(l.transpose ?? []).map((t) => `.add(note(${t}))`),
+    ];
+  };
   return {
-    head: line.head,
+    head: line.parts ? "stack(\n  " + split(line).map((l) => inline(l) + pitches(l).join("")).join(",\n  ") + "\n)" : line.head,
     calls: [
-      ...line.calls,
+      ...(line.parts ? [] : line.calls),
+      ...(line.parts ? [] : pitches(line)),
       rhythm ? ".struct(" + inline(rhythm) + ")" : "",
-      line.pitched ? "" : `.scale("${key.root}${w.v.octave}:${line.chromatic?"chromatic":strudelMode(key)}")`,
-      line.transpose ? ".add(note("+line.transpose+"))" : "",
       calls.filter(Boolean).join(""),
     ].filter(Boolean),
     kind: "sound",
+    tuned: true,
   };
 }
 export const inline = (line: Line) => line.head + line.calls.join("");
@@ -508,7 +520,7 @@ const list: Module[] = [
       if (v.action || v.field?.some((x: number) => x !== 1)) {
         const line = w.input("in");
         const prob =
-          (w.patched("keep") ? w.value("keep") : "pure(" + w.value("keep") + ")") +
+          (w.patched("keep") ? w.value("keep") + ".segment(16)" : "pure(" + w.value("keep") + ")") +
           '.mul("' +
           v.field.map(Number).join(" ") +
           '").slow(' +
@@ -743,7 +755,7 @@ const list: Module[] = [
       const f = ({ low: "lp", band: "bp", high: "hp" } as Record<string, string>)[w.v.shape];
       return more(
         w.input("in"),
-        `.FX(pure({}).${f}f(${w.value("cutoff")})`,
+        `.FX(steady({}).${f}f(${w.value("cutoff")})`,
         w.patched("bite") || w.v.bite ? `.${f}q(${w.value("bite")})` : "",
         w.patched("snap") || w.v.snap ? `.${f}env(${w.value("snap")}).${f}decay(0.16).${f}sustain(0)` : "",
         ")",

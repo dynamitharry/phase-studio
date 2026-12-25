@@ -106,3 +106,65 @@ assert.deepEqual(
 );
 const held = test("hold", { ...seq, x: ["lfo", { shape: "hold" }] }, ["a > z > mixer", "x > z.fm"]);
 assert.ok(held.every((h) => Number.isFinite(h.fmi)));
+
+// --- what a value does over time, and melodies that count differently ---
+function patch(nodes, chains, sections) {
+  const graph = make(["C", "major"], nodes, chains);
+  if (sections) graph.sections = sections;
+  return graph;
+}
+const cable = (graph, type) => graph.nodes.find((n) => n.type === type);
+function over(graph, bars = 1, from = 0) {
+  const { output } = transpiler(compile(graph).probes[graph.cables.find((c) => c.to === "mixer").from], { wrapAsync: false });
+  return Function(...names, output)(...names.map((n) => env[n]))
+    .queryArc(from, from + bars)
+    .filter((h) => h.hasOnset())
+    .map((h) => ({ at: +h.whole.begin, ...h.value }));
+}
+const pitch = (note) => (typeof note === "number" ? note : C.noteToMidi(note));
+const row = (...notes) => ({ length: notes.length, notes: [...notes, ...Array(64 - notes.length).fill(null)] });
+
+// A filter that is moved follows every note, and is not held for a whole bar.
+const swept = patch({ a: ["steps", row(0, 0, 0, 0, 0, 0, 0, 0)], z: ["synth"], f: ["filter"], x: ["lfo", { shape: "saw", bars: 1, low: 0, high: 1 }] }, [
+  "a > z > f > mixer",
+  "x > f.cutoff",
+]);
+assert.equal(new Set(over(swept).map((v) => v.FX[0].cutoff)).size, 8, "each note has its own cutoff");
+
+// Extended chords beside plain steps keep their own pitches.
+const mixed = patch({ a: ["steps", row(4, null)], b: ["chords", { leading: 1, chords: [0, 0, 0, 0, 0, 0, 0, 0] }], z: ["synth"] }, ["a > z > mixer", "b > z"]);
+assert.deepEqual(over(mixed).map((v) => pitch(v.note)).sort(), [60, 64, 67, 67]);
+assert.equal(compile(cleaned(mixed)).code, compile(mixed).code);
+
+// Morph: each step comes from one side or the other, never both or neither.
+for (const [blend, wanted] of [[0, 60], [1, 67], [0.5, undefined]]) {
+  const m = patch({ a: ["steps", row(0, 0, 0, 0)], b: ["steps", row(4, 4, 4, 4)], x: ["morph", { by: "by hand", blend }], z: ["synth"] }, ["a > x > z > mixer", "b > x.b"]);
+  const got = over(m, 8);
+  assert.equal(got.length, 32, "blend " + blend);
+  assert.equal(new Set(got.map((v) => v.at)).size, 32);
+  if (wanted) assert.ok(got.every((v) => pitch(v.note) === wanted));
+}
+// Switch: one melody at a time, also when one of them is an extended chord.
+const turns = patch({ a: ["steps", row(0)], b: ["chords", { leading: 1, chords: [4, 4, 4, 4, 4, 4, 4, 4] }], x: ["switch", { bars: 1 }], z: ["synth"] }, ["a > x > z > mixer", "b > x.b"]);
+assert.deepEqual(over(turns, 1).map((v) => pitch(v.note)), [60]);
+assert.deepEqual(over(turns, 1, 1).map((v) => pitch(v.note)), [67, 71, 74]);
+
+// Transpose can go its own way in each section, in whole steps.
+for (const [unit, wanted] of [["degrees", 64], ["semitones", 62], ["octaves", 84]]) {
+  const song = patch({ a: ["steps", row(0)], x: ["transpose", { amount: 0, unit }], z: ["synth"] }, ["a > x > z > mixer"], [
+    { name: "A", length: 2 },
+    { name: "B", length: 2 },
+  ]);
+  cable(song, "transpose").turns = { amount: [[0, 0], [2 / 24, 2 / 24]] };
+  assert.equal(pitch(over(song)[0].note), 60);
+  assert.equal(pitch(over(song, 1, 2)[0].note), wanted, unit);
+}
+// Humanize tunes in cents, whichever side of the instrument it is on.
+for (const chain of ["a > x > z > mixer", "a > z > x > mixer"]) {
+  const h = over(patch({ a: ["steps", row(0, 0, 0, 0)], x: ["humanize", { time: 0, force: 0, pitch: 40 }], z: ["synth"] }, [chain]), 4);
+  assert.ok(h.every((v) => Math.abs(pitch(v.note) - 60) <= 0.4 && v.detune === undefined), chain);
+  assert.ok(h.some((v) => Math.abs(pitch(v.note) - 60) > 0.05), chain);
+}
+const loose = over(patch({ a: ["drums"], x: ["humanize"] }, ["a > x > mixer"]));
+assert.ok(loose.every((v) => v.note === undefined), "drums have no pitch to move");
+console.log("ok values over time, mixed melodies, morph, switch, transpose and humanize");

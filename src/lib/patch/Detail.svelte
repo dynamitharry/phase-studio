@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
+  import { X } from "lucide-svelte";
   import { soundMap } from "@strudel/web";
+  import { audition, played } from "../midi.svelte";
   import { own } from "../own.svelte";
   import { type Node, type Values, type Cable, type Patch, title, find } from "./graph";
   import { chordRows, kinds } from "./expansion";
@@ -8,6 +11,10 @@
     n,
     graph,
     scale,
+    root,
+    place,
+    begin,
+    end,
     change,
     close,
     depth,
@@ -15,6 +22,12 @@
     n: Node;
     graph: Patch;
     scale: number[];
+    root: string;
+    /** Where the song is, in bars, or -1 when it stands still. */
+    place: () => number;
+    /** Around a drag, so that it is undone as one thing. */
+    begin: () => void;
+    end: () => void;
     change: (d: Values) => void;
     close: () => void;
     depth: (c: Cable, x: number) => void;
@@ -60,6 +73,63 @@
     slide: [0, 1, 1],
     gate: [0.05, 1, 0.05],
   };
+  // Playing a melody in. While the music goes on, a note lands on the nearest
+  // step. Standing still, it takes the next one.
+  let armed = $state(false),
+    cursor = $state(0);
+  const low = $derived("C C# D D# E F F# G G# A A# B".split(" ").indexOf(root));
+  function play(d: number, force: number) {
+    const at = place(),
+      i = at < 0 ? cursor % v.length : Math.round((at / v.bars) * v.length) % v.length;
+    const notes = [...v.notes],
+      poly = [...v.poly],
+      holds = [...v.holds],
+      hard = [...v.force];
+    notes[i] = d;
+    poly[i] = 0;
+    holds[i] = 0;
+    hard[i] = +Math.max(0.1, force).toFixed(2);
+    change({ notes, poly, holds, force: hard });
+    cursor = (i + 1) % v.length;
+    page = Math.floor((at < 0 ? cursor : i) / 16);
+  }
+  /** A key on a keyboard becomes the closest step in the scale. */
+  function heard(note: number, force: number) {
+    const up = note - 60 - low,
+      pc = ((up % 12) + 12) % 12;
+    let d = scale.reduce((best, s, i) => (Math.abs(s - pc) < Math.abs(scale[best] - pc) ? i : best), 0) + Math.floor(up / 12) * scale.length;
+    while (d < 0) d += scale.length;
+    while (d > 12) d -= scale.length;
+    play(d, force);
+  }
+  const codes = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL", "Semicolon", "Quote"];
+  function typed(e: KeyboardEvent) {
+    if (!armed || t !== "steps" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.target as HTMLElement).closest("select, textarea, input:not([type=range])")) return;
+    const d = codes.indexOf(e.code),
+      back = e.code === "Backspace";
+    if (d < 0 && !back) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (back) {
+      cursor = (cursor + v.length - 1) % v.length;
+      page = Math.floor(cursor / 16);
+      return change({ notes: v.notes.map((x: number | null, i: number) => (i === cursor ? null : x)), poly: v.poly.map((x: number, i: number) => (i === cursor ? 0 : x)) });
+    }
+    audition(60 + low + scale[d % scale.length] + 12 * (Math.floor(d / scale.length) + v.register), 0.8);
+    play(d, 1);
+  }
+  $effect(() => {
+    if (!armed) return;
+    played.add(heard);
+    return () => played.delete(heard);
+  });
+  // A drag may end anywhere, and the panel may close in the middle of one.
+  let held = false;
+  const press = () => ((held = true), begin());
+  const release = () => held && ((held = false), end());
+  onDestroy(release);
   let painting = false;
   function paint(e: PointerEvent, k: string, max = 1, min = 0, step = 0.01) {
     const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -81,7 +151,7 @@
 {#snippet slider(k: string, name: string, min: number, max: number, step: number, i = -1)}
   {const value = $derived(i < 0 ? v[k] : v[k][i])}
   <label>
-    {name}<input
+    <span>{name}</span><input
       type="range"
       style:--v={((value - min) / Math.max(max - min, 0.001)) * 100 + "%"}
       {min}
@@ -117,11 +187,10 @@
     {/each}
   </div>
 {/snippet}
-<aside
-  aria-label="Instrument details"
-  style:--tone={t === "lfo" ? "#65dba0" : ["steps", "chords", "chance"].includes(t) ? "#6faaff" : "var(--accent)"}
->
-  <header><span>PATCH / {title(n)}</span><button aria-label="Close editor" onclick={close}>✕</button></header>
+<svelte:window onkeydowncapture={typed} onpointerup={release} onpointercancel={release} />
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<aside aria-label="Instrument details" onpointerdowncapture={press} onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+  <header><strong>{title(n)}</strong><button aria-label="Close editor" title="Done" onclick={close}><X /></button></header>
   {#if t === "chords"}
     {const notes = $derived(chordRows(v, scale))}
     <h4>Voicing · choose a chord</h4>
@@ -174,19 +243,23 @@
       <div>
         {#each ["Rotate", "Reverse", "Shuffle"] as op}<button onclick={() => transform(op)}>{op}</button>{/each}
         <button class={{ on: poly }} onclick={() => (poly = !poly)}>Poly</button>
+        <button class={{ on: armed }} aria-pressed={armed} onclick={() => ((armed = !armed), (cursor = 0))}>Play in</button>
       </div>
       <div>
         {#each range(Math.ceil(v.length / 16)) as j}<button class={{ on: start === j * 16 }} onclick={() => (page = j)}>
             {1 + j * 16}–{Math.min(v.length, (j + 1) * 16)}
           </button>{/each}
       </div>
+      {#if armed}
+        <p>Play on a MIDI keyboard connected under MIDI in Code, or on the keys A to L. Notes land where the music is. Standing still, they take the marked step. Backspace takes the last one back.</p>
+      {/if}
       <section style:grid-template-columns={"repeat(" + size + ",1fr)"}>
         {#each range(13).reverse() as d}
           {#each range(size) as j}
             {const i = $derived(start + j)}
             <button
               aria-label={"Step " + (i + 1) + " degree " + d}
-              class={{ on: v.notes[i] === d || !!(v.poly[i] & (1 << d)), root: d % scale.length === 0 }}
+              class={{ on: v.notes[i] === d || !!(v.poly[i] & (1 << d)), root: d % scale.length === 0, next: armed && i === cursor }}
               onclick={() => {
                 let mask = poly ? v.poly[i] | (v.notes[i] == null ? 0 : 1 << v.notes[i]) : 0;
                 mask = poly ? mask ^ (1 << d) : v.notes[i] === d ? 0 : 1 << d;
@@ -238,7 +311,7 @@
     <h4>Depth by destination</h4>
     {#each graph.cables.filter((c) => c.from === n.id) as c}
       <label>
-        {title(find(graph, c.to)!)} · {c.port}<input
+        <span>{title(find(graph, c.to)!)} · {c.port}</span><input
           type="range"
           style:--v={(c.depth ?? 1) * 100 + "%"}
           min="0"
@@ -276,93 +349,115 @@
 
 <style>
   aside {
-    position: absolute;
-    right: 14px;
-    top: 56px;
-    z-index: 60;
-    width: min(410px, 94%);
-    max-height: calc(100% - 78px);
+    --accent: var(--hue);
+    flex: 1;
+    min-width: 0;
     overflow: auto;
-    background: #111217;
-    color: #dedee7;
-    border: 1px solid #393b46;
-    border-top: 2px solid var(--tone);
-    box-shadow: 0 12px 40px #0008;
-    padding: 16px;
-    font: 12px var(--mono, monospace);
-    border-radius: 8px;
+    padding: 0 12px 12px;
+    background: var(--panel);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    font: 12px var(--ui);
+    cursor: default;
     overscroll-behavior: contain;
+    touch-action: pan-y;
   }
-  header,
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: auto;
+    margin: 0 -12px 12px;
+    padding: 6px 6px 6px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  header strong {
+    font: 750 15px var(--display);
+  }
+  header button {
+    border: 0;
+  }
   aside > div,
   label {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     flex-wrap: wrap;
-    margin-bottom: 12px;
-  }
-  header {
-    justify-content: space-between;
-    font-weight: 700;
-    color: var(--tone);
-    letter-spacing: 1px;
+    margin-bottom: 10px;
   }
   button,
   select {
-    background: #20222c;
-    border: 1px solid #343744;
-    color: inherit;
-    padding: 7px 9px;
-    border-radius: 4px;
-    cursor: pointer;
-    font: inherit;
+    font: 12px var(--ui);
+    padding: 6px 8px;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--edge);
+  }
+  button::first-letter {
+    text-transform: uppercase;
   }
   select {
     width: 100%;
     margin-bottom: 10px;
   }
   button:hover {
-    border-color: var(--tone);
+    background: var(--lift);
   }
   button.on {
-    color: #090910;
-    background: var(--tone);
+    color: var(--bg);
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+  label {
+    flex-wrap: nowrap;
+    gap: 10px;
+    color: var(--sub);
+  }
+  label span {
+    width: 84px;
+    flex-shrink: 0;
   }
   label input {
-    --accent: var(--tone);
-    --rail: #373a48;
     flex: 1;
-    accent-color: var(--tone);
     min-width: 60px;
   }
   b {
-    color: var(--tone);
     width: 45px;
+    font: 12px var(--mono);
+    color: var(--ink);
     text-align: right;
   }
-  h4 {
-    color: #a7a9b8;
-    margin: 14px 0 8px;
+  h4,
+  p {
+    margin: 12px 0 6px;
+    font: 12px/1.5 var(--ui);
+    color: var(--sub);
   }
-  .bars {
+  aside > .bars {
     height: 110px;
-    touch-action: none;
-    gap: 3px;
-    cursor: crosshair;
+    flex-wrap: nowrap;
+    gap: 2px;
     margin: 10px 0 22px;
+    cursor: crosshair;
+    touch-action: none;
   }
   .bars div {
     position: relative;
-    background: #20212a;
     flex: 1;
     height: 100%;
+    background: color-mix(in srgb, var(--line) 55%, transparent);
   }
-  i {
-    background: var(--tone);
-    width: 100%;
+  .bars i {
     position: absolute;
     bottom: 0;
+    width: 100%;
+    margin: 0;
+    border-radius: 0;
+    background: var(--hue);
   }
   small {
     position: absolute;
@@ -370,6 +465,7 @@
     width: 100%;
     text-align: center;
     font-size: 9px;
+    color: var(--sub);
   }
   section {
     display: grid;
@@ -380,9 +476,23 @@
     height: 16px;
     padding: 0;
     border: 0;
-    border-radius: 2px;
+    background: color-mix(in srgb, var(--line) 55%, transparent);
   }
-  .root:not(.on) {
-    background: #323846;
+  section button.root {
+    background: var(--line);
+  }
+  section button.next {
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+  section button.on {
+    background: var(--hue);
+  }
+  @media (pointer: coarse) {
+    button {
+      padding: 10px 11px;
+    }
+    section button {
+      height: 22px;
+    }
   }
 </style>

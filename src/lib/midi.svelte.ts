@@ -21,6 +21,16 @@ export function disconnect() {
   midi.learn = "";
   midi.status = "Disconnected";
 }
+/** Who wants to know which notes are played, such as a melody being recorded. */
+export const played = new Set<(note: number, velocity: number) => void>();
+export function audition(note: number, velocity: number) {
+  ctx.resume();
+  return superdough(
+    { s: midi.voice, note, gain: 0.45, velocity, orbit: 0, release: 0.18 },
+    ctx.currentTime + 0.01,
+    0.4,
+  ).catch((e: Error) => (midi.status = e.message));
+}
 export function receive(
   data: Uint8Array,
   p: Project,
@@ -39,23 +49,13 @@ export function receive(
     midi.status = "CC " + a + " · " + b + (target ? " → " + target.label : "");
   }
   if (kind === 144 && b > 0) {
+    for (const tell of played) tell(a, b / 127);
     if (ctx.state !== "running") {
       midi.status = "Resume audio to play notes";
       return;
     }
     midi.status = "Note " + a + " · velocity " + b;
-    superdough(
-      {
-        s: midi.voice,
-        note: a,
-        gain: 0.45,
-        velocity: b / 127,
-        orbit: 0,
-        release: 0.18,
-      },
-      ctx.currentTime + 0.01,
-      0.4,
-    ).catch((e: Error) => (midi.status = e.message));
+    audition(a, b / 127);
   }
 }
 export async function enable(

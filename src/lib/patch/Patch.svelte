@@ -867,7 +867,8 @@
   /** A value as it is this moment: moved by a cable, or by the section. */
   function current(n: Node, a: Param, cycle: number, song: number) {
     const c = inputs(graph, n.id, a.key)[0],
-      u = c && !find(graph, c.from)?.off ? live.level(c.from, cycle) : undefined;
+      level = c && !find(graph, c.from)?.off ? live.level(c.from, cycle) : undefined,
+      u = level === undefined ? undefined : level * (c.depth ?? 1);
     if (u === undefined) return a.mod && !a.options && !c ? turned(graph, n, a, song) : n.values[a.key];
     const low = a.min ?? (a.options![0] as number),
       high = a.max ?? (a.options!.at(-1) as number);
@@ -1296,14 +1297,6 @@
   </section>
 {:else}
   <section class="patch" hidden={!visible}>
-    {#if detail && find(graph,detail)}
-      {const active=$derived(find(graph,detail)!)}
-      {#key detail}
-      <Detail n={active} {graph} scale={scales[arpContext(graph,active).key.mode]} close={()=>detail=""}
-      change={(delta)=>{begin();values(active.id,delta);end()}}
-      depth={(c,x)=>edit({...graph,cables:graph.cables.map(k=>k===c?{...k,depth:x}:k)})}/>
-      {/key}
-    {/if}
     <div class="tools">
       <button class="add" onclick={() => add()}><Plus />Add</button>
       <button title="Undo" disabled={!past.length} onclick={() => back("past")}><Undo2 /></button>
@@ -1400,7 +1393,7 @@
                 <span role="heading" aria-level="3" ondblclick={() => n.id !== MIXER && rename(n)}>{title(n)}</span>
                 {#if n.name && n.name !== m.title}<small>{m.title}</small>{/if}
                 {#if additions[n.type]}
-                  <button class="detail" aria-label={"Edit "+m.title} onpointerdown={e=>e.stopPropagation()} onclick={()=>detail=detail===n.id?"":n.id}>EDIT ↗</button>
+                  <button class="detail" aria-label={"Edit "+m.title} onpointerdown={e=>e.stopPropagation()} onclick={() => ((detail = detail === n.id ? "" : n.id), (tuning = false))}>Edit</button>
                 {/if}
 
                 {#if n.lock}<Lock />{/if}
@@ -1598,7 +1591,7 @@
                 <button title="Rename" onclick={() => renameGroup(g)}><Pencil /></button>
                 <button title="Take apart" onclick={() => split(g)}><Ungroup /></button>
               {:else if chosen.length === 1}
-                {#if modules[chosen[0].type].params.length}<button title="Each value, section by section" aria-pressed={tuning} onclick={() => (tuning = !tuning)}><SlidersVertical />Values</button>{/if}
+                {#if modules[chosen[0].type].params.length}<button title="Each value, section by section" aria-pressed={tuning} onclick={() => ((tuning = !tuning), (detail = ""))}><SlidersVertical />Values</button>{/if}
                 <button title="Rename" onclick={() => rename(chosen[0])}><Pencil /></button>
               {/if}
               <button title="Mutate" onclick={() => mutate(picked)}><Dices /></button>
@@ -1628,6 +1621,26 @@
                 </p>
               {/each}
             </div>
+          </div>
+        {/if}
+        {#if detail && find(graph, detail)}
+          {const active = $derived(find(graph, detail)!)}
+          {const key = $derived(arpContext(graph, active).key)}
+          <div class="sheet deep" style:--hue={hues[kindOf(graph, active.id)] ?? "var(--accent)"}>
+            {#key detail}
+              <Detail
+                n={active}
+                {graph}
+                scale={scales[key.mode]}
+                root={key.root}
+                place={() => (clock.status === "Playing" ? position(cycleNow(), move) : -1)}
+                {begin}
+                {end}
+                change={(delta) => (before ? values(active.id, delta) : (begin(), values(active.id, delta), end()))}
+                depth={(c, x) => (before ? show : edit)({ ...graph, cables: graph.cables.map((k) => (same(k, c) ? { ...k, depth: x } : k)) })}
+                close={() => (detail = "")}
+              />
+            {/key}
           </div>
         {/if}
         {#if tuning && chosen.length === 1 && !played && !pull && modules[chosen[0].type].params.length}
@@ -1941,7 +1954,25 @@
   .far .choice {
     visibility: hidden;
   }
-  .detail { margin-left:auto; font: bold 10px monospace; color:inherit; border:1px solid currentColor; padding:2px 6px; border-radius:4px; background:transparent }
+  .detail {
+    margin-left: auto;
+    font: 11px var(--ui);
+    color: inherit;
+    border: 1px solid currentColor;
+    padding: 1px 6px;
+    background: transparent;
+  }
+  .detail:hover {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .sheet.deep {
+    width: 420px;
+    top: 12px;
+    right: 12px;
+    max-height: calc(100% - 24px);
+    display: flex;
+  }
   .title {
     display: flex;
     align-items: center;
@@ -2081,16 +2112,22 @@
   .far .values {
     visibility: hidden;
   }
+  /* From far off the name has the room, until the module is pointed at. */
   .far .title .detail {
-    visibility:visible;
-    position:absolute;
-    top:0; right:0; z-index:3;
-    height:calc(15px / var(--z));
-    font-size:calc(9px / var(--z));
-    border:none;
-    background:var(--hue);
-    color:#08080a;
-    padding:0 6px;
+    display: none;
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 3;
+    height: calc(15px / var(--z));
+    font-size: calc(9px / var(--z));
+    border: none;
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .far .module:is(:hover, .picked) .title .detail {
+    display: block;
+    visibility: visible;
   }
   .silent .name span,
   .off .name span {

@@ -1493,7 +1493,7 @@ for (const m of extra) {
       for (let i = 0; i < steps; i++) bar(p, left + (i * span) / steps, 14, 1, h - 28, p.line, i % 4 ? 0.5 : 1);
       if (m.type === "morph" || m.type === "switch") {
         for (let i = 0; i < 64; i++) {
-          const a = m.type === "switch" ? +(i >= 32) : 1 - Math.abs(i / 32 - 1);
+          const a = m.type === "switch" ? +(i >= 32) : v.by === "itself" ? 1 - Math.abs(i / 32 - 1) : p.at("blend");
           bar(p, left + (span * i) / 64, 10, span / 64 - 1, 18 * a, p.accent, 0.55);
           bar(p, left + (span * i) / 64, h - 28 + 18 * a, span / 64 - 1, 18 * (1 - a), p.ink, 0.4);
         }

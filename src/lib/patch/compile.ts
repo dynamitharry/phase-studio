@@ -15,6 +15,7 @@ import {
   type Patch,
 } from "./graph";
 import { arpContext } from "./arp";
+import { merged } from "./expansion";
 import { modules, num, type As, type Line, type Param, type Sweep } from "./modules";
 
 export type Compiled = {
@@ -113,15 +114,7 @@ export function compile(p: Patch, heading = ""): Compiled {
         .map((c) => line(c.from, probe))
         .filter((a) => !!a);
       if (parts.length < 2) return parts[0];
-      return {
-        head: "stack(\n  " + parts.map((a) => indent(print(a))).join(",\n  ") + "\n)",
-        calls: [],
-        kind: parts[0].kind,
-        key: parts.find((a) => a.key)?.key,
-        pitched: parts.some((a) => a.pitched),
-        drums: parts.some((a) => a.drums),
-        pumps: parts.flatMap((a) => a.pumps ?? []),
-      };
+      return merged(parts, (a) => indent(print(a)));
     };
     if (n.off) return input("in");
     const cable = (param: string) => {
@@ -158,7 +151,7 @@ export function compile(p: Patch, heading = ""): Compiled {
         return list && !still(list) ? form(p, list, log) : num(to(n.values[param]));
       },
     });
-    if (result && !probe && p.cables.filter((c) => c.from === id).length > 1) {
+    if (result && !result.parts && !probe && p.cables.filter((c) => c.from === id).length > 1) {
       const name = constant(title(n));
       statements.push(`const ${name} = ${print(result)}`);
       shared.set(id, { name, line: result });

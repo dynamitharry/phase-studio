@@ -16,6 +16,34 @@ const pair: Module["inputs"] = [
 ];
 const inline = (l?: Line) => (l ? l.head + l.calls.join("") : "silence");
 const base = { w: 270, h: 128, group: "Time", inputs: through, out: "same" as const };
+const movable = (a: Param): Param => ({ ...a, mod: true });
+/** Several melodies as one. Where they count their steps differently, each is
+ *  kept, so that the instrument can turn it into pitches by itself. */
+export function merged(parts: Line[], show: (l: Line) => string = inline): Line {
+  const way = (l: Line) => JSON.stringify([!!l.chromatic, l.transpose, l.key, !!l.parts]);
+  const mixed = parts[0].kind === "notes" && parts.some((l) => l.parts || way(l) !== way(parts[0]));
+  const same = mixed ? {} : { chromatic: parts[0].chromatic, transpose: parts[0].transpose };
+  return {
+    head: "stack(\n  " + parts.map(show).join(",\n  ") + "\n)",
+    calls: [],
+    kind: parts[0].kind,
+    key: mixed ? undefined : parts.find((l) => l.key)?.key,
+    pitched: parts.some((l) => l.pitched),
+    tuned: parts.every((l) => l.tuned),
+    drums: parts.some((l) => l.drums),
+    pumps: parts.flatMap((l) => l.pumps ?? []),
+    ...same,
+    ...(mixed ? { parts: parts.flatMap(split) } : {}),
+  };
+}
+/** The melodies in a line, each with everything that is done to it. */
+export const split = (l: Line): Line[] =>
+  l.parts?.map((q) => ({
+    ...q,
+    calls: [...q.calls, ...l.calls],
+    key: l.key ?? q.key,
+    transpose: [...(q.transpose ?? []), ...(l.transpose ?? [])],
+  })) ?? [l];
 const fx = (w: Writer, call: string) => {
   const l = w.input("in");
   return l && { ...l, calls: [...l.calls, call] };
@@ -38,15 +66,17 @@ export const extra: Module[] = [
     out: "notes",
     blurb: "Shift a melody in key or in semitones",
     hint: "Drag vertically for pitch.",
-    params: [grid("amount", "shift", -12, 12), options("unit", "unit", ["degrees", "semitones", "octaves"])],
+    params: [movable(grid("amount", "shift", -12, 12)), options("unit", "unit", ["degrees", "semitones", "octaves"])],
     defaults: { amount: 2, unit: "degrees" },
     write(w) {
       const l = w.input("in");
       if (!l) return;
-      const n = w.v.amount;
+      // Whole steps only, also while something moves it.
+      const n = w.patched("amount") ? w.value("amount") + ".round()" : w.value("amount", { to: Math.round });
       if (w.v.unit === "degrees" && !l.pitched) return fx(w, ".add(n(" + n + "))");
-      const shift = w.v.unit === "octaves" ? n * 12 : n;
-      return l.pitched ? fx(w, ".add(note(" + shift + "))") : { ...l, transpose: (l.transpose ?? 0) + shift };
+      const shift =
+        w.v.unit !== "octaves" ? n : w.patched("amount") ? n + ".mul(12)" : w.value("amount", { to: (v) => Math.round(v) * 12 });
+      return l.pitched ? fx(w, ".add(note(" + shift + "))") : { ...l, transpose: [...(l.transpose ?? []), shift] };
     },
   },
   {
@@ -78,17 +108,23 @@ export const extra: Module[] = [
     hint: "Drag horizontally for timing, vertically for dynamics.",
     params: [
       grid("time", "timing", 0, 0.04, 0.001),
-      grid("force", "velocity", 0, 0.7, 0.01),
+      movable(grid("force", "velocity", 0, 0.7, 0.01)),
       grid("pitch", "cents", 0, 40),
     ],
     defaults: { time: 0.006, force: 0.16, pitch: 4 },
-    write: ({ v, ...rest }) =>
-      fx(
-        { v, ...rest },
+    write: (w) => {
+      const { v } = w,
+        cents = v.pitch ? "rand2.mul(" + num(v.pitch / 100) + ")" : "";
+      const l = fx(
+        w,
         (v.time ? ".sometimesBy(0.5,x=>x.late(" + v.time + "))" : "") +
-          (v.force ? ".mul(velocity(rand.range(" + num(1 - v.force) + ",1)))" : "") +
-          (v.pitch ? ".detune(rand2.mul(" + v.pitch + "))" : ""),
-      ),
+          (w.patched("force") || v.force ? ".mul(velocity(rand.mul(" + w.value("force") + ").mul(-1).add(1)))" : ""),
+      );
+      if (!l || !cents) return l;
+      // Steps in a scale are whole numbers, so the tuning waits for the pitch.
+      if (l.kind === "notes" && !l.pitched) return { ...l, transpose: [...(l.transpose ?? []), cents] };
+      return l.pitched || l.tuned ? { ...l, calls: [...l.calls, ".add(note(" + cents + "))"] } : l;
+    },
   },
   {
     ...base,
@@ -96,9 +132,9 @@ export const extra: Module[] = [
     title: "Ratchet",
     blurb: "Repeat selected hits inside their duration",
     hint: "Drag to set the repeat count and probability.",
-    params: [grid("times", "hits", 2, 8), grid("chance", "chance", 0, 1, 0.01)],
+    params: [grid("times", "hits", 2, 8), movable(grid("chance", "chance", 0, 1, 0.01))],
     defaults: { times: 3, chance: 0.4 },
-    write: (w) => fx(w, ".sometimesBy(" + w.v.chance + ", x=>x.ply(" + w.v.times + "))"),
+    write: (w) => fx(w, ".sometimesBy(" + w.value("chance") + (w.patched("chance") ? ".segment(8)" : "") + ", x=>x.ply(" + w.v.times + "))"),
   },
   {
     ...base,
@@ -139,30 +175,30 @@ export const extra: Module[] = [
     inputs: pair,
     out: "notes",
     blurb: type === "switch" ? "Alternate two melodies" : "Gradually trade events between two melodies",
-    hint: "Connect two note patterns. Drag for the cycle length.",
-    params: [grid("bars", "bars", 1, 16)],
-    defaults: { bars: 4 },
+    hint: type === "switch" ? "Connect two note patterns. Drag for the cycle length." : "Connect two note patterns. By itself it goes there and back. By hand the blend decides.",
+    params:
+      type === "switch"
+        ? [grid("bars", "bars", 1, 16)]
+        : [grid("bars", "bars", 1, 16), movable(grid("blend", "blend", 0, 1, 0.01)), options("by", "moves", ["itself", "by hand"])],
+    defaults: type === "switch" ? { bars: 4 } : { bars: 4, blend: 0.5, by: "itself" },
     write(w) {
       const a = w.input("in"),
         b = w.input("b");
       if (!a || !b) return a ?? b;
-      const f = "tri.slow(" + w.v.bars + ")";
-      return {
-        ...a,
-        head:
-          type === "switch"
-            ? "arrange([" + w.v.bars + "," + inline(a) + "],[" + w.v.bars + "," + inline(b) + "])"
-            : "stack(" +
-              inline(a) +
-              ".degradeBy(" +
-              f +
-              ")," +
-              inline(b) +
-              ".degradeBy(" +
-              f +
-              ".rev().mul(-1).add(1)))",
-        calls: [],
-      };
+      const add = (l: Line, call: string): Line => ({ ...l, calls: [...l.calls, call] });
+      if (type === "switch") {
+        const n = w.v.bars;
+        return merged([add(a, `.mask("<1@${n} 0@${n}>")`), add(b, `.mask("<0@${n} 1@${n}>")`)]);
+      }
+      // Chance is exactly 0 where a song begins, so the ends reach a little further.
+      const past = (v: number) => v * 1.002 - 0.001;
+      const moved = w.patched("blend") ? ".segment(8)" : "";
+      const [on, off] =
+        w.v.by === "itself"
+          ? [`tri.slow(${w.v.bars}).range(-0.001, 1.001).segment(8)`, `tri.slow(${w.v.bars}).range(1.001, -0.001).segment(8)`]
+          : [w.value("blend", { to: past }) + moved, w.value("blend", { to: (v) => 1 - past(v) }) + moved];
+      // Each keeps what the other drops.
+      return merged([add(a, `.degradeBy(${on})`), add(b, `.undegradeBy(${off})`)]);
     },
   })),
   {

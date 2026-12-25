@@ -231,12 +231,14 @@ While you edit a patch the picture in the corner runs at half the frame rate. En
 
 ### Playing the expanded instruments
 
-Start with **Glass Circuit**. Listen to the kick against the hats, then open **EDIT** on Drums and change the kick length from 7 to 16. The sequencer advances one sixteenth per step, so a seven-step row gradually changes its position against the bar. Close the panel with Escape or ×. You can keep playing as you edit.
+Start with **Glass Circuit**. Listen to the kick against the hats, then open **Edit** on Drums and change the kick length from 7 to 16. The sequencer advances one sixteenth per step, so a seven-step row gradually changes its position against the bar. Close the panel with Escape or ×. You can keep playing as you edit.
 
-| Open EDIT on | Try this |
+From far off, point at a module or select it to see the button. A drag in the panel is undone as one step.
+
+| Open Edit on | Try this |
 |---|---|
 | Chords | Select a numbered chord, choose its quality or build a Custom chord from intervals above its root. Set inversion, spread and duration per chord. Voice leading shifts notes by octaves towards the preceding voicing. Auto uses the scale and the Notes control. |
-| Steps | Set up to 64 steps and pick a page of 16. Turn on Poly to toggle individual pitches. Draw velocity, probability, gate, ratchets, timing or slide below the grid. Timing is a percentage of one step. Slide uses the preceding step's main pitch. Rotate, Reverse and Shuffle move whole columns. |
+| Steps | Set up to 64 steps and pick a page of 16. Turn on Poly to toggle individual pitches. Draw velocity, probability, gate, ratchets, timing or slide below the grid. Timing is a percentage of one step. Slide uses the preceding step's main pitch. Rotate, Reverse and Shuffle move whole columns. **Play in** records notes from a MIDI keyboard connected under MIDI in Code, or from the keys A to L, which always stay in the scale. While the music plays a note lands on the nearest step. Standing still, it takes the marked step and moves on. |
 | Drums | Pick a row, choose a registered sound or an imported recording and set its level, pan, pitch, length, rotation, mute and solo. Draw chance and ratchets per hit. The five rows each support 1–16 steps. |
 | Acoustic or Sample | Choose a region or draw a 16-position slice sequence across 4, 8, 16 or 32 divisions. Adjust playback speed, pitch, attack, release, looping and reverse. Pitch changes playback speed too. Slice numbers start at zero. Imported recordings still need to be supplied on other devices. |
 | Chance | Draw a probability contour over 1–8 bars. Keep sets its overall strength. Other actions repeat, lift scale degrees by an octave, soften, delay or reverse selected events. Use Octave before the instrument. |
@@ -244,11 +246,13 @@ Start with **Glass Circuit**. Listen to the kick against the hats, then open **E
 
 ### Patching the new modules
 
-* **Transpose** moves scale degrees before an instrument or shifts the final pitch by semitones or octaves. **Quantizer** sets a target scale for degrees and applies Strudel scale quantization to named notes.
-* **Humanize** delays a subset of hits and varies velocity and detuning. **Ratchet** fits repeated hits inside the source event. **Freeze** repeats each source cycle for the specified number of cycles before moving on.
+* **Transpose** moves scale degrees before an instrument or shifts the final pitch by semitones or octaves. Its shift can be different in each section under **Values**, which is the quickest way to a change of key. **Quantizer** sets a target scale for degrees and applies Strudel scale quantization to named notes.
+* **Humanize** delays a subset of hits and varies velocity and tuning. Drums are not retuned. **Ratchet** fits repeated hits inside the source event. **Freeze** repeats each source cycle for the specified number of cycles before moving on.
 * **Logic** compares the onsets of two rhythm inputs on a common grid. NOT uses only input A. Connect the result to a rhythm socket.
-* **Switch** alternates between two melodies. **Morph** trades events between them using changing probabilities. Use the same pitch representation and scale on both branches. A morph can leave gaps or play simultaneous notes.
+* **Switch** alternates between two melodies. **Morph** trades events between them using changing probabilities. Morph goes there and back by itself, or follows **blend** when it is set to move by hand, so that a Macro, a cable or a section can decide. Where both melodies have a note at the same time, one of them plays.
 * **Envelope** accepts triggers on the left. Draw its curve and send it to a parameter such as cutoff. **Random Walk** makes a repeatable, seeded drift with adjustable stride and period.
+
+Transpose, Ratchet, Humanize and Morph can be moved by cables and sections. Extended chords and plain melodies can share one instrument.
 
 Filters use separate Strudel FX stages. Acoustic Ring multiplies the incoming gate. Stereo Place moves both copies when Twin is active. Sample Speed also multiplies the rate of bar-synced loops.
 

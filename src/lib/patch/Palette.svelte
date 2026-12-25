@@ -42,7 +42,9 @@
       const all = [m.title, m.group, m.blurb, m.type, ...m.params.map((p) => p.label + " " + (p.options ?? []).join(" "))].join(" ").toLowerCase();
       return words.every((w) => all.includes(w));
     };
-    const all = groups.flatMap((g) => catalog.filter((m) => m.group === g && match(m) && offer(m.type)));
+    // Under each heading, what has the word in its name goes before what only mentions it.
+    const called = (m: Module) => +(words.length > 0 && words.every((w) => m.title.toLowerCase().includes(w)));
+    const all = groups.flatMap((g) => catalog.filter((m) => m.group === g && match(m) && offer(m.type)).sort((a, b) => called(b) - called(a)));
     return lead ? [...all.filter(lead), ...all.filter((m) => !lead(m))] : all;
   });
   const kept = $derived(blocks.filter((b) => b.name.toLowerCase().includes(query.toLowerCase())));

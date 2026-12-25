@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import {
-    Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, Pencil, Plus, Power,
+    Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, Orbit, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
@@ -24,6 +24,10 @@
   import Wire from "./Wire.svelte";
   import { OWN, direct, hearing, nestable, paintFaces, prepared } from "$lib/cinema";
   import { yours, type Thread } from "$lib/weave";
+  import WorldView from "./world/World.svelte";
+  import { triggers, type World } from "./world/world";
+  import type { Stroke } from "$lib/world/engine";
+  import { adoptModel, forgetModel, model, models, restoreModels } from "$lib/models.svelte";
   import { spectrumFrame } from "$lib/audio";
   import { adoptPhoto, forgetPhoto, photo, photos, pictureFile, restorePhotos } from "$lib/photos.svelte";
   import { adoptClip, camera, clip as film, clipFile, clips, forgetClip, look as openCamera, restoreClips, roll as rollClips, stopLooking, view as lensView } from "$lib/clips.svelte";
@@ -264,8 +268,9 @@
     }
   }
   // --- Shader Lab ----------------------------------------------------------
-  const inLab = $derived(lab && !detached ? graph.nodes.find((n) => n.id === lab && n.type === "vShader") : undefined);
+  const inLab = $derived(lab && !detached ? graph.nodes.find((n) => n.id === lab && (n.type === "vShader" || n.type === "vWorld")) : undefined);
   function openLab(id: string) {
+    frozen = false;
     detail = "";
     tuning = false;
     wire = undefined;
@@ -279,6 +284,20 @@
   };
   /** One long step for everything that is typed without a break. */
   let typing: Patch | undefined;
+  function modelFile(done: (name: string) => void) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".glb,model/gltf-binary";
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (file) await adoptModel(file).then(done, (e) => tell(e instanceof Error ? e.message : String(e)));
+    };
+    input.click();
+  }
+  async function dropModel(name: string) {
+    if (!confirm(`Remove ${name} from this browser? Every world that shows it goes without it there.`)) return;
+    await forgetModel(name).catch(() => tell("The model could not be removed"));
+  }
   function typedIn(next: Lab | undefined) {
     if (!next) return void (typing = undefined);
     if (!typing || past.at(-1) !== typing) {
@@ -1142,13 +1161,52 @@
   /** How hard something has struck a socket since the last frame. */
   function blow(id: string, port: string, cycle: number, index: number) {
     let hard = 0;
-    if (cycle > struck && cycle - struck < 0.5)
+    if (cycle > 0 && cycle > struck && cycle - struck < 0.5)
       for (const c of inputs(graph, id, port)) {
         if (!awake[index]?.has(c.from)) continue;
         for (const e of hits(c, cycle, port !== "hit"))
           if (e.s > struck && e.s <= cycle) hard = Math.max(hard, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1)));
       }
     return hard;
+  }
+  // --- worlds ----------------------------------------------------------------
+  /** Every strike waits here until the world has used it, once. */
+  const strokes = new Map<string, Stroke[]>();
+  function gather(id: string, port: string, cycle: number, index: number, cps: number) {
+    if (cycle <= 0 || cycle <= struck || cycle - struck > 1) return;
+    const list = new Map<number, number>();
+    for (const c of inputs(graph, id, port)) {
+      if (!awake[index]?.has(c.from)) continue;
+      // Notes that begin together are one strike, as hard as the hardest.
+      for (const e of hits(c, cycle)) if (e.s > struck && e.s <= cycle) list.set(Math.round(e.s * 4096), Math.max(list.get(Math.round(e.s * 4096)) ?? 0, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1))));
+    }
+    const now = performance.now();
+    for (const [at, force] of [...list].sort((a, b) => a[0] - b[0])) knock(id, port, force, now - ((cycle - at / 4096) / cps) * 1000);
+  }
+  function knock(id: string, port: string, force = 1, at = performance.now()) {
+    const list = strokes.get(id) ?? [];
+    if (!strokes.has(id)) strokes.set(id, list);
+    // What nobody has looked at for a while is let go.
+    while (list.length && at - list[0].at > 500) list.shift();
+    list.push({ port, force, at });
+  }
+  let plays = 0,
+    was = "Stopped",
+    stirred = performance.now(),
+    seenGraph: Patch | undefined,
+    frozen = $state(false);
+  const restarts = new Map<string, number>();
+  /** A world goes on for a while when the music has stopped, so that everything can come to rest. */
+  const lively = () => clock.status === "Playing" || (clock.status === "Stopped" && performance.now() - stirred < 14000);
+  function keepTime() {
+    const now = performance.now();
+    if (was !== clock.status) {
+      if (was === "Stopped" && clock.status === "Playing") plays++;
+      stirred = now;
+      was = clock.status;
+    }
+    if (seenGraph !== graph) (stirred = now), (seenGraph = graph);
+    yours.lively = lively() && clock.status === "Stopped" && graph.nodes.some((n) => n.type === "vWorld" && !n.off);
   }
   const threads = new Map<string, Thread>();
   const BEHIND = "picture over background";
@@ -1197,10 +1255,12 @@
     }
     return list.length ? list : undefined;
   }
+  /** The section each world was last in, which it stays in when the music stops. */
+  const places = new Map<string, string>();
   /** Everything the picture modules need to know at this moment. */
   function weave(stopped: boolean, cycle: number, song: number, index: number) {
     const list = p.patch && !detached ? graph.nodes.filter((n) => painters[n.type]) : [];
-    for (const id of threads.keys()) if (!list.some((n) => n.id === id)) threads.delete(id), reach.delete(id), cuts.delete(id);
+    for (const id of threads.keys()) if (!list.some((n) => n.id === id)) threads.delete(id), reach.delete(id), cuts.delete(id), strokes.delete(id), restarts.delete(id), places.delete(id);
     const cps = repl.scheduler.cps || 0.5;
     const inner: Thread[] = [];
     for (const id of light.keys()) if (!list.some((n) => n.id === id)) light.delete(id);
@@ -1246,6 +1306,23 @@
           t.from["x" + (i + 1)] = name;
         });
       }
+      if (n.type === "vWorld") {
+        const w = n.values.world as World,
+          total = graph.sections.reduce((k, s) => k + s.length, 0),
+          place = stopped ? "" : index + ":" + Math.floor(song / total + 1e-6),
+          inside = lab === n.id;
+        if (!strokes.has(n.id)) strokes.set(n.id, []);
+        if (!stopped && !n.off) for (const h of triggers(w)) gather(n.id, h.port, cycle, index, cps);
+        t.world = {
+          world: w, params: t.values, strokes: strokes.get(n.id)!,
+          epoch: [plays, restarts.get(n.id) ?? 0, w.seed, w.again === "with every section" ? place || places.get(n.id) : ""].join("/"),
+          place: place || places.get(n.id) || "",
+          going: inside ? !frozen && clock.status !== "Paused" : lively(),
+          models: model,
+        };
+        if (place) places.set(n.id, place);
+        t.values = {};
+      }
       if (n.type === "vCut" && !n.off) cut(n, t, song, index, !stopped && blow(n.id, "hit", cycle, index) > 0);
       threads.set(n.id, t);
       return t;
@@ -1268,9 +1345,10 @@
       cycle = stopped ? 0 : cycleNow(),
       song = stopped ? 0 : position(cycle, move),
       { index } = placeIn(graph.sections, song);
+    keepTime();
     if (threads.size || graph.nodes.some((k) => painters[k.type])) weave(stopped, cycle, song, index);
     if (!n || n.off) {
-      struck = cycle;
+      struck = stopped ? -1e-3 : cycle;
       if (steering) Object.assign(direct, { led: false, strike: 0, hue: 0, near: 1, speed: 1, force: 1, glow: 1, pulse: 1 });
       wear();
       steering = false;
@@ -1283,7 +1361,7 @@
     direct.led = inputs(graph, n.id, "flash").length > 0;
     if (!stopped) direct.strike = Math.max(direct.strike, blow(n.id, "flash", cycle, index));
     const next = (graph.sections.length > 1 && n.looks?.[index]) || (painted(graph) ? OWN : n.values.scene);
-    struck = cycle;
+    struck = stopped ? -1e-3 : cycle;
     if (next !== look) {
       // The studio learns of a new cable a moment later than the patch does.
       if (!next || picture(next) || next !== OWN) look = next;
@@ -1332,7 +1410,7 @@
       stale = true;
       return;
     }
-    if (!stale && now - drawnAt < (playing ? 14 : 200)) return;
+    if (!stale && now - drawnAt < (playing || yours.lively ? 14 : 200)) return;
     drawnAt = now;
     stale = false;
     const css = getComputedStyle(document.documentElement);
@@ -1624,6 +1702,7 @@
     } catch {}
     restorePhotos().then(() => (stale = true), () => {});
     restoreClips().catch(() => {});
+    restoreModels().then(() => (stale = true), () => {});
     let frame = 0,
       last = 0,
       ready = 0;
@@ -1870,9 +1949,9 @@
                 />
               {:else if !n.fold}
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))} ondblclick={(e) => n.type === "vShader" && !(e.target as Element).closest(".choice") && openLab(n.id)}>
+                <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))} ondblclick={(e) => (n.type === "vShader" || n.type === "vWorld") && !(e.target as Element).closest(".choice") && openLab(n.id)}>
                   <canvas {@attach face(n.id)}></canvas>
-                  {#if n.type === "screen" || n.type === "own" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader"].includes(n.type)}
+                  {#if n.type === "screen" || n.type === "own" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld"].includes(n.type)}
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
                       {#if n.type === "vLetters"}
@@ -1880,6 +1959,8 @@
                       {:else if n.type === "vShader"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><FlaskConical />Open Lab</button>
                         {#if n.values.lab.guest && byHand(n.values.lab)}<small>Its code came with a file. Open Lab to run it.</small>{/if}
+                      {:else if n.type === "vWorld"}
+                        <button class="open-lab" onclick={() => openLab(n.id)}><Orbit />Open World</button>
                       {:else if n.type === "vPhoto"}
                         <select aria-label="Which image" value={n.values.image} onchange={(e) => (begin(), values(n.id, { image: e.currentTarget.value }), end())}>
                           <option value="" disabled>{photos.names.length + clips.names.length ? "choose an image" : "no images yet"}</option>
@@ -2075,6 +2156,7 @@
               <button title="Pull out this cable" onclick={remove}><Scissors /></button>
             {:else}
               {#if chosen.length === 1 && chosen[0].type === "vShader"}<button title="Open Shader Lab" onclick={() => openLab(chosen[0].id)}><FlaskConical />Lab</button>{/if}
+              {#if chosen.length === 1 && chosen[0].type === "vWorld"}<button title="Step inside" onclick={() => openLab(chosen[0].id)}><Orbit />World</button>{/if}
               {#if mergeable}
                 <button title="Make one instrument of these" onclick={merge}><Boxes />Instrument</button>
               {/if}
@@ -2203,7 +2285,37 @@
           <div class="banner" role="alert"><p>{error}</p></div>
         {/if}
       </div>
-      {#if inLab}
+      {#if inLab?.type === "vWorld"}
+        {const n = $derived(inLab)}
+        {#key n.id}
+          <WorldView
+            id={n.id}
+            world={n.values.world}
+            values={n.values}
+            {driven}
+            struckBy={Object.fromEntries(triggers(n.values.world).map((t) => [t.port, inputs(graph, n.id, t.port).map((c) => title(find(graph, c.from)!) + (c.rows ? " (" + c.rows.join(", ") + ")" : "")).join(" and ")]))}
+            fed={inputs(graph, n.id).map((c) => c.port)}
+            models={models.names}
+            status={clock.status}
+            {frozen}
+            resting={covered || !visible}
+            undoable={undoes(past)}
+            redoable={undoes(future)}
+            set={(next) => show(reshaped(graph, n.id, next))}
+            turn={(more) => values(n.id, more)}
+            {begin}
+            {end}
+            undo={() => undoes(past) && back("past")}
+            redo={() => undoes(future) && back("future")}
+            close={() => ((picked = [lab]), (lab = ""), (stale = true))}
+            freeze={() => (frozen = !frozen)}
+            restart={() => restarts.set(n.id, (restarts.get(n.id) ?? 0) + 1)}
+            strike={(port) => knock(n.id, port)}
+            chooseModel={modelFile}
+            {dropModel}
+          />
+        {/key}
+      {:else if inLab}
         {const n = $derived(inLab)}
         {#key n.id}
           <LabView

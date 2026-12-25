@@ -1,0 +1,338 @@
+// What a world is made of, how it is saved, and which knobs and strikes it
+// brings out to Patch. The engine that moves and paints it is in lib/world/.
+import type { LabParam } from "../lab/shader";
+import { cleanedLab, nameable, named } from "../lab/shader";
+import type { Vec } from "$lib/world/maths";
+
+export type Field = {
+  key: string;
+  label: string;
+  type: "num" | "vec" | "pick" | "col" | "thing" | "model";
+  value: any;
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  options?: string[];
+  /** Added up over time, so that turning it never makes anything jump. */
+  rate?: boolean;
+  /** The heading it stands under. */
+  part?: string;
+  says?: string;
+  /** Only shown when this is so. */
+  when?: (v: Record<string, any>) => boolean;
+};
+export type Kind = {
+  type: string;
+  title: string;
+  family: "Shapes" | "Matter" | "Forces" | "Strikes" | "Stage";
+  blurb: string;
+  fields: Field[];
+  /** It waits for strikes, and gets a socket of its own in Patch. */
+  strikes?: string;
+  /** There is always exactly one. */
+  one?: boolean;
+  hue: string;
+};
+export type Thing = { id: string; type: string; name: string; off?: boolean; values: Record<string, any>; /** Which knob each value follows. */ bound: Record<string, string> };
+export type World = { name: string; seed: number; again: string; quality: string; things: Thing[]; params: LabParam[] };
+
+const num = (key: string, label: string, value: number, min: number, max: number, step = 0.01, more: Partial<Field> = {}): Field => ({ key, label, type: "num", value, min, max, step, ...more });
+const pick = (key: string, label: string, options: string[], more: Partial<Field> = {}): Field => ({ key, label, type: "pick", value: options[0], options, ...more });
+const vec = (key: string, label: string, value: Vec, max = 10, more: Partial<Field> = {}): Field => ({ key, label, type: "vec", value, min: -max, max, step: 0.01, ...more });
+const col = (key: string, label: string, value: string, more: Partial<Field> = {}): Field => ({ key, label, type: "col", value, ...more });
+const thing = (key: string, label: string, more: Partial<Field> = {}): Field => ({ key, label, type: "thing", value: "", ...more });
+const at = (value: Vec = [0, 0, 0]) => vec("at", "place", value);
+const turn = vec("turn", "turned", [0, 0, 0], 180, { step: 1, unit: "°" });
+const group = thing("group", "moves with", { says: "A Group that carries it along" });
+
+export const skins = ["none", "picture", "second picture", "itself"];
+const matter = (material = "metal", colour = "#c9ccda", rough = 0.25): Field[] => [
+  pick("material", "material", ["metal", "matte", "glass", "glow", "wire"], { part: "Material", value: material }),
+  col("colour", "colour", colour, { part: "Material" }),
+  num("rough", "rough", rough, 0.02, 1, 0.01, { part: "Material", when: (v) => ["metal", "matte", "glass"].includes(v.material) }),
+  num("glow", "glow", 0, 0, 6, 0.05, { part: "Material" }),
+  pick("skin", "skin", skins, { part: "Material", says: "A picture from Patch, such as a Shader, laid over the surface. Itself is what this world showed a moment ago." }),
+];
+const crowd: Field[] = [
+  num("copies", "copies", 1, 1, 400, 1, { part: "Copies" }),
+  pick("layout", "in a", ["line", "grid", "ring", "tower", "cloud", "skin", "chain"], { part: "Copies", value: "grid", when: (v) => v.copies > 1, says: "Skin puts them on the surface of another shape. A chain hangs from its first link." }),
+  num("gap", "apart", 1.2, 0.1, 6, 0.01, { part: "Copies", when: (v) => v.copies > 1 }),
+  thing("on", "on", { part: "Copies", when: (v) => v.copies > 1 && v.layout === "skin" }),
+];
+const body: Field[] = [
+  pick("moves", "it", ["stands still", "falls", "floats"], { part: "Body", says: "Falling and floating bodies have weight, and hit each other" }),
+  num("spin", "spins", 0, -4, 4, 0.05, { part: "Body", rate: true, when: (v) => v.moves === "stands still" }),
+  num("weight", "weight", 1, 0.1, 10, 0.1, { part: "Body", when: (v) => v.moves !== "stands still" }),
+  num("bounce", "bounce", 0.2, 0, 1, 0.01, { part: "Body", when: (v) => v.moves !== "stands still" }),
+  num("grip", "grip", 0.6, 0, 1.5, 0.01, { part: "Body", when: (v) => v.moves !== "stands still" }),
+];
+const size = (value = 0.5) => num("size", "size", value, 0.02, 6, 0.01);
+const stretch = vec("stretch", "stretched", [1, 1, 1], 6, { min: 0.05, value: [1, 1, 1] });
+const solid = (type: string, title: string, blurb: string, first: Field[] = []): Kind => ({ type, title, family: "Shapes", blurb, hue: "#57a0ff", fields: [...first, at(), turn, size(), stretch, group, ...matter(), ...crowd, ...body] });
+const force = (type: string, title: string, blurb: string, fields: Field[]): Kind => ({ type, title, family: "Forces", blurb, hue: "#2fe0b5", fields });
+
+export const CAMERA = "camera",
+  AIR = "air";
+export const grains = ["4 000", "16 000", "36 000", "64 000", "120 000"];
+export const kinds: Kind[] = [
+  solid("sphere", "Sphere", "A ball"),
+  solid("box", "Box", "A block with soft edges"),
+  solid("torus", "Ring", "A ring, thick as a doughnut"),
+  solid("plane", "Plane", "A flat sheet, for walls and screens"),
+  solid("mesh", "Model", "A shape of your own from a .glb file", [{ key: "model", label: "file", type: "model", value: "" }]),
+  {
+    type: "dust", title: "Dust", family: "Matter", blurb: "A cloud of grains with weight. Forces and strikes move every one of them.", hue: "#ffb02e",
+    fields: [
+      at(), size(1.4), group,
+      pick("amount", "grains", grains, { value: "36 000" }),
+      pick("form", "starts as a", ["ball", "shell", "ring", "sheet", "cube", "skin"], { says: "Skin spreads the grains over another shape" }),
+      thing("on", "of", { when: (v) => v.form === "skin" }),
+      num("grain", "grain size", 0.012, 0.002, 0.08, 0.001, { part: "Grains" }),
+      col("colour", "colour", "#c9ccda", { part: "Grains" }),
+      col("colour2", "and", "#8f86ff", { part: "Grains" }),
+      num("rough", "rough", 0.35, 0.02, 1, 0.01, { part: "Grains" }),
+      num("spark", "lights up", 1, 0, 6, 0.05, { part: "Grains", says: "How much a grain glows when it is struck" }),
+      num("hold", "holds its form", 0.15, 0, 1, 0.01, { part: "Movement" }),
+      num("drag", "settles", 0.5, 0, 4, 0.01, { part: "Movement", says: "How soon it comes to rest" }),
+    ],
+  },
+  {
+    type: "skin", title: "Membrane", family: "Matter", blurb: "A sheet of springs, like a drumhead. Strike it and the ripples travel.", hue: "#ffb02e", strikes: "strike",
+    fields: [
+      at(), turn, num("wide", "width", 3, 0.3, 8), num("high", "height", 2, 0.3, 8), group,
+      pick("held", "held by", ["its edges", "its corners", "its top", "nothing"]),
+      num("tight", "tight", 0.5, 0.02, 1, 0.01, { part: "Springs" }),
+      num("drag", "settles", 0.5, 0, 4, 0.01, { part: "Springs", says: "How soon the ripples die away" }),
+      num("weight", "weight", 1, 0.2, 5, 0.1, { part: "Springs" }),
+      num("hitx", "struck at", 0, -1, 1, 0.01, { part: "Strike" }),
+      num("hity", "and up", 0, -1, 1, 0.01, { part: "Strike" }),
+      num("force", "force", 5, 0, 20, 0.1, { part: "Strike" }),
+      num("spread", "spread", 0.25, 0.05, 1.5, 0.01, { part: "Strike" }),
+      ...matter("metal", "#d8b98a", 0.22),
+    ],
+  },
+  {
+    type: "jelly", title: "Elastic ball", family: "Matter", blurb: "A ball full of air that dents, wobbles and springs back", hue: "#ffb02e", strikes: "strike",
+    fields: [
+      at(), size(0.8), group,
+      num("tight", "firm", 0.4, 0.02, 1, 0.01, { part: "Springs" }),
+      num("air", "air inside", 0.5, 0, 1, 0.01, { part: "Springs" }),
+      num("drag", "settles", 0.5, 0, 4, 0.01, { part: "Springs" }),
+      num("weight", "weight", 1, 0.2, 5, 0.1, { part: "Springs" }),
+      pick("held", "it", ["stays in place", "is free"], { part: "Springs" }),
+      num("force", "force", 5, 0, 20, 0.1, { part: "Strike" }),
+      num("spread", "spread", 0.5, 0.05, 1.5, 0.01, { part: "Strike" }),
+      ...matter("glass", "#ff9ec4", 0.08),
+    ],
+  },
+  force("pull", "Pull", "Draws everything towards a point. Below zero it pushes away.", [at(), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group]),
+  force("vortex", "Vortex", "Carries everything around an axis", [at(), vec("axis", "axis", [0, 1, 0], 1), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group]),
+  force("wind", "Wind", "Blows the same way everywhere, in gusts if you like", [vec("way", "towards", [1, 0, 0], 1), num("strength", "strength", 2, 0, 20, 0.1), num("gusts", "gusts", 0.3, 0, 1)]),
+  force("swirl", "Turbulence", "Restless air that curls everything it carries", [num("strength", "strength", 1, 0, 10, 0.05), num("detail", "detail", 1.2, 0.1, 6, 0.05), num("speed", "speed", 0.4, 0, 4, 0.05, { rate: true })]),
+  force("gravity", "Gravity", "Down. Below zero everything rises.", [num("strength", "strength", 9.8, -20, 20, 0.1)]),
+  {
+    type: "burst", title: "Shockwave", family: "Strikes", blurb: "Every strike sends one wave outwards through everything", hue: "#ff5d8f", strikes: "strike",
+    fields: [at(), num("force", "force", 5, -20, 20, 0.1), num("speed", "speed", 7, 0.5, 20, 0.1), num("reach", "reach", 2.5, 0.2, 10, 0.05), num("wide", "thickness", 0.25, 0.05, 1.5), group],
+  },
+  {
+    type: "sparks", title: "Sparks", family: "Strikes", blurb: "Every strike throws a handful of glowing splinters", hue: "#ff5d8f", strikes: "strike",
+    fields: [
+      at(), num("size", "from a ball of", 0.6, 0, 5), num("amount", "sparks", 160, 5, 600, 5), num("force", "force", 4, 0, 20, 0.1), num("life", "burn for", 0.9, 0.1, 5, 0.05, { unit: "s" }),
+      num("fine", "thickness", 0.012, 0.002, 0.08, 0.001), num("fall", "fall", 2, -10, 10, 0.1), col("colour", "colour", "#ffd9a0"), num("glow", "glow", 8, 0, 30, 0.5), thing("on", "from the skin of", { says: "Another shape to throw them from" }), group,
+    ],
+  },
+  { type: "rebuild", title: "Rebuild", family: "Strikes", blurb: "Every strike lifts falling and floating bodies back to where they began", hue: "#ff5d8f", strikes: "strike", fields: [num("time", "takes", 0.8, 0.1, 4, 0.05, { unit: "s" }), pick("also", "and", ["only when struck", "with every section"])] },
+  {
+    type: "light", title: "Light", family: "Stage", blurb: "A lamp. The first one casts shadows.", hue: "#d9dbe6",
+    fields: [at([3, 4, 3]), col("colour", "colour", "#ffffff"), num("strength", "strength", 2.5, 0, 12, 0.05), group],
+  },
+  { type: "group", title: "Group", family: "Stage", blurb: "Something to hang other things on, so that they move as one", hue: "#d9dbe6", fields: [at(), turn, num("size", "size", 1, 0.05, 6), num("spin", "spins", 0, -4, 4, 0.05, { rate: true }), group] },
+  {
+    type: "passage", title: "Passage", family: "Stage", blurb: "Endless architecture to travel through. It hides what is behind it, but nothing bumps into it.", hue: "#d9dbe6",
+    fields: [
+      pick("form", "form", ["tunnel", "ribs", "columns", "cave"]), num("size", "width", 2.2, 0.5, 6, 0.05), num("bend", "bends", 0.3, -1.5, 1.5), num("bendy", "and up", 0, -1.5, 1.5), num("twist", "twists", 0, -2, 2),
+      num("travel", "travelled", 0, 0, 1, 0.001, { says: "From one segment to the next. 1 looks like 0, so a rising Wave goes on for ever." }), num("speed", "travels by itself", 0, -4, 4, 0.05, { rate: true }),
+      col("colour", "colour", "#aeb4cc", { part: "Material" }), num("rough", "rough", 0.12, 0.02, 1, 0.01, { part: "Material" }), col("lamp", "lamps", "#ffd2a6", { part: "Material" }), num("glow", "brightness", 1, 0, 6, 0.05, { part: "Material" }), pick("skin", "skin", skins, { part: "Material" }),
+    ],
+  },
+  {
+    type: CAMERA, title: "Camera", family: "Stage", blurb: "What the finished picture sees. It stands still until you move it.", hue: "#d9dbe6", one: true,
+    fields: [
+      num("orbit", "around", 20, -180, 180, 0.5, { unit: "°" }), num("tilt", "up", 12, -89, 89, 0.5, { unit: "°" }), num("far", "away", 5.5, 0.3, 30, 0.05), vec("aim", "looks at", [0, 0, 0]), num("lens", "lens", 40, 10, 120, 1, { unit: "°" }),
+      pick("sees", "sees", ["in perspective", "without perspective"]), num("spin", "travels around", 0, -2, 2, 0.01, { rate: true, part: "Opt in" }), num("shake", "shakes with waves", 0, 0, 1, 0.01, { part: "Opt in" }), num("blur", "blurs the distance", 0, 0, 1, 0.01, { part: "Opt in" }),
+    ],
+  },
+  {
+    type: AIR, title: "Air", family: "Stage", blurb: "The sky that everything reflects, the fog and the floor", hue: "#d9dbe6", one: true,
+    fields: [
+      col("above", "light above", "#8fa4ff"), col("below", "light below", "#1a0f24"), num("strength", "strength", 0.8, 0, 4, 0.01), pick("back", "behind", ["nothing", "the sky"], { says: "With nothing behind, another picture can show through" }), num("fog", "fog", 0, 0, 1), pick("mirror", "reflects", ["the sky", ...skins.slice(1, 3)], { says: "What shiny things show. A picture from Patch can take the place of the sky." }),
+      pick("floor", "floor", ["none", "soft", "polished"], { part: "Floor" }), num("level", "level", -1, -5, 3, 0.01, { part: "Floor", when: (v) => v.floor !== "none" }), col("ground", "colour", "#1b1c24", { part: "Floor", when: (v) => v.floor !== "none" }),
+    ],
+  },
+];
+export const kindOf: Record<string, Kind> = Object.fromEntries(kinds.map((k) => [k.type, k]));
+export const families = ["Shapes", "Matter", "Forces", "Strikes", "Stage"] as const;
+export const isShape = (t: { type: string }) => kindOf[t.type]?.family === "Shapes";
+export const MOST_THINGS = 40,
+  MOST_KNOBS = 12,
+  MOST_STRIKES = 8;
+/** So many of each kind that the sums stay the same size on every computer. */
+export const limits: Record<string, number> = { dust: 3, light: 4, passage: 1, skin: 4, jelly: 4, sparks: 4 };
+
+const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+let count = 0;
+export const newId = (type: string) => type + Date.now().toString(36).slice(-5) + (count++).toString(36);
+export function fresh(type: string, values: Record<string, any> = {}, name?: string, id = newId(type)): Thing {
+  const k = kindOf[type];
+  return { id, type, name: name ?? k.title, values: { ...Object.fromEntries(k.fields.map((f) => [f.key, copy(f.value)])), ...copy(values) }, bound: {} };
+}
+export const empty = (): World => ({ name: "World", seed: 1, again: "when you press Play", quality: "auto", things: [fresh(CAMERA, {}, undefined, CAMERA), fresh(AIR, {}, undefined, AIR), fresh("light", {}, undefined, "lamp")], params: [] });
+export const again = ["when you press Play", "with every section"],
+  qualities = ["auto", "low", "medium", "high"];
+export const find = (w: World, id: string) => w.things.find((t) => t.id === id);
+
+// --- the way to Patch ---------------------------------------------------------
+/** The sockets for strikes, each with a name that never changes. */
+export const triggers = (w: World) => w.things.filter((t) => kindOf[t.type].strikes).map((t) => ({ port: "hit_" + t.id, label: t.name.toLowerCase(), thing: t.id }));
+/** A value of a thing right now, moved by its knob if it has one. "at.1" is the second part of a place. */
+export function valuesOf(t: Thing, params: Record<string, any>): Record<string, any> {
+  const keys = Object.keys(t.bound);
+  if (!keys.length) return t.values;
+  const v = { ...t.values };
+  for (const key of keys) {
+    const x = params[t.bound[key]],
+      [k, part] = key.split("."),
+      f = kindOf[t.type].fields.find((a) => a.key === k);
+    if (typeof x !== "number" || !f) continue;
+    const y = Math.max(f.min!, Math.min(f.max!, f.step === 1 ? Math.round(x) : x));
+    if (part === undefined) v[k] = y;
+    else (v[k] = v[k] === t.values[k] ? [...v[k]] : v[k])[+part] = y;
+  }
+  return v;
+}
+
+// --- changes --------------------------------------------------------------------
+export const changed = (w: World, id: string, more: Record<string, any>): World => ({ ...w, things: w.things.map((t) => (t.id === id ? { ...t, values: { ...t.values, ...more } } : t)) });
+export function trouble(w: World, type: string): string {
+  if (w.things.length >= MOST_THINGS) return `A world has room for ${MOST_THINGS} things.`;
+  if (kindOf[type].strikes && triggers(w).length >= MOST_STRIKES) return `A world has room for ${MOST_STRIKES} things that are struck.`;
+  const most = limits[type];
+  return most && w.things.filter((t) => t.type === type).length >= most ? `A world has room for ${most} ${most > 1 ? "of these" : "of this"}: ${kindOf[type].title}.` : "";
+}
+export function added(w: World, t: Thing): World {
+  let name = t.name;
+  for (let i = 2; w.things.some((o) => o.name === name); i++) name = `${t.name.replace(/ \d+$/, "")} ${i}`;
+  return { ...w, things: [...w.things, { ...t, name }] };
+}
+/** The same thing once more, a little to the side. It follows the same knobs. */
+export function twice(w: World, id: string): { world: World; id: string } | undefined {
+  const t = find(w, id);
+  if (!t || kindOf[t.type].one || trouble(w, t.type)) return;
+  const next = { ...copy(t), id: newId(t.type) };
+  if (Array.isArray(next.values.at) && !next.bound["at.0"]) next.values.at[0] = +(next.values.at[0] + (next.values.size ?? 0.5) * 1.5).toFixed(2);
+  return { world: added(w, next), id: next.id };
+}
+export function without(w: World, id: string): World {
+  const t = find(w, id);
+  if (!t || kindOf[t.type].one) return w;
+  return {
+    ...w,
+    things: w.things.filter((o) => o !== t).map((o) => {
+      const lost = kindOf[o.type].fields.filter((f) => f.type === "thing" && o.values[f.key] === id);
+      return lost.length ? { ...o, values: { ...o.values, ...Object.fromEntries(lost.map((f) => [f.key, ""])) } } : o;
+    }),
+  };
+}
+/** Whether hanging one thing on another would go round in a circle. */
+export function circles(w: World, id: string, on: string): boolean {
+  for (let at: string | undefined = on, i = 0; at && i <= MOST_THINGS; i++) {
+    if (at === id) return true;
+    at = find(w, at)?.values.group;
+  }
+  return false;
+}
+/** Bring a value out as a knob, or let it follow one that is there. */
+export function bound(w: World, id: string, key: string, to?: string): World | undefined {
+  const t = find(w, id)!,
+    [k, part] = key.split("."),
+    f = kindOf[t.type].fields.find((a) => a.key === k)!;
+  let params = w.params,
+    knob = to;
+  if (!knob) {
+    if (params.length >= MOST_KNOBS) return;
+    const plain = f.label.length < 4 || f.type === "vec" || w.params.some((p) => p.label.toLowerCase() === f.label) ? `${t.name} ${f.label}${part ? " " + "xyz"[+part] : ""}` : f.label,
+      label = (plain[0].toUpperCase() + plain.slice(1)).slice(0, 24);
+    knob = named(label, params.map((p) => p.key));
+    const value = part ? t.values[k][+part] : t.values[k];
+    params = [...params, { key: knob, label, min: f.min!, max: f.max!, value, ...(f.unit ? { unit: f.unit } : {}) }];
+  }
+  return { ...w, params, things: w.things.map((o) => (o === t ? { ...o, bound: { ...o.bound, [key]: knob! } } : o)) };
+}
+/** Let go of a knob. What it moved stays where it is. */
+export function loose(w: World, id: string, key: string, now: Record<string, any>): World {
+  return { ...w, things: w.things.map((t) => (t.id !== id ? t : { ...t, values: settled(t, [key], now), bound: Object.fromEntries(Object.entries(t.bound).filter(([k]) => k !== key)) })) };
+}
+export function withoutParam(w: World, key: string, now: Record<string, any>): World {
+  return {
+    ...w,
+    params: w.params.filter((p) => p.key !== key),
+    things: w.things.map((t) => {
+      const mine = Object.keys(t.bound).filter((k) => t.bound[k] === key);
+      return mine.length ? { ...t, values: settled(t, mine, now), bound: Object.fromEntries(Object.entries(t.bound).filter(([, k]) => k !== key)) } : t;
+    }),
+  };
+}
+const settled = (t: Thing, keys: string[], now: Record<string, any>) => ({ ...t.values, ...valuesOf({ ...t, bound: Object.fromEntries(keys.map((k) => [k, t.bound[k]])) }, now) });
+
+// --- files ----------------------------------------------------------------------
+/** A world from a file or an older version, with only what is known and within its limits. */
+export function cleanedWorld(raw: any): World {
+  const base = empty();
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.things)) return base;
+  const params = cleanedLab({ version: 1, nodes: [], cables: [], params: raw.params }).params.filter((p) => nameable(p.key)),
+    ids = new Set<string>(),
+    room: Record<string, number> = {};
+  const things: Thing[] = [];
+  for (const r of raw.things.slice(0, 200)) {
+    const k = Object.hasOwn(kindOf, String(r?.type)) ? kindOf[r.type] : undefined,
+      id = String(r?.id ?? "");
+    if (!k || !/^[a-z][\w]{0,31}$/i.test(id) || ids.has(id) || things.length >= MOST_THINGS || (limits[k.type] && (room[k.type] = (room[k.type] ?? 0) + 1) > limits[k.type]) || (k.strikes && things.filter((t) => kindOf[t.type].strikes).length >= MOST_STRIKES)) continue;
+    if (k.one && things.some((t) => t.type === k.type)) continue;
+    ids.add(id);
+    const values: Record<string, any> = {};
+    for (const f of k.fields) {
+      const v = r.values?.[f.key];
+      const fit = (x: any, or: number) => (typeof x === "number" && Number.isFinite(x) ? Math.max(f.min!, Math.min(f.max!, x)) : or);
+      values[f.key] =
+        f.type === "num" ? fit(v, f.value)
+        : f.type === "vec" ? [0, 1, 2].map((i) => fit(v?.[i], f.value[i]))
+        : f.type === "pick" ? (f.options!.includes(v) ? v : f.value)
+        : f.type === "col" ? (/^#[0-9a-f]{6}$/i.test(v) ? v : f.value)
+        : typeof v === "string" ? v.slice(0, 200) : "";
+    }
+    const bound: Record<string, string> = {};
+    for (const [key, knob] of Object.entries(r.bound ?? {})) {
+      const [name, part] = key.split("."),
+        f = k.fields.find((a) => a.key === name);
+      if (f && (f.type === "num" ? part === undefined : f.type === "vec" && /^[012]$/.test(part ?? "")) && params.some((p) => p.key === knob)) bound[key] = knob as string;
+    }
+    things.push({ id, type: k.type, name: String(r.name ?? k.title).slice(0, 32) || k.title, ...(r.off && !k.one ? { off: true } : {}), values, bound });
+  }
+  for (const t of base.things) if (kindOf[t.type].one && !things.some((o) => o.type === t.type)) things.unshift(t);
+  const world: World = {
+    name: String(raw.name ?? "World").slice(0, 40) || "World",
+    seed: Number.isFinite(raw.seed) ? Math.max(1, Math.min(9999, Math.round(raw.seed))) : 1,
+    again: again.includes(raw.again) ? raw.again : again[0],
+    quality: qualities.includes(raw.quality) ? raw.quality : "auto",
+    things,
+    params,
+  };
+  for (const t of things)
+    for (const f of kindOf[t.type].fields)
+      if (f.type === "thing" && t.values[f.key]) {
+        const o = find(world, t.values[f.key]);
+        if (!o || o === t || (f.key === "group" ? o.type !== "group" || circles(world, t.id, o.id) : !isShape(o))) t.values[f.key] = "";
+      }
+  return world;
+}

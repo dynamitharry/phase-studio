@@ -3,6 +3,7 @@
 import { extra, additions, normalize, chordRows, advanced, sequence, drum, sampleTail, curve, split } from "./expansion";
 import { pictures } from "./pictures";
 import { shaped } from "./lab/module";
+import { settled } from "./world/module";
 import type { Key, Values } from "./graph";
 
 export type Kind = "rhythm" | "notes" | "mod" | "sound" | "image";
@@ -1323,7 +1324,7 @@ const list: Module[] = [
 for(const m of list) if(additions[m.type])m.defaults=normalize(m.type,m.defaults)
 export const modules: Record<string, Module> = Object.fromEntries(list.map((m) => [m.type, m]));
 /** What a module is. A shader decides for itself which knobs it has. */
-export const moduleOf = (n: { type: string; values?: Values }): Module => (n.type === "vShader" && n.values?.lab ? shaped(modules.vShader, n.values.lab) : modules[n.type]);
+export const moduleOf = (n: { type: string; values?: Values }): Module => (n.type === "vShader" && n.values?.lab ? shaped(modules.vShader, n.values.lab) : n.type === "vWorld" && n.values?.world ? settled(modules.vWorld, n.values.world) : modules[n.type]);
 export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "Pictures", "Picture effects", "Picture", "Custom"];
 /** The basics come first in each group, and the more particular modules after them. */
 export const catalog = [...list.filter((m) => m.type !== "mixer" && !extra.includes(m)), ...extra];

@@ -29,7 +29,7 @@
     close: () => void;
   } = $props();
   const m = $derived(moduleOf(node));
-  const drawn = $derived(!!m.mutate && Object.keys(m.defaults).some((k) => k !== "scene" && k !== "sound" && k !== "ink" && k !== "paper" && k !== "lab" && !m.params.some((a) => a.key === k)));
+  const drawn = $derived(!!m.mutate && Object.keys(m.defaults).some((k) => k !== "scene" && k !== "sound" && k !== "ink" && k !== "paper" && k !== "lab" && k !== "world" && !m.params.some((a) => a.key === k)));
   const pinned = (key: string) => !!node.pins?.includes(key);
   const pin = (key: string) => {
     begin();

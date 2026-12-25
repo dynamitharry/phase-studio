@@ -2,6 +2,7 @@ import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, t
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { cell, coral, liquid, metal } from "./lab/starts";
+import { collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -264,6 +265,177 @@ export const examples: Example[] = [
           "slow > glass.heat",
           "drums:snare > glass.melting*strike*0.55*0.6",
           "drums:kick > glass.split*strike*0.35*0.25",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Magnetic Dust",
+    blurb: "A metal cloud around a mirror in World. The kick sends a wave through it, the snare throws sparks and the bass pulls it in",
+    bpm: 104,
+    make: () =>
+      build(
+        ["F", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, 0.8, o, o, o, 1, o, o, o, o, o],
+              [o, o, o, o, 1, o, o, o, o, o, o, o, 1, o, o, o],
+              Array(16).fill(0),
+              [0.5, 0.2, 0.4, 0.2, 0.5, 0.2, 0.4, 0.3, 0.5, 0.2, 0.4, 0.2, 0.5, 0.3, 0.4, 0.2],
+              Array(16).fill(0),
+            ],
+          }],
+          line: ["steps", { length: 16, notes: [0, null, null, 0, null, null, null, 0, null, null, 5, null, null, null, 3, null] }, "Bass line"],
+          bass: ["synth", { wave: "sawtooth", octave: 1, attack: 0.01, decay: 0.25, sustain: 0.4, release: 0.15, level: 0.55 }, "Bass"],
+          dark: ["filter", { cutoff: 480, bite: 6, snap: 1.2 }, "Dark"],
+          chords: ["chords", { chords: [0, 5, 3, 4, ...off(4)], count: 4, voices: 4, bars: 2 }],
+          pad: ["synth", { wave: "triangle", octave: 3, fm: 0.8, attack: 0.5, decay: 0.5, sustain: 0.7, release: 1.6, level: 0.26 }, "Pad"],
+          room: ["space", { size: 8, amount: 0.5 }],
+          skin: ["vShader", { lab: cell() }, "Skin"],
+          dust: ["vWorld", { world: magnetic(true) }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > dark > mixer",
+          "chords > pad > room > mixer",
+          "drums:kick > dust.hit_wave",
+          "drums:snare > dust.hit_sparks",
+          "bass > dust.pull*strike*0.45*0.35",
+          "skin > dust",
+          "dust > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Resonant Skin",
+    blurb: "A sheet of copper that the bass plays like a drumhead, and a bubble that wobbles with the clap, in World",
+    bpm: 92,
+    make: () =>
+      build(
+        ["A", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, 0.6, 1, o, o, o, o, o, o, o],
+              [o, o, o, o, 0.8, o, o, o, o, o, o, o, 0.8, o, o, 0.3],
+              Array(16).fill(0),
+              [o, o, 0.5, o, o, 0.2, 0.5, o, o, o, 0.5, o, o, 0.2, 0.5, 0.3],
+              Array(16).fill(0),
+            ],
+          }],
+          line: ["steps", { length: 16, notes: [0, null, null, null, null, null, 4, null, null, 2, null, null, 3, null, null, null] }, "Bass line"],
+          bass: ["synth", { wave: "sine", octave: 2, fm: 1.5, attack: 0.005, decay: 0.5, sustain: 0.2, release: 0.4, level: 0.6 }, "Drumhead"],
+          tune: ["wander", { notes: 8, reach: 7, loop: 4, seed: 12 }, "Tune"],
+          bells: ["sampler", { sound: "vibraphone", octave: 4, ring: 4, level: 0.4 }, "Bells"],
+          echo: ["delay", { time: 3 / 16, repeats: 0.5, amount: 0.4 }],
+          copper: ["vWorld", { world: resonant() }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > mixer",
+          "tune > bells > echo > mixer",
+          "line > copper.hit_skin",
+          "line > copper.where*jump*1*0.02",
+          "drums:snare > copper.hit_ball",
+          "copper > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Collapse",
+    blurb: "A tower in World that stands for six bars. Then the fill tears it down, and the next section builds it again",
+    bpm: 126,
+    make: () =>
+      build(
+        ["C", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, 1, o, o, o, 1, o, o, o, 1, o, o, o],
+              [o, o, o, o, 0.8, o, o, o, o, o, o, o, 0.8, o, o, o],
+              Array(16).fill(0),
+              [o, o, 0.6, o, o, o, 0.6, 0.2, o, o, 0.6, o, o, 0.2, 0.6, o],
+              Array(16).fill(0),
+            ],
+          }],
+          fill: ["drums", {
+            rows: [
+              [1, o, o, 0.8, o, o, 1, o, o, 0.8, o, o, 1, o, 0.8, 0.8],
+              [o, o, 0.4, o, 1, o, 0.5, o, 0.6, o, 0.8, 0.5, 1, 0.6, 0.8, 1],
+              Array(16).fill(0),
+              Array(16).fill(0.4),
+              Array(16).fill(0),
+            ],
+          }, "Fill"],
+          line: ["steps", { length: 16, notes: [null, null, 0, null, null, null, 0, 0, null, null, 0, null, null, 3, 2, null] }, "Bass line"],
+          bass: ["synth", { wave: "square", octave: 1, attack: 0.01, decay: 0.18, sustain: 0.35, release: 0.1, level: 0.5 }, "Bass"],
+          warm: ["filter", { cutoff: 700, bite: 8, snap: 1.6 }, "Warm"],
+          chords: ["chords", { chords: [0, 0, 5, 4, ...off(4)], count: 4, voices: 3, bars: 2 }],
+          stab: ["synth", { wave: "sawtooth", octave: 4, attack: 0.01, decay: 0.4, sustain: 0.1, release: 0.4, level: 0.24 }, "Stab"],
+          echo: ["delay", { time: 3 / 16, repeats: 0.5, amount: 0.4 }],
+          slow: ["lfo", { shape: "sine", bars: 16, low: 0.45, high: 0.68 }, "Walk around"],
+          tower: ["vWorld", { world: collapse() }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "fill > mixer",
+          "line > bass > warm > mixer",
+          "chords > stab > echo > mixer",
+          "fill:kick > tower.hit_blast",
+          "fill:snare > tower.hit_sparks",
+          "drums:kick > tower.heart*strike*0.5*0.3",
+          "slow > tower.orbit",
+          "tower > picture.image",
+        ],
+        [{ name: "Tower", length: 6 }, { name: "Fall", length: 2 }],
+        { drums: { rests: [1] }, fill: { rests: [0] } },
+      ),
+  },
+  {
+    name: "Chrome Passage",
+    blurb: "A polished tunnel in World that moves on one segment every four bars, and bends with the tune",
+    bpm: 118,
+    make: () =>
+      build(
+        ["G", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, 1, o, o, o, 1, o, o, o, 1, o, o, 0.5],
+              [o, o, o, o, 0.9, o, o, o, o, o, o, o, 0.9, o, o, o],
+              Array(16).fill(0),
+              [0.4, 0.2, 0.6, 0.2, 0.4, 0.2, 0.6, 0.2, 0.4, 0.2, 0.6, 0.2, 0.4, 0.2, 0.6, 0.3],
+              Array(16).fill(0),
+            ],
+          }],
+          line: ["steps", { length: 16, notes: [0, null, 0, null, null, 0, null, 0, null, 0, null, null, 4, null, 3, null] }, "Bass line"],
+          bass: ["synth", { wave: "sawtooth", octave: 1, attack: 0.01, decay: 0.18, sustain: 0.3, release: 0.1, level: 0.55 }, "Bass"],
+          dark: ["filter", { cutoff: 540, bite: 9, snap: 1.5 }, "Dark"],
+          tune: ["wander", { notes: 4, reach: 9, loop: 4, seed: 44 }, "Tune"],
+          glass: ["synth", { wave: "sine", octave: 4, fm: 2.4, attack: 0.01, decay: 0.5, sustain: 0.2, release: 0.8, level: 0.3 }, "Glass"],
+          echo: ["delay", { time: 3 / 16, repeats: 0.6, amount: 0.45 }],
+          room: ["space", { size: 7, amount: 0.4 }],
+          ride: ["lfo", { shape: "saw", bars: 4, low: 0, high: 1 }, "One segment"],
+          turn: ["lfo", { shape: "sine", bars: 16, low: 0.3, high: 0.7 }, "Turning"],
+          hall: ["vWorld", { world: passage() }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > dark > mixer",
+          "tune > glass > echo > room > mixer",
+          "ride > hall.travel",
+          "turn > hall.twist",
+          "tune > hall.bend*pitch*0.5*1.2",
+          "drums:kick > hall.lamps*strike*0.45*0.25",
+          "drums:snare > hall.hit_sparks",
+          "hall > picture.image",
         ],
         [{ name: "A", length: 8 }],
       ),

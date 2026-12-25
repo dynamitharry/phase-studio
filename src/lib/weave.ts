@@ -3,6 +3,7 @@
 import { common } from "./scenes";
 import { modules } from "./patch/modules";
 import { looks } from "./patch/pictures";
+import { worlds, type Bench as Stage, type Play } from "./world/engine";
 import { press, type Entry, type Wanted } from "./shaders";
 
 export type Thread = {
@@ -27,6 +28,8 @@ export type Thread = {
   sound?: string;
   /** A program of its own, from Shader Lab. */
   shader?: Wanted;
+  /** A world of its own, from World. */
+  world?: Play;
 };
 /** What Shader Lab has open. The engine paints straight onto its canvases. */
 export type Bench = {
@@ -48,6 +51,10 @@ export const yours = {
   /** The faces in sight, which want a small copy of their picture. */
   faces: [] as string[],
   bench: undefined as Bench | undefined,
+  /** The world that is open in its editor. */
+  stage: undefined as Stage | undefined,
+  /** A world is still coming to rest, though the music has stopped. */
+  lively: false,
   /** Where the pointer is over the picture, and whether it is pressed. */
   pointer: [0, 0, 0],
   /** Shaders that have been told to forget what they remember. */
@@ -430,10 +437,40 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       id = t.from.in;
     }
   }
+  const lands = worlds(gl, tools);
+  let ground: Target | undefined;
+  /** The large view in the editor of a world, on a buffer of its own. */
+  function floor(w: number, h: number) {
+    const fit = Math.min(1, Math.sqrt(1.5e6 / (w * h))),
+      [a, b] = [Math.max(2, Math.round(w * fit)), Math.max(2, Math.round(h * fit))];
+    if (ground?.w !== a || ground.h !== b) {
+      if (ground) free(ground);
+      ground = target(a, b, gl.RGBA16F, gl.LINEAR);
+    }
+    return ground;
+  }
+  function stage(room: (w: number, h: number) => void) {
+    const el = yours.stage?.view,
+      view = program("yours/small", quad, small);
+    if (!el?.width || !ground || !view) return;
+    room(ground.w, ground.h);
+    gl.disable(gl.BLEND);
+    use(view);
+    sampler("src", ground.tex, 0);
+    gl.uniform2f(uniform("at"), 0, 0);
+    gl.uniform2f(uniform("res"), ground.w, ground.h);
+    gl.uniform2f(uniform("crop"), 1, 1);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, ground.w, ground.h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const c = el.getContext("2d")!;
+    c.globalCompositeOperation = "copy";
+    c.drawImage(canvas, 0, canvas.height - ground.h, ground.w, ground.h, 0, 0, el.width, el.height);
+  }
   function ready() {
     let all = true;
     for (const t of yours.threads)
-      if (t.off) continue;
+      if (t.off || t.type === "vWorld") continue;
       else if (!t.shader) {
         if (t.type !== "vShader" && !programFor(t.type)) all = false;
       } else if (!t.shader.held && !states.get(t.id)?.live && shop.ask(t.shader.texts.paint).state === "linking") all = false;
@@ -449,8 +486,9 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
     // For the faces every picture is kept. In fullscreen only what is shown is
     // painted, and each buffer is used again as soon as it has been read.
     // In Shader Lab the other modules rest, unless something shown needs them.
-    const wanting = yours.bench ? [...new Set([...(out ? order(yours.threads, out) : []), ...order(yours.threads, yours.bench.id)])] : order(yours.threads, previews ? undefined : out);
-    const list = wanting.filter((t) => !t.off || t.id === yours.bench?.id);
+    const inside = yours.bench?.id ?? yours.stage?.id;
+    const wanting = inside ? [...new Set([...(out ? order(yours.threads, out) : []), ...order(yours.threads, inside)])] : order(yours.threads, previews ? undefined : out);
+    const list = wanting.filter((t) => !t.off || t.id === inside);
     if (!ready()) return pictures.get(out ?? "")?.tex;
     for (const t of held.values()) spare.push(t);
     held = new Map();
@@ -490,12 +528,13 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       const own = t.shader ? playing(t, s) : undefined,
         benched = yours.bench?.id === t.id;
       if (t.shader && !benched) advance(t, s, dt);
-      if (t.type === "vShader" && !own) continue;
-      const loops = t.shader ? s.from!.loops : look.loops,
+      if ((t.type === "vShader" && !own) || (t.type === "vWorld" && !t.world)) continue;
+      const again = t.world?.world.things.some((o) => o.values.skin === "itself");
+      const loops = t.world ? !!again : t.shader ? s.from!.loops : look.loops,
         // While it is worked on it moves on without the music too.
-        beat = t.shader ? Math.min(0.1, (s.time ?? 0) - (s.seen ?? 0)) : dt;
+        beat = t.world ? 1 : t.shader ? Math.min(0.1, (s.time ?? 0) - (s.seen ?? 0)) : dt;
       s.seen = s.time;
-      const k = t.shader ? (s.fine ?? 1) : (look.scale ?? 1),
+      const k = t.world ? 1 : t.shader ? (s.fine ?? 1) : (look.scale ?? 1),
         a = Math.max(2, Math.round(w * k)),
         b = Math.max(2, Math.round(h * k));
       const to = borrow(a, b);
@@ -508,7 +547,15 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
         memory.set(t.id, resized(memory.get(t.id), a, b));
       }
       gl.disable(gl.BLEND);
-      if (own) {
+      if (t.world) {
+        const wired = new Map(sources.get(t.id)),
+          of = (port: string) => pictures.get(wired.get(port) ?? "")?.tex;
+        if (!lands.paint(t.id, t.world, to, { skins: [of("in"), of("b"), memory.get(t.id)?.tex] }, yours.stage?.id === t.id ? yours.stage : undefined, floor)) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
+          gl.clearColor(0, 0, 0, 0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        }
+      } else if (own) {
         pour(own, t, s, a, b, beat * 60);
         bind(own, t, s, s.from!, a, b, beat * 60);
         paint(to);
@@ -565,6 +612,8 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
         }
     }
     shop.sweep(new Set([...states.values()].flatMap((s) => [s.live, s.view?.e]).filter((e) => !!e)));
+    lands.sweep(known);
+    if (ground && !yours.stage) (free(ground), (ground = undefined));
     // Modules that are gone leave nothing behind.
     for (const [id, s] of states)
       if (!known.has(id)) {
@@ -643,5 +692,5 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
     if (at === undefined || !drawn.has(id)) return;
     return { from: atlas, x: (at % CELL.across) * CELL.w, y: Math.floor(at / CELL.across) * CELL.h, w: CELL.w, h: CELL.h };
   }
-  return { weave, faces, face, ready, bench, lost: shop.lost };
+  return { weave, faces, face, ready, bench, stage, lost: shop.lost };
 }

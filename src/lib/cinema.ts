@@ -127,7 +127,9 @@ function listen(e: Ear, frame: Float32Array, dt: number, led = false) {
   const awake = clamp(e.loud * 5);
   e.flow += dt * direct.speed * awake * (0.42 + 0.5 * e.loud + 0.35 * mid + 0.5 * e.kick * heave());
 }
-export const restless = () => ear.loud > 0.004;
+export const restless = () => ear.loud > 0.004 || (yours.lively && !!yours.out);
+/** A world is being worked on, and wants to be painted as often as the screen can. */
+export const pressing = () => !!yours.stage;
 /** What is heard at this moment, 0 to 1: in the whole mix, or in one track. */
 export const hearing = (part: string, track?: string) => {
   const e = track === undefined ? ear : side(track);
@@ -685,6 +687,7 @@ function engine() {
       forgetOthers();
     }
     if (yours.bench) patchwork.bench(room);
+    else if (yours.stage) patchwork.stage(room);
     else {
       least = { w: 0, h: 0 };
       patchwork.faces();
@@ -868,7 +871,7 @@ export function prepared(mode: string) {
 }
 /** Paints the faces of the picture modules in sight. */
 export function paintFaces(frame: Float32Array | undefined, running: boolean, accent: string) {
-  if (!yours.faces.length && !yours.bench) return;
+  if (!yours.faces.length && !yours.bench && !yours.stage) return;
   try {
     light();
     studio?.faces(frame, running, accent);

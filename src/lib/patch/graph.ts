@@ -6,6 +6,8 @@ import { hexes } from "../artPalette";
 import { drumRows, moduleOf, modules, type Kind, type Param } from "./modules";
 import { cleanedLab, type Lab } from "./lab/shader";
 import { worn } from "./lab/module";
+import { cleanedWorld, type World } from "./world/world";
+import { inhabited } from "./world/module";
 
 export type Key = { root: string; mode: string };
 export type Values = Record<string, any>;
@@ -734,12 +736,12 @@ function restored(type: string, raw: any): Values {
   if(type==="steps" && Array.isArray(raw?.notes))raw=normalize(type,raw);
   if(type==="arp" && raw?.order?.length===8) raw=arpValues(raw);
   // A shader brings its own knobs, so it is read before their values are.
-  const own = type === "vShader" ? { lab: cleanedLab(raw?.lab) } : undefined;
+  const own = type === "vShader" ? { lab: cleanedLab(raw?.lab) } : type === "vWorld" ? { world: cleanedWorld(raw?.world) } : undefined;
   const m = own ? moduleOf({ type, values: own }) : modules[type],
     base: Values = { ...copy(m.defaults), ...own },
     params = m.params;
   for (const key of Object.keys(base)) {
-    if (own && key === "lab") continue;
+    if (own && key in own) continue;
     const v = raw?.[key],
       a = params.find((b) => b.key === key);
     if (v === undefined || typeof v !== typeof base[key]) continue;
@@ -804,10 +806,10 @@ export function placeIn(sections: Section[], cycle: number) {
   return { index: 0, start: 0, at: 0, total };
 }
 
-/** Another shader in a module. Cables, journeys and pins stay with the knobs that are still there. */
-export function reshaped(p: Patch, id: string, lab: Lab): Patch {
+/** Another shader, or another world, in a module. Cables, journeys and pins stay with the knobs that are still there. */
+export function reshaped(p: Patch, id: string, inside: Lab | World): Patch {
   const n = find(p, id)!,
-    values = worn({ ...n.values, lab }),
+    values = "things" in inside ? inhabited({ ...n.values, world: inside }) : worn({ ...n.values, lab: inside }),
     m = moduleOf({ type: n.type, values }),
     has = (key: string) => m.params.some((a) => a.key === key);
   if (m === moduleOf(n)) return { ...p, nodes: p.nodes.map((k) => (k === n ? { ...n, values } : k)) };
@@ -822,7 +824,7 @@ export function reshaped(p: Patch, id: string, lab: Lab): Patch {
 }
 /** The values of a new module, with some of them chosen. */
 export const starting = (type: string, values: Values = {}): Values =>
-  type === "vShader" ? worn({ lab: copy(modules.vShader.defaults.lab), ...values }) : { ...copy(modules[type].defaults), ...values };
+  type === "vShader" ? worn({ lab: copy(modules.vShader.defaults.lab), ...values }) : type === "vWorld" ? inhabited({ world: copy(modules.vWorld.defaults.world), ...values }) : { ...copy(modules[type].defaults), ...values };
 /** GLSL that came with a file is not run until someone says yes to it. */
 export function held(p: Patch): Patch {
   for (const n of p.nodes) if (n.type === "vShader" && (n.values.lab.code !== undefined || n.values.lab.nodes.some((k: any) => k.type === "glsl"))) n.values.lab.guest = true;

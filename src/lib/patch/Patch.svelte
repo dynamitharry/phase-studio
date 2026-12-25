@@ -284,15 +284,19 @@
   let marking = $state(false),
     marquee = $state.raw<{ x: number; y: number; w: number; h: number }>();
   const touches = new Map<number, { x: number; y: number }>();
+  // A pinch owns the whole contact sequence. Never resume a drag whose
+  // starting view predates the zoom, even if one finger lingers.
+  let pinched = false;
   let pinch = 0,
     press: ReturnType<typeof setTimeout>;
-  function drag(e: PointerEvent, moved: (dx: number, dy: number, e: PointerEvent) => void, done?: (moved: boolean) => void) {
+  function drag(e: PointerEvent, moved: (dx: number, dy: number, e: PointerEvent) => void, done?: (moved: boolean, cancelled: boolean) => void) {
     const x = e.clientX,
       y = e.clientY,
       id = e.pointerId;
+    const interrupted = () => e.pointerType === "touch" && pinched;
     let went = false;
     const go = (m: PointerEvent) => {
-      if (m.pointerId !== id) return;
+      if (m.pointerId !== id || interrupted()) return;
       if (!went && Math.hypot(m.clientX - x, m.clientY - y) < 4) return;
       went = true;
       if (touches.size < 2) moved(m.clientX - x, m.clientY - y, m);
@@ -302,7 +306,7 @@
       window.removeEventListener("pointermove", go);
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
-      done?.(went);
+      done?.(went, interrupted() || m.type === "pointercancel");
     };
     window.addEventListener("pointermove", go);
     window.addEventListener("pointerup", stop);
@@ -355,8 +359,9 @@
         view = { ...from, z: view.z, x: from.x + dx, y: from.y + dy };
         stale = true;
       },
-      (went) => {
+      (went, cancelled) => {
         clearTimeout(press);
+        if (cancelled) return;
         if (!went) {
           picked = [];
           wire = undefined;
@@ -373,7 +378,8 @@
       // Tools that turn up under a finger would be pressed when it lifts.
       clearTimeout(released);
       pressing = true;
-      const up = () => {
+      const up = (event: PointerEvent) => {
+        if (event.pointerId !== e.pointerId) return;
         window.removeEventListener("pointerup", up);
         window.removeEventListener("pointercancel", up);
         released = setTimeout(() => (pressing = touches.size > 0), 90);
@@ -383,6 +389,11 @@
     }
     touches.set(e.pointerId, local(e));
     pinch = 0;
+    pinched = touches.size > 1;
+    if (pinched) {
+      clearTimeout(press);
+      e.stopPropagation();
+    }
   }
   function fingers(e: PointerEvent) {
     if (!touches.has(e.pointerId)) return;
@@ -473,8 +484,8 @@
     drag(
       e,
       (_dx, _dy, m) => put(at(m, false)),
-      (went) => {
-        if (!went && touches.size < 2) put(at(e, true));
+      (went, cancelled) => {
+        if (!went && !cancelled) put(at(e, true));
         end();
       },
     );
@@ -550,10 +561,15 @@
         pull = { ...pull, x: a.x, y: a.y, to };
         stale = true;
       },
-      (went) => {
+      (went, cancelled) => {
         const held = pull;
         pull = undefined;
         stale = true;
+        if (cancelled) {
+          if (held?.lost && before) graph = before;
+          before = undefined;
+          return;
+        }
         if (!went) {
           before = undefined;
           if (!lost) suggest(node, side, back, q);

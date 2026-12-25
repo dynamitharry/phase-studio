@@ -192,6 +192,8 @@ Cables carry four kinds of signal: rhythm (amber), notes (blue), movement (green
 Each module is played on its own picture: turn the ring, draw the melody, pull the filter curve. Drag a value under the picture for exact settings. The key in the toolbar applies to the whole patch, and a **Scale** module overrides it for one chain.
 
 * **Arp** turns a chord into a path. Open **Prism Steps** or connect **Chords → Arp → Synth**. Set **octaves** to 1–4, then choose Up, Down, Bounce, Outside or Shuffle. Shuffle again for another repeatable pattern. Drag across the dots to draw your own path, tap a lit dot for a rest, and drag the **VEL** bars for accents. **Custom** recalls the last drawing. For 17–32 steps the last button switches pages. **Gate** controls note length and **Swing** delays alternate hits. A single input note gives one row per octave. Labels follow the first connected instrument, and arbitrary Code inputs can have more voices than the grid can infer.
+* **Ready to play**, at the top of **Add**, holds small parts such as a beat, a bass or a pad. They land under the rest of the patch, in its key, and are already connected to the mixer.
+* **Surprise me** makes a small song of its own, with chords, bass, a tune, drums and sections that go together. In an open patch, the crossed arrows beside Mutate do the same at the tempo you have. It replaces the whole patch, also what is locked, and Undo brings it back.
 * **Mutate** changes the selected modules, or all of them, by the amount beside it. Locked modules stay as they are. **A** to **D** hold four versions to compare.
 * The **Mixer** has level, mute and solo for each channel, and sections that decide which channels play where. Click a section to go there on the next bar.
 * A **Macro** also appears as a knob in Live and can be mapped to MIDI.
@@ -223,7 +225,7 @@ On a touch screen, pinch to zoom, drag the background to move and hold on it to 
 
 If you edit the code of a patch by hand, Phase plays your code and asks whether to stay with it or go back to the patch. Edited code cannot be turned back into modules.
 
-The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. `Sheet.svelte` is the Values panel, and `own.svelte.ts` keeps your own sounds. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit. Name one or more parts, such as `pump`, to run only those.
+The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. `Sheet.svelte` is the Values panel, and `own.svelte.ts` keeps your own sounds. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit. Name one or more parts, such as `pump`, to run only those. `ideas.ts` holds the ready-made parts and Surprise me, and `node ideas-test.mjs` checks them without a browser.
 
 Recordings are fetched from jsDelivr instead of GitHub, because Chrome refuses GitHub's reply for files with a comma in their name, such as the piano.
 

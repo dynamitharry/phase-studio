@@ -47,33 +47,6 @@ export type Example = { name: string; blurb: string; bpm: number; make: () => Pa
 const off = (n: number) => Array(n).fill(0);
 export const examples: Example[] = [
   {
-    name: "Glass Circuit",
-    blurb: "Inverted chords, drifting filters and a seven-step kick. Open EDIT to reshape each part",
-    bpm: 112,
-    make:()=>build(["F","minor"],{
-      harmony:["chords",{quality:[kinds.indexOf("m7"),kinds.indexOf("maj7"),kinds.indexOf("sus2"),kinds.indexOf("Minor"),0,0,0,0],inversion:[0,1,1,0,0,0,0,0],leading:1}],
-      arp:["arp",{direction:"Bounce",length:8,octaves:2,rate:1,gate:.65}],
-      human:["humanize",{time:.002}],
-      synth:["synth",{wave:"triangle",fm:1.6,release:.42}],
-      movement:["walk",{bars:8}],
-      tone:["filter",{cutoff:2300}],
-      shade:["filter",{cutoff:4500}],
-      echo:["delay",{amount:.18}],
-      beat:["drums",{lengths:[7,16,16,13,16],level:.5}],
-    },["harmony > arp > human > synth > tone > shade > echo > mixer","movement > tone.cutoff","beat > mixer"])
-  },
-  {
-    name: "Prism Steps",
-    blurb: "Two octaves of glassy synth. Draw a new path in Arp",
-    bpm: 106,
-    make: () => build(["D", "minor"], {
-      chords: ["chords", { chords: [0,5,3,4,0,3,4,4] }],
-      arp: ["arp", { direction:"Bounce", octaves:2, length:10, rate:1, gate:0.65,
-        force:Array.from({length:32},(_,i)=>[1,0.5,0.7,0.55,0.85][i%5]) }],
-      synth: ["synth", {fm:0.6,release:0.35}],
-    }, ["chords > arp > synth > mixer"]),
-  },
-  {
     name: "First Light",
     blurb: "Ambient. Slow chords, wandering chimes and one knob for the sky",
     bpm: 68,
@@ -377,6 +350,33 @@ export const examples: Example[] = [
         ],
         { echo: { rests: [0, 1] }, warm: { rests: [0, 3] }, drums: { rests: [0, 3], level: 0.8 } },
       ),
+  },
+  {
+    name: "Glass Circuit",
+    blurb: "Inverted chords, drifting filters and a seven-step kick. Press Edit on a module to reshape it",
+    bpm: 112,
+    make:()=>build(["F","minor"],{
+      harmony:["chords",{quality:[kinds.indexOf("m7"),kinds.indexOf("maj7"),kinds.indexOf("sus2"),kinds.indexOf("Minor"),0,0,0,0],inversion:[0,1,1,0,0,0,0,0],leading:1}],
+      arp:["arp",{direction:"Bounce",length:8,octaves:2,rate:1,gate:.65}],
+      human:["humanize",{time:.002}],
+      synth:["synth",{wave:"triangle",fm:1.6,release:.42}],
+      movement:["walk",{bars:8}],
+      tone:["filter",{cutoff:2300}],
+      shade:["filter",{cutoff:4500}],
+      echo:["delay",{amount:.18}],
+      beat:["drums",{lengths:[7,16,16,13,16],level:.5}],
+    },["harmony > arp > human > synth > tone > shade > echo > mixer","movement > tone.cutoff","beat > mixer"])
+  },
+  {
+    name: "Prism Steps",
+    blurb: "Two octaves of glassy synth. Draw a new path in Arp",
+    bpm: 106,
+    make: () => build(["D", "minor"], {
+      chords: ["chords", { chords: [0,5,3,4,0,3,4,4] }],
+      arp: ["arp", { direction:"Bounce", octaves:2, length:10, rate:1, gate:0.65,
+        force:Array.from({length:32},(_,i)=>[1,0.5,0.7,0.55,0.85][i%5]) }],
+      synth: ["synth", {fm:0.6,release:0.35}],
+    }, ["chords > arp > synth > mixer"]),
   },
 ];
 /** What a new, empty patch starts with: one thing that already makes a sound. */

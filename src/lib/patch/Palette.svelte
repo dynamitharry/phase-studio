@@ -1,5 +1,6 @@
 <script lang="ts">
   import { catalog, groups, modules, type Module } from "./modules";
+  import { parts, type Part } from "./ideas";
   import { Search } from "lucide-svelte";
   type Block = { name: string; nodes: any[]; cables: any[] };
   let {
@@ -10,6 +11,7 @@
     blocks,
     hues,
     choose,
+    ready,
     insert,
     forget,
     close,
@@ -22,6 +24,7 @@
     blocks: Block[];
     hues: Record<string, string>;
     choose: (type: string) => void;
+    ready: (p: Part) => void;
     insert: (b: Block) => void;
     forget: (b: Block) => void;
     close: () => void;
@@ -37,15 +40,19 @@
     return groups.flatMap((g) => catalog.filter((m) => m.group === g && match(m) && offer(m.type)));
   });
   const kept = $derived(blocks.filter((b) => b.name.toLowerCase().includes(query.toLowerCase())));
+  const playing = $derived(parts.filter((p) => query.toLowerCase().split(/\s+/).every((w) => (p.name + " " + p.blurb).toLowerCase().includes(w))));
   let list: HTMLElement;
   // On a touch screen the list comes first, not the keyboard.
-  const ready = (el: HTMLInputElement) => {
+  const focus = (el: HTMLInputElement) => {
     if (!matchMedia("(pointer: coarse)").matches) el.focus({ preventScroll: true });
   };
   function keys(e: KeyboardEvent) {
     e.stopPropagation();
     if (e.key === "Escape") close();
-    if (e.key === "Enter" && found[index]) choose(found[index].type);
+    if (e.key === "Enter") {
+      if (found[index]) choose(found[index].type);
+      else if (!heading && playing[0]) ready(playing[0]);
+    }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       index = Math.max(0, Math.min(found.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)));
@@ -60,10 +67,16 @@
 <div class="palette" role="dialog" aria-label="Add a module" tabindex="-1" style:left={x + "px"} style:top={y + "px"} onkeydown={keys}>
   <label>
     <Search />
-    <input {@attach ready} placeholder="Find a module" bind:value={query} oninput={() => (index = 0)} />
+    <input {@attach focus} placeholder="Find a module" bind:value={query} oninput={() => (index = 0)} />
   </label>
   <div class="list" bind:this={list}>
     {#if heading}<p>{heading}</p>{/if}
+    {#if !heading && playing.length}
+      <small>Ready to play</small>
+      <div class="parts">
+        {#each playing as p}<button title={p.blurb} onclick={() => ready(p)}>{p.name}</button>{/each}
+      </div>
+    {/if}
     {#each found as m, i (m.type)}
       {#if i === 0 || found[i - 1].group !== m.group}<small>{m.group}</small>{/if}
       <button class={{ at: i === index }} onclick={() => choose(m.type)} onpointerenter={() => (index = i)}>
@@ -85,7 +98,7 @@
         </div>
       {/each}
     {/if}
-    {#if !found.length && !(kept.length && !heading)}<p>Nothing here by that name.</p>{/if}
+    {#if !found.length && !((kept.length || playing.length) && !heading)}<p>Nothing here by that name.</p>{/if}
   </div>
 </div>
 
@@ -158,6 +171,23 @@
     grid-column: 2;
     font: 12px/1.4 var(--ui);
     color: var(--sub);
+  }
+  .parts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    padding: 0 8px 6px;
+  }
+  .parts button {
+    display: block;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    font: 600 12px var(--ui);
+  }
+  .parts button:hover:hover,
+  .parts button:focus-visible {
+    background: var(--ink);
+    color: var(--bg);
   }
   .own {
     display: flex;

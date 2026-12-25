@@ -1107,7 +1107,8 @@ const list: Module[] = [
 for(const m of list) if(additions[m.type])m.defaults=normalize(m.type,m.defaults)
 export const modules: Record<string, Module> = Object.fromEntries(list.map((m) => [m.type, m]));
 export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "Picture", "Custom"];
-export const catalog = list.filter((m) => m.type !== "mixer");
+/** The basics come first in each group, and the more particular modules after them. */
+export const catalog = [...list.filter((m) => m.type !== "mixer" && !extra.includes(m)), ...extra];
 
 const rootNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 /** Steps that really hold a note: one that sounds, or is held, comes before. */

@@ -454,6 +454,41 @@ async function smooth() {
   return "smooth";
 }
 
+/** Parts that already play, and a whole patch by surprise. */
+async function ideas() {
+  const t = await open(),
+    { page } = t;
+  await page.getByRole("button", { name: "Surprise me" }).click();
+  await t.module("mixer").waitFor();
+  assert.ok((await t.count()) > 10);
+  await page.getByTitle("Play", { exact: true }).click();
+  assert.ok((await t.loudest(4000)) > -50, "a surprise is heard");
+  await page.locator(".tools button", { hasText: "Code" }).click();
+  const one = await t.code();
+  await page.getByTitle("Surprise me with a new patch").click();
+  await page.waitForTimeout(500);
+  assert.notEqual(await t.code(), one);
+  await page.getByTitle("Undo", { exact: true }).click();
+  await page.waitForTimeout(500);
+  assert.equal(await t.code(), one, "undo brings the last patch back");
+  const before = await t.count();
+  await page.locator(".tools .add").click();
+  await page.locator(".palette input").fill("acid");
+  assert.equal(await page.locator(".parts button").count(), 1);
+  await page.keyboard.press("Enter");
+  assert.equal(await t.count(), before + 5);
+  assert.match(await t.code(), /acid/i);
+  // A new Quantizer starts in the key of the patch.
+  await page.getByLabel("Root").selectOption("F#");
+  await page.getByLabel("Scale", { exact: true }).selectOption("dorian");
+  await page.locator(".tools .add").click();
+  await t.choose("Quantizer");
+  assert.match(await t.module("quantizer").textContent(), /F#[\s\S]*dorian/);
+  assert.equal(await page.locator("footer", { hasText: "Playing" }).count(), 1);
+  await page.context().close();
+  return "ideas";
+}
+
 try {
   // Name one or more to run only those.
   const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -461,7 +496,7 @@ try {
     for (const name of await Promise.all(list.filter((f) => !only.length || only.includes(f.name)).map((f) => f()))) console.log("ok", name);
   };
   await run([flow, song, knobs, instrument]);
-  await run([moving, pump, pictures]);
+  await run([moving, pump, pictures, ideas]);
   await run([smooth]);
   assert.deepEqual(failures, []);
 } finally {

@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import {
     Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Download, Lock, LockOpen, Maximize, PackageOpen, Pencil, Plus, Power,
-    Redo2, Save, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen,
+    Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
   import { position } from "$lib/arrangement";
@@ -23,6 +23,7 @@
   import { adopt, forget, own } from "$lib/own.svelte";
   import Sheet from "./Sheet.svelte";
   import { examples, starter } from "./examples";
+  import { surprise, withPart, type Part as Ready } from "./ideas";
   import Detail from "./Detail.svelte";
   import { additions,normalize } from "./expansion";
   import { modes as scales } from "./graph";
@@ -578,7 +579,9 @@
   // --- adding ------------------------------------------------------------
   type Ask = { x: number; y: number; at: { x: number; y: number }; heading: string; offer: (t: string) => boolean; done: (n: Node, g: Patch) => Patch };
   let ask = $state.raw<Ask>();
-  const fresh = (type: string, at = { x: 0, y: 0 }): Node => ({ id: uid(), type, x: Math.round(at.x / 8) * 8, y: Math.round(at.y / 8) * 8, values: copy(modules[type].defaults) });
+  const fresh = (type: string, at = { x: 0, y: 0 }): Node => ({ id: uid(), type, x: Math.round(at.x / 8) * 8, y: Math.round(at.y / 8) * 8, values: { ...copy(modules[type].defaults), ...(type === "quantizer" ? inKey() : {}) } });
+  /** A new Quantizer keeps to the key of the patch, where it has that scale. */
+  const inKey = () => ({ root: graph.key.root, ...(modules.quantizer.params[1].options!.includes(graph.key.mode) ? { mode: graph.key.mode } : graph.key.mode.includes("minor") || graph.key.mode === "phrygian" ? { mode: "minor" } : {}) });
   function panel(q: { x: number; y: number }) {
     return { x: Math.max(12, Math.min(room.w - 350, q.x)), y: Math.max(12, Math.min(room.h - 400, q.y)) };
   }
@@ -720,6 +723,23 @@
     const made = clone(from.nodes, from.cables, dx, dy, from.groups);
     edit({ ...graph, nodes: [...graph.nodes, ...made.nodes], cables: [...graph.cables, ...made.cables], groups: [...(graph.groups ?? []), ...made.groups] });
     picked = made.nodes.map((n) => n.id);
+  }
+  /** Something that already plays, straight into the mixer. */
+  function ready(part: Ready) {
+    const made = withPart(graph, part);
+    ask = undefined;
+    edit(made.patch);
+    picked = made.ids;
+    stage.focus({ preventScroll: true });
+    fit();
+  }
+  function roll() {
+    edit(surprise().patch);
+    picked = [];
+    detail = "";
+    tuning = false;
+    fit();
+    tell("A new patch at the tempo you had. Undo brings back the last one.");
   }
   let amount = $state(0.5);
   function mutate(ids?: string[]) {
@@ -1149,6 +1169,10 @@
     go(e);
     drag(e, (_x, _y, m) => go(m));
   }
+  function chance() {
+    const made = surprise();
+    open(patched(made.name, made.bpm, made.patch));
+  }
   function start(make: () => Patch, name: string, bpm: number) {
     open(patched(name, bpm, make()));
   }
@@ -1284,6 +1308,7 @@
         {p.code.trim() ? `“${p.name}” is written in code and stays as it is. A patch opens as a project of its own.` : "Start from one of these, or from almost nothing."}
       </p>
       <button class="begin" onclick={() => start(starter, "New patch", 112)}><Plus />Start with one synth</button>
+      <button class="chance" onclick={chance}><Shuffle />Surprise me</button>
     </div>
     <div class="gallery">
       {#each examples as e}
@@ -1314,6 +1339,7 @@
       <span class="gap"></span>
       <button title={chosen.length ? "Mutate the selection" : "Mutate everything that is not locked"} onclick={() => mutate(chosen.length ? picked : undefined)}><Dices />Mutate</button>
       <input type="range" class="amount" aria-label="How much mutation changes" min="0.1" max="1" step="0.05" bind:value={amount} style:--v={((amount - 0.1) / 0.9) * 100 + "%"} />
+      <button title="Surprise me with a new patch" onclick={roll}><Shuffle /></button>
       <div class="slots" role="group" aria-label="Versions to compare">
         {#each ["A", "B", "C", "D"] as name}
           <button aria-pressed={slot === name} class={{ chosen: slot === name, full: !!slots[name] }} title={slots[name] ? "Hear version " + name : slot === name ? "Version " + name : "Keep going as version " + name} onclick={() => version(name)}>{name}</button>
@@ -1672,6 +1698,7 @@
             {hues}
             {blocks}
             {choose}
+            {ready}
             insert={(b) => {
               const at = ask!.at,
                 first = (b as Block).groups?.[0] ?? b.nodes[0];
@@ -2325,6 +2352,12 @@
   .begin:hover:hover {
     color: var(--on);
     background: var(--accent);
+  }
+  .chance {
+    margin-top: 10px;
+    padding: 12px 16px;
+    border: 1px solid var(--ink);
+    font: 600 13px var(--ui);
   }
   .gallery {
     flex: 1;

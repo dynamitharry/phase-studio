@@ -1,0 +1,890 @@
+// Moves and paints the worlds in a patch. Every module has one world of its own,
+// with its own bodies and its own clock, however many places it is shown in.
+import { valuesOf, kindOf, isShape, triggers, AIR, CAMERA, grains, skins, type Thing, type World } from "../patch/world/world";
+import { add, chances, inverse, lightOf, look, moved, mul, ortho, placed, shot, times, unit, NEAR, type Eye, type Mat, type Shot, type Vec } from "./maths";
+import { MOST as MOST_FORCES, type Force, type Wave } from "./forces";
+import { meshOf, skinOf, type Mesh } from "./meshes";
+import { WALLS, wallOf, type Wall } from "./walls";
+import { layout } from "./layout";
+import { ballNet, restart, sheetNet, spread, step as spring, strike as beat, type Net } from "./springs";
+import { bodies, bodiesReady, failed, matOf, MOST_BODIES, quatOf, type Bodies, type Quat, type Shape } from "./bodies";
+import { darkroom } from "../film";
+import * as gls from "./glsl";
+
+/** A strike that has been noticed, and has not been used yet. */
+export type Stroke = { port: string; force: number; at: number };
+export type Play = {
+  world: World;
+  /** The knobs in Patch, as they stand this moment. */
+  params: Record<string, number>;
+  /** Taken out one by one. What is here has never been used. */
+  strokes: Stroke[];
+  /** When this changes everything begins again. */
+  epoch: string;
+  /** When this changes a new section has begun. */
+  place: string;
+  /** Whether time passes. */
+  going: boolean;
+  models: (name: string) => Mesh | undefined;
+};
+export type Report = {
+  /** How many strikes each socket has had since the world began. */
+  struck: Record<string, number>;
+  /** The number of times it has begun again. */
+  begun: number;
+  grains: number;
+  bodies: number;
+  awake: number;
+  quality: number;
+  /** Milliseconds this computer needs to work out one picture. */
+  cost: number;
+  note: string;
+};
+export type Bench = {
+  id: string;
+  view?: HTMLCanvasElement;
+  /** Where to look from while editing. Without it the camera of the world is used. */
+  eye?: Eye;
+  /** Filled in here, so that the editor knows where things are. */
+  places: Map<string, Mat>;
+  shot?: Shot;
+  report?: Report;
+};
+/** What goes into painting that is not part of the world. */
+export type Around = { skins: (WebGLTexture | undefined)[] };
+
+type GL = WebGL2RenderingContext;
+type Target = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number };
+type Program = { id: WebGLProgram };
+type Tools = {
+  program: (name: string, vertex: string, fragment: string) => any;
+  use: (p: any) => void;
+  uniform: (name: string) => WebGLUniformLocation | null;
+  sampler: (name: string, tex: WebGLTexture, unit: number) => void;
+};
+const STEP = 1 / 120,
+  SIDE = 8;
+type Drawn = { vao: WebGLVertexArrayObject; put: WebGLBuffer; mesh: Mesh; own?: WebGLBuffer; mats: Float32Array; count: number; room: number; alive: boolean };
+type Dust = { side: number; now: Page2; old: Page2; home: WebGLTexture; key: string; fresh: boolean; rows: number };
+type Page2 = { fbo: WebGLFramebuffer; tex: [WebGLTexture, WebGLTexture] };
+type Burst = { thing: string; age: number; seed: number; put: Mat; force: number };
+type State = {
+  epoch: string;
+  place: string;
+  wall: number;
+  left: number;
+  clock: number;
+  sums: Map<string, number>;
+  waves: Wave[];
+  bursts: Burst[];
+  dust: Map<string, Dust>;
+  nets: Map<string, { net: Net; key: string }>;
+  drawn: Map<string, Drawn>;
+  sparks: Map<string, { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; key: string; count: number }>;
+  bodies?: Bodies;
+  shapes: string;
+  jolt: number;
+  pace: number;
+  strain: number;
+  quality: number;
+  report: Report;
+  now?: Map<string, Now>;
+  lights?: { at: Vec[]; ink: number[] };
+};
+type Now = { t: Thing; v: Record<string, any>; m: Mat };
+const tiers = [
+  { dust: 0.3, shade: 1024, mirror: false, steps: 44, cloth: 0.6 },
+  { dust: 0.6, shade: 1024, mirror: true, steps: 64, cloth: 0.85 },
+  { dust: 1, shade: 2048, mirror: true, steps: 90, cloth: 1 },
+];
+
+export function worlds(gl: GL, tools: Tools) {
+  const { program, use, uniform, sampler } = tools;
+  const states = new Map<string, State>(),
+    rooms = [darkroom(gl), darkroom(gl)],
+    solid = new Map<Mesh, { buffer: WebGLBuffer; tint?: WebGLBuffer; used: number }>();
+  let tick = 0;
+  const num = (name: string, v: number) => gl.uniform1f(uniform(name), v),
+    int = (name: string, v: number) => gl.uniform1i(uniform(name), v),
+    vec3 = (name: string, v: ArrayLike<number>) => gl.uniform3fv(uniform(name), v as number[]),
+    mat = (name: string, m: Mat) => gl.uniformMatrix4fv(uniform(name), false, m);
+  const plain = gl.createTexture()!;
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, plain);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  const usual = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject;
+  const shades = new Map<number, { tex: WebGLTexture; fbo: WebGLFramebuffer }>();
+  function shadeOf(size: number) {
+    let s = shades.get(size);
+    if (!s) {
+      s = rooms[0].page(size, size, gl.DEPTH_COMPONENT24, gl.LINEAR, true);
+      gl.bindTexture(gl.TEXTURE_2D, s.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+      shades.set(size, s);
+    }
+    return s;
+  }
+  let plainShade: WebGLTexture | undefined;
+  const depths = new Map<string, { tex: WebGLTexture; fbo: WebGLFramebuffer }>();
+
+  const list = {
+    body: () => program("world/body", gls.bodyVertex, gls.bodyPaint),
+    bodyShade: () => program("world/body/shade", gls.bodyVertex, gls.bodyShade),
+    move: () => program("world/dust/move", gls.quad, gls.dustStep),
+    dust: () => program("world/dust", gls.dustVertex, gls.dustPaint),
+    dustShade: () => program("world/dust/shade", gls.dustShade, gls.dustShadePaint),
+    sparks: () => program("world/sparks", gls.sparkVertex, gls.sparkPaint),
+    passage: () => program("world/passage", gls.quad, gls.passagePaint),
+    sky: () => program("world/sky", gls.quad, gls.skyPaint),
+    floor: () => program("world/floor", gls.floorVertex, gls.floorPaint),
+    finish: () => program("world/finish", gls.quad, gls.finish),
+  };
+  /** Only what this world has in it is compiled. */
+  function ready(w: World): boolean {
+    const has = (type: string) => w.things.some((t) => t.type === type && !t.off),
+      want: (keyof typeof list)[] = ["finish", "body", "bodyShade", "sky", "floor"];
+    if (has("dust")) want.push("move", "dust", "dustShade");
+    if (has("sparks")) want.push("sparks");
+    if (has("passage")) want.push("passage");
+    return want.map((k) => list[k]()).every((p) => !!p);
+  }
+
+  // ------------------------------------------------------------ memory
+  function forget(id: string) {
+    const s = states.get(id);
+    if (!s) return;
+    for (const d of s.dust.values()) dropDust(d);
+    for (const d of s.drawn.values()) dropDrawn(d);
+    for (const p of s.sparks.values()) (gl.deleteVertexArray(p.vao), gl.deleteBuffer(p.buffer));
+    s.bodies?.free();
+    states.delete(id);
+  }
+  const dropDust = (d: Dust) => {
+    for (const p of [d.now, d.old]) (gl.deleteFramebuffer(p.fbo), p.tex.forEach((t) => gl.deleteTexture(t)));
+    gl.deleteTexture(d.home);
+  };
+  const dropDrawn = (d: Drawn) => {
+    gl.deleteVertexArray(d.vao);
+    gl.deleteBuffer(d.put);
+    if (d.own) gl.deleteBuffer(d.own);
+  };
+  /** Shapes that nothing has used for a while give back their memory. */
+  function sweep(alive: { has(id: string): boolean }) {
+    for (const id of states.keys()) if (!alive.has(id)) forget(id);
+    if (++tick % 300) return;
+    for (const [m, b] of solid) if (tick - b.used > 600) (gl.deleteBuffer(b.buffer), b.tint && gl.deleteBuffer(b.tint), solid.delete(m));
+  }
+  const fresh = (): State => ({
+    epoch: "", place: "", wall: 0, left: 0, clock: 0, sums: new Map(), waves: [], bursts: [], dust: new Map(), nets: new Map(), drawn: new Map(), sparks: new Map(), shapes: "", jolt: 0, pace: 16, strain: 0,
+    quality: typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? 1 : 2,
+    report: { struck: {}, begun: 0, grains: 0, bodies: 0, awake: 0, quality: 2, cost: 0, note: "" },
+  });
+  function begin(s: State, p: Play) {
+    s.clock = s.left = s.jolt = 0;
+    s.sums.clear();
+    s.waves = [];
+    s.bursts = [];
+    s.nets.clear();
+    s.bodies?.free();
+    s.bodies = undefined;
+    s.shapes = "";
+    for (const d of s.dust.values()) d.fresh = true;
+    s.report.struck = Object.fromEntries(triggers(p.world).map((t) => [t.port, 0]));
+    s.report.begun++;
+  }
+
+  // ------------------------------------------------------------ where things are
+  function arrange(s: State, p: Play): Map<string, Now> {
+    const now = new Map<string, Now>(),
+      byId = new Map(p.world.things.map((t) => [t.id, t]));
+    const visit = (t: Thing, deep = 0): Now => {
+      const had = now.get(t.id);
+      if (had) return had;
+      const v = valuesOf(t, p.params),
+        spin = (s.sums.get(t.id + ".spin") ?? 0) * 60,
+        size = t.type === "group" ? v.size : 1,
+        own = v.at ? placed(v.at, v.turn ? [v.turn[0], v.turn[1] + (isShape(t) || t.type === "group" ? spin : 0), v.turn[2]] : [0, 0, 0], [size, size, size]) : placed([0, 0, 0], [0, 0, 0], [1, 1, 1]),
+        up = deep < 12 && v.group ? byId.get(v.group) : undefined,
+        one = { t, v, m: up && !up.off ? times(visit(up, deep + 1).m, own) : own };
+      now.set(t.id, one);
+      return one;
+    };
+    for (const t of p.world.things) if (!t.off) visit(t);
+    for (const t of p.world.things) if (t.off) now.delete(t.id);
+    return now;
+  }
+  const meshFor = (n: Now, p: Play): Mesh | undefined => (n.t.type === "mesh" ? p.models(n.v.model) : meshOf(n.t.type));
+  const sizeOf = (v: Record<string, any>): Vec => [v.size * v.stretch[0], v.size * v.stretch[1], v.size * v.stretch[2]];
+  /** Copies of one shape, each as a place and a direction in the world. */
+  function copies(s: State, n: Now, p: Play): { at: Vec; turn: Quat }[] {
+    const { v } = n,
+      size = sizeOf(v),
+      on = v.layout === "skin" && v.copies > 1 ? s.now!.get(v.on) : undefined,
+      mesh = on && (meshFor(on, p) ?? meshOf("sphere")),
+      skin = on && mesh ? skinOf(mesh, v.copies, p.world.seed, times(on.m, placed([0, 0, 0], [0, 0, 0], sizeOf(on.v)))) : undefined;
+    return layout(v.copies, v.layout, v.gap, [size[0] * 2, (n.t.type === "plane" ? 0.06 : size[1] * 2) || 0.1, (n.t.type === "torus" ? size[2] * 0.52 : n.t.type === "plane" ? 0.06 : size[2] * 2) || 0.1], p.world.seed, skin).map((c) => {
+      if (c.way) {
+        // On a skin they stand straight out from it.
+        const up = c.way,
+          side = unit(Math.abs(up[1]) > 0.95 ? [1, 0, 0] : [up[2], 0, -up[0]]),
+          deep: Vec = [side[1] * up[2] - side[2] * up[1], side[2] * up[0] - side[0] * up[2], side[0] * up[1] - side[1] * up[0]];
+        return { at: add(c.at, mul(up, size[1] * 0.8)), turn: quatOf(new Float32Array([...side, 0, ...up, 0, ...deep, 0, 0, 0, 0, 1])) };
+      }
+      const m = times(n.m, placed(c.at, c.turn, [1, 1, 1]));
+      return { at: [m[12], m[13], m[14]], turn: quatOf(m) };
+    });
+  }
+  function drawnFor(s: State, id: string, mesh: Mesh, changing: boolean): Drawn {
+    let d = s.drawn.get(id);
+    if (d && d.mesh !== mesh) (dropDrawn(d), (d = undefined));
+    if (d) return ((d.alive = true), d);
+    const vao = gl.createVertexArray()!,
+      put = gl.createBuffer()!;
+    gl.bindVertexArray(vao);
+    let buffer: WebGLBuffer, tint: WebGLBuffer | undefined, own: WebGLBuffer | undefined;
+    if (changing) {
+      buffer = own = gl.createBuffer()!;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.data.byteLength, gl.DYNAMIC_DRAW);
+    } else {
+      let had = solid.get(mesh);
+      if (!had) {
+        solid.set(mesh, (had = { buffer: gl.createBuffer()!, used: tick }));
+        gl.bindBuffer(gl.ARRAY_BUFFER, had.buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, mesh.data, gl.STATIC_DRAW);
+        if (mesh.tint) {
+          had.tint = gl.createBuffer()!;
+          gl.bindBuffer(gl.ARRAY_BUFFER, had.tint);
+          gl.bufferData(gl.ARRAY_BUFFER, mesh.tint, gl.STATIC_DRAW);
+        }
+      }
+      ({ buffer, tint } = had);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    [3, 3, 2].forEach((n, i) => (gl.enableVertexAttribArray(i), gl.vertexAttribPointer(i, n, gl.FLOAT, false, SIDE * 4, [0, 12, 24][i])));
+    if (tint) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, tint);
+      gl.enableVertexAttribArray(3);
+      gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 0, 0);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, put);
+    for (let i = 0; i < 4; i++) (gl.enableVertexAttribArray(4 + i), gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, 64, i * 16), gl.vertexAttribDivisor(4 + i, 1));
+    gl.bindVertexArray(usual);
+    d = { vao, put, mesh, own, mats: new Float32Array(16), count: 1, room: 0, alive: true };
+    s.drawn.set(id, d);
+    return d;
+  }
+  function upload(d: Drawn, mats: Float32Array, count: number) {
+    d.count = count;
+    d.mats = mats;
+    gl.bindBuffer(gl.ARRAY_BUFFER, d.put);
+    if (d.room < count) (gl.bufferData(gl.ARRAY_BUFFER, count * 64, gl.DYNAMIC_DRAW), (d.room = count));
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, mats, 0, count * 16);
+  }
+
+  // ------------------------------------------------------------ dust
+  function dustFor(s: State, n: Now, p: Play): Dust | undefined {
+    const { v, t } = n,
+      many = +grains[Math.max(0, grains.indexOf(v.amount))].replace(" ", ""),
+      side = Math.ceil(Math.sqrt(many)),
+      on = v.form === "skin" ? s.now!.get(v.on) : undefined,
+      mesh = on && meshFor(on, p),
+      key = [side, v.form, p.world.seed, mesh ? on!.t.id + on!.v.model + mesh.count + sizeOf(on!.v) : ""].join();
+    let d = s.dust.get(t.id);
+    if (d?.key === key) return d;
+    // Another form keeps what flies already, and only gives it a new home.
+    const next = chances(p.world.seed * 31 + 7),
+      home = new Float32Array(side * side * 4),
+      spots = mesh ? skinOf(mesh, side * side, p.world.seed, placed([0, 0, 0], [0, 0, 0], sizeOf(on!.v))) : undefined;
+    for (let i = 0; i < side * side; i++) {
+      let q: Vec;
+      if (spots) q = add(spots[i].at, mul(spots[i].way, next() * 0.015));
+      else {
+        const y = next() * 2 - 1,
+          a = next() * Math.PI * 2,
+          r = Math.sqrt(1 - y * y),
+          b = next() * Math.PI * 2;
+        const ball: Vec = [r * Math.cos(a), y, r * Math.sin(a)];
+        q =
+          v.form === "shell" ? mul(ball, 0.97 + next() * 0.03)
+          : v.form === "ring" ? [Math.cos(a) * (0.82 + 0.16 * Math.sqrt(next()) * Math.cos(b)), 0.16 * Math.sqrt(next()) * Math.sin(b), Math.sin(a) * (0.82 + 0.16 * Math.sqrt(next()) * Math.cos(b))]
+          : v.form === "sheet" ? [next() * 2 - 1, 0, next() * 2 - 1]
+          : v.form === "cube" ? [next() * 2 - 1, next() * 2 - 1, next() * 2 - 1]
+          : mul(ball, Math.cbrt(next()));
+      }
+      home.set([...q, next()], i * 4);
+    }
+    const page = (data?: Float32Array) => {
+      const tex = gl.createTexture()!;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, side, side);
+      if (data) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, side, side, gl.RGBA, gl.FLOAT, data);
+      return tex;
+    };
+    const pair = (): Page2 => {
+      const tex: [WebGLTexture, WebGLTexture] = [page(), page()],
+        fbo = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      tex.forEach((x, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0));
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      return { fbo, tex };
+    };
+    if (d && d.side === side) {
+      gl.deleteTexture(d.home);
+      Object.assign(d, { home: page(home), key });
+      return d;
+    }
+    if (d) dropDust(d);
+    s.dust.set(t.id, (d = { side, now: pair(), old: pair(), home: page(home), key, fresh: true, rows: side }));
+    return d;
+  }
+  const pack = (n: number, of: (i: number) => number[], size: number) => {
+    const out = new Float32Array(n * size);
+    for (let i = 0; i < n; i++) out.set(of(i), i * size);
+    return out;
+  };
+  function moveDust(s: State, n: Now, d: Dust, dt: number, forces: Force[], waves: Wave[], walls: Wall[], ground: number, share: number) {
+    use(list.move()!);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    d.rows = Math.max(1, Math.ceil(d.side * share));
+    const on = n.v.form === "skin" ? s.now!.get(n.v.on) : undefined;
+    int("forces", forces.length);
+    if (forces.length) {
+      gl.uniform4fv(uniform("fa"), pack(forces.length, (i) => [...forces[i].at, forces[i].kind], 4));
+      gl.uniform4fv(uniform("fb"), pack(forces.length, (i) => [...forces[i].way, forces[i].strength], 4));
+      gl.uniform4fv(uniform("fc"), pack(forces.length, (i) => [forces[i].reach, forces[i].detail, forces[i].phase, 0], 4));
+    }
+    int("waves", waves.length);
+    if (waves.length) {
+      gl.uniform4fv(uniform("wa"), pack(waves.length, (i) => [...waves[i].at, waves[i].r], 4));
+      gl.uniform4fv(uniform("wb"), pack(waves.length, (i) => [waves[i].force, waves[i].speed, waves[i].wide, waves[i].reach], 4));
+    }
+    int("walls", walls.length);
+    if (walls.length) {
+      gl.uniform4fv(uniform("wat"), pack(walls.length, (i) => [...walls[i].at, walls[i].kind], 4));
+      gl.uniform4fv(uniform("whalf"), pack(walls.length, (i) => [...walls[i].half, 0], 4));
+      ["wx", "wy", "wz"].forEach((k, a) => gl.uniform3fv(uniform(k), pack(walls.length, (i) => walls[i].axes[a], 3)));
+    }
+    num("ground", ground);
+    num("hold", n.v.hold);
+    num("drag", n.v.drag);
+    num("size", on ? 1 : n.v.size);
+    mat("body", on ? on.m : n.m);
+    num("dt", dt);
+    num("fresh", d.fresh ? 1 : 0);
+    sampler("home_", d.home, 5);
+    [d.now, d.old] = [d.old, d.now];
+    sampler("pos_", d.old.tex[0], 3);
+    sampler("vel_", d.old.tex[1], 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, d.now.fbo);
+    // When there is less to move, the rest waits where it began.
+    gl.viewport(0, 0, d.side, d.fresh ? d.side : d.rows);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    d.fresh = false;
+  }
+
+  // ------------------------------------------------------------ time
+  /** Let a moment pass. Answers with the time that did. */
+  function advance(s: State, p: Play) {
+    const wall = performance.now(),
+      gap = wall - s.wall;
+    s.wall = wall;
+    if (s.epoch !== p.epoch) (begin(s, p), (s.epoch = p.epoch), (s.place = p.place));
+    const turned = s.place !== p.place;
+    s.place = p.place;
+    // After a rest in the background it goes on from where it was, without a jump.
+    const dt = p.going && gap < 400 ? Math.min(0.05, gap / 1000) : 0;
+    if (gap < 200 && dt) s.pace += (gap - s.pace) * 0.05;
+    s.now = arrange(s, p);
+    const now = s.now,
+      tier = tiers[s.quality],
+      things = [...now.values()];
+    for (const n of things) for (const f of kindOf[n.t.type].fields) if (f.rate) s.sums.set(n.t.id + "." + f.key, (s.sums.get(n.t.id + "." + f.key) ?? 0) + dt * n.v[f.key]);
+
+    // Everything that is solid, and the bodies that are given back to the physics.
+    const sky = now.get(AIR)?.v ?? {},
+      ground = sky.floor && sky.floor !== "none" ? sky.level : -1e3;
+    const shapes = things.filter((n) => isShape(n.t)),
+      heavy = shapes.some((n) => n.v.moves !== "stands still");
+    s.report.note = "";
+    if (heavy && !bodiesReady()) s.report.note = failed || "Getting the physics ready…";
+    const placedNow = new Map<string, { at: Vec; turn: Quat }[]>();
+    if (heavy && bodiesReady()) {
+      const key = JSON.stringify([ground, p.world.seed, shapes.map((n) => [n.t.id, n.t.type, n.v.model, n.v.size, n.v.stretch, n.v.copies, n.v.layout, n.v.gap, n.v.on, n.v.moves, n.v.weight, n.v.bounce, n.v.grip, n.v.moves === "stands still" ? 0 : [...n.m].map((x) => +x.toFixed(3)), !!meshFor(n, p)])]);
+      if (key !== s.shapes) {
+        s.bodies?.free();
+        let left = MOST_BODIES;
+        s.bodies = bodies(
+          shapes.map((n): Shape => {
+            const moves = n.v.moves !== "stands still",
+              all = copies(s, n, p).slice(0, moves ? left : 200);
+            if (moves) left -= all.length;
+            return { id: n.t.id, type: n.t.type, size: sizeOf(n.v), places: all, mode: n.v.moves, weight: n.v.weight, bounce: n.v.bounce, grip: n.v.grip, chain: n.v.layout === "chain" && n.v.copies > 1, still: n.v.layout === "tower" && n.v.copies > 1, mesh: meshFor(n, p) };
+          }),
+          ground > -900 ? ground : undefined,
+        );
+        s.shapes = key;
+        if (left <= 0) s.report.note = `Only ${MOST_BODIES} bodies can move at once.`;
+      }
+      for (const n of shapes) if (n.v.moves === "stands still") (placedNow.set(n.t.id, copies(s, n, p)), s.bodies!.lead(n.t.id, placedNow.get(n.t.id)!));
+    } else if (!heavy && s.bodies) (s.bodies.free(), (s.bodies = undefined), (s.shapes = ""));
+
+    const walls: Wall[] = [];
+    for (const n of shapes) {
+      const mesh = meshFor(n, p) ?? meshOf("sphere")!,
+        d = drawnFor(s, n.t.id, mesh, false),
+        flying = s.bodies && n.v.moves !== "stands still";
+      solid.get(mesh)!.used = tick;
+      let mats: Float32Array, count: number;
+      if (flying) (mats = new Float32Array(Math.min(400, n.v.copies) * 16)), (count = s.bodies!.write(n.t.id, mats));
+      else {
+        const all = placedNow.get(n.t.id) ?? copies(s, n, p),
+          size = sizeOf(n.v),
+          grown = Math.hypot(n.m[0], n.m[1], n.m[2]);
+        mats = new Float32Array(all.length * 16);
+        count = all.length;
+        all.forEach((c, i) => matOf(c.at, c.turn, mul(size, grown), mats, i * 16));
+      }
+      upload(d, mats, count);
+      for (let i = 0; i < count && walls.length < WALLS; i++) walls.push(wallOf(n.t.type, mats.subarray(i * 16, i * 16 + 16))!);
+    }
+
+    // Forces, as they stand right now.
+    const forces: Force[] = [];
+    let falls = 0,
+      heft = false;
+    for (const { t, v, m } of things) {
+      const f = (kind: Force["kind"], more: Partial<Force>) => forces.length < MOST_FORCES && forces.push({ kind, at: [m[12], m[13], m[14]], way: [0, 1, 0], strength: v.strength, reach: v.reach ?? 1, detail: 1, phase: 0, ...more });
+      if (t.type === "pull") f(0, {});
+      else if (t.type === "vortex") f(1, { way: unit(moved(m, v.axis, 0)) });
+      else if (t.type === "wind") f(2, { way: unit(v.way), strength: v.strength * (1 + v.gusts * (Math.sin(s.clock * 1.7) * 0.6 + Math.sin(s.clock * 4.3 + 1) * 0.4)) });
+      else if (t.type === "swirl") f(3, { detail: v.detail, phase: s.sums.get(t.id + ".speed") ?? 0 });
+      else if (t.type === "gravity") f(2, { way: [0, -1, 0] }), (falls = 0), (heft = true);
+    }
+    if (!heft) falls = 9.8;
+
+    // Springs keep their own shape, so they are made before anything strikes them.
+    for (const { t, v, m } of things) {
+      if (t.type !== "skin" && t.type !== "jelly") continue;
+      const key = t.type === "skin" ? [v.wide, v.high, v.held, tier.cloth].join() : [v.size, tier.cloth].join();
+      if (s.nets.get(t.id)?.key === key) continue;
+      const net = t.type === "skin" ? sheetNet(v.wide, v.high, v.held, tier.cloth) : ballNet(v.size, tier.cloth);
+      restart(net, m);
+      s.nets.set(t.id, { net, key });
+    }
+
+    // Strikes. Each one is taken out of the queue, so it can never land twice.
+    const strokes = p.strokes.splice(0).filter((k) => p.going && wall - k.at < 500);
+    const lift = (time: number) => s.bodies?.lift(time);
+    for (const k of strokes) {
+      const n = now.get(k.port.slice(4));
+      if (!n) continue;
+      s.report.struck[k.port] = (s.report.struck[k.port] ?? 0) + 1;
+      const { t, v, m } = n;
+      if (t.type === "burst") {
+        s.waves.push({ at: [m[12], m[13], m[14]], r: -v.wide * 0.6, force: v.force * k.force, speed: v.speed, reach: v.reach, wide: v.wide });
+        if (s.waves.length > 8) s.waves.shift();
+        s.jolt = Math.min(1.5, s.jolt + 0.12 * Math.abs(v.force) * k.force);
+      } else if (t.type === "sparks") {
+        s.bursts.push({ thing: t.id, age: 0, seed: s.report.struck[k.port] + p.world.seed, put: m, force: k.force });
+        if (s.bursts.length > 16) s.bursts.shift();
+      } else if (t.type === "rebuild") lift(v.time);
+      else {
+        const net = s.nets.get(t.id)?.net;
+        if (!net) continue;
+        const at = t.type === "skin" ? moved(m, [(v.hitx * v.wide) / 2, (v.hity * v.high) / 2, 0]) : add([...net.mid] as Vec, [0.25 * v.size, 0.55 * v.size, 0.8 * v.size]),
+          way = t.type === "skin" ? unit(moved(m, [0, 0, -1], 0)) : unit([-0.25, -0.55, -0.8]);
+        beat(net, at, way, v.force * k.force, v.spread * (t.type === "jelly" ? v.size : 1));
+      }
+    }
+    if (turned) for (const n of things) if (n.t.type === "rebuild" && n.v.also === "with every section") lift(n.v.time);
+
+    // Short steps of the same length on every computer. If it falls behind, time goes slower.
+    s.left += dt;
+    let steps = 0;
+    while (s.left >= STEP && steps < 6) {
+      s.left -= STEP;
+      steps++;
+      s.clock += STEP;
+      for (const w of s.waves) w.r += w.speed * STEP;
+      s.waves = s.waves.filter((w) => w.r < w.reach * 3.5 + w.wide * 3);
+      for (const { t, v, m } of things) {
+        const net = s.nets.get(t.id)?.net;
+        if (net) spring(net, m, STEP, { tight: v.tight, drag: v.drag, weight: v.weight, air: v.air, free: v.held === "is free" }, forces, s.waves, walls, ground);
+      }
+      s.bodies?.step(STEP, forces, s.waves, falls);
+    }
+    if (steps === 6) s.left = 0;
+    const passed = steps * STEP;
+    s.jolt *= Math.exp(-passed * 7);
+    for (const b of s.bursts) b.age += passed;
+    s.bursts = s.bursts.filter((b) => b.age < (now.get(b.thing)?.v.life ?? 0));
+    let count = 0;
+    for (const n of things)
+      if (n.t.type === "dust") {
+        const d = dustFor(s, n, p)!,
+          at = s.waves.map((w) => ({ ...w }));
+        const goes = d.fresh ? Math.max(1, steps) : steps;
+        // Dust takes two short steps at a time, which looks the same and costs half.
+        for (let i = 0; i < goes; i += 2) {
+          const own = Math.min(2, goes - i);
+          moveDust(s, n, d, steps ? own * STEP : 0, forces, at.map((w) => ({ ...w, r: w.r - w.speed * STEP * Math.max(0, goes - i - own / 2) })), walls, ground, tier.dust);
+        }
+        count += d.side * d.rows;
+      }
+    for (const [id, d] of s.dust) if (!now.has(id)) (dropDust(d), s.dust.delete(id));
+    for (const { t, m } of things) {
+      const net = s.nets.get(t.id)?.net;
+      if (!net) continue;
+      const mesh = spread(net),
+        d = drawnFor(s, t.id, mesh, true);
+      gl.bindBuffer(gl.ARRAY_BUFFER, d.own!);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.data);
+      upload(d, placed([0, 0, 0], [0, 0, 0], [1, 1, 1]), 1);
+    }
+    for (const id of s.nets.keys()) if (!now.has(id)) s.nets.delete(id);
+    for (const [id, d] of s.drawn) if (!now.has(id)) (dropDrawn(d), s.drawn.delete(id));
+    Object.assign(s.report, { grains: count, bodies: s.bodies?.count ?? 0, awake: s.bodies?.awake() ?? 0, quality: s.quality, cost: performance.now() - wall });
+    return passed;
+  }
+  /** Fewer grains before fewer pictures. It never goes up by itself, so that nothing flickers. */
+  function settle(s: State, p: Play, wide: boolean) {
+    const chosen = ["low", "medium", "high"].indexOf(p.world.quality);
+    if (chosen >= 0) return void (s.quality = chosen);
+    s.strain = s.pace > (wide ? 24 : 48) ? s.strain + 1 : 0;
+    if (s.strain > 50 && s.quality) (s.quality--, (s.strain = 0), (s.pace = 16));
+  }
+
+  // ------------------------------------------------------------ painting
+  function eyeOf(s: State, now: Map<string, Now>): Eye {
+    const v = now.get(CAMERA)!.v,
+      j = v.shake * s.jolt * 0.09,
+      t = s.clock * 34;
+    return { orbit: v.orbit + (s.sums.get(CAMERA + ".spin") ?? 0) * 60, tilt: v.tilt, far: v.far, lens: v.lens, flat: v.sees === "without perspective", aim: add(v.aim, [Math.sin(t) * j, Math.sin(t * 1.31 + 1) * j, Math.sin(t * 0.83 + 2) * j]) };
+  }
+  type View = { shot: Shot; both: Mat; eye: Vec; clip: number; w: number; h: number; lens: number; flat: boolean };
+  const materials = ["metal", "matte", "glass", "glow", "wire"];
+  function lightUp(s: State, view: View, shade: WebGLTexture | undefined, shadeM: Mat, size: number, around: Around) {
+    const now = s.now!,
+      sky = now.get(AIR)!.v,
+      l = s.lights!;
+    vec3("eye", view.eye);
+    vec3("above", lightOf(sky.above));
+    vec3("below", lightOf(sky.below));
+    num("skyK", sky.strength);
+    num("fog", sky.fog * sky.fog);
+    num("solid", sky.back === "the sky" ? 1 : 0);
+    num("level", sky.floor === "none" ? -99 : sky.level);
+    int("lamps", l.at.length);
+    if (l.at.length) (gl.uniform3fv(uniform("lampAt"), l.at.flat()), gl.uniform3fv(uniform("lampInk"), l.ink));
+    gl.uniform2f(uniform("res"), view.w, view.h);
+    mat("both", view.both);
+    num("clip", view.clip);
+    sampler("shade_", shade ?? (plainShade ??= shadeOf(16).tex), 6);
+    num("shadeOn", shade ? 1 : 0);
+    mat("shadeM", shadeM);
+    num("texel", 1 / size);
+    const m = around.skins[["picture", "second picture"].indexOf(sky.mirror)];
+    num("mirrored", m ? 1 : 0);
+    sampler("mirror_", m ?? plain, 7);
+  }
+  const drawShape = (d: Drawn) => {
+    gl.bindVertexArray(d.vao);
+    if (!d.mesh.tint) gl.vertexAttrib3f(3, 1, 1, 1);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, d.mesh.count, d.count);
+    gl.bindVertexArray(usual);
+  };
+  function surfaces(s: State, view: View, glass: boolean, p: Play, dress: () => void, around: Around, behind?: WebGLTexture) {
+    use(list.body()!);
+    dress();
+    vec3("right", view.shot.right);
+    vec3("up", view.shot.up);
+    sampler("behind_", behind ?? plain, 8);
+    for (const [id, d] of s.drawn) {
+      const n = s.now!.get(id);
+      if (!n || !d.count || (n.v.material === "glass") !== glass) continue;
+      const missing = n.t.type === "mesh" && !p.models(n.v.model),
+        skin = around.skins[skins.indexOf(n.v.skin) - 1];
+      int("kind", missing ? 4 : materials.indexOf(n.v.material));
+      vec3("colour", lightOf(n.v.colour));
+      num("rough", n.v.rough);
+      num("glow", n.v.glow);
+      num("skinned", skin ? 1 : 0);
+      sampler("skin_", skin ?? plain, 9);
+      drawShape(d);
+    }
+  }
+  function grainsOf(s: State, n: Now, d: Dust, lens: number, least: number) {
+    int("wide", d.side);
+    // Fewer grains are a little larger, so the cloud weighs as much.
+    num("grain", n.v.grain * Math.sqrt(d.side / d.rows));
+    num("lens", lens);
+    num("least", least);
+    sampler("pos_", d.now.tex[0], 3);
+    sampler("vel_", d.now.tex[1], 4);
+    gl.drawArrays(gl.POINTS, 0, d.side * d.rows);
+  }
+  function opaque(s: State, view: View, p: Play, dress: () => void, around: Around, tier: (typeof tiers)[0]) {
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    surfaces(s, view, false, p, dress, around);
+    for (const n of s.now!.values()) {
+      if (n.t.type !== "passage") continue;
+      const { v } = n,
+        skin = around.skins[skins.indexOf(v.skin) - 1];
+      use(list.passage()!);
+      dress();
+      mat("back", inverse(view.both));
+      vec3("colour", lightOf(v.colour));
+      vec3("ink", lightOf(v.lamp));
+      num("wide", v.size);
+      num("travel", (v.travel + (s.sums.get(n.t.id + ".speed") ?? 0)) % 1);
+      num("twist", v.twist);
+      num("rough", v.rough);
+      num("glow", v.glow);
+      num("skinned", skin ? 1 : 0);
+      gl.uniform2f(uniform("bend"), v.bend, v.bendy);
+      int("form", ["tunnel", "ribs", "columns", "cave"].indexOf(v.form));
+      int("steps", tier.steps);
+      sampler("skin_", skin ?? plain, 9);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    for (const n of s.now!.values()) {
+      const d = n.t.type === "dust" ? s.dust.get(n.t.id) : undefined;
+      if (!d) continue;
+      use(list.dust()!);
+      dress();
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      vec3("colour", lightOf(n.v.colour));
+      vec3("colour2", lightOf(n.v.colour2));
+      num("rough", n.v.rough);
+      num("spark", n.v.spark);
+      num("flat_", view.flat ? 1 : 0);
+      vec3("right", view.shot.right);
+      vec3("up", view.shot.up);
+      vec3("ahead", view.shot.ahead);
+      grainsOf(s, n, d, view.lens, Math.max(1.3, view.h / 620));
+      gl.disable(gl.BLEND);
+    }
+  }
+  function sparkle(s: State, view: View) {
+    if (!s.bursts.length) return;
+    use(list.sparks()!);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.depthMask(false);
+    mat("both", view.both);
+    vec3("eye", view.eye);
+    num("clip", view.clip);
+    for (const b of s.bursts) {
+      const n = s.now!.get(b.thing),
+        d = s.sparks.get(b.thing);
+      if (!n || !d) continue;
+      const { v } = n;
+      mat("put", v.on && s.now!.has(v.on) ? s.now!.get(v.on)!.m : b.put);
+      num("age", b.age);
+      num("life", v.life);
+      num("force", v.force * (0.5 + 0.5 * b.force));
+      num("fall", v.fall);
+      num("fine", Math.max(v.fine, (0.6 / view.lens) * 5));
+      num("seed", b.seed);
+      vec3("colour", lightOf(v.colour));
+      num("glow", v.glow);
+      gl.bindVertexArray(d.vao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(d.count, Math.round(v.amount * (0.4 + 0.6 * b.force))));
+      gl.bindVertexArray(usual);
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+  /** Where sparks come from. Made once, and thrown from there again and again. */
+  function kindle(s: State, p: Play) {
+    for (const n of s.now!.values()) {
+      if (n.t.type !== "sparks") continue;
+      const on = n.v.on ? s.now!.get(n.v.on) : undefined,
+        mesh = on ? (meshFor(on, p) ?? meshOf("sphere")!) : meshOf("sphere")!,
+        size: Vec = on ? sizeOf(on.v) : [n.v.size, n.v.size, n.v.size],
+        key = [on?.t.id, on?.v.model, mesh.count, ...size.map((x) => x.toFixed(2)), p.world.seed].join(),
+        had = s.sparks.get(n.t.id);
+      if (had?.key === key) continue;
+      const next = chances(p.world.seed + 5),
+        spots = skinOf(mesh, 600, p.world.seed + 3, placed([0, 0, 0], [0, 0, 0], size.map((x) => Math.max(1e-3, x)) as Vec)),
+        vao = had?.vao ?? gl.createVertexArray()!,
+        buffer = had?.buffer ?? gl.createBuffer()!;
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, pack(600, (i) => [...spots[i].at, ...spots[i].way, next(), next(), next(), next()], 10), gl.STATIC_DRAW);
+      [3, 3, 4].forEach((k, i) => (gl.enableVertexAttribArray(i), gl.vertexAttribPointer(i, k, gl.FLOAT, false, 40, [0, 12, 24][i]), gl.vertexAttribDivisor(i, 1)));
+      gl.bindVertexArray(usual);
+      s.sparks.set(n.t.id, { vao, buffer, key, count: 600 });
+    }
+    for (const [id, d] of s.sparks) if (!s.now!.has(id)) (gl.deleteVertexArray(d.vao), gl.deleteBuffer(d.buffer), s.sparks.delete(id));
+  }
+  /** What the first lamp sees. Shared by every view of the same moment. */
+  function shadows(s: State, tier: (typeof tiers)[0], aim: Vec): { tex?: WebGLTexture; m: Mat; size: number } {
+    const lamps = [...s.now!.values()].filter((n) => n.t.type === "light").slice(0, 4);
+    s.lights = { at: lamps.map((n) => [n.m[12], n.m[13], n.m[14]] as Vec), ink: lamps.flatMap((n) => mul(lightOf(n.v.colour), n.v.strength)) };
+    const none = { m: placed([0, 0, 0], [0, 0, 0], [1, 1, 1]), size: 16 };
+    if (!lamps.length || !(s.drawn.size || s.dust.size)) return none;
+    const from = s.lights.at[0],
+      wide = 5.5,
+      way = unit(from.map((v, i) => v - aim[i]) as Vec),
+      m = times(ortho(wide, wide, 0, 40), look(add(aim, mul(way, 20)), aim).view),
+      page = shadeOf(tier.shade);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, page.fbo);
+    gl.viewport(0, 0, tier.shade, tier.shade);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.clearDepth(1);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    use(list.bodyShade()!);
+    mat("both", m);
+    for (const [id, d] of s.drawn) {
+      const n = s.now!.get(id);
+      if (!n || ["glass", "glow"].includes(n.v.material)) continue;
+      int("kind", materials.indexOf(n.v.material));
+      drawShape(d);
+    }
+    for (const n of s.now!.values()) {
+      const d = n.t.type === "dust" ? s.dust.get(n.t.id) : undefined;
+      if (!d) continue;
+      use(list.dustShade()!);
+      mat("both", m);
+      grainsOf(s, n, d, tier.shade / 2 / wide, 1);
+    }
+    return { tex: page.tex, m, size: tier.shade };
+  }
+  function picture(s: State, p: Play, e: Eye, to: Target, room: number, around: Around, shade: ReturnType<typeof shadows>, tier: (typeof tiers)[0]) {
+    const now = s.now!,
+      sky = now.get(AIR)!.v,
+      one = shot(e, to.w / to.h),
+      { screen } = rooms[room];
+    const lens = (one.proj[5] * to.h) / 2,
+      view: View = { shot: one, both: one.both, eye: one.eye, clip: -1e4, w: to.w, h: to.h, lens, flat: !!e.flat };
+    let under: WebGLTexture | undefined;
+    if (sky.floor === "polished" && tier.mirror && one.eye[1] > sky.level) {
+      // The world once more, upside down, for the floor to show.
+      const w = Math.max(2, to.w >> 1),
+        h = Math.max(2, to.h >> 1),
+        film = screen(1, w, h),
+        flip = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 2 * sky.level, 0, 1]);
+      const low: View = { ...view, both: times(one.both, flip), eye: [one.eye[0], 2 * sky.level - one.eye[1], one.eye[2]], clip: sky.level, w, h, lens: lens / 2 };
+      gl.bindFramebuffer(gl.FRAMEBUFFER, film.many);
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const dress = () => lightUp(s, low, shade.tex, shade.m, shade.size, around);
+      opaque(s, low, p, dress, around, tier);
+      surfaces(s, low, true, p, dress, around);
+      sparkle(s, low);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, film.many);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, film.one.fbo);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      under = film.one.tex;
+    }
+    const film = screen(0, to.w, to.h),
+      dress = () => lightUp(s, view, shade.tex, shade.m, shade.size, around);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, film.many);
+    gl.viewport(0, 0, to.w, to.h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.BLEND);
+    if (sky.back === "the sky") {
+      gl.disable(gl.DEPTH_TEST);
+      use(list.sky()!);
+      dress();
+      mat("back", one.back);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (sky.floor !== "none") {
+      gl.enable(gl.DEPTH_TEST);
+      use(list.floor()!);
+      dress();
+      vec3("mid", e.aim);
+      vec3("colour", lightOf(sky.ground));
+      num("shiny", under ? 1 : 0);
+      sampler("under_", under ?? plain, 8);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.disable(gl.BLEND);
+    }
+    opaque(s, view, p, dress, around, tier);
+    const develop = () => {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, film.many);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, film.one.fbo);
+      gl.blitFramebuffer(0, 0, to.w, to.h, 0, 0, to.w, to.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    };
+    if ([...s.drawn.keys()].some((id) => now.get(id)?.v.material === "glass")) {
+      develop();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, film.many);
+      gl.enable(gl.DEPTH_TEST);
+      surfaces(s, view, true, p, dress, around, film.one.tex);
+    }
+    gl.enable(gl.DEPTH_TEST);
+    sparkle(s, view);
+    develop();
+    const blur = now.get(CAMERA)!.v.blur;
+    let depth: WebGLTexture = plain;
+    if (blur > 0) {
+      const key = `${room}/${to.w}/${to.h}`;
+      let d = depths.get(key);
+      if (!d) {
+        for (const [k, v] of depths) if (k.startsWith(room + "/")) (gl.deleteTexture(v.tex), gl.deleteFramebuffer(v.fbo), depths.delete(k));
+        depths.set(key, (d = rooms[room].page(to.w, to.h, gl.DEPTH_COMPONENT24, gl.NEAREST, true)));
+      }
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, film.many);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, d.fbo);
+      gl.blitFramebuffer(0, 0, to.w, to.h, 0, 0, to.w, to.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      depth = d.tex;
+    }
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    use(list.finish()!);
+    sampler("src", film.one.tex, 3);
+    sampler("depth", depth, 4);
+    gl.uniform2f(uniform("res"), to.w, to.h);
+    gl.uniform2f(uniform("near"), NEAR, e.flat ? 1 : 0);
+    num("blur", blur);
+    num("focus", e.far);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
+    gl.viewport(0, 0, to.w, to.h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return one;
+  }
+  /** One moment of a world, painted for the patch and, while it is edited, for the editor. */
+  function paint(id: string, p: Play, to: Target, around: Around, bench?: Bench, benchTo?: (w: number, h: number) => Target | undefined): boolean {
+    if (!ready(p.world)) return false;
+    let s = states.get(id);
+    if (!s) states.set(id, (s = fresh()));
+    gl.disable(gl.CULL_FACE);
+    advance(s, p);
+    settle(s, p, to.w > 700 || !!bench);
+    kindle(s, p);
+    const tier = tiers[s.quality],
+      e = eyeOf(s, s.now!),
+      shade = shadows(s, tier, e.aim);
+    let own = picture(s, p, e, to, 0, around, shade, tier);
+    if (bench?.view?.width && benchTo) {
+      const at = benchTo(bench.view.width, bench.view.height);
+      if (at) own = picture(s, p, bench.eye ?? e, at, 1, around, shade, tier);
+      bench.shot = own;
+      bench.places = new Map([...s.now!].map(([k, n]) => [k, n.m]));
+      bench.report = s.report;
+    }
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(usual);
+    return true;
+  }
+  return { paint, sweep, forget, report: (id: string) => states.get(id)?.report };
+}

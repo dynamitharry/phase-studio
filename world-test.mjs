@@ -1,0 +1,572 @@
+// World: what is in it, what strikes it, and how it moves. First without a browser, then with one.
+import { chromium, webkit } from "playwright";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { build } from "esbuild";
+const made = await build({
+  stdin: {
+    contents: `export * as W from "./src/lib/patch/world/world";export {starts} from "./src/lib/patch/world/starts";
+      export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
+      export {pushAt} from "./src/lib/world/forces";export {bodies,bodiesReady} from "./src/lib/world/bodies";export {layout} from "./src/lib/world/layout";export {readGlb} from "./src/lib/world/meshes";
+      export {sheetNet,ballNet,step,strike,restart} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";`,
+    resolveDir: process.cwd(),
+  },
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  external: ["@dimforge/*"],
+  write: false,
+});
+const source = made.outputFiles[0].text.replace(/(["'])@dimforge\/rapier3d-deterministic-compat\1/g, JSON.stringify(new URL("./node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs", import.meta.url).href));
+const L = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+const { W } = L;
+const again = (v) => JSON.parse(JSON.stringify(v));
+const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const part = (name) => !only.length || only.includes(name);
+
+/** A four-sided model in the smallest file that is still a real one. */
+function glb({ corners = [[0, 1, 0], [-1, -1, 1], [1, -1, 1], [0, -1, -1]], sides = [0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 3, 2], more = {} } = {}) {
+  const at = Buffer.from(new Float32Array(corners.flat()).buffer),
+    order = Buffer.from(new Uint16Array(sides).buffer),
+    bin = Buffer.concat([at, order, Buffer.alloc((4 - (order.length % 4)) % 4)]);
+  let text = JSON.stringify({
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: corners.length, type: "VEC3", min: [-1, -1, -1], max: [1, 1, 1] },
+      { bufferView: 1, componentType: 5123, count: sides.length, type: "SCALAR" },
+    ],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: at.length }, { buffer: 0, byteOffset: at.length, byteLength: order.length }],
+    buffers: [{ byteLength: bin.length }],
+    ...more,
+  });
+  text += " ".repeat((4 - (text.length % 4)) % 4);
+  const head = Buffer.alloc(20),
+    second = Buffer.alloc(8);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(28 + text.length + bin.length, 8);
+  head.writeUInt32LE(text.length, 12);
+  head.writeUInt32LE(0x4e4f534a, 16);
+  second.writeUInt32LE(bin.length, 0);
+  second.writeUInt32LE(0x004e4942, 4);
+  return Buffer.concat([head, Buffer.from(text), second, bin]);
+}
+const buffer = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+
+if (part("model")) {
+  // Every world that comes with the app is within its own limits, and the same after saving.
+  for (const s of L.starts) {
+    const w = s.make();
+    assert.deepEqual(W.cleanedWorld(again(w)), again(W.cleanedWorld(w)), s.name + " survives saving");
+    assert.equal(W.cleanedWorld(w).things.length, w.things.length, s.name);
+    for (const t of w.things)
+      for (const f of W.kindOf[t.type].fields) {
+        const v = t.values[f.key];
+        for (const x of Array.isArray(v) ? v : [v]) if (f.min !== undefined) assert.ok(x >= f.min && x <= f.max, `${s.name}: ${t.name} ${f.key} is ${x}`);
+        if (f.options) assert.ok(f.options.includes(v), `${s.name}: ${t.name} ${f.key} is ${v}`);
+      }
+  }
+  // Nothing that is written in a file can break it.
+  for (const bad of [null, 7, [], {}, { things: "x" }, { things: [{ type: "sphere", id: "a", values: { at: ["x", 1e99, NaN], size: -4, copies: 1e9 } }, { type: "__proto__" }, { type: "sphere", id: "a" }], params: [{ key: "constructor", min: 5, max: 1 }] }]) {
+    const w = W.cleanedWorld(bad);
+    assert.equal(w.things.filter((t) => t.type === "camera").length, 1);
+    assert.equal(w.things.filter((t) => t.type === "air").length, 1);
+    assert.equal(new Set(w.things.map((t) => t.id)).size, w.things.length, "everything has a name of its own");
+    for (const t of w.things) for (const v of Object.values(t.values).flat()) assert.ok(typeof v !== "number" || Number.isFinite(v));
+  }
+  // Sockets keep their cables when things change name or place.
+  const w = L.starts[1].make(),
+    ports = (v) => W.triggers(v).map((t) => t.port).sort();
+  const renamed = { ...w, things: [...w.things].reverse().map((t) => ({ ...t, name: "New " + t.name })) };
+  assert.deepEqual(ports(renamed), ports(w));
+  assert.deepEqual(renamed.params.map((p) => p.key), w.params.map((p) => p.key));
+  // Copies have knobs and sockets apart from what they were made from.
+  const two = W.twice(w, "wave");
+  assert.equal(ports(two.world).length, ports(w).length + 1);
+  assert.ok(!ports(w).includes("hit_" + two.id));
+  // The music knows nothing about the world, and its cables follow what is in it.
+  let seen = 0;
+  for (const e of L.examples) {
+    const p = e.make(),
+      n = p.nodes.find((n) => n.type === "vWorld");
+    if (!n) continue;
+    seen++;
+    const code = L.compile(p, e.name).code,
+      back = L.cleaned(again(p));
+    assert.equal(L.compile(back, e.name).code, code, e.name + " after saving");
+    assert.equal(back.cables.length, p.cables.length, e.name + " keeps its cables");
+    assert.ok(!/world|gravity|impulse/i.test(code), e.name + " exports only music");
+    const other = L.reshaped(p, n.id, W.empty());
+    assert.equal(L.compile(other, e.name).code, code, "another world, the same music");
+    assert.ok(!other.cables.some((c) => c.to === n.id && /^hit_/.test(c.port)), "cables to what is gone go too");
+  }
+  assert.equal(seen, 4, "four examples with a world");
+}
+
+if (part("motion")) {
+  // A wave gives the same push however often it is looked at.
+  const speed = (dt) => {
+    let v = 0;
+    const wave = { at: [0, 0, 0], r: 0, force: 5, speed: 8, reach: 2, wide: 0.25 };
+    for (let t = 0; t < 1; t += dt) (wave.r = t * 8), (v += L.pushAt([], [wave], [1, 0, 0])[0] * dt);
+    return v;
+  };
+  const right = speed(1 / 2000);
+  for (const fps of [120, 240]) assert.ok(Math.abs(speed(1 / fps) / right - 1) < 0.05, `the same wave at ${fps}`);
+
+  // A sheet swings after it has been hit, comes to rest, and is never thrown apart.
+  const still = L.placed([0, 0, 0], [0, 0, 0], [1, 1, 1]);
+  for (const [name, net] of [["sheet", L.sheetNet(3, 2, "its edges", 1)], ["ball", L.ballNet(0.6, 1)]]) {
+    L.restart(net, still);
+    const rest = [...net.pos],
+      off = () => Math.max(...net.pos.map((x, i) => Math.abs(x - rest[i])));
+    const free = name === "ball",
+      go = (n) => { for (let i = 0; i < n; i++) L.step(net, still, 1 / 120, { tight: 0.5, drag: 1, weight: 1, air: 0.6, free }, [], [], [], -1e9); };
+    go(120);
+    const calm = off();
+    L.strike(net, [rest[0], rest[1], rest[2]], [0, 0, -1], 1, 0.3);
+    L.strike(net, name === "ball" ? [0, 0.6, 0] : [0, 0, 0], [0, 0, -1], 9, 0.4);
+    let most = 0;
+    for (let i = 0; i < 60; i++) (go(1), (most = Math.max(most, off())));
+    assert.ok(most > calm + 0.03, `the ${name} moves when it is hit: ${most}`);
+    assert.ok(most < 3, `the ${name} holds together: ${most}`);
+    for (let i = 0; i < 40; i++) (L.strike(net, [0, 0, 0], [0, 0, -1], 14, 0.4), go(4));
+    assert.ok([...net.pos].every(Number.isFinite) && off() < 6, `the ${name} takes a roll of the hardest hits: ${off()}`);
+  }
+
+  // The tower stands until it is hit, falls once, is built again in place, and always falls alike.
+  for (let i = 0; !L.bodiesReady() && i < 200; i++) await new Promise((r) => setTimeout(r, 25));
+  assert.ok(L.bodiesReady(), "the physics loads");
+  const s = [0.2, 0.15, 0.105],
+    turned = (a) => [0, Math.sin((a * Math.PI) / 360), 0, Math.cos((a * Math.PI) / 360)],
+    places = L.layout(108, "tower", 1.03, s.map((x) => x * 2), 1).map((p) => ({ at: [p.at[0], p.at[1] - 1.1, p.at[2]], turn: turned(p.turn[1]) }));
+  const tower = () => {
+    const world = L.bodies([{ id: "t", type: "box", size: s, places, mode: "falls", weight: 1, bounce: 0.1, grip: 0.7, chain: false, still: true }], -1.1),
+      out = new Float32Array(16 * 108);
+    const read = () => (world.write("t", out), [...out]);
+    return { world, read };
+  };
+  const fall = () => {
+    const { world, read } = tower(),
+      first = read();
+    const off = () => Math.max(...read().map((x, i) => (i % 16 > 11 ? Math.abs(x - first[i]) : 0)));
+    for (let i = 0; i < 600; i++) world.step(1 / 120, [], [], 9.8);
+    assert.equal(off(), 0, "a tower nobody has hit stands still");
+    const wave = { at: [0, -0.4, 0], r: 0, force: 8, speed: 9, reach: 1.6, wide: 0.3 };
+    for (let i = 0; i < 40; i++) (wave.r += 9 / 120), world.step(1 / 120, [], [wave], 9.8);
+    for (let i = 0; i < 200; i++) world.step(1 / 120, [], [], 9.8);
+    assert.ok(off() > 1, "and falls when it is: " + off());
+    const fallen = read();
+    world.lift(0.8);
+    for (let i = 0; i < 140; i++) world.step(1 / 120, [], [], 9.8);
+    assert.ok(off() < 0.001, "built again exactly where it stood: " + off());
+    for (let i = 0; i < 300; i++) world.step(1 / 120, [], [], 9.8);
+    assert.ok(off() < 0.001, "and stands");
+    world.free();
+    return fallen;
+  };
+  {
+    // A section that begins asks for the tower to be built. While it stands that must not swallow the first strike.
+    const { world, read } = tower(),
+      first = read(),
+      wave = { at: [0, -0.4, 0], r: 0, force: 8, speed: 9, reach: 1.6, wide: 0.3 };
+    world.lift(0.8);
+    for (let i = 0; i < 40; i++) (wave.r += 9 / 120), world.step(1 / 120, [], [wave], 9.8);
+    assert.ok(read().some((x, i) => Math.abs(x - first[i]) > 0.1), "struck at once");
+    world.free();
+  }
+  assert.deepEqual(fall(), fall(), "the same hits make the same ruin");
+}
+
+if (part("files")) {
+  const m = L.readGlb(buffer(glb()));
+  assert.equal(m.count, 12, "four sides of three corners");
+  assert.ok([...m.data].every(Number.isFinite));
+  const says = (b, what) => assert.throws(() => L.readGlb(buffer(b)), (e) => what.test(e.message) || assert.fail(e.message));
+  says(Buffer.from("not a model at all, only words"), /not a|glTF|GLB/i);
+  says(glb().subarray(0, 90), /damaged|cut|end|read/i);
+  says(glb({ more: { extensionsRequired: ["KHR_draco_mesh_compression"] } }), /compress/i);
+  says(glb({ more: { meshes: [], nodes: [{}] } }), /no triangles/);
+  // Lies about what is inside are caught too.
+  says(glb({ sides: [0, 1, 900] }), /./);
+  says(glb({ more: { nodes: [{ mesh: 0, children: [0] }] } }), /./);
+}
+if (["model", "motion", "files"].some(part)) console.log("World without a browser: ok");
+if (only.length && only.every((o) => ["model", "motion", "files"].includes(o))) process.exit(0);
+
+// --- in a real browser -----------------------------------------------------------------
+const { compile, cleaned } = L;
+const wk = process.argv.includes("--webkit");
+const b = await (wk
+  ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
+  : chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
+      args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    }));
+const url = process.env.URL || "http://localhost:5173";
+const failures = [];
+async function open(example, context = {}) {
+  const page = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true, ...context })).newPage();
+  page.setDefaultTimeout(10000);
+  page.on("pageerror", (e) => failures.push(e.message));
+  page.on("console", (m) => /unavailable|GL_INVALID|INVALID_/.test(m.text()) && failures.push(m.text()));
+  await page.addInitScript(() => {
+    localStorage.getItem("phase-met") ?? localStorage.setItem("phase-met", "1");
+    const get = HTMLCanvasElement.prototype.getContext;
+    window.contexts = [];
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+      const c = get.call(this, kind, ...rest);
+      if (kind === "webgl2" && c && !window.contexts.includes(c)) window.contexts.push(c);
+      return c;
+    };
+  });
+  await page.goto(url);
+  await page.locator(".lane").nth(3).waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  if (example) await page.locator(".gallery button", { hasText: example }).click();
+  await page.locator("[data-module=mixer]").waitFor();
+  const look = (l) =>
+    l.evaluate((c) => {
+      const s = document.createElement("canvas");
+      s.width = 48;
+      s.height = 27;
+      const x = s.getContext("2d", { willReadFrequently: true });
+      x.drawImage(c, 0, 0, 48, 27);
+      const d = [...x.getImageData(0, 0, 48, 27).data].filter((_, i) => i % 4 < 3);
+      return { light: d.reduce((a, v) => a + v, 0) / d.length, print: d };
+    });
+  const lab = page.locator(".lab.inside");
+  const t = {
+    page,
+    lab,
+    module: page.locator("[data-module=vWorld]"),
+    face: (i = 0) => look(page.locator("[data-module=vWorld] .face canvas").nth(i)),
+    large: () => look(lab.locator("canvas[data-large]")),
+    async enter(i = 0) {
+      await page.locator("[data-module=vWorld] .face").nth(i).dblclick();
+      await lab.waitFor();
+      await t.until(async () => (await t.large()).light > 0.3, "the world is painted");
+    },
+    leave: () => lab.locator(".back").click(),
+    struck: async (port) => JSON.parse(await lab.getAttribute("data-struck"))["hit_" + port] ?? 0,
+    begun: async () => +(await lab.getAttribute("data-begun")),
+    thing: (name) => lab.getByRole("option", { name, exact: true }),
+    value: (name) => lab.locator(".side").getByRole("slider", { name, exact: true }),
+    async until(fits, what, ms = 12000) {
+      for (const end = Date.now() + ms; ; await page.waitForTimeout(100)) {
+        if (await fits()) return;
+        assert.ok(Date.now() < end, what);
+      }
+    },
+    async file(project) {
+      page.once("dialog", (d) => d.accept());
+      await page.locator('input[type="file"]').first().setInputFiles({ name: "p.json", mimeType: "application/json", buffer: Buffer.from(typeof project === "string" ? project : JSON.stringify(project)) });
+      await page.waitForTimeout(600);
+    },
+    /** Another picture of the same thing, a moment later: how much has it moved? */
+    async moves(ms = 400) {
+      const one = await t.large();
+      await page.waitForTimeout(ms);
+      return apart(one, await t.large());
+    },
+    play: () => page.getByTitle("Play", { exact: true }).click(),
+    pause: () => page.getByTitle("Pause", { exact: true }).click(),
+    stop: () => page.getByTitle("Stop", { exact: true }).click(),
+    close: () => page.context().close(),
+  };
+  return t;
+}
+const apart = (a, b) => a.print.reduce((s, v, i) => s + Math.abs(v - b.print[i]), 0) / a.print.length;
+/** Pull with the mouse, from one point to another. */
+const drag = async (page, from, to) => {
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 });
+  await page.mouse.move(...to, { steps: 4 });
+  await page.mouse.up();
+};
+
+// A scene from nothing, with the hands, all the way to the picture and back after a reload.
+if (part("hands")) {
+  const t = await open("Rose Window"),
+    { page, lab } = t;
+  await page.locator(".stage").first().focus();
+  await page.keyboard.press("a");
+  await page.keyboard.type("World");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Enter");
+  await t.module.waitFor();
+  await t.enter();
+  page.once("dialog", (d) => d.accept());
+  await lab.getByRole("button", { name: "Worlds" }).click();
+  await lab.locator(".worlds button", { has: page.locator("b", { hasText: "Empty" }) }).click();
+  assert.equal(await lab.locator(".thing").count(), 3, "a camera, the air and a light");
+  const add = async (name) => {
+    await lab.getByRole("button", { name: "Add", exact: true }).click();
+    await lab.locator(".picker button", { has: page.locator("b", { hasText: new RegExp(`^${name}$`) }) }).click();
+  };
+  await add("Sphere");
+  await t.until(async () => (await t.large()).light > 1.5, "a sphere in the light");
+  const where = async () => +(await t.value("place x").getAttribute("aria-valuenow"));
+  const before = await where(),
+    box = await lab.locator(".scene").boundingBox(),
+    mid = [box.x + box.width / 2, box.y + box.height / 2];
+  await drag(page, mid, [mid[0] + 140, mid[1] - 40]);
+  assert.ok(Math.abs((await where()) - before) > 0.2, "the sphere follows the hand");
+  await page.keyboard.press("ControlOrMeta+z");
+  assert.equal(await where(), before, "one drag is one step back");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  assert.notEqual(await where(), before);
+  // The view turns and the camera of the picture stays where it is.
+  await t.thing("Camera").click();
+  const orbit = async () => +(await t.value("around").getAttribute("aria-valuenow"));
+  const stood = await orbit(),
+    seen = await t.large();
+  await drag(page, [box.x + 60, box.y + box.height - 60], [box.x + 260, box.y + box.height - 60]);
+  await t.until(async () => apart(seen, await t.large()) > 0.3, "the view turns");
+  assert.equal(await orbit(), stood, "but not the camera");
+  await t.thing("Sphere").click();
+  await lab.getByLabel("material", { exact: true }).selectOption("glow");
+  await lab.getByRole("button", { name: "Duplicate" }).click();
+  assert.equal(await t.thing("Sphere 2").count(), 1);
+  await add("Dust");
+  await add("Pull");
+  await add("Shockwave");
+  await t.thing("Pull").click();
+  await lab.getByRole("button", { name: "Expose strength" }).click();
+  await t.thing("Pull").click();
+  assert.equal(await lab.locator(".param").count(), 1);
+  const label = lab.locator(".param input").first();
+  await label.fill("Gravity well");
+  await label.press("Enter");
+  await lab.getByLabel("Name of the world").fill("My world");
+  await page.keyboard.press("Enter");
+  await t.until(async () => (await t.moves()) > 0.05, "the dust moves");
+  await t.leave();
+  assert.match(await t.module.locator(".title").textContent(), /My world/i);
+  const ports = await t.module.locator("[data-port]").evaluateAll((l) => l.map((e) => e.dataset.port));
+  assert.equal(ports.filter((p) => p.startsWith("hit_")).length, 1, "one socket for the wave: " + ports);
+  assert.equal(ports.length, 5, "two pictures, a wave, a knob and the way out: " + ports);
+  // Guides are only for the one who works on it.
+  await page.waitForTimeout(900);
+  await page.reload();
+  await page.locator(".lane").first().waitFor({ state: "attached", timeout: 30000 });
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  await t.enter();
+  assert.equal(await lab.locator(".thing").count(), 8, "everything is there after a reload");
+  assert.equal(await lab.locator(".param input").first().inputValue(), "Gravity well");
+  await t.thing("Sphere").click();
+  await page.keyboard.press("Delete");
+  assert.equal(await lab.locator(".thing").count(), 7);
+  await t.leave();
+  assert.equal(await t.module.count(), 1, "the keys of the world leave the patch alone");
+  await t.close();
+}
+
+// One hit is one strike: only the drum that is connected, never twice, and none is lost when pictures are.
+if (part("strikes")) {
+  const t = await open("Magnetic Dust"),
+    { page, lab } = t;
+  await t.enter();
+  // Every third of a second the page stands still for a while.
+  await page.evaluate(() => (window.busy = setInterval(() => { for (const end = performance.now() + 140; performance.now() < end; ); }, 330)));
+  await t.play();
+  await page.waitForTimeout(14000);
+  await t.pause();
+  await page.evaluate(() => clearInterval(window.busy));
+  await page.waitForTimeout(500);
+  const clock = await page.locator(".time").innerText(),
+    [m, s] = clock.match(/(\d+):\s*(\d+)\s*\.?\s*(\d*)/).slice(1).map(Number),
+    cycles = ((m * 60 + s + 0.5) * 104) / 240,
+    expected = (at) => at.reduce((n, a) => n + Math.max(0, Math.ceil(cycles - a)), 0),
+    [wave, sparks] = [await t.struck("wave"), await t.struck("sparks")];
+  assert.ok(Math.abs(wave - expected([0, 6 / 16, 10 / 16])) <= 1, `${wave} waves for ${expected([0, 6 / 16, 10 / 16])} kicks in ${clock}`);
+  assert.ok(Math.abs(sparks - expected([4 / 16, 12 / 16])) <= 1, `${sparks} sparks for ${expected([4 / 16, 12 / 16])} snares in ${clock}`);
+  // Paused, nothing strikes and nothing moves.
+  await page.waitForTimeout(1200);
+  assert.equal(await t.struck("wave"), wave);
+  assert.ok((await t.moves()) < 0.05, "the dust holds still in a pause");
+  const paused = await t.large(),
+    begun = await t.begun();
+  await t.play();
+  await t.until(async () => (await t.struck("wave")) > wave, "it goes on");
+  assert.ok((await t.struck("wave")) - wave <= 3, "without catching up");
+  assert.equal(await t.begun(), begun, "a pause is not a new beginning");
+  assert.ok(apart(paused, await t.large()) > 0.1);
+  // When the music stops it comes to rest by itself, and the next time it begins again.
+  await t.stop();
+  assert.ok((await t.moves()) > 0.05, "the dust goes on for a while");
+  await t.play();
+  await t.until(async () => (await t.begun()) === begun + 1, "Play begins again");
+  await t.until(async () => (await t.struck("wave")) === 1, "and the very first kick counts");
+  await t.stop();
+  // By hand, exactly once each.
+  const had = await t.struck("sparks");
+  for (let i = 1; i <= 3; i++) {
+    await lab.getByRole("button", { name: "Strike Sparks" }).click();
+    await t.until(async () => (await t.struck("sparks")) === had + i, "one more");
+    await page.waitForTimeout(150);
+    assert.equal(await t.struck("sparks"), had + i);
+  }
+  // Hold, go on, restart. The picture on the ball in the middle is not part of the world, and moves on.
+  await lab.getByRole("button", { name: "Hide Core" }).click();
+  await lab.getByRole("button", { name: "Hold" }).click();
+  await t.until(async () => (await t.moves()) < 0.05, "held");
+  await lab.getByRole("button", { name: "Go on" }).click();
+  await lab.getByRole("button", { name: "Restart" }).click();
+  await t.until(async () => (await t.struck("sparks")) === 0, "a restart counts from nothing");
+  await t.close();
+}
+
+// The tower falls in the last two bars, and stands again when the next section begins.
+if (part("tower")) {
+  const p = cleaned(L.examples.find((e) => e.name === "Collapse").make());
+  // Without the walk around it, two pictures of the same moment look the same.
+  p.cables = p.cables.filter((c) => !["orbit", "heart"].includes(c.port));
+  p.sections = [{ name: "Tower", length: 2 }, { name: "Fall", length: 1 }];
+  const code = compile(p).code,
+    t = await open("Rose Window"),
+    { page, lab } = t;
+  await t.file({ version: 1, title: "Tower", code, bpm: 126, patch: { ...p, code } });
+  await t.enter();
+  await lab.getByRole("button", { name: "Camera" }).click();
+  await t.play();
+  await page.waitForTimeout(2600);
+  assert.equal(await t.struck("blast"), 0, "nothing strikes it while the first section plays");
+  const stands = await t.large();
+  await t.until(async () => (await t.struck("blast")) >= 3, "the fill", 9000);
+  const fallen = await t.large();
+  assert.ok(apart(stands, fallen) > 2, "it falls: " + apart(stands, fallen));
+  await page.waitForTimeout(2800);
+  const back = await t.large();
+  assert.ok(apart(stands, back) < apart(stands, fallen) / 2, `and stands again: ${apart(stands, back)} against ${apart(stands, fallen)}`);
+  await t.close();
+}
+
+// Two worlds in one patch: each has its own knobs, strikes and dust. And everything goes into a file.
+if (part("saved")) {
+  const t = await open("Magnetic Dust"),
+    { page, lab } = t;
+  await t.module.locator(".title").click();
+  await page.keyboard.press("ControlOrMeta+d");
+  await t.until(async () => (await t.module.count()) === 2, "a second world");
+  await t.module.nth(1).locator(".title").click();
+  await page.getByTitle("Step inside", { exact: true }).click();
+  await lab.waitFor();
+  await lab.getByRole("button", { name: "Strike Shockwave" }).click().catch(() => lab.locator(".zap").first().click());
+  await t.until(async () => (await t.struck("wave")) === 1, "the second is struck");
+  await lab.getByLabel("Name of the world").fill("The other");
+  await page.keyboard.press("Enter");
+  await t.leave();
+  await t.module.nth(0).locator(".title").click();
+  await page.getByTitle("Step inside", { exact: true }).click();
+  await lab.waitFor();
+  assert.equal(await lab.getByLabel("Name of the world").inputValue(), "Magnetic Dust", "the first has kept its name");
+  assert.equal(await t.struck("wave"), 0, "and was not struck");
+  await t.leave();
+  const saving = page.waitForEvent("download");
+  await page.getByRole("button", { name: /^Export/ }).first().click();
+  await page.getByRole("button", { name: "Project (.json)" }).click();
+  const text = readFileSync(await (await saving).path(), "utf8"),
+    kept = JSON.parse(text);
+  assert.equal(kept.patch.nodes.filter((n) => n.type === "vWorld").length, 2);
+  assert.ok(!/vWorld|hit_/.test(kept.code), "the music alone is still music");
+  const fresh = await open("Rose Window");
+  await fresh.file(text);
+  await fresh.until(async () => (await fresh.module.count()) === 2, "both come back from the file");
+  assert.equal(await fresh.page.locator("[data-module=vWorld] [data-port^=hit_].full").count(), await page.locator("[data-module=vWorld] [data-port^=hit_].full").count(), "with their cables");
+  await fresh.close();
+  await t.close();
+}
+
+// Models of your own: a good file, a missing one, and files that are something else.
+if (part("models")) {
+  const t = await open("Chrome Passage"),
+    { page, lab } = t;
+  await t.enter();
+  await lab.getByRole("button", { name: "Add", exact: true }).click();
+  await lab.locator(".picker button", { has: page.locator("b", { hasText: /^Model$/ }) }).click();
+  const give = async (name, bytes) => {
+    const [choose] = await Promise.all([page.waitForEvent("filechooser"), lab.getByRole("button", { name: "File" }).click()]);
+    await choose.setFiles({ name, mimeType: "model/gltf-binary", buffer: bytes });
+  };
+  const which = lab.locator(".side select[aria-label=model], .side select[aria-label=file]").first();
+  await give("notes.glb", Buffer.from("only words, and nothing to build with"));
+  await page.getByText(/not a GLB file/).first().waitFor();
+  assert.equal(await which.inputValue(), "", "a bad file changes nothing");
+  await give("crystal.glb", glb());
+  await t.until(async () => (await which.inputValue()) === "crystal", "the model is chosen");
+  await page.waitForTimeout(900);
+  await page.reload();
+  await page.locator(".lane").first().waitFor({ state: "attached", timeout: 30000 });
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  await t.enter();
+  await t.thing("Model").click();
+  assert.equal(await which.inputValue(), "crystal", "still there after a reload");
+  assert.equal(await lab.getByText("is not in this browser").count(), 0);
+  page.once("dialog", (d) => d.accept());
+  await lab.getByRole("button", { name: "Remove the model" }).click();
+  await lab.getByText("is not in this browser").waitFor();
+  await give("crystal.glb", glb());
+  await t.until(async () => (await lab.getByText("is not in this browser").count()) === 0, "the same file mends it");
+  await t.close();
+}
+
+// In and out many times, and a graphics card that goes away.
+if (part("often")) {
+  const t = await open("Collapse"),
+    { page, lab } = t;
+  await t.play();
+  for (let i = 0; i < 12; i++) {
+    await page.locator("[data-module=vWorld] .face").first().dblclick();
+    await lab.waitFor();
+    await page.waitForTimeout(120);
+    await t.leave();
+    await lab.waitFor({ state: "detached" });
+  }
+  const contexts = await page.evaluate(() => window.contexts.filter((c) => !c.isContextLost()).length);
+  assert.ok(contexts <= 3, "no more graphics contexts than before: " + contexts);
+  await page.evaluate(() => window.contexts.forEach((c) => c.getExtension("WEBGL_lose_context")?.loseContext()));
+  await t.until(async () => (await t.face()).light > 0.5, "the world comes back", 15000);
+  assert.ok(await page.getByTitle("Pause", { exact: true }).isVisible(), "and the music never stopped");
+  await t.close();
+}
+
+// Fingers: two of them move the view, and never the thing that one of them landed on.
+if (part("touch") && !wk) {
+  const t = await open("Magnetic Dust", { viewport: { width: 1180, height: 820 }, hasTouch: true }),
+    { page, lab } = t;
+  await t.module.locator(".title").click();
+  await page.getByTitle("Step inside", { exact: true }).click();
+  await lab.waitFor();
+  await page.waitForTimeout(600);
+  await lab.locator(".things [role=option]").nth(0).click();
+  const saved = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => /project|phase/.test(k)).map(([, v]) => v).join()),
+    hand = await page.context().newCDPSession(page),
+    box = await lab.locator(".scene").boundingBox(),
+    [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const send = (type, ...points) => hand.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  await page.waitForTimeout(900);
+  const before = await saved(),
+    seen = await t.large();
+  await send("touchStart", [x, y]);
+  await send("touchStart", [x, y], [x + 80, y]);
+  for (let i = 1; i <= 8; i++) await send("touchMove", [x - i * 8, y], [x + 80 + i * 8, y]);
+  await send("touchEnd", [x - 64, y]);
+  // The finger that is left moves on, and nothing follows it.
+  const pinched = await t.large();
+  await send("touchMove", [x - 200, y + 100]);
+  await send("touchEnd");
+  await page.waitForTimeout(900);
+  assert.equal(await saved(), before, "nothing in the world has moved");
+  assert.ok(apart(seen, pinched) > 0.5, "but the view came closer");
+  await t.close();
+}
+
+assert.deepEqual(failures, [], "no errors on the way");
+await b.close();
+console.log("World in a browser: ok");

@@ -1,0 +1,255 @@
+// The light, the matter and the air of a world, as programs for the graphics card.
+import { forceGl } from "./forces";
+import { wallGl } from "./walls";
+
+const head = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DShadow;
+`;
+export const quad = `#version 300 es
+void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.-1.,1.,1.); }`;
+
+/** Light from lamps and from the sky, the same for everything in the world. */
+const air = `
+uniform vec3 eye, above, below, lampAt[4], lampInk[4]; uniform int lamps; uniform float skyK, fog, level; uniform vec2 res;
+uniform sampler2DShadow shade_; uniform mat4 shadeM; uniform float shadeOn, texel; uniform sampler2D mirror_; uniform float mirrored;
+float sq(float x){ return x*x; }
+float hash(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
+vec3 hash3(float n){ return fract(sin(vec3(n,n+17.3,n+41.7)*vec3(.7319,.5313,.3917))*vec3(43758.5453,22578.145,19642.349)); }
+float panel(vec3 d, vec3 l, vec2 size, float r){
+  l=normalize(l); vec3 t=normalize(cross(vec3(0,1,.01),l)), b=cross(l,t); float f=dot(d,l); if(f<.05) return 0.;
+  vec2 q=abs(vec2(dot(d,t),dot(d,b))/f); float e=.02+r*.8; vec2 k=smoothstep(size+e,max(size-e,0.),q); return k.x*k.y*(1.-r*.8);
+}
+vec3 sky(vec3 d, float r){
+  float soft=mix(.05,.8,r);
+  vec3 c=mix(below*1.6,above*.5,smoothstep(-.55-soft*.4,.6+soft*.3,d.y))*.34;
+  c+=above*.55*exp(-abs(d.y-.03)*mix(20.,3.,r))*mix(1.,.3,r);
+  // A little light comes back from below, as from a pale floor far away.
+  c+=mix(above,below,.65)*.16*smoothstep(-.15,-.9,d.y);
+  // Long lights in a dark studio give metal its edges.
+  c+=mix(above,vec3(1),.35)*(panel(d,vec3(-.86,.22,.46),vec2(.13,.85),r)*1.5+panel(d,vec3(.52,.8,-.3),vec2(.75,.16),r)*1.9+panel(d,vec3(.93,.1,.35),vec2(.05,.6),r)*1.1);
+  if(mirrored>.5){ vec2 u=vec2(atan(d.x,d.z)/3.14159,d.y*.8); vec3 m=vec3(0); for(int i=0;i<4;i++) m+=texture(mirror_,(1.-abs(mod(u+.5+(vec2(i&1,i>>1)-.5)*(.02+r*.25),2.)-1.))).rgb; c=mix(c,m*.25*1.6,.85); }
+  c*=skyK;
+  for(int i=0;i<lamps;i++){
+    vec3 l=normalize(lampAt[i]), t=normalize(cross(l,vec3(.13,1,.07))), b=cross(t,l); float f=dot(d,l);
+    if(f>.05){ vec2 q=vec2(dot(d,t),dot(d,b))/f; float e=.03+r*.9; vec2 k=smoothstep(vec2(.2,.32)+e,vec2(.2,.32)-min(e,.18),abs(q)); c+=lampInk[i]*k.x*k.y*1.6*sq(1.-r*.75); }
+  }
+  return c;
+}
+float shadow(vec3 p, vec3 n){
+  if(shadeOn<.5) return 1.;
+  vec4 q=shadeM*vec4(p+n*.02,1); vec3 s=q.xyz*.5+.5; if(any(lessThan(s,vec3(0)))||any(greaterThan(s,vec3(1)))) return 1.;
+  s.z-=.0012; float sum=0., t=hash(vec3(HERE,1.))*6.28;
+  for(int i=0;i<6;i++){ float a=t+float(i)*2.4, r=sqrt(float(i)+.5)*texel*1.1; sum+=texture(shade_,vec3(s.xy+vec2(cos(a),sin(a))*r,s.z)); }
+  return sum/6.;
+}
+float gloss(float nh, float r){ float a=max(r*r,.0016), k=nh*nh*(a*a-1.)+1.; return a*a/(3.14159*k*k); }
+vec3 lit(vec3 p, vec3 n, vec3 v, vec3 base, float r, float metal, float dark){
+  float nv=max(dot(n,v),0.); vec3 F0=mix(vec3(.045),base,metal), F=F0+(max(vec3(1.-r),F0)-F0)*pow(1.-nv,5.);
+  float under=.55+.45*n.y;
+  if(level>-90.) under*=mix(.45,1.,smoothstep(0.,.9,p.y-level));
+  vec3 c=sky(reflect(-v,n),r)*F*mix(.35+.65*dark,1.,.35)*mix(1.,under,.4);
+  c+=base*(1.-metal)*mix(below,above,.5+.5*n.y)*skyK*.55*under;
+  for(int i=0;i<lamps;i++){
+    vec3 d=lampAt[i]-p; float q=dot(d,d); vec3 l=d/sqrt(q), h=normalize(l+v); float nl=max(dot(n,l),0.), s=i==0?dark:1.;
+    vec3 k=lampInk[i]*nl*s*8./(6.+q*.3);
+    c+=k*(base*(1.-metal)*.32+F0*min(gloss(max(dot(n,h),0.),max(r,.08))*.25,12.));
+  }
+  return c;
+}
+/** Fog takes the colour of the air, or lets what is behind come through. */
+uniform float solid;
+vec4 misted(vec3 c, float a, vec3 p){ float f=1.-exp(-sq(fog*length(p-eye)*.22)); return solid>.5?vec4(mix(c,mix(below,above,.4)*.42*skyK*a,f),a):vec4(c,a)*(1.-f); }
+`;
+
+// ------------------------------------------------------------------ surfaces
+export const bodyVertex = `${head}
+layout(location=0) in vec3 at; layout(location=1) in vec3 way; layout(location=2) in vec2 uv; layout(location=3) in vec3 tint; layout(location=4) in mat4 put;
+uniform mat4 both; out vec3 P,N,B,T; out vec2 U; flat out float I;
+void main(){
+  vec4 p=put*vec4(at,1); P=p.xyz; mat3 m=mat3(put);
+  // Directions follow a stretched shape the other way round.
+  N=m*(way/max(vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])),1e-8));
+  U=uv; T=tint; B=vec3(gl_VertexID%3==0,gl_VertexID%3==1,gl_VertexID%3==2); I=float(gl_InstanceID); gl_Position=both*p;
+}`;
+export const bodyShade = `${head}
+in vec3 P,N,B,T; in vec2 U; flat in float I; uniform int kind; out vec4 o;
+void main(){ if(kind==4&&min(B.x,min(B.y,B.z))>.06) discard; o=vec4(1); }`;
+export const bodyPaint = `${head}#define HERE gl_FragCoord.xy
+${air}
+in vec3 P,N,B,T; in vec2 U; flat in float I; out vec4 o;
+uniform int kind; uniform vec3 colour; uniform float rough, glow, skinned, clip; uniform sampler2D skin_, behind_; uniform vec3 right, up;
+void main(){
+  if(P.y<clip) discard;
+  vec3 v=normalize(eye-P), n=normalize(N); if(dot(n,v)<0.) n=-n;
+  vec4 s=skinned>.5?texture(skin_,1.-abs(mod(U,2.)-1.)):vec4(0);
+  vec3 base=colour*T; float dark=shadow(P,n), a=1.; vec3 c;
+  if(kind==4){ vec3 e=B/max(fwidth(B),vec3(1e-6)); float w=1.-smoothstep(.6,1.7,min(e.x,min(e.y,e.z))); if(w<.03) discard; c=(base+s.rgb)*(1.2+glow)*w; a=w; }
+  else if(kind==3){ c=(skinned>.5?s.rgb*mix(vec3(1),base,.3):base)*(1.+glow)*(.75+.5*pow(max(dot(n,v),0.),2.)); }
+  else if(kind==2){
+    float f=.04+.96*pow(1.-max(dot(n,v),0.),4.); vec2 k=vec2(dot(n,right),dot(n,up)); vec4 b=vec4(0);
+    for(int i=0;i<5;i++){ vec2 q=(vec2(hash(vec3(gl_FragCoord.xy,float(i))),hash(vec3(gl_FragCoord.yx,float(i)+9.)))-.5)*rough*.16; b+=texture(behind_,gl_FragCoord.xy/res-k*(.05+.13*(1.-f))+q); }
+    b*=.2; vec3 r=refract(-v,n,.72); vec3 far=b.rgb+sky(r,max(rough,.12))*(1.-b.a)*.55;
+    vec3 thick=mix(vec3(1),base,.2+.6*pow(1.-max(dot(n,v),0.),1.5));
+    c=far*thick*(1.-f)+sky(reflect(-v,n),rough)*f*1.4+base*.05*(1.+dot(n,vec3(0,1,0)));
+    c+=lit(P,n,v,vec3(0),rough,0.,dark)*.5+s.rgb*.8+base*glow*(.15+f); a=1.;
+  } else {
+    if(skinned>.5) base=mix(base,s.rgb,kind==0?.6:.88);
+    c=lit(P,n,v,base,rough,kind==0?1.:0.,dark)+base*glow*(1.-skinned); if(skinned>.5) c+=s.rgb*(.25+glow);
+  }
+  o=misted(c,a,P);
+  if(any(isnan(o))||any(isinf(o))) o=vec4(0); o=min(o,vec4(60,60,60,1));
+}`;
+
+// ------------------------------------------------------------------ dust
+/** Every grain is one point in two textures: where it is, and how fast it goes. */
+export const dustStep = `${head}${forceGl}${wallGl}
+uniform sampler2D pos_, vel_, home_; uniform mat4 body; uniform float dt, hold, drag, size, spark, fresh; uniform int count;
+layout(location=0) out vec4 P; layout(location=1) out vec4 V;
+void main(){
+  ivec2 c=ivec2(gl_FragCoord.xy); vec4 p=texelFetch(pos_,c,0), v=texelFetch(vel_,c,0), h=texelFetch(home_,c,0);
+  vec3 rest=(body*vec4(h.xyz*size,1)).xyz;
+  if(fresh>.5||any(isnan(p))||any(isnan(v))||dot(p.xyz,p.xyz)>2500.){ P=vec4(rest,h.w); V=vec4(0); return; }
+  float struck; vec3 a=pushAt(p.xyz,struck);
+  // Grains differ in weight, so that they part from each other when they fly.
+  float light=.7+.6*h.w;
+  a=a*light+(rest-p.xyz)*hold*hold*60.;
+  v.xyz+=a*dt; v.xyz*=exp(-dt*(drag*(.7+.6*fract(h.w*7.3))+hold*1.5));
+  float q=length(v.xyz); if(q>30.) v.xyz*=30./q;
+  p.xyz+=v.xyz*dt;
+  for(int i=0;i<walls;i++){ vec3 n; float d=outside(i,p.xyz,n); if(d<.012){ p.xyz+=n*(.012-d); float k=dot(v.xyz,n); if(k<0.) v.xyz-=n*k*1.35; v.xyz*=.985; } }
+  if(p.y<ground+.012){ p.y=ground+.012; if(v.y<0.) v.y*=-.3; v.xz*=.93; }
+  v.w=max(v.w*exp(-dt*3.2),min(1.,struck*dt*.14)+v.w*exp(-dt*3.2)); v.w=min(v.w,1.1);
+  P=vec4(p.xyz,h.w); V=v;
+}`;
+const grain = `
+uniform sampler2D pos_, vel_; uniform mat4 both; uniform int wide; uniform float grain, lens, least;
+void point(out vec4 p, out vec4 v, out vec3 r, out float s){
+  ivec2 c=ivec2(gl_VertexID%wide,gl_VertexID/wide); p=texelFetch(pos_,c,0); v=texelFetch(vel_,c,0); r=hash3(float(gl_VertexID)*.137+p.w*91.);
+  s=grain*(.45+1.5*r.x*r.x*r.x+.3*r.y);
+}`;
+export const dustShade = `${head}
+vec3 hash3(float n){ return fract(sin(vec3(n,n+17.3,n+41.7)*vec3(.7319,.5313,.3917))*vec3(43758.5453,22578.145,19642.349)); }
+${grain}
+void main(){ vec4 p,v; vec3 r; float s; point(p,v,r,s); gl_Position=both*vec4(p.xyz,1); gl_PointSize=max(1.,s*lens*2.); }`;
+export const dustShadePaint = `${head} out vec4 o; void main(){ vec2 q=gl_PointCoord*2.-1.; if(dot(q,q)>1.) discard; o=vec4(1); }`;
+export const dustVertex = `${head}#define HERE vec2(gl_VertexID%977,gl_VertexID/977)
+${air}${grain}
+uniform vec3 colour, colour2, right, up, ahead; uniform float rough, spark, clip; uniform float flat_;
+out vec3 C, H; out float A; flat out vec3 L;
+void main(){
+  vec4 p,v; vec3 r; float s; point(p,v,r,s); vec4 q=both*vec4(p.xyz,1); gl_Position=q; if(p.y<clip) gl_Position=vec4(2,2,2,1);
+  float px=s*lens*2./(flat_>.5?1.:max(q.w,.02)); A=min(1.,px/least); A*=A; gl_PointSize=clamp(px,least,240.);
+  float speed=length(v.xyz); vec3 e=normalize(eye-p.xyz), w=v.xyz*.4+(r-.5)*2.;
+  // A flake turns as it flies, and flashes when it faces a light.
+  float t=dot(p.xyz,vec3(3.1,4.7,3.9))*(.6+r.y); vec3 n=normalize(vec3(sin(t+r.x*6.28),cos(t*1.3+r.y*6.28),sin(t*.7+r.z*6.28))+e*.9+w*.05);
+  vec3 base=mix(colour,colour2,smoothstep(.25,.95,r.z*.75+min(speed*.09,.5)));
+  float dark=1.; if(shadeOn>.5){ vec4 k=shadeM*vec4(p.xyz,1); vec3 d=k.xyz*.5+.5; d.z-=.004; dark=0.; for(int i=0;i<4;i++) dark+=textureLod(shade_,vec3(d.xy+(vec2(i&1,i>>1)-.5)*texel*2.5,d.z),0.); dark=mix(.14,1.,dark*.25); }
+  C=lit(p.xyz,n,e,base,rough,.86,dark)*mix(.4+.6*dark,1.,.2)+base*.02;
+  H=mix(colour2,vec3(1.1,.95,.85),clamp(v.w*v.w-.25,0.,.8))*v.w*v.w*spark*1.5;
+  vec4 m=misted(C,1.,p.xyz); C=m.rgb; A*=m.a; L=vec3(dot(normalize(lampAt[0]-p.xyz),right),dot(normalize(lampAt[0]-p.xyz),up),dot(normalize(lampAt[0]-p.xyz),-ahead));
+}`;
+export const dustPaint = `${head}
+in vec3 C, H; in float A; flat in vec3 L; out vec4 o;
+void main(){ vec2 q=gl_PointCoord*2.-1.; q.y=-q.y; float d=dot(q,q); if(d>1.) discard; vec3 n=vec3(q,sqrt(1.-d));
+  float k=.45+.75*max(dot(n,L),0.)+.9*pow(max(dot(n,normalize(L+vec3(0,0,1))),0.),24.);
+  float a=A*(1.-smoothstep(.55,1.,d)*.65); o=vec4((C*k+H),1)*a; if(any(isnan(o))) o=vec4(0); }`;
+
+// ------------------------------------------------------------------ sparks
+export const sparkVertex = `${head}
+layout(location=0) in vec3 at; layout(location=1) in vec3 way; layout(location=2) in vec4 r;
+uniform mat4 both, put; uniform vec3 eye; uniform float age, life, force, fall, fine, seed, clip; out vec2 Q; out float K;
+void main(){
+  vec4 h=fract(r+seed*vec4(.7548,.5698,.4301,.8191)); float own=life*(.35+.65*h.x), t=age;
+  vec3 w=normalize(mat3(put)*way+(h.yzw-.5)*1.1), p0=(put*vec4(at,1)).xyz; float s=force*(.35+.95*h.y*h.y), d=1.6;
+  // Slowed by the air: where it is can be worked out for any moment.
+  vec3 g=vec3(0,-fall,0), v0=w*s; float e=exp(-d*t); vec3 v=v0*e+g*(1.-e)/d, p=p0+v0*(1.-e)/d+g*(t-(1.-e)/d)/d;
+  vec3 to=normalize(eye-p), side=normalize(cross(v,to)+1e-6); vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;
+  float k=1.-t/own; K=k>0.?k*(.6+.4*h.z):0.; Q=c;
+  p+=side*c.x*fine*(.5+h.w)*(.55+.45*c.y)+v*(c.y*.5-.5)*min(.05,t); gl_Position=k>0.&&p.y>clip?both*vec4(p,1):vec4(2,2,2,1);
+}`;
+export const sparkPaint = `${head} in vec2 Q; in float K; uniform vec3 colour; uniform float glow; out vec4 o;
+void main(){ float a=(1.-Q.x*Q.x)*(.35+.65*smoothstep(-1.,1.,Q.y)); vec3 c=mix(colour,vec3(1),K*K*.6)*glow*K*K*a; o=vec4(min(c,vec3(40)),0.); }`;
+
+// ------------------------------------------------------------------ passage
+export const passagePaint = `${head}#define HERE gl_FragCoord.xy
+${air}
+uniform mat4 back, both; uniform vec3 colour, ink; uniform float wide, travel, twist, rough, glow, skinned, clip; uniform vec2 bend; uniform int form, steps; uniform sampler2D skin_; out vec4 o;
+float S; float lampHere;
+mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
+vec3 bent(vec3 p){ p.xy-=bend*p.z*p.z*.045/wide; p.xy*=rot(twist*p.z*.22/wide); return p; }
+float box(vec3 p, vec3 b){ vec3 q=abs(p)-b; return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.); }
+/** Distance, and which matter: 0 the walls, 1 a lamp. Every segment is alike, so one step forward ends where it began. */
+vec2 map(vec3 w){
+  vec3 p=bent(w); float z=p.z-travel*S, c=mod(z+.5*S,S)-.5*S, r=length(p.xy), a=atan(p.y,p.x); vec2 m;
+  if(form==0){
+    float ribs=8., k=mod(a+3.14159/ribs,6.28318/ribs)-3.14159/ribs; vec2 q=r*vec2(cos(k),sin(k));
+    float d=wide-q.x; d=min(d,length(vec2(wide-q.x,abs(q.y)-wide*.36))-.05*wide);
+    float ring=length(vec2(max(abs(c)-.1*S,0.),wide*.985-q.x))-.075*wide; d=min(d,ring);
+    m=vec2(d,0.); float l=length(vec2(abs(c)-.5*S,wide*.96-r))-.009*wide; if(l<m.x) m=vec2(l,1.);
+  } else if(form==1){
+    vec2 q=vec2(r-wide,c); float d=length(max(abs(q)-vec2(.05,.09)*wide,0.))-.02*wide;
+    float k=mod(a+.3927,.7854)-.3927; d=min(d,length(vec2(r*cos(k)-wide*1.1,r*sin(k)))-.025*wide);
+    m=vec2(d,0.); float l=length(vec2(r-wide*.92,c))-.012*wide; if(l<m.x) m=vec2(l,1.);
+  } else if(form==2){
+    vec2 q=vec2(abs(p.x)-wide,c); float th=.17*wide*(1.+.03*cos(atan(q.y,q.x)*16.)); float d=(length(q)-th)*.85;
+    d=min(d,box(vec3(q.x,abs(p.y)-wide*.9,q.y),vec3(.27,.06,.27)*wide)-.02*wide); d=min(d,wide*1.05-abs(p.y)+.03*wide*smoothstep(.02,.0,abs(abs(c)-.5*S)/S));
+    m=vec2(d,0.); float l=length(vec2(length(vec2(abs(p.x)-wide,c))-.2*wide,abs(p.y)-wide*.82))-.012*wide; if(l<m.x) m=vec2(l,1.);
+  } else {
+    vec3 q=vec3(p.xy/wide*3.1,z*6.28318/S); float f=sin(q.x+sin(q.z))*cos(q.y-cos(q.z))+.5*sin(q.x*2.-q.y*1.7+q.z*2.)+.25*cos(q.y*4.3+q.z*3.);
+    float d=(wide*1.08-r+f*.2*wide)*.55; m=vec2(d,0.); float l=length(vec2(length(p.xy-vec2(.0,-.62)*wide)-.1*wide,abs(c)-.5*S))-.014*wide; if(l<m.x) m=vec2(l,1.);
+  }
+  return m;
+}
+void main(){
+  S=wide*1.5; vec2 u=gl_FragCoord.xy/res*2.-1.; vec4 a=back*vec4(u,-1,1), b=back*vec4(u,1,1); vec3 from=a.xyz/a.w, d=normalize(b.xyz/b.w-from);
+  float t=.03; vec2 m; vec3 halo=vec3(0); float most=wide*26., hit=0.;
+  for(int i=0;i<steps;i++){ vec3 p=from+d*t; m=map(p); if(m.x<.0005*t+.0003){ hit=1.; break; } if(glow>0.){ vec3 q=bent(p); } t+=m.x*.8; if(t>most) break; }
+  if(t<most) hit=1.;
+  if(hit<.5) discard;
+  vec3 p=from+d*t; if(p.y<clip) discard; vec2 e=vec2(.0012*t+.0006,0); vec3 n=normalize(vec3(map(p+e.xyy).x-map(p-e.xyy).x,map(p+e.yxy).x-map(p-e.yxy).x,map(p+e.yyx).x-map(p-e.yyx).x)+1e-9);
+  vec3 q=bent(p); float z=(q.z-travel*S)/S; vec3 c;
+  vec3 lamp=ink;
+  if(m.y>.5) c=lamp*glow*4.;
+  else {
+    vec3 base=colour; if(skinned>.5) base=mix(base,texture(skin_,1.-abs(mod(vec2(atan(q.y,q.x)/3.14159,z)+1.,2.)-1.)).rgb*1.4,.85);
+    float zz=abs(mod(z+(form==1||form==2?.5:0.),1.)-.5)*S, hollow=0.; for(int i=1;i<5;i++){ float s=float(i)*.06*wide; hollow+=max(0.,s-map(p+n*s).x)/s*.5/float(i); } hollow=clamp(1.-hollow*1.1,0.,1.);
+    c=lit(p,n,-d,base,rough,1.,mix(.3,1.,hollow))*mix(.2,1.,hollow)*mix(1.,.08+.55*exp(-zz/(.13*S)),min(glow,1.));
+    // The lamps stand once in every segment, and light the walls around them.
+    vec3 ring=reflect(d,n); float seen=exp(-zz/(.07*S))*.4+exp(-sq((zz-abs(ring.z)*.45*S)/(.03*S+.22*rough*S)))*(1.-rough)*.8;
+    c+=lamp*base*glow*seen*1.5*hollow*hollow; c*=exp(-t*.05); if(skinned>.5) c+=base*.12;
+  }
+  // Far away it dissolves instead of ending.
+  float end=smoothstep(most,most*.55,t); o=misted(c,1.,p); o=solid>.5?mix(vec4(mix(below,above,.4)*.42*skyK,1),o,end):o*end; if(any(isnan(o))) o=vec4(0);
+  vec4 k=both*vec4(p,1); gl_FragDepth=clamp(k.z/k.w*.5+.5,0.,1.);
+}`;
+
+// ------------------------------------------------------------------ the rest
+export const skyPaint = `${head}#define HERE gl_FragCoord.xy
+${air} uniform mat4 back; out vec4 o;
+void main(){ vec2 u=gl_FragCoord.xy/res*2.-1.; vec4 a=back*vec4(u,-1,1), b=back*vec4(u,1,1); vec3 d=normalize(b.xyz/b.w-a.xyz/a.w); vec3 c=mix(below,above,smoothstep(-.35,.6,d.y))*.42+above*.18*exp(-abs(d.y)*5.); c+=(hash(vec3(gl_FragCoord.xy,3.))-.5)*.004; o=vec4(max(c*skyK,0.),1); }`;
+export const floorVertex = `${head} uniform mat4 both; uniform vec3 mid; uniform float level; out vec3 P;
+void main(){ vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; P=vec3(mid.x+c.x*40.,level,mid.z+c.y*40.); gl_Position=both*vec4(P,1); }`;
+export const floorPaint = `${head}#define HERE gl_FragCoord.xy
+${air} in vec3 P; uniform vec3 colour, mid; uniform float shiny; uniform sampler2D under_; out vec4 o;
+void main(){
+  vec3 n=vec3(0,1,0), v=normalize(eye-P); float dark=shadow(P,n), a=smoothstep(17.,3.,length(P.xz-mid.xz)); vec3 c;
+  if(shiny>.5){
+    float f=.12+.88*pow(1.-max(v.y,0.),4.); vec4 r=vec4(0); vec2 u=gl_FragCoord.xy/res; float w=.0035+.004*hash(vec3(gl_FragCoord.xy,5.));
+    for(int i=0;i<6;i++){ float k=float(i)*2.4+hash(vec3(gl_FragCoord.xy,4.))*6.28; r+=texture(under_,u+vec2(cos(k),sin(k)*1.8)*w*sqrt(float(i))); } r/=6.;
+    c=colour*mix(below,above,.7)*skyK*.3; for(int i=0;i<lamps;i++){ vec3 d=lampAt[i]-P; float q=dot(d,d); c+=colour*lampInk[i]*max(d.y,0.)/sqrt(q)*(i==0?dark:1.)*5./(6.+q*.8); }
+    c+=(r.rgb+(mix(below,above,.45)*.12+above*.25*exp(-v.y*7.))*skyK*(1.-r.a))*f;
+  } else c=lit(P,n,v,colour,.85,0.,dark);
+  o=misted(c,1.,P)*a;
+}`;
+export const finish = `${head} uniform sampler2D src, depth; uniform vec2 res, near; uniform float blur, focus; out vec4 o;
+float away(vec2 u){ float z=texture(depth,u).r*2.-1.; return near.y>.5?focus:2.*near.x*80./(80.+near.x-z*(80.-near.x)); }
+float ring(float d){ return clamp(abs(1./focus-1./d)*focus*blur*1.4,0.,1.)*.022; }
+void main(){
+  vec2 u=gl_FragCoord.xy/res; vec4 c=texture(src,u);
+  if(blur>0.){
+    float own=away(u), r=ring(own), asp=res.x/res.y, sum=1.; float t=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5)*6.28;
+    for(int i=1;i<32;i++){ float k=sqrt(float(i)/32.)*.022, a=t+float(i)*2.39996; vec2 q=u+vec2(cos(a)/asp,sin(a))*k; float d=away(q), w=ring(d); w=smoothstep(k-.002,k+.002,d>own?min(w,r+.001):w); c+=texture(src,q)*w; sum+=w; }
+    c/=sum;
+  }
+  o=clamp(c,vec4(0),vec4(60,60,60,1)); if(any(isnan(o))) o=vec4(0);
+}`;

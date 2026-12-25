@@ -4,7 +4,7 @@
   import {mine,named,restorePalettes} from "$lib/palettes.svelte";
   import Colours from "$lib/Colours.svelte";
   import {visualGroups, modes as visualModes} from "$lib/visuals";
-  import {companions,OWN, calm as calmed, cinematic, prepared, restless} from "$lib/cinema";
+  import {companions,OWN, calm as calmed, cinematic, prepared, pressing, restless} from "$lib/cinema";
   import {painted} from "$lib/patch/graph";
   import {dealer, intervals, loadDrift, saveDrift, suggested} from "$lib/drift";
   import {Fullscreen, Shrink, Shuffle, Video, HeartPulse} from "lucide-svelte";
@@ -640,7 +640,7 @@
   function animate(now: number) {
     frame = requestAnimationFrame(animate);
     // Art scenes run at display rate up to 60 fps. The studio keeps its own pace.
-    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>(view==="Patch" && !fullscreen && !expanded && !reel ? 30 : 12) &&
+    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>(view==="Patch" && !fullscreen && !expanded && !reel && !pressing() ? 30 : 12) &&
       (clock.status==="Playing" || (clock.status==="Stopped" && restless()))) {
       lastArt=now;
       waterfall(fft,analyzer,accent());

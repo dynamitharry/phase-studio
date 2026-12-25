@@ -6,6 +6,8 @@ import type { Values } from "./graph";
 import { additions } from "./expansion";
 import { cell } from "./lab/starts";
 import { worn } from "./lab/module";
+import { magnetic } from "./world/starts";
+import { inhabited } from "./world/module";
 
 const percent = (v: number) => Math.round(v * 100) + "%";
 const times = (v: number) => "×" + +v.toFixed(2);
@@ -87,8 +89,25 @@ const shader: Made = {
   called: (v) => v.lab?.name,
   look: { paint: "", drag: ["", ""] },
 };
+/** A place in three dimensions, with weight and light. Its knobs and strikes come from what is in it, see world/. */
+const world: Made = {
+  type: "vWorld",
+  title: "World",
+  group: draw,
+  blurb: "A playable scene in 3D, with particles, cloth, falling bodies, light and a camera",
+  hint: "Double-click its picture to step inside and change it. Drag sideways and up to turn the first two knobs.",
+  w: 312,
+  h: 176,
+  inputs: [image("in", "picture"), image("b", "second picture")],
+  out: "image",
+  params: [],
+  defaults: inhabited({ world: magnetic() }),
+  called: (v) => v.world?.name,
+  look: { paint: "", drag: ["", ""] },
+};
 export const pictures: Made[] = [
   shader,
+  world,
   made({
     type: "vShape",
     title: "Shape",

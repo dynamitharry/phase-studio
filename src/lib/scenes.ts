@@ -65,6 +65,15 @@ void turn(float yaw,float pitch){ P.xz=rot(yaw)*P.xz; P.yz=rot(pitch)*P.yz; }
 `;
 
 export const scenes: Record<string, Scene> = {
+  // Patched together from modules. Painted in weave.ts, and shown through here.
+  Yours: {
+    hues: [-62, 74],
+    trail: 0,
+    glow: 0.1,
+    expose: 1,
+    scale: 0.85,
+    field: "vec3 shade(vec2 p){ return texture(plate,gl_FragCoord.xy/res).rgb; }",
+  },
   Silk: {
     hues: [0, 0],
     tones: [[0.55, 0.008, 0.016], [1, 0.74, 0.46], [0.2, 0.3, 0.55]],

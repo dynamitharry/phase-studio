@@ -7,6 +7,7 @@ import { scenes, common, type Scene } from "./scenes";
 import { loom } from "./cloth";
 import { forge } from "./forge";
 import { scales } from "./scales";
+import { weaver, yours } from "./weave";
 import { grow as extend, WIDTH, HEIGHT } from "./growth";
 
 const BANDS = 224,
@@ -22,6 +23,8 @@ type Program = {
 };
 type Pending = { id: WebGLProgram; parts: WebGLShader[] };
 
+/** The picture that is patched together in the project itself. */
+export const OWN = "Yours";
 export const cinematic = (mode: string) => mode in scenes;
 
 /** What a patch asks of the picture. At rest it changes nothing. */
@@ -343,6 +346,7 @@ function engine() {
   let sheet: WebGLTexture | undefined;
   const tools = { program, use, uniform, sampler };
   const solids = { cloth: loom(gl, tools), machine: forge(gl, tools), beast: scales(gl, tools) };
+  const patchwork = weaver(gl, { ...tools, target, free, paint }, canvas);
   const paper = document.createElement("canvas");
   const pen = paper.getContext("2d")!;
 
@@ -399,6 +403,7 @@ function engine() {
   function prepare(name: string) {
     const scene = scenes[name],
       { base, cloud, mover } = programs(name);
+    if (name === OWN && !patchwork.ready()) return false;
     const dressed = !scene.solid || solids[scene.solid].prepare();
     return !!base && (!scene.points || !!cloud) && (!scene.sim || !!mover) && dressed;
   }
@@ -408,7 +413,51 @@ function engine() {
       gl[`uniform${size}fv`](uniform(name), data);
   }
 
-  let previousPalette = art;
+  /** Take in the sound of this moment, for whatever is painted next. */
+  function hear(frame: Float32Array, dt: number) {
+    seconds += dt * direct.speed;
+    ticks++;
+    listen(frame, dt);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, spec);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, BANDS, 1, gl.RED, gl.FLOAT, spectrum);
+    rowClock += dt * 18;
+    while (rowClock >= 1) {
+      rowClock--;
+      rows = (rows + 1) % (ROWS * 1000);
+      gl.bindTexture(gl.TEXTURE_2D, past);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        rows % ROWS,
+        BANDS,
+        1,
+        gl.RED,
+        gl.FLOAT,
+        spectrum,
+      );
+    }
+  }
+
+  let previousPalette = art,
+    faced = 0;
+  /** Paint the faces of the modules. The picture itself need not be showing. */
+  function faces(frame: Float32Array | undefined, running: boolean, accent: string) {
+    if (gl.isContextLost()) return;
+    const wall = performance.now(),
+      dt = running ? Math.min(0.07, (wall - faced) / 1000) : 0;
+    faced = wall;
+    if (mode !== OWN || wall - lastWall > 200) {
+      // Another picture is on the screen, and it does the listening.
+      if (frame && wall - lastWall > 200) hear(frame, dt);
+      if (!patchwork.ready()) return;
+      const colors = palette(accent, scenes[OWN].hues);
+      patchwork.weave(640, 360, dt * direct.speed, ear, (w, h) => audioInputs(colors, w, h));
+    }
+    patchwork.faces();
+  }
   function draw(
     name: string,
     w: number,
@@ -472,30 +521,7 @@ function engine() {
         pace = 16;
       }
     }
-    seconds += dt * direct.speed;
-    ticks++;
-    listen(frame, dt);
-
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, spec);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, BANDS, 1, gl.RED, gl.FLOAT, spectrum);
-    rowClock += dt * 18;
-    while (rowClock >= 1) {
-      rowClock--;
-      rows = (rows + 1) % (ROWS * 1000);
-      gl.bindTexture(gl.TEXTURE_2D, past);
-      gl.texSubImage2D(
-        gl.TEXTURE_2D,
-        0,
-        0,
-        rows % ROWS,
-        BANDS,
-        1,
-        gl.RED,
-        gl.FLOAT,
-        spectrum,
-      );
-    }
+    hear(frame, dt);
 
     const fit = Math.min(1, Math.sqrt(2.6e6 / (w * h)));
     const width = Math.max(2, Math.round(w * fit)),
@@ -595,9 +621,15 @@ function engine() {
       });
     }
     // dt = 0 keeps all old light and adds none, which freezes a paused scene.
-    const keep = fresh ? 0 : scene.trail ** (dt * 60);
+    const keep = fresh || name === OWN ? 0 : scene.trail ** (dt * 60);
+    let own: WebGLTexture | undefined;
+    if (name === OWN) {
+      own = patchwork.weave(tw, th, dt * direct.speed, ear, (w, h) => audioInputs(colors, w, h));
+      if (!own) return;
+    }
     use(base);
     audioInputs(colors, tw, th);
+    if (own) sampler("plate", own, 2);
     sampler("past", trail[0].tex, 3);
     num("keep", keep);
     pose(scene);
@@ -652,7 +684,7 @@ function engine() {
     paint(null);
     return canvas;
   }
-  return { draw, prepare };
+  return { draw, prepare, faces, face: patchwork.face };
 }
 
 let studio: ReturnType<typeof engine>,
@@ -670,6 +702,24 @@ export function prepared(mode: string) {
     return true;
   }
 }
+/** Paints the faces of the picture modules in sight. */
+export function paintFaces(frame: Float32Array | undefined, running: boolean, accent: string) {
+  if (!yours.faces.length) return;
+  try {
+    if (!tried) {
+      tried = true;
+      studio = engine();
+    }
+    studio?.faces(frame, running, accent);
+  } catch (e) {
+    console.warn("Picture modules unavailable", e);
+    studio = undefined;
+  }
+}
+/** The latest small picture of a module, and where in its canvas it is. */
+export const pictureOf = (id: string) => studio?.face(id);
+/** Without WebGL 2 there is nothing to paint with. */
+export const canPaint = () => !tried || !!studio;
 /** Paints a scene, or returns false when the Canvas renderer should do it. */
 export function cinema(
   c: CanvasRenderingContext2D,

@@ -2,7 +2,8 @@
   import {shiftControls} from "../lib/slider";
   import {palettes,pickPalette} from "$lib/artPalette";
   import {visualGroups, modes as visualModes} from "$lib/visuals";
-  import {cinematic, prepared, restless} from "$lib/cinema";
+  import {OWN, cinematic, prepared, restless} from "$lib/cinema";
+  import {painted} from "$lib/patch/graph";
   import {dealer, intervals, loadDrift, saveDrift, suggested} from "$lib/drift";
   import {Fullscreen, Shrink, Shuffle} from "lucide-svelte";
   import Logo from "../lib/Logo.svelte";
@@ -462,17 +463,15 @@
     analyzer=name;
     shown=0;
     upNext="";
-    try{localStorage.setItem("phase-visual",name)}catch{}
+    if(name!==OWN)try{localStorage.setItem("phase-visual",name)}catch{}
   }
   // A patch may ask for a picture, in time with its sections.
   const pictures=visualModes.filter(cinematic);
-  $effect(()=>{
-    if(p.patch?.nodes.some(n=>n.type==="screen"))patchOpen=true;
-  });
   function picture(name:string){
-    if(name===analyzer || !pictures.includes(name))return;
+    if(name===analyzer || !(name===OWN ? ownPicture : pictures.includes(name)))return name===analyzer;
     dissolve();
     chooseVisual(name);
+    return true;
   }
   let expanded = $state(false),
     analyzer = $state("ASCII");
@@ -532,6 +531,18 @@
   }
   let db = $state<Library>({ list: [project("Loading")], id: "" });
   let p = $derived(db.list.find((x) => x.id === db.id) ?? db.list[0]);
+  const ownPicture=$derived(!!p.patch && p.code===p.patch.code && !!painted(p.patch));
+  $effect(()=>{
+    // Another project, or a cable pulled out: go back to what was chosen before.
+    if(ownPicture || analyzer!==OWN)return;
+    let last="";
+    try{last=localStorage.getItem("phase-visual")||""}catch{}
+    dissolve();
+    chooseVisual(visualModes.includes(last)?last:"ASCII");
+  });
+  $effect(()=>{
+    if(p.patch?.nodes.some(n=>n.type==="screen"))patchOpen=true;
+  });
   let ready = $state(false),
     busy = $state(false),
     error = $state(""),
@@ -1209,6 +1220,7 @@
       leave={() => show("Code")}
       {pictures}
       {picture}
+      artAccent={accent}
       exported={() => ({ code: portable(), save: () => download(false, ".strudel"), link: strudelLink })}
     />
   {/if}
@@ -1419,6 +1431,7 @@
           </select>
         </label>
         <select aria-label="Visualization" value={analyzer} onchange={(e)=>chooseVisual(e.currentTarget.value)}>
+          {#if ownPicture}<optgroup label="Patch"><option value={OWN}>Your own</option></optgroup>{/if}
           {#each visualGroups as group}
             <optgroup label={group.label}>
               {#each group.items as mode}<option value={mode}>{mode}</option>{/each}

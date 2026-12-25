@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import {
     Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Download, Lock, LockOpen, Maximize, PackageOpen, Pencil, Plus, Power,
-    Redo2, Save, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen,
+    Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
   import { position } from "$lib/arrangement";
@@ -13,22 +13,27 @@
   import type { Dial } from "$lib/performance";
   import {
     FOOT, HEAD, MIXER, ROW, STRIP, accepts, blank, channel, clone, connected, copy, find, heard, inputs, kindOf,
-    modes, pictured, pinned, placeIn, reformed, roots, turned, turnsOf, same, size, socket, tidy, title, uid,
+    modes, painted, pictured, pinned, placeIn, reformed, roots, turned, turnsOf, same, size, socket, tidy, title, uid,
     box, closed, grouped, instruments, kept, knob, opened, outside, pieces, shell, shifted, through,
     type Cable, type Group, type Knob, type Node, type Patch, type Piece, type Values,
   } from "./graph";
   import { compile, type Compiled } from "./compile";
   import { modules, type Kind, type Param } from "./modules";
-  import { direct, prepared } from "$lib/cinema";
+  import { OWN, direct, paintFaces, prepared } from "$lib/cinema";
+  import { yours, type Thread } from "$lib/weave";
+  import { spectrumFrame } from "$lib/audio";
+  import { adoptPhoto, forgetPhoto, photo, photos, pictureFile, restorePhotos } from "$lib/photos.svelte";
+  import { looks as painters } from "./pictures";
   import { adopt, forget, own } from "$lib/own.svelte";
   import Sheet from "./Sheet.svelte";
   import { examples, starter } from "./examples";
+  import { surprise, withPart, withSight, type Part as Ready } from "./ideas";
   import Detail from "./Detail.svelte";
   import { additions,normalize } from "./expansion";
   import { modes as scales } from "./graph";
   import { arpContext, arpValues } from "./arp";
   import { faces, passage, renewed, warm, type Pen, type Touch } from "./faces";
-  import { listener, trial, type Ev } from "./live";
+  import { height, listener, trial, type Ev } from "./live";
   import Readout from "./Readout.svelte";
   import Mixer from "./Mixer.svelte";
   import Palette from "./Palette.svelte";
@@ -49,6 +54,7 @@
     exported,
     pictures,
     picture,
+    artAccent,
   }: {
     p: Project;
     visible: boolean;
@@ -67,10 +73,12 @@
     exported: () => { code: string; save: () => void; link: () => string };
     /** The pictures a patch can steer, and a way to change to one. */
     pictures: string[];
-    picture: (name: string) => void;
+    picture: (name: string) => boolean;
+    /** The colour the pictures are painted from. */
+    artAccent: () => string;
   } = $props();
 
-  const hues: Record<string, string> = { rhythm: "#ffb02e", notes: "#57a0ff", mod: "#2fe0b5", sound: "var(--accent)" };
+  const hues: Record<string, string> = { rhythm: "#ffb02e", notes: "#57a0ff", mod: "#2fe0b5", sound: "var(--accent)", image: "#ff5d8f" };
   let accent = "#a88cff";
   const solid = (kind: string) => (kind === "sound" ? accent : (hues[kind] ?? "#8d8f9f"));
 
@@ -160,6 +168,8 @@
   }
   function edit(next: Patch | undefined) {
     if (!next || next === graph) return;
+    // A picture that has just been patched in is the one to see, in every section.
+    if (painted(next) && !painted(graph)) next = { ...next, nodes: next.nodes.map((n) => (n.type === "screen" && n.looks ? { ...n, looks: undefined } : n)) };
     begin();
     show(next);
     end();
@@ -578,7 +588,9 @@
   // --- adding ------------------------------------------------------------
   type Ask = { x: number; y: number; at: { x: number; y: number }; heading: string; offer: (t: string) => boolean; done: (n: Node, g: Patch) => Patch };
   let ask = $state.raw<Ask>();
-  const fresh = (type: string, at = { x: 0, y: 0 }): Node => ({ id: uid(), type, x: Math.round(at.x / 8) * 8, y: Math.round(at.y / 8) * 8, values: copy(modules[type].defaults) });
+  const fresh = (type: string, at = { x: 0, y: 0 }): Node => ({ id: uid(), type, x: Math.round(at.x / 8) * 8, y: Math.round(at.y / 8) * 8, values: { ...copy(modules[type].defaults), ...(type === "quantizer" ? inKey() : {}) } });
+  /** A new Quantizer keeps to the key of the patch, where it has that scale. */
+  const inKey = () => ({ root: graph.key.root, ...(modules.quantizer.params[1].options!.includes(graph.key.mode) ? { mode: graph.key.mode } : graph.key.mode.includes("minor") || graph.key.mode === "phrygian" ? { mode: "minor" } : {}) });
   function panel(q: { x: number; y: number }) {
     return { x: Math.max(12, Math.min(room.w - 350, q.x)), y: Math.max(12, Math.min(room.h - 400, q.y)) };
   }
@@ -721,6 +733,23 @@
     edit({ ...graph, nodes: [...graph.nodes, ...made.nodes], cables: [...graph.cables, ...made.cables], groups: [...(graph.groups ?? []), ...made.groups] });
     picked = made.nodes.map((n) => n.id);
   }
+  /** Something that already plays, straight into the mixer. */
+  function ready(part: Ready, add = withPart) {
+    const made = add(graph, part);
+    ask = undefined;
+    edit(made.patch);
+    picked = made.ids;
+    stage.focus({ preventScroll: true });
+    fit();
+  }
+  function roll() {
+    edit(surprise().patch);
+    picked = [];
+    detail = "";
+    tuning = false;
+    fit();
+    tell("A new patch at the tempo you had. Undo brings back the last one.");
+  }
   let amount = $state(0.5);
   function mutate(ids?: string[]) {
     edit({
@@ -743,6 +772,18 @@
     let at = q && world(q);
     for (const file of files) {
       try {
+        if (pictureFile(file)) {
+          const image = await adoptPhoto(file),
+            onto = to && find(graph, to)?.type === "vPhoto" ? to : undefined;
+          if (onto) return edit({ ...graph, nodes: graph.nodes.map((n) => (n.id === onto ? { ...n, values: { ...n.values, image } } : n)) });
+          const n = fresh("vPhoto", at);
+          n.values.image = image;
+          edit({ ...graph, nodes: [...graph.nodes, n] });
+          picked = [n.id];
+          if (at) at = { x: at.x, y: at.y + size(graph, n).h + 44 };
+          continue;
+        }
+        if (to && find(graph, to)?.type === "vPhoto") throw Error(`${file.name} is not a picture`);
         const sound = await adopt(file);
         renewed(sound);
         if (to) return edit({ ...graph, nodes: graph.nodes.map((n) => (n.id === to ? { ...n, values: { ...n.values, sound } } : n)) });
@@ -758,10 +799,15 @@
       }
     }
   }
+  async function discardPhoto(name: string) {
+    if (!confirm(`Remove ${name} from this browser? Every patch that shows it goes without it there.`)) return;
+    await forgetPhoto(name).catch(() => tell("The picture could not be removed"));
+    stale = true;
+  }
   function browse(to: string) {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aif,.aiff";
+    input.accept = find(graph, to)?.type === "vPhoto" ? "image/*" : "audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aif,.aiff";
     input.onchange = () => take(input.files ?? [], to);
     input.click();
   }
@@ -877,37 +923,88 @@
   let look = "",
     struck = 0,
     steering = false;
+  /** How hard something has struck a socket since the last frame. */
+  function blow(id: string, port: string, cycle: number, index: number) {
+    let hard = 0;
+    if (cycle > struck && cycle - struck < 0.5)
+      for (const c of inputs(graph, id, port)) {
+        if (!awake[index]?.has(c.from)) continue;
+        // A whole drum kit would strike all the time, so its kick speaks for it.
+        const kit = port === "hit" && find(graph, c.from)?.type === "drums";
+        for (const e of live.around(c.from, cycle))
+          if (e.s > struck && e.s <= cycle && (!kit || e.v?.s === "sbd" || e.v?.s === "bd")) hard = Math.max(hard, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1)));
+      }
+    return hard;
+  }
+  const threads = new Map<string, Thread>();
+  /** Low is to the left and high to the right, within what is really played. */
+  const reach = new Map<string, [number, number]>();
+  function reachOf(id: string, pitch: number) {
+    let r = reach.get(id);
+    if (!r) reach.set(id, (r = [pitch - 7, pitch + 7]));
+    r[0] = Math.min(r[0], pitch - 1);
+    r[1] = Math.max(r[1], pitch + 1);
+    return (pitch - r[0]) / (r[1] - r[0]);
+  }
+  /** Everything the picture modules need to know at this moment. */
+  function weave(stopped: boolean, cycle: number, song: number, index: number) {
+    const list = p.patch && !detached ? graph.nodes.filter((n) => painters[n.type]) : [];
+    for (const id of threads.keys()) if (!list.some((n) => n.id === id)) threads.delete(id), reach.delete(id);
+    const cps = repl.scheduler.cps || 0.5;
+    yours.threads = list.map((n) => {
+      const m = modules[n.type],
+        old = threads.get(n.id);
+      const t: Thread = { id: n.id, type: n.type, off: n.off, from: {}, values: {} };
+      for (const c of inputs(graph, n.id)) if (m.inputs.some((i) => i.port === c.port && i.kinds.includes("image"))) t.from[c.port] = c.from;
+      for (const a of m.params) t.values[a.key] = a.options ? a.options.indexOf(n.values[a.key]) : Number(current(n, a, cycle, song));
+      if (inputs(graph, n.id, "hit").length) t.strike = stopped ? 0 : Math.max(old?.strike ?? 0, blow(n.id, "hit", cycle, index));
+      if (n.type === "vNotes") {
+        const stay = t.values.stay * 1.8 + 0.2;
+        t.notes = (stopped ? [] : inputs(graph, n.id, "notes").filter((c) => awake[index]?.has(c.from)).flatMap((c) => live.around(c.from, cycle)))
+          .filter((e) => e.s <= cycle && (cycle - e.s) / cps < stay)
+          .sort((a, b) => b.s - a.s)
+          .slice(0, 24)
+          .flatMap((e) => {
+            const pitch = height(e);
+            return [reachOf(n.id, pitch), (cycle - e.s) / cps, Math.min(1, Number(e.v?.velocity ?? 1)), Math.abs(Math.sin(e.s * 91.7 + pitch * 7.3) * 43758.5) % 1];
+          });
+      }
+      if (n.type === "vLetters") t.text = n.values.text;
+      if (n.type === "vPhoto") t.photo = photo(n.values.image);
+      threads.set(n.id, t);
+      return t;
+    });
+    yours.out = painted(graph) ?? "";
+  }
   function steer() {
     const n = p.patch && !detached ? pictured(graph) : undefined;
+    const stopped = clock.status === "Stopped",
+      cycle = stopped ? 0 : cycleNow(),
+      song = stopped ? 0 : position(cycle, move),
+      { index } = placeIn(graph.sections, song);
+    if (threads.size || graph.nodes.some((k) => painters[k.type])) weave(stopped, cycle, song, index);
     if (!n || n.off) {
+      struck = cycle;
       if (steering) Object.assign(direct, { led: false, strike: 0, hue: 0, near: 1, speed: 1, force: 1, glow: 1 });
       steering = false;
       look = "";
       return;
     }
     steering = true;
-    const stopped = clock.status === "Stopped",
-      cycle = stopped ? 0 : cycleNow(),
-      song = stopped ? 0 : position(cycle, move),
-      { index } = placeIn(graph.sections, song);
     for (const a of modules.screen.params) (direct as any)[a.key] = current(n, a, cycle, song);
-    const from = inputs(graph, n.id, "flash");
-    direct.led = from.length > 0;
-    if (!stopped && cycle > struck && cycle - struck < 0.5)
-      for (const c of from)
-        if (awake[index]?.has(c.from))
-          for (const e of live.around(c.from, cycle))
-            if (e.s > struck && e.s <= cycle) direct.strike = Math.max(direct.strike, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1)));
+    direct.led = inputs(graph, n.id, "flash").length > 0;
+    if (!stopped) direct.strike = Math.max(direct.strike, blow(n.id, "flash", cycle, index));
+    const next = (graph.sections.length > 1 && n.looks?.[index]) || (painted(graph) ? OWN : n.values.scene);
     struck = cycle;
-    const next = (graph.sections.length > 1 && n.looks?.[index]) || n.values.scene;
     if (next !== look) {
-      look = next;
-      if (next) picture(next);
+      // The studio learns of a new cable a moment later than the patch does.
+      if (!next || picture(next) || next !== OWN) look = next;
     }
   }
   /** Pictures that are coming are made ready, so none is waited for. */
   function rehearse() {
     const n = steering && pictured(graph);
+    if (n && painted(graph)) prepared(OWN);
     if (n) for (const name of new Set(n.looks)) if (pictures.includes(name) && !prepared(name)) return;
   }
 
@@ -924,7 +1021,8 @@
     over = $state<HTMLCanvasElement>()!,
     map = $state<HTMLCanvasElement>();
   let stale = true,
-    painted = 0,
+    faced = 0,
+    drawnAt = 0,
     here = $state(-1);
   const curves = new Map<string, number[]>();
   function surface(el: HTMLCanvasElement, w: number, h: number, scale: number) {
@@ -939,8 +1037,8 @@
   function paint(now: number) {
     if (!stage || !p.patch) return;
     const playing = clock.status === "Playing";
-    if (!stale && now - painted < (playing ? 14 : 200)) return;
-    painted = now;
+    if (!stale && now - drawnAt < (playing ? 14 : 200)) return;
+    drawnAt = now;
     stale = false;
     const css = getComputedStyle(document.documentElement);
     accent = css.getPropertyValue("--accent").trim() || accent;
@@ -956,9 +1054,20 @@
       if (!events.has(id)) events.set(id, live.around(id, cycle));
       return events.get(id)!;
     };
-    const heads: Record<string, string> = { pump: "key", screen: "flash" };
-    const fed = (n: Node) => inputs(graph, n.id, heads[n.type] ?? "in").flatMap((c) => around(c.from));
+    const heads: Record<string, string> = { pump: "key", screen: "flash", vNotes: "notes" };
+    const fed = (n: Node) => inputs(graph, n.id, heads[n.type] ?? (painters[n.type] ? "hit" : "in")).flatMap((c) => around(c.from));
     const res = Math.min(3, devicePixelRatio * Math.max(0.5, Math.ceil(view.z * 4) / 4));
+
+    // Only the picture modules in sight are painted in small.
+    yours.faces = detached ? [] : graph.nodes.filter((n) => {
+      if (!painters[n.type] || n.fold || !canvases.has(n.id)) return false;
+      const s = size(graph, n), x = n.x * view.z + view.x, y = n.y * view.z + view.y;
+      return x < room.w && y < room.h && x + s.w * view.z > 0 && y + s.h * view.z > 0;
+    }).map((n) => n.id);
+    if (yours.faces.length && now - faced > 30) {
+      faced = now;
+      paintFaces(spectrumFrame(), playing, artAccent());
+    }
 
     for (const n of graph.nodes) {
       const el = canvases.get(n.id);
@@ -978,6 +1087,7 @@
       const kind = kindOf(graph, n.id);
       const value = (param: string) => current(n, m.params.find((b) => b.key === param)!, cycle, song);
       const pen: Pen = {
+        id: n.id,
         arp: n.type === "arp" ? arpContext(graph, n,scales) : undefined,
         c: surface(el, w, h, res),
         w, h, v: n.values, key: ["steps","chords"].includes(n.type)?arpContext(graph,n).key:graph.key, cps,
@@ -1031,6 +1141,16 @@
       c.lineWidth = selected ? width + 1 : width + level * 1.4;
       c.stroke();
       if (!on) continue;
+      if (kind === "image") {
+        // A picture is there all the time, so its cable flows steadily.
+        for (let i = 0; i < 4; i++) {
+          const a = along(q, (now / 2600 + i / 4) % 1);
+          c.globalAlpha = 0.9;
+          c.fillStyle = color;
+          c.fillRect(a.x - 2 * Math.max(0.7, view.z), a.y - 2 * Math.max(0.7, view.z), 4 * Math.max(0.7, view.z), 4 * Math.max(0.7, view.z));
+        }
+        continue;
+      }
       if (kind === "mod") {
         const a = along(q, level);
         c.globalAlpha = 1;
@@ -1149,6 +1269,10 @@
     go(e);
     drag(e, (_x, _y, m) => go(m));
   }
+  function chance() {
+    const made = surprise();
+    open(patched(made.name, made.bpm, made.patch));
+  }
   function start(make: () => Patch, name: string, bpm: number) {
     open(patched(name, bpm, make()));
   }
@@ -1199,6 +1323,7 @@
           .filter((b) => b?.name && b.nodes?.every((n: Node) => Object.hasOwn(modules, n.type) && n.values))
           .map((b) => ({ ...b, groups: instruments({ ...blank(), nodes: b.nodes }, b.groups) }));
     } catch {}
+    restorePhotos().then(() => (stale = true), () => {});
     let frame = 0,
       last = 0,
       ready = 0;
@@ -1210,10 +1335,12 @@
         rehearse();
       }
       if (!visible) {
+        yours.faces = [];
         if (waiting && !detached) flush();
         return;
       }
       if (!covered) paint(now);
+      else yours.faces = [];
       if (now - last > 80) {
         last = now;
         followDials();
@@ -1284,6 +1411,7 @@
         {p.code.trim() ? `“${p.name}” is written in code and stays as it is. A patch opens as a project of its own.` : "Start from one of these, or from almost nothing."}
       </p>
       <button class="begin" onclick={() => start(starter, "New patch", 112)}><Plus />Start with one synth</button>
+      <button class="chance" onclick={chance}><Shuffle />Surprise me</button>
     </div>
     <div class="gallery">
       {#each examples as e}
@@ -1314,6 +1442,7 @@
       <span class="gap"></span>
       <button title={chosen.length ? "Mutate the selection" : "Mutate everything that is not locked"} onclick={() => mutate(chosen.length ? picked : undefined)}><Dices />Mutate</button>
       <input type="range" class="amount" aria-label="How much mutation changes" min="0.1" max="1" step="0.05" bind:value={amount} style:--v={((amount - 0.1) / 0.9) * 100 + "%"} />
+      <button title="Surprise me with a new patch" onclick={roll}><Shuffle /></button>
       <div class="slots" role="group" aria-label="Versions to compare">
         {#each ["A", "B", "C", "D"] as name}
           <button aria-pressed={slot === name} class={{ chosen: slot === name, full: !!slots[name] }} title={slots[name] ? "Hear version " + name : slot === name ? "Version " + name : "Keep going as version " + name} onclick={() => version(name)}>{name}</button>
@@ -1376,9 +1505,9 @@
             {const kind = $derived(kindOf(graph, n.id))}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
-              class={["module", n.type, { picked: picked.includes(n.id), off: n.off, silent: !awake.some((a) => a.has(n.id)) && n.id !== MIXER }]}
+              class={["module", n.type, { picked: picked.includes(n.id), off: n.off, silent: !awake.some((a) => a.has(n.id)) && n.id !== MIXER && kind !== "image" }]}
               data-module={n.type}
-              data-own={n.type === "own" ? n.id : undefined}
+              data-own={n.type === "own" || n.type === "vPhoto" ? n.id : undefined}
               style:left={n.x + "px"}
               style:top={n.y + "px"}
               style:width={s.w + "px"}
@@ -1417,10 +1546,22 @@
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))}>
                   <canvas {@attach face(n.id)}></canvas>
-                  {#if n.type === "screen" || n.type === "own"}
+                  {#if n.type === "screen" || n.type === "own" || n.type === "vLetters" || n.type === "vPhoto"}
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
-                      {#if n.type === "screen"}
+                      {#if n.type === "vLetters"}
+                        <input aria-label="Words" maxlength="80" placeholder="write something" value={n.values.text} onfocus={begin} onblur={end} onkeydown={(e) => (e.stopPropagation(), e.key === "Enter" && e.currentTarget.blur())} oninput={(e) => values(n.id, { text: e.currentTarget.value })} />
+                      {:else if n.type === "vPhoto"}
+                        <select aria-label="Which image" value={n.values.image} onchange={(e) => (begin(), values(n.id, { image: e.currentTarget.value }), end())}>
+                          <option value="" disabled>{photos.names.length ? "choose an image" : "no images yet"}</option>
+                          {#if n.values.image && !photos.names.includes(n.values.image)}<option value={n.values.image}>{n.values.image} (missing)</option>{/if}
+                          {#each photos.names as name}<option>{name}</option>{/each}
+                        </select>
+                        <button title="Choose an image" onclick={() => browse(n.id)}><FolderOpen />File</button>
+                        {#if photos.names.includes(n.values.image)}<button title="Remove this image from the browser" onclick={() => discardPhoto(n.values.image)}><Trash2 /></button>{/if}
+                      {:else if n.type === "screen" && painted(graph)}
+                        <span class="own-picture">Your own picture</span>
+                      {:else if n.type === "screen"}
                         <select aria-label="Which picture" value={n.values.scene} onchange={(e) => (begin(), values(n.id, { scene: e.currentTarget.value }), end())}>
                           <option value="">whichever is chosen</option>
                           {#each pictures as name}<option>{name}</option>{/each}
@@ -1672,6 +1813,8 @@
             {hues}
             {blocks}
             {choose}
+            {ready}
+            see={(s) => ready(s, withSight)}
             insert={(b) => {
               const at = ask!.at,
                 first = (b as Block).groups?.[0] ?? b.nodes[0];
@@ -1709,7 +1852,7 @@
             {#if graph.nodes.some((n) => n.type === "own" && n.values.sound)}
               This is all that plays. <b>Your own sounds are only in this browser, so load them with samples() anywhere else.</b>
             {:else}This is all that plays, and it needs nothing from Phase.{/if}
-            {#if pictured(graph)}<b>The picture is not in the code.</b>{/if}
+            {#if pictured(graph) || graph.nodes.some((n) => painters[n.type])}<b>The picture is not in the code.</b>{/if}
             {#if Object.values(p.controls.fx).some((f) => Object.keys(f).length)}<b>The FX you set on LIVE are not in the code.</b>{/if}
           </p>
         </aside>
@@ -1945,6 +2088,17 @@
     background-color: transparent;
     font: 12px var(--ui);
     padding: 0 24px 0 10px;
+  }
+  .choice input,
+  .own-picture {
+    flex: 1;
+    min-width: 0;
+    align-self: center;
+    background: none;
+    color: var(--ink);
+    outline: none;
+    font: 12px var(--ui);
+    padding: 0 10px;
   }
   .choice button {
     font: 12px var(--ui);
@@ -2325,6 +2479,12 @@
   .begin:hover:hover {
     color: var(--on);
     background: var(--accent);
+  }
+  .chance {
+    margin-top: 10px;
+    padding: 12px 16px;
+    border: 1px solid var(--ink);
+    font: 600 13px var(--ui);
   }
   .gallery {
     flex: 1;

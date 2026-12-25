@@ -117,7 +117,7 @@ const sound = (p: Patch) =>
     if (!n) return false;
     const takes = accepts(n.type, c.port);
     // Not known yet, but it will be notes, a rhythm or a sound. Never movement.
-    return kind === "any" ? takes.some((k) => k !== "mod") : takes.includes(kind);
+    return kind === "any" ? takes.some((k) => k !== "mod" && k !== "image") : takes.includes(kind);
   });
 /** The patch with the cable in place, or nothing when the two do not fit. */
 export function connected(p: Patch, cable: Cable): Patch | undefined {
@@ -148,11 +148,13 @@ export function heard(p: Patch, section?: number): Set<string> {
   const solo = Object.entries(p.channels).some(
     ([id, c]) => c.solo && inputs(p, MIXER).some((a) => a.from === id),
   );
-  const visit = (id: string) => {
+  // What only a picture asks for must not make a muted voice count as heard.
+  const visit = (id: string, watched = false) => {
     if (found.has(id)) return;
     found.add(id);
     const n = find(p, id);
-    for (const c of inputs(p, id)) if (!n?.off || c.port === "in") visit(c.from);
+    for (const c of inputs(p, id))
+      if ((!n?.off || c.port === "in") && (!watched || forEye(p, c.from))) visit(c.from, watched);
   };
   for (const c of inputs(p, MIXER)) {
     const m = channel(p, c.from);
@@ -164,11 +166,17 @@ export function heard(p: Patch, section?: number): Set<string> {
   if (screen && !screen.off) {
     found.add(screen.id);
     for (const c of inputs(p, screen.id))
-      if (modules[find(p, c.from)!.type].out === "mod" || !reaches(p, c.from, MIXER)) visit(c.from);
+      if (forEye(p, c.from)) visit(c.from, true);
   }
   return found;
 }
 
+const forEye = (p: Patch, id: string) => ["mod", "image"].includes(modules[find(p, id)!.type].out) || !reaches(p, id, MIXER);
+/** Whether the picture on the screen is patched together here. */
+export const painted = (p: Patch) => {
+  const n = pictured(p);
+  return n && !n.off ? inputs(p, n.id, "image")[0]?.from : undefined;
+};
 /** The module that steers the picture. The first one has it. */
 export const pictured = (p: Patch) => p.nodes.find((n) => n.type === "screen" && !n.off) ?? p.nodes.find((n) => n.type === "screen");
 
@@ -642,6 +650,10 @@ function restored(type: string, raw: any): Values {
     if (a?.options && !a.options.includes(v)) continue;
     if (typeof v === "number" && !Number.isFinite(v)) continue;
     if (Array.isArray(v) && !fits(base[key], v)) continue;
+    if (typeof v === "string" && v.length > 80 && key === "text") {
+      base[key] = v.slice(0, 80);
+      continue;
+    }
     base[key] = a && !a.options && typeof v === "number" ? Math.max(a.min!, Math.min(a.max!, v)) : copy(v);
   }
   return base;

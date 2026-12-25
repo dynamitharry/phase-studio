@@ -115,7 +115,7 @@
     flex: 1 1 0;
     min-width: 0;
     height: 100%;
-    padding: 7px 2px 0;
+    padding: 6px 2px 0;
     text-align: center;
     cursor: ew-resize;
     touch-action: none;
@@ -133,7 +133,7 @@
   }
   small {
     display: block;
-    font: 10px/1 var(--ui);
+    font: 10px/14px var(--ui);
     color: var(--sub);
     white-space: nowrap;
     overflow: hidden;
@@ -141,8 +141,8 @@
   }
   b {
     display: block;
-    margin-top: 5px;
-    font: 12px/1.2 var(--mono);
+    margin-top: 2px;
+    font: 12px/1.3 var(--mono);
     color: var(--ink);
     white-space: nowrap;
     overflow: hidden;

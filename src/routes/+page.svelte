@@ -2,10 +2,10 @@
   import {shiftControls} from "../lib/slider";
   import {palettes,pickPalette} from "$lib/artPalette";
   import {visualGroups, modes as visualModes} from "$lib/visuals";
-  import {OWN, cinematic, prepared, restless} from "$lib/cinema";
+  import {OWN, calm as calmed, cinematic, prepared, restless} from "$lib/cinema";
   import {painted} from "$lib/patch/graph";
   import {dealer, intervals, loadDrift, saveDrift, suggested} from "$lib/drift";
-  import {Fullscreen, Shrink, Shuffle, Video} from "lucide-svelte";
+  import {Fullscreen, Shrink, Shuffle, Video, HeartPulse} from "lucide-svelte";
   import Logo from "../lib/Logo.svelte";
   import Themes from "../lib/Themes.svelte";
   import { base } from "$app/paths";
@@ -441,6 +441,16 @@
   }
   let flow:ReturnType<typeof fluid>|undefined;
   let unavailable=$state(false);
+  // Off, the visuals follow the beat in light and movement but keep their size.
+  let pulsing=$state(true);
+  function setPulse(on:boolean){
+    pulsing=on;
+    calmed.still=!on;
+  }
+  function togglePulse(){
+    setPulse(!pulsing);
+    try{localStorage.setItem("phase-pulse",String(pulsing))}catch{}
+  }
   let beatBoost=$state(true);
   function toggleBeat(){
     beatBoost=!beatBoost;
@@ -849,7 +859,7 @@
   // The editor measures its letters, so it has to look again once they arrive.
   onMount(() => void document.fonts?.ready.then(() => ed?.requestMeasure()));
   onMount(() => {
-    try{palette=pickPalette(localStorage.getItem("phase-palette")||"Theme");beatBoost=localStorage.getItem("phase-fluid-beat")!=="false";const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
+    try{palette=pickPalette(localStorage.getItem("phase-palette")||"Theme");setPulse(localStorage.getItem("phase-pulse")!=="false");beatBoost=localStorage.getItem("phase-fluid-beat")!=="false";const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
     document.addEventListener("fullscreenchange",syncScreen);
     window.addEventListener("keydown", keys, true);
     document.addEventListener("visibilitychange", wake);
@@ -1466,6 +1476,9 @@
         <div class="grow"></div>
         {#if analyzer==="Fluid"&&!unavailable}
           <button title="Boost bass hits" aria-pressed={beatBoost} class={{chosen:beatBoost}} onclick={toggleBeat}>Beat</button>
+        {/if}
+        {#if cinematic(analyzer)}
+          <button class={["pulse",{chosen:pulsing}]} title={pulsing?"The picture grows with the beat · press to keep its size":"The picture keeps its size · press to let it grow with the beat"} aria-label="Pulse" aria-pressed={pulsing} onclick={togglePulse}><HeartPulse/><span class="drift-name">Pulse</span></button>
         {/if}
         <label class="art-palette" title={"Visual palette · "+palette.name}>
           <span style:background={palette.colors.length?"linear-gradient(115deg,"+palette.colors.join(",")+")":"var(--accent)"}></span>

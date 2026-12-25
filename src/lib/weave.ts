@@ -56,7 +56,7 @@ function source(type: string) {
   const m = modules[type],
     look = looks[type];
   return `${head}${common}
-uniform float hit,phase,beat,ratio,many,wired_in,wired_b,wired_by;
+uniform float hit,push,phase,beat,ratio,many,wired_in,wired_b,wired_by;
 uniform vec4 note[${NOTES}]; uniform sampler2D in_,b_,by_,c_,d_,past,sheet;
 ${m.params.map((a) => `uniform float v_${a.key};`).join("\n")}
 out vec4 light;
@@ -217,7 +217,7 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
   }
 
   /** Paint every module once. Answers with the picture to show. */
-  function weave(w: number, h: number, dt: number, ear: { kick: number; loud: number; mid: number }, listen: (w: number, h: number) => void) {
+  function weave(w: number, h: number, dt: number, ear: { kick: number; loud: number; mid: number; heave: number }, listen: (w: number, h: number) => void) {
     const known = new Map(yours.threads.map((t) => [t.id, t])),
       out = real(yours.out, known),
       previews = yours.faces.length > 0;
@@ -237,7 +237,9 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       const s = state(t.id),
         look = looks[t.type];
       const awake = Math.min(1, ear.loud * 5);
-      s.phase += dt * (t.values.speed ?? 0) * awake * (0.85 + 0.5 * ear.loud + 0.7 * s.hit);
+      // How much of a strike goes into the size. The light has all of it.
+      const push = ear.heave * (t.values.pulse ?? 1);
+      s.phase += dt * (t.values.speed ?? 0) * awake * (0.85 + 0.5 * ear.loud + 0.7 * s.hit * push);
       const strike = t.strike;
       if (strike === undefined) s.hit = ear.kick * 0.6;
       else {
@@ -271,6 +273,7 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       use(programFor(t.type)!);
       listen(a, b);
       num("hit", s.hit);
+      num("push", s.hit * push);
       num("phase", s.phase);
       num("beat", dt * 60);
       num("ratio", s.ratio);

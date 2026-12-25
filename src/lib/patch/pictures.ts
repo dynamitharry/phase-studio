@@ -12,6 +12,8 @@ const move = (key: string, label: string, min: number, max: number, step = 0.01,
 });
 const choose = (key: string, label: string, options: string[]): Param => ({ key, label, options });
 const colour = move("tone", "colour", 0, 1, 0.01, { show: percent });
+/** How much a strike goes into the size. The light follows it all the same. */
+const pulse = move("pulse", "pulse", 0, 2, 0.01, { show: percent });
 const pace = (key = "speed", label = "speed") => move(key, label, -2, 2, 0.05, { show: times });
 
 const strikes = { port: "hit", label: "strikes", kinds: ["rhythm", "sound", "notes"] as Kind[], many: true };
@@ -37,7 +39,10 @@ const near = (a: Param, v: number, by: number) => {
   const n = v + (Math.random() * 2 - 1) * by * 0.5 * (high - low);
   return +(Math.round(Math.max(low, Math.min(high, n)) / a.step!) * a.step!).toFixed(3);
 };
-const made = (m: Omit<Made, "w" | "h" | "out" | "mutate">): Made => ({
+const made = (given: Omit<Made, "w" | "h" | "out" | "mutate">): Made => {
+  // What grows when it is struck can also be told to stand still.
+  const m = /\bpush\b/.test(given.look.paint) ? { ...given, params: [...given.params, pulse], defaults: { ...given.defaults, pulse: 1 } } : given;
+  return {
   ...m,
   w: Math.max(m.title.length > 10 ? 312 : 256, m.params.length * 46),
   h: 150,
@@ -45,12 +50,15 @@ const made = (m: Omit<Made, "w" | "h" | "out" | "mutate">): Made => ({
   mutate: (v: Values, amount: number) => {
     const next = { ...v };
     for (const a of m.params)
-      if (a.options) {
+      // Whether it stands still is a choice, and chance leaves it alone.
+      if (a === pulse) continue;
+      else if (a.options) {
         if (Math.random() < amount * 0.35) next[a.key] = a.options[Math.floor(Math.random() * a.options.length)];
       } else if (Math.random() < 0.35 + amount * 0.5) next[a.key] = near(a, v[a.key], amount);
     return next;
   },
-});
+  };
+};
 
 const draw = "Pictures",
   change = "Picture effects";
@@ -84,9 +92,9 @@ float sd(vec2 p){ float r=length(p),a=atan(p.x,p.y),n=floor(v_sides+.5),k=TAU/n;
   if(v_form<3.5) return (r-(.7+.3*cos(a*n)))*.55;
   vec2 q=abs(p); q=q.y>q.x?q.yx:q; q-=vec2(1.,.3); return length(max(q,0.))+min(max(q.x,q.y),0.); }
 vec4 image(vec2 p){
-  p=rot(phase*1.2)*p; float s=max(v_size*(1.+.4*hit),.01),d=sd(p/s)*s,px=1.6/min(res.x,res.y);
-  float inside=d; if(v_line>.005) d=abs(d)-mix(.16,.004,sqrt(v_line))*(1.+1.5*hit);
-  float body=1.-smoothstep(-px,px+v_soft*.45,d),halo=exp(-max(d,0.)*mix(16.,4.,v_soft))*(.1+.5*v_soft)*(.35+1.3*hit);
+  p=rot(phase*1.2)*p; float s=max(v_size*(1.+.4*push),.01),d=sd(p/s)*s,px=1.6/min(res.x,res.y);
+  float inside=d; if(v_line>.005) d=abs(d)-mix(.16,.004,sqrt(v_line))*(1.+1.5*push);
+  float body=1.-smoothstep(-px,px+v_soft*.45,d),halo=exp(-max(d,0.)*mix(16.,4.,v_soft))*(.1+.5*v_soft)*(.35+1.3*push);
   vec3 c=tone(v_tone+.16*inside/s);
   float on=v_rest*.85+(1.9-.4*v_rest)*hit*hit; return vec4(c*(body+halo)*on,clamp((body+halo)*min(1.,on*2.),0.,1.)); }`,
     },
@@ -142,7 +150,7 @@ vec4 image(vec2 p){
     look: {
       drag: ["count", "width"],
       paint: `
-float ink(float u){ float t=abs(fract(u)-.5)*2.,w=clamp(v_width+.35*hit,.0,1.),a=fwidth(t)+1e-4; return 1.-smoothstep(w-a,w+a,t); }
+float ink(float u){ float t=abs(fract(u)-.5)*2.,w=clamp(v_width+.35*push,.0,1.),a=fwidth(t)+1e-4; return 1.-smoothstep(w-a,w+a,t); }
 vec4 image(vec2 p){
   p=rot(v_angle*TAU)*p; float n=v_count*.5,u,v;
   if(v_form<.5){ u=p.x*n+phase; v=ink(u); }
@@ -177,7 +185,7 @@ vec4 image(vec2 p){
   if(v_form<.5){ float u=(p.x/e.x*.94+1.)*.5; if(u<0.||u>1.)return vec4(0); float i=floor(u*n),x=abs(fract(u*n)-.5)*2.;
     float h=.012+band((i+.5)/n)*v_height*.85,a=fwidth(u*n)*2.,v=(1.-smoothstep(v_width-a,v_width+a,x))*(1.-smoothstep(h-px,h+px,abs(p.y)));
     return vec4(tone(v_tone+.35*i/n)*v*(.35+1.1*abs(p.y)/max(h,.02)+hit),v); }
-  if(v_form<1.5){ float r=length(p),a=abs(atan(p.x,p.y))/PI,i=floor(a*n),x=abs(fract(a*n)-.5)*2.,b=band((i+.5)/n),r0=.34+.05*hit;
+  if(v_form<1.5){ float r=length(p),a=abs(atan(p.x,p.y))/PI,i=floor(a*n),x=abs(fract(a*n)-.5)*2.,b=band((i+.5)/n),r0=.34+.05*push;
     float h=.015+b*v_height*.55,w=fwidth(a*n)*2.,v=(1.-smoothstep(v_width-w,v_width+w,x))*smoothstep(r0-px,r0+px,r)*(1.-smoothstep(r0+h-px,r0+h+px,r));
     float g=exp(-abs(r-r0)*26.)*(.12+.4*hit); return vec4(tone(v_tone+.35*a)*(v*(.5+1.4*(r-r0)/max(h,.02))+g),clamp(v+g,0.,1.)); }
   if(v_form<2.5){ float u=(p.x/e.x+1.)*.5,win=pow(max(0.,sin(PI*clamp(u,0.,1.))),1.6);
@@ -242,7 +250,7 @@ vec4 image(vec2 p){
       drag: ["tone", "size"],
       paint: `
 vec4 image(vec2 p){
-  float rows=floor(v_rows+.5),h=v_size*.62*(1.+.16*hit); p.x+=v_wave*.22*sin(p.y*3.4+time*1.3); p.y+=v_wave*.12*sin(p.x*2.6-time*1.1);
+  float rows=floor(v_rows+.5),h=v_size*.62*(1.+.16*push); p.x+=v_wave*.22*sin(p.y*3.4+time*1.3); p.y+=v_wave*.12*sin(p.x*2.6-time*1.1);
   float y=p.y/h+rows*.5,i=floor(y); if(i<0.||i>=rows) return vec4(0);
   float x=p.x/(h*ratio)+.5; bool runs=rows>1.5||abs(v_speed)>.01;
   if(runs) x+=phase*.35*(mod(i,2.)<.5?1.:-1.)+i*.37; else if(x<0.||x>1.) return vec4(0);
@@ -272,7 +280,7 @@ vec4 image(vec2 p){
       paint: `
 vec4 image(vec2 p){
   vec2 e=ext(); float wide=e.x/e.y,k=(v_fit<.5)==(ratio>wide)?e.y:e.x/ratio;
-  vec2 q=p/(k*vec2(ratio,1.))/(v_size*(1.+.08*hit)); vec2 u=q*.5+.5; vec2 d=smoothstep(vec2(.5),vec2(.5)-fwidth(u)*1.5,abs(u-.5));
+  vec2 q=p/(k*vec2(ratio,1.))/(v_size*(1.+.08*push)); vec2 u=q*.5+.5; vec2 d=smoothstep(vec2(.5),vec2(.5)-fwidth(u)*1.5,abs(u-.5));
   vec4 t=texture(sheet,u); float a=t.a*d.x*d.y; vec3 c=pow(t.rgb,vec3(2.2)); float l=dot(c,vec3(.25,.6,.15));
   c=mix(c,tone(v_tone+.35*sqrt(l))*l*1.8,v_tint); return vec4(c*a*v_light*(1.+.9*hit),a); }`,
     },
@@ -299,7 +307,7 @@ vec4 image(vec2 p){
 vec4 image(vec2 p){
   if(ratio<.01) return vec4(0); if(v_way<.5) p.x=-p.x;
   vec2 e=ext(); float wide=e.x/e.y,k=(v_fit<.5)==(ratio>wide)?e.y:e.x/ratio;
-  vec2 u=p/(k*vec2(ratio,1.))/(v_size*(1.+.08*hit))*.5+.5; vec2 d=smoothstep(vec2(.5),vec2(.5)-fwidth(u)*1.5,abs(u-.5));
+  vec2 u=p/(k*vec2(ratio,1.))/(v_size*(1.+.08*push))*.5+.5; vec2 d=smoothstep(vec2(.5),vec2(.5)-fwidth(u)*1.5,abs(u-.5));
   vec3 c=pow(texture(sheet,u).rgb,vec3(2.2)); float a=d.x*d.y,l=dot(c,vec3(.25,.6,.15));
   c=mix(c,tone(v_tone+.35*sqrt(l))*l*1.8,v_tint); return vec4(c*a*v_light*(1.+.9*hit),a); }`,
     },
@@ -321,7 +329,7 @@ vec4 image(vec2 p){
       drag: ["hue", "size"],
       paint: `
 vec4 image(vec2 p){
-  if(ratio<.01) return vec4(0); vec3 c=texture(sheet,fold(flat_(p/(v_size*(1.+.06*hit))))).rgb*1.2;
+  if(ratio<.01) return vec4(0); vec3 c=texture(sheet,fold(flat_(p/(v_size*(1.+.06*push))))).rgb*1.2;
   float s=sin(v_hue*TAU),k=cos(v_hue*TAU); vec3 n=vec3(.57735); c=max(c*k+cross(n,c)*s+n*dot(n,c)*(1.-k),0.);
   // What is dark lets a picture below it through.
   return vec4(c*v_light*(1.+.6*hit),smoothstep(0.,.06,dot(c,vec3(.25,.6,.15)))); }`,
@@ -370,7 +378,7 @@ vec3 room_(vec3 r){ // a dark studio with two long lamps and a coloured floor
   float up=smoothstep(.35,.95,r.y),strip=smoothstep(.9,.99,cos((r.x+.35)*4.2))*smoothstep(-.2,.5,r.y),low=smoothstep(.1,-.9,r.y);
   return vec3(1.,.97,.93)*(up*.55+strip*1.6)+tone(v_tone+.4)*low*.55+tone(v_tone+.7)*pow(max(0.,-r.x),3.)*.9; }
 vec4 image(vec2 p){
-  float t=phase*.7; S=v_size*1.3*(1.+.16*hit);
+  float t=phase*.7; S=v_size*1.3*(1.+.16*push);
   mat3 X=mat3(1,0,0,0,cos(t*.6+.5),-sin(t*.6+.5),0,sin(t*.6+.5),cos(t*.6+.5)),Y=mat3(cos(t),0,sin(t),0,1,0,-sin(t),0,cos(t)); pose=X*Y;
   vec3 o=vec3(0,0,4.2),d=normalize(vec3(p,-2.6)); float px=1.4/min(res.x,res.y)/2.6,b=dot(o,d),rad=1.75*S,h=b*b-dot(o,o)+rad*rad;
   if(h<0.) return vec4(0); float z=max(0.,-b-sqrt(h)),end=-b+sqrt(h),close=9.,best=z,cover=0.;
@@ -404,7 +412,7 @@ vec4 image(vec2 p){
       fine: true,
       paint: `
 vec4 image(vec2 p){ float k=TAU/floor(v_slices+.5),r=length(p),a=atan(p.y,p.x)+phase*.25; a=abs(mod(a,k)-k*.5);
-  vec2 q=r*vec2(cos(a),sin(a))/(v_zoom*(1.+.18*hit)); q=rot(phase*.4)*(q-vec2(.35,0.))+vec2(v_look,.2*v_look); return from(q); }`,
+  vec2 q=r*vec2(cos(a),sin(a))/(v_zoom*(1.+.18*push)); q=rot(phase*.4)*(q-vec2(.35,0.))+vec2(v_look,.2*v_look); return from(q); }`,
     },
   }),
   made({
@@ -426,7 +434,7 @@ vec4 image(vec2 p){ float k=TAU/floor(v_slices+.5),r=length(p),a=atan(p.y,p.x)+p
       fine: true,
       paint: `
 float lum(vec2 p){ vec3 c=by(p).rgb; float l=dot(c,vec3(.25,.6,.15)); return l/(1.+l); }
-vec4 image(vec2 p){ float m=v_amount*(1.+.8*hit),r=length(p); vec2 q=p;
+vec4 image(vec2 p){ float m=v_amount*(1.+.8*push),r=length(p); vec2 q=p;
   if(wired_by>.5){ vec2 e=vec2(.025,0); q+=m*1.6*vec2(lum(p+e)-lum(p-e),lum(p+e.yx)-lum(p-e.yx)); }
   else if(v_form<.5){ vec3 k=vec3(p*v_scale,phase*.5); vec2 w=vec2(noise(k),noise(k+9.3))-.5; k.xy+=w*2.; q+=m*1.5*(vec2(noise(k+3.1),noise(k+17.))-.5)+m*.4*w; }
   else if(v_form<1.5) q=rot(m*7.*exp(-r*r*v_scale*.9)*(1.+.25*sin(phase)))*p;
@@ -455,7 +463,7 @@ vec4 image(vec2 p){ float m=v_amount*(1.+.8*hit),r=length(p); vec2 q=p;
       fine: true,
       paint: `
 vec4 image(vec2 p){ float n=floor(v_count+.5); vec2 e=ext(),u=p/e*n*.5+.5*mod(n,2.); float row=floor(u.y); u.x+=v_shift*mod(row,2.)+phase*.3*(mod(row,2.)<.5?1.:-1.);
-  vec2 i=floor(u),q=(u-i)*2.-1.; float g=v_gap*(1.-.5*hit); vec2 a=smoothstep(vec2(1.-g+.01),vec2(1.-g-.01),abs(q)); if(g<.005) a=vec2(1);
+  vec2 i=floor(u),q=(u-i)*2.-1.; float g=v_gap*(1.-.5*push); vec2 a=smoothstep(vec2(1.-g+.01),vec2(1.-g-.01),abs(q)); if(g<.005) a=vec2(1);
   q/=1.-g; if(v_turned>.5&&v_turned<1.5) q*=1.-2.*mod(abs(i),2.); else if(v_turned>1.5&&mod(i.x+i.y,2.)>.5) q=-q; return from(q*e)*a.x*a.y; }`,
     },
   }),
@@ -479,7 +487,7 @@ vec4 image(vec2 p){ float n=floor(v_count+.5); vec2 e=ext(),u=p/e*n*.5+.5*mod(n,
       drag: ["x", "y"],
       fine: true,
       paint: `
-vec4 image(vec2 p){ vec2 q=rot(v_turn*TAU+phase)*(p-vec2(v_x,v_y))/(v_zoom*(1.+.2*hit)); return v_edge<.5?only(q):from(q); }`,
+vec4 image(vec2 p){ vec2 q=rot(v_turn*TAU+phase)*(p-vec2(v_x,v_y))/(v_zoom*(1.+.2*push)); return v_edge<.5?only(q):from(q); }`,
     },
   }),
   made({
@@ -498,7 +506,7 @@ vec4 image(vec2 p){ vec2 q=rot(v_turn*TAU+phase)*(p-vec2(v_x,v_y))/(v_zoom*(1.+.
     look: {
       drag: ["count", "amount"],
       paint: `
-vec4 image(vec2 p){ float n=v_count*.5/(1.+.35*hit); vec2 g=p*n,i=floor(g)+.5,f=g-i; vec4 c=from(i/n),old=from(p); float l=dot(c.rgb,vec3(.25,.6,.15)),v=l/(l+.35),px=fwidth(g.x),k=1.; vec3 full=c.rgb/max(v,.12);
+vec4 image(vec2 p){ float n=v_count*.5/(1.+.35*push); vec2 g=p*n,i=floor(g)+.5,f=g-i; vec4 c=from(i/n),old=from(p); float l=dot(c.rgb,vec3(.25,.6,.15)),v=l/(l+.35),px=fwidth(g.x),k=1.; vec3 full=c.rgb/max(v,.12);
   if(v_form<.5){ k=1.; full=c.rgb; }
   else if(v_form<1.5) k=1.-smoothstep(-px,px,length(f)-.56*sqrt(v));
   else if(v_form<2.5){ c=from(vec2(p.x,i.y/n)); l=dot(c.rgb,vec3(.25,.6,.15)); v=l/(l+.35); full=c.rgb/max(v,.12); k=1.-smoothstep(-px,px,abs(f.y)-.48*v); }
@@ -622,7 +630,7 @@ vec4 image(vec2 p){ vec4 a=from(p); if(wired_by<.5) return a; vec4 b=by(p); floa
       loops: true,
       paint: `
 vec4 image(vec2 p){
-  vec4 now=from(p); vec2 q=rot(v_turn*.05*beat)*p*(1.-v_zoom*(.03+.05*hit)*beat); q.y-=v_rise*.014*beat;
+  vec4 now=from(p); vec2 q=rot(v_turn*.05*beat)*p*(1.-v_zoom*(.03+.05*push)*beat); q.y-=v_rise*.014*beat;
   if(v_smear>.005){ vec3 k=vec3(p*2.6,time*.3); q+=(vec2(noise(k),noise(k+8.))-.5)*v_smear*.022*beat; }
   vec4 o=before(q); float s=v_smear*.7; if(s>.0){ vec2 e=vec2(2./min(res.x,res.y),0); o=mix(o,(before(q+e)+before(q-e)+before(q+e.yx)+before(q-e.yx))*.25,s*.6); }
   float a=v_hue*.09*beat,c=cos(a),n=sin(a); vec3 g=vec3(.57735),x=max(o.rgb*c+cross(g,o.rgb)*n+g*dot(g,o.rgb)*(1.-c),0.);

@@ -253,14 +253,14 @@ vec2 word(int i,vec2 q){ vec4 s=size[i]; return texture(plate,(vec2(${WORD.w / 2
 vec3 into(int i,vec3 p){ p-=slab[i].xyz; p.xz=rot(slab[i].w)*p.xz; return p; }
 float key(int i,float n){ return keys[int(size[i].z)*${KEYS}+int(n+.5)]; }
 float block(int i,vec3 q){
-  vec2 w=word(i,q.xy); float sd=w.x*size[i].w-.012-.05*bass,push=key(i,w.y); vec2 e=vec2(sd,max(q.z-.55-1.1*push,-q.z-.55))+.025; return min(max(e.x,e.y),0.)+length(max(e,0.))-.025; }
+  vec2 w=word(i,q.xy); float sd=w.x*size[i].w-.012-.05*heave*bass,push=key(i,w.y); vec2 e=vec2(sd,max(q.z-.55-1.1*push,-q.z-.55))+.025; return min(max(e.x,e.y),0.)+length(max(e,0.))-.025; }
 // How much of the sun reaches a point between the letters.
 float sun(vec3 p){
   float l=1.; for(int i=0;i<${SLABS};i++){ vec4 s=size[i]; if(s.x<=0.) continue; vec3 o=into(i,p),d=SUN; d.xz=rot(slab[i].w)*d.xz; float t=-o.z/d.z; if(t<=0.) continue; vec2 q=o.xy+d.xy*t; if(abs(q.x)>s.x+.4||abs(q.y)>s.y+.4) continue; float soft=.03+t*.012; l*=smoothstep(-soft,soft,word(i,q).x*s.w); }
   return l; }
 vec3 heaven(vec3 d){
   float up=max(d.y,0.); vec3 c=C*.005*exp(-up*3.)+A*.005*exp(-up*6.)*exp(-d.x*d.x*3.); if(d.z>-.05) return c;
-  vec2 q=d.xy/-d.z-DISC; float r=length(q),e=RIM*(1.+.02*kick)-r; c+=A*(.011*exp(-max(-e,0.)*5.)+.05*exp(-max(-e,0.)*34.))*(.6+.6*loud);
+  vec2 q=d.xy/-d.z-DISC; float r=length(q),e=RIM*(1.+.02*heave*kick)-r; c+=A*(.011*exp(-max(-e,0.)*5.)+.05*exp(-max(-e,0.)*34.))*(.6+.6*loud);
   if(e>-.01){ vec2 u=q/vec2(.27,.27*.625); float sd=20.,cell=0.; if(abs(u.x)<1.&&abs(u.y)<1.) sd=mix(note(sky.x,u),note(sky.y,u),smoothstep(0.,1.,sky.z)); float w=.27/128.;
     vec3 disc=A*(.2+.3*smoothstep(-RIM,RIM,q.y))*(.8+.35*loud+.4*sky.w); float grain=.94+.12*noise(vec3(q*260.,1.)); disc*=grain; float cut=smoothstep(-.6,.6,sd-sky.w*2.5); disc=mix(vec3(.012,.004,.004),disc,cut); disc+=mix(A,vec3(1),.6)*exp(-pow((sd-sky.w*2.5)*.55,2.))*(.03+.7*sky.w);
     // Older sound leaves as rings.

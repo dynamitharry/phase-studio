@@ -1263,9 +1263,10 @@ const list: Module[] = [
       { key: "near", label: "closer", min: 1, max: 3, step: 0.01, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
       { key: "speed", label: "speed", min: 0, max: 3, step: 0.05, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
       { key: "force", label: "force", min: 0, max: 2, step: 0.05, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
+      { key: "pulse", label: "pulse", min: 0, max: 2, step: 0.01, mod: true, show: percent },
       { key: "glow", label: "light", min: 0.1, max: 2.5, step: 0.05, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
     ],
-    defaults: { scene: "Aurora", hue: 0, near: 1, speed: 1, force: 1, glow: 1 },
+    defaults: { scene: "Aurora", hue: 0, near: 1, speed: 1, force: 1, pulse: 1, glow: 1 },
     mutate: (v, amount) => ({ ...v, hue: near(v.hue, amount, 0, 1), near: near(v.near, amount * 0.2, 1, 2) }),
   },
   {

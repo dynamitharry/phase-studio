@@ -202,6 +202,58 @@ if (part("scene")) {
   }, "it changes between its pictures", 20000);
   await t.page.context().close();
 }
+if (part("pulse")) {
+  const t = await open("Rose Window");
+  await t.page.getByTitle("Play", { exact: true }).click();
+  await t.page.locator(".tools .add").click();
+  await t.page.locator(".palette .list button", { has: t.page.locator("strong", { hasText: /^Shape$/ }) }).click();
+  await t.module("vShape").waitFor();
+  await t.until(async () => (await t.face("vShape")).light > 1, "a shape is painted");
+  // A circle looks the same however it is turned, so only the beat can change it.
+  await t.module("vShape").locator(".title").click();
+  await t.page.keyboard.press("f");
+  const form = t.module("vShape").getByLabel("form", { exact: true });
+  await form.waitFor();
+  await t.until(async () => {
+    if (/circle/.test(await form.innerText())) return true;
+    await form.press("ArrowLeft");
+  }, "a circle");
+  /** How much its bright part changes in size while the beat goes on. */
+  const swing = () =>
+    t.module("vShape").locator(".face canvas").first().evaluate(async (c) => {
+      const s = document.createElement("canvas");
+      s.width = 192;
+      s.height = 108;
+      const x = s.getContext("2d", { willReadFrequently: true }),
+        seen = [];
+      for (const end = performance.now() + 5000; performance.now() < end; await new Promise((r) => setTimeout(r, 40))) {
+        x.clearRect(0, 0, 192, 108);
+        x.drawImage(c, 0, 0, 192, 108);
+        const d = x.getImageData(0, 0, 192, 108).data;
+        // Half as bright as the brightest, so a flash is not taken for growth.
+        let top = 0;
+        for (let i = 0; i < d.length; i++) if (i % 4 < 3) top = Math.max(top, d[i]);
+        let far = 0;
+        for (let i = 0; i < d.length; i += 4)
+          if (Math.max(d[i], d[i + 1], d[i + 2]) > top / 2) far = Math.max(far, Math.hypot(((i / 4) % 192) - 95.5, Math.floor(i / 768) - 53.5));
+        if (far) seen.push(far);
+      }
+      seen.sort((a, b) => a - b);
+      return seen[Math.floor(seen.length * 0.98)] - seen[Math.floor(seen.length * 0.02)];
+    });
+  const button = t.page.getByLabel("Pulse", { exact: true });
+  assert.equal(await button.getAttribute("aria-pressed"), "true");
+  const grows = await swing();
+  await button.click();
+  await t.page.waitForTimeout(600);
+  const still = await swing();
+  console.log("grows", grows.toFixed(1), "still", still.toFixed(1));
+  assert.ok(grows > 4 && still < grows * 0.4, "it keeps its size when asked to");
+  await t.page.reload();
+  await button.waitFor({ timeout: 30000 });
+  assert.equal(await button.getAttribute("aria-pressed"), "false", "the choice is remembered");
+  await t.page.context().close();
+}
 if (part("camera")) {
   const t = await open("Rose Window");
   await add(t, "Camera");

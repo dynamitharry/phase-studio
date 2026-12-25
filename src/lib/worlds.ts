@@ -143,7 +143,7 @@ vec3 traffic(vec3 o,vec3 d,inout float t,inout vec3 c,vec4 me,int steps){
 }
 vec3 shade(vec2 p){
   px=2./min(res.x,res.y)/1.65; blur=dither(0.); travel=T*26.+blur*.36; hx=2.6+1.5*sin(T*.13); float lean=1.5*.13*cos(T*.13)*.22; vec4 me=vec4(hx,0,1.,-lean);
-  float yaw=.62*sin(T*.071)+.2*sin(T*.163+1.),up=1.55+.85*sin(T*.053-.6),back=7.4+1.1*sin(T*.047+2.)-.35*kick;
+  float yaw=.62*sin(T*.071)+.2*sin(T*.163+1.),up=1.55+.85*sin(T*.053-.6),back=7.4+1.1*sin(T*.047+2.)-.35*heave*kick;
   vec3 at=vec3(hx*.93,1.12+.1*up,1.2),o=at+vec3(-sin(yaw)*back,up-.55,-cos(yaw)*back); o.x=clamp(o.x,-7.6,8.2); o.y+=.012*noise(vec3(T*9.,1.,1.));
   vec3 f=normalize(at-o),r_=normalize(cross(vec3(0,1,0),f)),u=cross(f,r_),d=normalize(f*1.65+r_*p.x+u*(p.y+.2));
   float t=1e4; vec3 c=vec3(0); float ground=d.y<0.?o.y/-d.y:1e5; vec3 g=o+d*ground; bool road=d.y<0.&&abs(g.x)<SIDE; if(road) t=ground;
@@ -238,7 +238,7 @@ vec3 lanes(vec3 o,vec3 d,float far){
 }
 vec3 shade(vec2 p){
   px=2./min(res.x,res.y)/1.5; blur=dither(0.); travel=T*17.+blur*.24; float high=43.+5.*sin(T*.06); vec3 me=vec3(1.9*sin(T*.17),high,0.); float roll=.3*sin(T*.17+.3),nose=-.03*cos(T*.06);
-  float yaw=.55*sin(T*.067+.5)+.22*sin(T*.141),back=8.6+1.5*sin(T*.05)-.4*kick,up=1.+1.2*sin(T*.043+1.);
+  float yaw=.55*sin(T*.067+.5)+.22*sin(T*.141),back=8.6+1.5*sin(T*.05)-.4*heave*kick,up=1.+1.2*sin(T*.043+1.);
   vec3 at=me+vec3(-.25*me.x,.55,3.),o=at+vec3(-sin(yaw)*back,up,-cos(yaw)*back); o.x=clamp(o.x,-9.5,9.5);
   vec3 f=normalize(at-o),r_=normalize(cross(vec3(0,1,0),f)),u=cross(f,r_); p=rot(-.1*sin(T*.17+.3))*p; vec3 d=normalize(f*1.5+r_*p.x+u*(p.y+.3));
   vec3 a=o-me,b=d; a.xy=rot(roll)*a.xy; b.xy=rot(roll)*b.xy; a.yz=rot(nose)*a.yz; b.yz=rot(nose)*b.yz; a.y+=.6; float s=strike(a,b,64),t; vec3 c;

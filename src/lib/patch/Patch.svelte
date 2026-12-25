@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import {
-    Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Download, Lock, LockOpen, Maximize, PackageOpen, Pencil, Plus, Power,
+    Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
@@ -12,13 +12,13 @@
   import { patched, type Project } from "$lib/projects";
   import type { Dial } from "$lib/performance";
   import {
-    FOOT, HEAD, MIXER, ROW, STRIP, accepts, blank, channel, clone, connected, copy, find, heard, inputs, kindOf,
+    FOOT, HEAD, MIXER, ROW, STRIP, accepts, blank, channel, clone, connected, copy, find, forShow, heard, inputs, kindOf,
     modes, painted, pictured, pinned, placeIn, reformed, roots, turnable, turned, turnsOf, same, size, socket, tidy, title, uid,
     box, closed, grouped, instruments, kept, knob, leaves, opened, outlet, outside, pieces, place, placed, shell, shifted, through,
     type Cable, type Group, type Knob, type Node, type Patch, type Piece, type Values,
   } from "./graph";
   import { compile, type Compiled } from "./compile";
-  import { drumRows, modules, type Kind, type Param } from "./modules";
+  import { drumRows, modules, type Kind, type Module, type Param } from "./modules";
   import { follower } from "./signals";
   import { hexes, linear, wear } from "$lib/artPalette";
   import Wire from "./Wire.svelte";
@@ -90,7 +90,31 @@
   let detail = $state("");
   let graph = $state.raw<Patch>(blank());
   let made: Compiled = compile(blank());
-  const seenPieces = $derived(pieces(graph));
+  /** While the pictures are put away: the movement that was only there for them. */
+  let away = $state.raw<Set<string>>();
+  /** The modules that are out of sight. What moves a sound as well always stays. */
+  const hidden = $derived.by(() => {
+    if (!away) return new Set<string>();
+    const kept = away;
+    return new Set([...forShow(graph)].filter((id) => modules[find(graph, id)!.type].out !== "mod" || kept.has(id)));
+  });
+  const shows = $derived(graph.nodes.filter((n) => n.type === "screen" || modules[n.type].out === "image").length);
+  const seenPieces = $derived(pieces(graph).filter((k) => !hidden.size || !k.ids.every((id) => hidden.has(id))));
+  /** Loose modules, and whole instruments, without the ones that are put away. */
+  const inSight = $derived(new Set(seenPieces.flatMap((k) => k.ids)));
+  function putAway(on: boolean) {
+    away = on ? forShow(graph) : undefined;
+    if (on) {
+      picked = picked.filter((id) => inSight.has(id));
+      if (wire && !(inSight.has(wire.from) && inSight.has(wire.to))) wire = undefined;
+      if (detail && !inSight.has(detail)) detail = "";
+    }
+    fit();
+  }
+  // A picture that has just been added, or pasted, is there to be seen.
+  $effect(() => {
+    if (away && picked.some((id) => hidden.has(id) && !inSight.has(id))) away = undefined;
+  });
   let awake = $state.raw<Set<string>[]>([]);
   let seen = "";
   const detached = $derived(!!p.patch && p.code !== p.patch.code);
@@ -146,6 +170,7 @@
       show(loaded, false);
       if (fresh) {
         detail="";
+        away = undefined;
         past = [];
         future = [];
         picked = [];
@@ -507,6 +532,7 @@
   function options(g: Patch, node: string, port: string, back: boolean, more: More = {}): Cable[] {
     // Inside a closed instrument only what it brings out can be reached.
     const plain = (id: string, k: string) => {
+      if (hidden.size && !inSight.has(id)) return false;
       const s = shell(g, id);
       if (!s) return true;
       const o = outside(g, s);
@@ -605,6 +631,7 @@
   const kitted = (c: Cable) => find(graph, c.from)?.type === "drums" && accepts(find(graph, c.to)!.type, c.port).includes("rhythm") && (find(graph, c.to)!.type === "screen" || !!painters[find(graph, c.to)!.type]);
   /** Cables inside a closed instrument are out of sight. */
   const plainCables = $derived(graph.cables.filter((c) => {
+    if (hidden.size && !(inSight.has(c.from) && inSight.has(c.to))) return false;
     const g = shell(graph, c.from);
     return !g || !g.members.includes(c.to);
   }));
@@ -622,13 +649,13 @@
   }
 
   // --- adding ------------------------------------------------------------
-  type Ask = { x: number; y: number; at: { x: number; y: number }; heading: string; offer: (t: string) => boolean; done: (n: Node, g: Patch) => Patch };
+  type Ask = { x: number; y: number; at: { x: number; y: number }; heading: string; lead?: (m: Module) => boolean; offer: (t: string) => boolean; done: (n: Node, g: Patch) => Patch };
   let ask = $state.raw<Ask>();
   const fresh = (type: string, at = { x: 0, y: 0 }): Node => ({ id: uid(), type, x: Math.round(at.x / 8) * 8, y: Math.round(at.y / 8) * 8, values: { ...copy(modules[type].defaults), ...(type === "quantizer" ? inKey() : {}) } });
   /** A new Quantizer keeps to the key of the patch, where it has that scale. */
   const inKey = () => ({ root: graph.key.root, ...(modules.quantizer.params[1].options!.includes(graph.key.mode) ? { mode: graph.key.mode } : graph.key.mode.includes("minor") || graph.key.mode === "phrygian" ? { mode: "minor" } : {}) });
   function panel(q: { x: number; y: number }) {
-    return { x: Math.max(12, Math.min(room.w - 350, q.x)), y: Math.max(12, Math.min(room.h - 400, q.y)) };
+    return { x: Math.max(12, Math.min(room.w - 350, q.x)), y: Math.max(12, Math.min(room.h - 532, q.y)) };
   }
   function add(q?: { x: number; y: number }) {
     // Without a place of its own a new module goes below everything else.
@@ -653,6 +680,8 @@
       ...panel(q),
       at: world(q),
       heading: back ? `Goes into ${title(n)}` : `Follows ${title(n)}`,
+      // A value wants movement first of all, and what lies behind a picture a background.
+      lead: !back ? undefined : port === "back" ? (m) => m.type === "vBack" : modules[n.type].params.some((a) => a.key === port) ? (m) => m.out === "mod" : undefined,
       offer: (type) => {
         const m = fresh(type);
         return !!join({ ...graph, nodes: [...graph.nodes, m] }, m, node, port, back);
@@ -796,7 +825,7 @@
       ...graph,
       nodes: graph.nodes.map((n) => {
         const change = modules[n.type].mutate;
-        return change && !n.lock && (!ids?.length || ids.includes(n.id)) ? { ...n, values: pinned(n, change(n.values, amount)) } : n;
+        return change && !n.lock && (ids?.length || !hidden.has(n.id)) && (!ids?.length || ids.includes(n.id)) ? { ...n, values: pinned(n, change(n.values, amount)) } : n;
       }),
     });
   }
@@ -958,10 +987,11 @@
     else if (mod && key === "d") (act(), paste(inside(picked)));
     else if (mod && key === "c" && chosen.length) (act(), (clip = copy(inside(picked))));
     else if (mod && key === "v") (act(), paste());
-    else if (mod && key === "a") (act(), (picked = graph.nodes.map((n) => n.id)));
+    else if (mod && key === "a") (act(), (picked = graph.nodes.map((n) => n.id).filter((id) => inSight.has(id))));
     else if (mod) return;
     else if (key === "delete" || key === "backspace") (act(), remove());
     else if (key === "a" || key === "/") (act(), add());
+    else if (key === "h" && (shows || away)) (act(), putAway(!away));
     else if (key === "f") (act(), fit(true, picked));
     else if (key === "b" && chosen.length) (act(), tweak(picked, (n) => ({ off: !n.off })));
     else if (key === "m") (act(), mutate(picked));
@@ -1062,6 +1092,7 @@
     return hard;
   }
   const threads = new Map<string, Thread>();
+  const BEHIND = "picture over background";
   /** Low is to the left and high to the right, within what is really played. */
   const reach = new Map<string, [number, number]>();
   function reachOf(id: string, pitch: number) {
@@ -1142,6 +1173,14 @@
       return t;
     });
     yours.out = painted(graph) ?? "";
+    // With a background as well, one more pass lays the picture over it.
+    const shown = p.patch && !detached && yours.out ? pictured(graph) : undefined,
+      front = shown && inputs(graph, shown.id, "image")[0]?.from,
+      behind = shown && inputs(graph, shown.id, "back")[0]?.from;
+    if (front && behind) {
+      yours.threads.push({ id: BEHIND, type: "vBlend", from: { in: behind, b: front }, values: { way: 0, amount: 1 } });
+      yours.out = BEHIND;
+    }
     rollClips(clock.status === "Playing", new Set(list.filter((n) => n.type === "vPhoto").map((n) => n.values.image)));
   }
   function steer() {
@@ -1635,6 +1674,11 @@
       </div>
       <span class="grow"></span>
       {#if queued}<small class="queued">{queued}</small>{/if}
+      {#if shows || away}
+        <button title={(away ? "Show" : "Hide") + " the picture modules (H)"} aria-label="Hide the picture modules" aria-pressed={!!away} class={{ chosen: !!away }} onclick={() => putAway(!away)}>
+          {#if away}<ImageOff /><span class="count">{shows} hidden</span>{:else}<Image />{/if}
+        </button>
+      {/if}
       <button title="Select by dragging" aria-pressed={marking} class={{ chosen: marking }} onclick={() => (marking = !marking)}><SquareDashedMousePointer /></button>
       <button title="Tidy up the layout" onclick={() => (edit(tidy(graph)), fit())}><WandSparkles /></button>
       <button title="See everything" onclick={() => fit()}><Maximize /></button>
@@ -1675,7 +1719,7 @@
       >
         <canvas class="cables ground" bind:this={cables}></canvas>
         <div class="world" style:transform={`translate(${view.x}px,${view.y}px) scale(${view.z})`}>
-          {#each (graph.groups ?? []).filter((g) => g.open) as g (g.id)}
+          {#each (graph.groups ?? []).filter((g) => g.open && g.members.some((id) => inSight.has(id))) as g (g.id)}
             {const area = $derived(bounds(g.members))}
             <div class="frame" style:left={area.x - 16 + "px"} style:top={area.y - 44 + "px"} style:width={area.w + 32 + "px"} style:height={area.h + 60 + "px"}>
               <button onpointerdown={(e) => e.stopPropagation()} onclick={() => (edit(closed(graph, g.id)), (picked = g.members))}><ChevronsDownUp />Close {g.name}</button>
@@ -1684,7 +1728,7 @@
           {#each seenPieces.filter((k) => k.group) as k (k.id)}
             {@render instrument(k, k.group!)}
           {/each}
-          {#each graph.nodes.filter((n) => !shell(graph, n.id)) as n (n.id)}
+          {#each graph.nodes.filter((n) => !shell(graph, n.id) && inSight.has(n.id)) as n (n.id)}
             {const m = $derived(modules[n.type])}
             {const s = $derived(size(graph, n))}
             {const kind = $derived(kindOf(graph, n.id))}
@@ -2029,6 +2073,7 @@
             x={ask.x}
             y={ask.y}
             offer={(type) => (type !== "screen" || !pictured(graph)) && (type !== "master" || !graph.nodes.some((n) => n.type === "master")) && ask!.offer(type)}
+            lead={ask.lead}
             heading={ask.heading}
             {hues}
             {blocks}
@@ -2770,8 +2815,19 @@
     .tools label select:last-child {
       width: 92px;
     }
+    .tools .count {
+      display: none;
+    }
   }
   @media (max-width: 1180px) {
+    /* What does not fit is reached by sliding, and nothing is squeezed. */
+    .tools {
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tools > :global(*) {
+      flex-shrink: 0;
+    }
     .amount,
     .gap {
       display: none;

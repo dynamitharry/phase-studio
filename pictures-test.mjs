@@ -392,7 +392,9 @@ if (part("strikes")) {
   await t.page.waitForTimeout(500);
   await drag(t, socket(t.module("filter"), "out"), socket(t.module("vBands"), "sound"));
   await t.until(async () => (await t.face("vBands")).light > 4, "the bass is seen");
-  const loud = (await t.face("vBands")).light;
+  // One reading can fall just as the new cable is taken in.
+  let loud = 0;
+  for (let i = 0; i < 10; i++, await t.page.waitForTimeout(120)) loud = Math.max(loud, (await t.face("vBands")).light);
   await t.module("mixer").getByRole("button", { name: /^Mute Bass/ }).click();
   await t.until(async () => (await t.face("vBands")).light < loud / 2, "and only the bass");
   await t.page.context().close();
@@ -426,7 +428,7 @@ if (part("colours")) {
   await t.page.getByTitle("Undo", { exact: true }).click();
   await t.until(async () => { const [r, g] = (await face()).all; return r > g * 2; }, "undo works");
   await edit("screen");
-  await t.page.getByLabel("Background").fill("#ffffff");
+  await t.page.getByLabel("Background", { exact: true }).fill("#ffffff");
   const shown = () => tint(t.page.locator(".monitor .trace canvas:not(.veil)").first());
   await t.until(async () => (await shown()).all.every((v) => v > 90), "the picture lies on white");
   // The studio has palettes too, for whatever has no colours of its own.
@@ -438,7 +440,7 @@ if (part("colours")) {
   await menu.getByLabel("Colour codes").press("Enter");
   await menu.getByLabel("Palette name").fill("Stage red");
   await menu.getByLabel("Palette name").press("Enter");
-  await menu.getByLabel("Background").fill("#0000ff");
+  await menu.getByLabel("Background", { exact: true }).fill("#0000ff");
   await menu.getByRole("button", { name: "Done" }).click();
   const palette = t.page.getByLabel("Visual palette");
   assert.equal(await palette.inputValue(), "Stage red");
@@ -453,6 +455,104 @@ if (part("colours")) {
   assert.equal(await palette.inputValue(), "Theme");
   await t.page.context().close();
   console.log("ok colours");
+}
+
+// A background behind the picture, and every form of the modules that came with it.
+if (part("backdrop")) {
+  const t = await open("Night Drive Home");
+  await t.page.getByTitle("Play", { exact: true }).click();
+  await t.until(async () => (await t.scene()) === "Yours", "the picture is shown");
+  for (const type of ["vBack", "vLand", "vDust", "vLayers", "vGlitch", "screen"]) await t.until(async () => (await t.face(type)).light > 1.5, type + " is painted");
+  const top = async (type) => (await t.face(type)).print.slice(32 * 3 * 2, 32 * 3 * 5).reduce((a, v) => a + v, 0) / 288;
+  const behind = await top("screen");
+  assert.ok(behind > 12, "the sky is seen above the hills: " + behind);
+  const sky = t.module("vBack").locator(".title");
+  await sky.click();
+  await t.page.keyboard.press("b");
+  await t.until(async () => (await top("screen")) < behind / 2, "and is gone when it is bypassed");
+  await t.page.keyboard.press("b");
+  // Alone, the background is the picture.
+  await t.module("vGlitch").locator(".title").click();
+  await t.page.keyboard.press("Delete");
+  await t.module("vLayers").locator(".title").click();
+  await t.page.keyboard.press("Delete");
+  await t.until(async () => (await t.module("screen").locator('[data-port="image"].full').count()) === 1, "the chain joins");
+  for (const type of ["vLand"]) {
+    await t.module(type).locator(".title").click();
+    await t.page.keyboard.press("Delete");
+  }
+  await t.until(async () => (await top("screen")) > 12 && (await t.scene()) === "Yours", "a background can be all there is");
+  await t.page.context().close();
+  console.log("ok backdrop");
+}
+if (part("effects")) {
+  const t = await open("Night Drive Home");
+  await t.page.getByTitle("Play", { exact: true }).click();
+  const ways = { vBack: 6, vDust: 5, vLand: 3 };
+  for (const [type, count] of Object.entries(ways)) {
+    await t.page.getByTitle("See everything").click();
+    await t.page.waitForTimeout(450);
+    await t.module(type).locator(".title").click();
+    await t.page.keyboard.press("f");
+    await t.page.waitForTimeout(450);
+    const form = t.module(type).getByLabel("form", { exact: true });
+    for (let i = 0; i < 6; i++) await form.press("ArrowLeft");
+    for (let i = 0; i < count; i++) {
+      await t.until(async () => (await t.face(type)).light > 0.8, type + " form " + i + " is painted");
+      await form.press("ArrowRight");
+    }
+  }
+  for (const [name, types] of [["Neon sign", ["vEdges", "vLight", "vGlitch"]]]) {
+    await t.page.locator(".tools .add").click();
+    await t.page.locator(".parts button", { hasText: name }).click();
+    for (const type of types) await t.until(async () => (await t.page.locator(`[data-module=${type}]`).last().count()) && (await t.face(type)).light > 1, type + " is painted");
+  }
+  await t.page.context().close();
+  console.log("ok effects");
+}
+// Only the music is left on the canvas, and the picture goes on.
+if (part("hide")) {
+  const t = await open("Night Drive Home"),
+    all = () => t.page.locator(".stage .module").count(),
+    eye = t.page.getByRole("button", { name: "Hide the picture modules" });
+  await t.page.getByTitle("Play", { exact: true }).click();
+  await t.until(async () => (await t.scene()) === "Yours", "the picture is shown");
+  const before = await all();
+  await eye.click();
+  assert.equal(await all(), before - 6);
+  assert.equal(await t.page.locator("[data-module=lfo]").count(), 1, "what moves a sound stays");
+  assert.equal(await t.scene(), "Yours", "the picture goes on");
+  // What cannot be seen cannot be changed by mistake.
+  await t.page.locator(".stage").focus();
+  await t.page.keyboard.press("ControlOrMeta+a");
+  await t.page.keyboard.press("Delete");
+  await t.until(async () => (await all()) === 1, "only the mixer is left");
+  await eye.click();
+  assert.equal(await all(), 7, "the pictures were left alone");
+  await t.page.getByTitle("Undo", { exact: true }).click();
+  assert.equal(await all(), before);
+  await t.page.locator(".stage").focus();
+  await t.page.keyboard.press("h");
+  assert.equal(await all(), before - 6, "H does the same");
+  await add(t, "Kaleidoscope");
+  assert.equal(await all(), before + 1, "a new picture brings them back");
+  // Movement comes first for a value, and a background behind the picture.
+  const first = t.page.locator(".palette .list button strong").first();
+  await t.page.getByTitle("See everything").click();
+  await t.page.waitForTimeout(500);
+  await t.module("vLand").locator("[data-port=height]").click();
+  assert.equal(await first.innerText(), "Wave");
+  await t.page.keyboard.press("Enter");
+  await t.until(async () => (await t.page.locator("[data-module=lfo]").count()) === 2, "and Enter takes it");
+  await t.page.getByTitle("Undo", { exact: true }).click();
+  await t.module("vBack").locator(".title").click();
+  await t.page.keyboard.press("Delete");
+  await t.page.getByTitle("See everything").click();
+  await t.page.waitForTimeout(500);
+  await t.module("screen").locator("[data-port=back]").click();
+  assert.equal(await first.innerText(), "Background");
+  await t.page.context().close();
+  console.log("ok hide");
 }
 
 await b.close();

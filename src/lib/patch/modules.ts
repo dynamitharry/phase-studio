@@ -1252,12 +1252,13 @@ const list: Module[] = [
     title: "Picture",
     group: "Picture",
     blurb: "The picture on the screen: one of the scenes, or your own",
-    hint: "Patch a picture into it to show your own. Drag sideways to turn its colours, up to come closer.",
+    hint: "Patch a picture into it to show your own, and one behind it as background. Drag sideways to turn its colours, up to come closer.",
     w: 320,
     h: 216,
     inputs: [
       { port: "flash", label: "strikes", kinds: ["rhythm", "sound", "notes"], many: true },
       { port: "image", label: "your own picture", kinds: ["image"] },
+      { port: "back", label: "background", kinds: ["image"] },
     ],
     out: "none",
     params: [

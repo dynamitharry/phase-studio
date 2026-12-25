@@ -247,8 +247,20 @@ const forEye = (p: Patch, id: string) => ["mod", "image"].includes(modules[find(
 /** Whether the picture on the screen is patched together here. */
 export const painted = (p: Patch) => {
   const n = pictured(p);
-  return n && !n.off ? inputs(p, n.id, "image")[0]?.from : undefined;
+  return n && !n.off ? (inputs(p, n.id, "image")[0] ?? inputs(p, n.id, "back")[0])?.from : undefined;
 };
+/** Everything that is only there for the eye: the pictures, and the movement that goes nowhere else. */
+export function forShow(p: Patch): Set<string> {
+  const ids = new Set(p.nodes.filter((n) => seen(n.type) || n.type === "listen").map((n) => n.id));
+  for (let more = true; more; ) {
+    more = false;
+    for (const n of p.nodes) {
+      const next = p.cables.filter((c) => c.from === n.id);
+      if (!ids.has(n.id) && modules[n.type].out === "mod" && next.length && next.every((c) => ids.has(c.to))) more = !!ids.add(n.id);
+    }
+  }
+  return ids;
+}
 /** The module that steers the picture. The first one has it. */
 export const pictured = (p: Patch) => p.nodes.find((n) => n.type === "screen" && !n.off) ?? p.nodes.find((n) => n.type === "screen");
 

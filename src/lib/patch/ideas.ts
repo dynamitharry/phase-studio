@@ -1,6 +1,6 @@
 import { build } from "./examples";
 import { drumRows, modules } from "./modules";
-import { MIXER, accepts, apart, channel, find, painted, pictured, clone, connected, copy, inputs, uid, modes, roots, size, tidy, type Cable, type Node, type Patch, type Values } from "./graph";
+import { MIXER, accepts, apart, channel, find, pictured, clone, connected, copy, inputs, uid, modes, roots, size, tidy, type Cable, type Node, type Patch, type Values } from "./graph";
 
 type Nodes = Parameters<typeof build>[1];
 /** A few modules that already sound like something, and end in the mixer. */
@@ -161,6 +161,42 @@ export const sights: Sight[] = [
     ],
   },
   {
+    name: "Valley",
+    blurb: "A flight into the sunset, over hills that the sound raises",
+    nodes: {
+      hills: ["vLand", { form: "mountains", height: 0.85, sound: 0.7, lines: 0.3, mist: 0.45, speed: 0.5, tone: 0.55 }, "Hills"],
+      sky: ["vBack", { form: "sunset", tone: 0.02, to: 0.6, light: 0.6, place: 0.22, speed: 0.4 }, "Sky"],
+    },
+    cables: ["hills > screen.image", "sky > screen.back"],
+    beat: ["hills"],
+  },
+  {
+    name: "Neon sign",
+    blurb: "Words drawn in light, that break when the snare hits",
+    nodes: {
+      words: ["vLetters", { text: "PHASE", size: 1.15, rows: 1, speed: 0, tone: 0 }],
+      neon: ["vEdges", { width: 1.8, edge: 0.6, keep: 0.04, spread: 0.15, tone: 0.02 }],
+      glow: ["vLight", { form: "glow", amount: 0.9, reach: 0.4, edge: 0.1 }],
+      broken: ["vGlitch", { form: "slices", amount: 0.55, rest: 0.04, split: 0.35 }],
+      wall: ["vBack", { form: "studio", tone: 0.62, to: 0.3, light: 0.35 }, "Wall"],
+    },
+    cables: ["words > neon > glow > broken > screen.image", "wall > screen.back"],
+    drums: [
+      ["kick", "glow", "hit"],
+      ["snare", "broken", "hit"],
+    ],
+  },
+  {
+    name: "Fireflies",
+    blurb: "Lights in the dark, in front of a slow wash of colour",
+    nodes: {
+      flies: ["vDust", { form: "fireflies", amount: 0.65, size: 1.3, wind: 0.2, speed: 0.7, tone: 0.1 }],
+      dusk: ["vBack", { form: "wash", tone: 0.55, to: 0.8, light: 0.3, speed: 0.6 }, "Dusk"],
+    },
+    cables: ["flies > screen.image", "dusk > screen.back"],
+    beat: ["flies"],
+  },
+  {
     name: "Tunnel",
     blurb: "A shape that falls into its own memory",
     nodes: {
@@ -273,8 +309,7 @@ export const sights: Sight[] = [
 export function withSight(p: Patch, sight: Sight): { patch: Patch; ids: string[] } {
   const made = build([p.key.root, p.key.mode], { ...sight.nodes, screen: ["screen"] }, sight.cables);
   const old = pictured(p),
-    mine = pictured(made)!,
-    ends = painted(made);
+    mine = pictured(made)!;
   const own = made.nodes.filter((n) => n.id !== MIXER && !(old && n.id === mine.id));
   const left = Math.min(...own.map((n) => n.x)),
     top = Math.min(...own.map((n) => n.y));
@@ -286,7 +321,7 @@ export function withSight(p: Patch, sight: Sight): { patch: Patch; ids: string[]
   const join = (from: string | undefined, to: string, port: string) => {
     if (from) next = connected(next, { from, to, port }) ?? next;
   };
-  if (old) join(copy.nodes[own.findIndex((n) => n.id === ends)].id, old.id, "image");
+  if (old) for (const port of ["image", "back"]) for (const c of inputs(made, mine.id, port)) join(copy.nodes[own.findIndex((n) => n.id === c.from)].id, old.id, port);
   const names = Object.keys(sight.nodes),
     placed = (name: string) => copy.nodes[own.findIndex((n) => n.id === made.nodes[1 + names.indexOf(name)].id)];
   for (const [name, port] of [...(sight.beat ?? []).map((n) => [n, "hit"]), ...(sight.tune ?? []).map((n) => [n, "notes"])] as [string, string][]) {

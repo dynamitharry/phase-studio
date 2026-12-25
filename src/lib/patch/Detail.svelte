@@ -6,7 +6,7 @@
   import { own } from "../own.svelte";
   import { type Node, type Values, type Cable, type Patch, apart, title, find } from "./graph";
   import { chordRows, kinds } from "./expansion";
-  import { drumRows, drumSounds } from "./modules";
+  import { drumName, drumRows, drumSounds, instrumentNames, likeRow, moreInstruments } from "./modules";
   import { audition as listen, instruments } from "../library";
   let {
     n,
@@ -20,9 +20,15 @@
     close,
     depth,
     separate,
+    divide,
+    strike,
   }: {
     /** Give drums a channel of their own, as they are or played by synths. */
     separate: (rows: string[], how: "sound" | "synth") => void;
+    /** Give the lowest or the highest note of every chord a synth of its own. */
+    divide: (take: "lowest" | "highest") => void;
+    /** Let one drum strike the picture. */
+    strike: (row: string) => void;
     n: Node;
     graph: Patch;
     scale: number[];
@@ -152,9 +158,9 @@
       : [],
   );
   const elsewhere = $derived(t === "drums" ? apart(graph, n.id) : []);
-  function sample(name: string) {
+  function sample(name: string, key = "sample" + row) {
     if (name === "*") return void (wide = true);
-    change({ ["sample" + row]: name });
+    change({ [key]: name });
     // Standing still there is nothing to hear it in, so it is played once.
     const found = name && place() < 0 && instruments().find((a) => a.name === name);
     if (found) listen(found, 0).catch(() => {});
@@ -200,6 +206,27 @@
     {/each}
   </div>
 {/snippet}
+<!-- Drums that suit the row come first. Without a kit only recordings are offered. -->
+{#snippet drumList(key: string, row: number, none: string, label: string)}
+  {const chosen = $derived(v[key])}
+  <select aria-label={label} value={chosen} onchange={(e) => (sample(e.currentTarget.value, key), wide && (e.currentTarget.value = v[key]))}>
+    <option value="">{none}</option>
+    {#if chosen && !drumSounds[row][chosen] && !own.names.includes(chosen) && !wide}<option value={chosen}>{drumName(chosen)}</option>{/if}
+    <optgroup label={"For the " + (t === "drum" ? v.voice : drumRows[row])}>
+      {#each Object.entries(drumSounds[row]).filter(([name]) => t === "drums" || !name.startsWith("syn:")) as [name, label]}<option value={name}>{label}</option>{/each}
+    </optgroup>
+    {#if own.names.length}
+      <optgroup label="Your own">
+        {#each own.names as name}<option value={name}>{name.replace(/^own_/, "").replaceAll("_", " ")}</option>{/each}
+      </optgroup>
+    {/if}
+    {#if wide}
+      <optgroup label="Every sound">
+        {#each sounds as name}<option value={name}>{name}</option>{/each}
+      </optgroup>
+    {:else}<option value="*">Show every sound…</option>{/if}
+  </select>
+{/snippet}
 <svelte:window onkeydowncapture={typed} onpointerup={release} onpointercancel={release} />
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside aria-label="Instrument details" onpointerdowncapture={press} onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
@@ -230,33 +257,22 @@
     {@render slider("spread", "Spread", 0, 2, 1, row)}
     {@render slider("duration", "Length ×", 0.5, 4, 0.5, row)}
     <button class={{ on: v.leading }} onclick={() => set("leading", +!v.leading)}>Voice leading</button>
+    <h4>Take the chords apart</h4>
+    <div>
+      <button title="The lowest note leaves the chords and is played by a bass" onclick={() => divide("lowest")}>Bass on its own</button>
+      <button title="The highest note leaves the chords and is played by another synth" onclick={() => divide("highest")}>Top on its own</button>
+    </div>
   {:else if t === "steps" || t === "drums"}
     {#if t === "drums"}
       <div>
         {#each drumRows as name, i}<button class={{ on: row === i }} onclick={() => (index = i)}>{name}</button>{/each}
       </div>
-      {const chosen = $derived(v["sample" + row])}
-      <select aria-label="Row sample" value={chosen} onchange={(e) => (sample(e.currentTarget.value), wide && (e.currentTarget.value = v["sample" + row]))}>
-        <option value="">Kit default</option>
-        {#if chosen && !drumSounds[row][chosen] && !own.names.includes(chosen) && !wide}<option value={chosen}>{chosen}</option>{/if}
-        <optgroup label={"For the " + drumRows[row]}>
-          {#each Object.entries(drumSounds[row]) as [name, label]}<option value={name}>{label}</option>{/each}
-        </optgroup>
-        {#if own.names.length}
-          <optgroup label="Your own">
-            {#each own.names as name}<option value={name}>{name.replace(/^own_/, "").replaceAll("_", " ")}</option>{/each}
-          </optgroup>
-        {/if}
-        {#if wide}
-          <optgroup label="Every sound">
-            {#each sounds as name}<option value={name}>{name}</option>{/each}
-          </optgroup>
-        {:else}<option value="*">Show every sound…</option>{/if}
-      </select>
+      {@render drumList("sample" + row, row, "Kit default", "Row sample")}
       {#if elsewhere.includes(row)}
         <p>The {drumRows[row]} plays through a module of its own. Bypass or delete that module to put it back in the kit. When a synth plays it, sound, pan and pitch are set in the synth.</p>
       {:else}
         <div>
+          <button title="Only this drum strikes the picture" onclick={() => strike(drumRows[row])}>Strike the picture</button>
           <button title="Take it out of the kit, so that effects reach only this drum" onclick={() => separate([drumRows[row]], "sound")}>Own channel</button>
           <button title="Let a synth play these steps instead" onclick={() => separate([drumRows[row]], "synth")}>Play on a synth</button>
           <button title="A synth for each drum that has any steps" onclick={() => separate(drumRows.filter((_, i) => v.rows[i].some(Boolean)), "synth")}>Whole kit on synths</button>
@@ -355,7 +371,25 @@
         /><b>{Math.round((c.depth ?? 1) * 100)}%</b>
       </label>
     {:else}<p>Connect Wave to a parameter to set its depth.</p>{/each}
+  {:else if t === "drum"}
+    <h4>Made or recorded</h4>
+    {@render drumList("sound", likeRow[v.voice], "Made here, as a " + v.voice, "Drum sound")}
+    <p>{v.sound ? "A recording. Tune changes how fast it plays, and length cuts it short." : "Tap the module for another drum, or choose a recording."}</p>
   {:else}
+    {#if t === "sampler"}
+      <select aria-label="Instrument" value={v.other || v.sound} onchange={(e) => {
+        const name = e.currentTarget.value;
+        if (instrumentNames[name]) change({ sound: name, other: "" });
+        else change({ other: name });
+      }}>
+        <optgroup label="Chosen for Phase">
+          {#each Object.keys(instrumentNames) as name}<option value={name}>{name}</option>{/each}
+        </optgroup>
+        <optgroup label="More instruments">
+          {#each Object.entries(moreInstruments) as [name, label]}<option value={name}>{label}</option>{/each}
+        </optgroup>
+      </select>
+    {/if}
     <div>
       {#each ["reverse", "looping"] as k}<button class={{ on: v[k] }} onclick={() => set(k, +!v[k])}>{k}</button>{/each}
     </div>

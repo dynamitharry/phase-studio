@@ -1,3 +1,4 @@
+import { lens } from "./shoot";
 import {art} from "./artPalette";
 import { render, stereo } from "./visuals";
 import { cinema, cinematic, showing } from "./cinema";
@@ -147,7 +148,10 @@ export function waterfall(el: HTMLCanvasElement, mode: string, accent: string) {
   }
   if (mode === "Fluid") return;
   if (cinematic(mode)) {
-    const d = devicePixelRatio;
+    // A film needs a larger picture than the corner of the studio does.
+    const d =
+      devicePixelRatio *
+      (lens.on ? Math.max(1, 720 / (Math.max(1, Math.min(el.clientWidth, el.clientHeight)) * devicePixelRatio)) : 1);
     const width = Math.round(el.clientWidth * d),
       height = Math.round(el.clientHeight * d);
     if (!width || !height) return;

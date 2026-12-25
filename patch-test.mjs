@@ -528,6 +528,59 @@ async function ideas() {
   return "ideas";
 }
 
+async function voices() {
+  const t = await open(),
+    { page } = t;
+  await page.locator(".gallery button", { hasText: "Rose Window" }).click();
+  await t.module("mixer").waitFor();
+  await page.locator(".tools button", { hasText: "Code" }).click();
+  await page.getByTitle("Play", { exact: true }).click();
+  const edit = async (type, i = 0) => {
+    await page.keyboard.press("Escape");
+    await t.module(type, i).locator(".title").click();
+    await t.module(type, i).locator(".detail").click();
+  };
+  const add = async (name) => {
+    await page.keyboard.press("Escape");
+    await page.locator(".tools .add").click();
+    await t.choose(name);
+    await t.wait(300);
+  };
+  // The bass of the chords gets a synth and a channel of its own.
+  const channels = async () => (await t.code()).match(/\.orbit\(/g).length;
+  const before = await channels();
+  await edit("chords");
+  await page.getByRole("button", { name: "Bass on its own" }).click();
+  assert.equal(await channels(), before + 1);
+  assert.equal(await page.locator("[data-module=voice]").count(), 2);
+  assert.ok((await t.loudest()) > -60, "it is heard");
+  // A drum can be a recording, and Acoustic another instrument.
+  await edit("drum");
+  await page.getByLabel("Drum sound").selectOption("bd");
+  assert.match(await t.code(), /s\("bd"\)/);
+  await edit("sampler");
+  await page.getByLabel("Instrument", { exact: true }).selectOption("steinway");
+  assert.match(await t.code(), /steinway/);
+  // One drum strikes the picture, and still plays in the kit.
+  await add("Drums");
+  await edit("drums");
+  await page.getByRole("button", { name: "Strike the picture" }).click();
+  assert.equal(await page.locator("[data-module=trigger]").count(), 1);
+  // A Master needs no cable. Turned down, everything is quiet.
+  await add("Master");
+  await page.keyboard.press("Escape");
+  const box = await t.at(t.module("master").locator(".face"));
+  await t.drag(box, { x: box.x - 40, y: box.y });
+  const code = await t.code();
+  assert.match(code, /const master = \(?x\)? =>[\s\S]*\.djf\(/);
+  assert.equal(code.match(/\.apply\(master\)/g).length, code.match(/\.orbit\(/g).length, "every channel goes through it");
+  assert.ok((await t.loudest()) > -70, "and it still plays");
+  await page.locator(".tools .add").click();
+  assert.equal(await page.locator(".palette .list strong", { hasText: /^Master$/ }).count(), 0, "one is enough");
+  await page.context().close();
+  return "voices, recordings and Master";
+}
+
 try {
   // Name one or more to run only those.
   const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -536,7 +589,7 @@ try {
   };
   await run([flow, song, knobs, instrument]);
   await run([moving, pump, pictures, ideas]);
-  await run([drums]);
+  await run([drums, voices]);
   await run([smooth]);
   assert.deepEqual(failures, []);
 } finally {

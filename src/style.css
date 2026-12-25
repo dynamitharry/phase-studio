@@ -802,6 +802,12 @@ footer a:last-child {
   width: 15px;
   height: 15px;
 }
+.analyzer-head button.film {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
 .monitor-body {
   display: flex;
   flex: 1;

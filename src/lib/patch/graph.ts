@@ -118,6 +118,8 @@ const sound = (p: Patch) =>
     const takes = accepts(n.type, c.port),
       only = modules[n.type].inputs.find((i) => i.port === c.port)?.only;
     if (only && find(p, c.from)?.type !== only) return false;
+    // What it hears is not known when the code is written, so only pictures can use it.
+    if (find(p, c.from)?.type === "listen" && n.type !== "screen" && modules[n.type].out !== "image") return false;
     // Not known yet, but it will be notes, a rhythm or a sound. Never movement.
     return kind === "any" ? takes.some((k) => k !== "mod" && k !== "image") : takes.includes(kind);
   });
@@ -180,6 +182,8 @@ export function heard(p: Patch, section?: number): Set<string> {
     if (!m.mute && (!solo || m.solo) && !(section !== undefined && p.sections.length > 1 && m.rests.includes(section)))
       visit(c.from);
   }
+  // Everything goes through a Master, so it plays while anything does.
+  if (found.size) for (const n of p.nodes) if (n.type === "master" && !n.off) visit(n.id);
   // A picture sees what is heard, and signals that were made for it alone.
   const screen = pictured(p);
   if (screen && !screen.off) {

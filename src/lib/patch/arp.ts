@@ -1,6 +1,14 @@
 import { advanced, chordRows } from "./expansion";
 import type { Node, Patch, Values, Key } from "./graph";
 
+/** What One voice leaves of a chord, from low to high. */
+export function taken<T>(take: string, row: T[]): T[] {
+  if (take === "lowest") return row.slice(0, 1);
+  if (take === "highest") return row.slice(-1);
+  if (take === "middle") return row.length < 3 ? row : row.slice(1, -1);
+  return take === "all but lowest" ? row.slice(1) : row.slice(0, -1);
+}
+
 export const directions = ["Up", "Down", "Bounce", "Outside", "Shuffle"];
 export const arpDefaults = {
   page: 0,
@@ -31,7 +39,8 @@ export function arpContext(p: Patch, node: Node, scales?: Record<string, number[
   let key = p.key,
     octave = 4;
   let harmony: Values | undefined;
-  const seen = new Set<string>();
+  const seen = new Set<string>(),
+    takes: string[] = [];
   function source(n: Node): number[] {
     if (seen.has(n.id)) return [];
     seen.add(n.id);
@@ -43,9 +52,12 @@ export function arpContext(p: Patch, node: Node, scales?: Record<string, number[
       if (n.type === "scale") key = { root: names[n.values.root], mode: n.values.mode };
       if (["arp", "wander", "code"].includes(n.type)) return [0];
     }
-    return p.cables
+    const row = p.cables
       .filter((c) => c.to === n.id && c.port === "in")
       .flatMap((c) => source(p.nodes.find((m) => m.id === c.from)!));
+    if (n.type !== "voice" || n.off) return row;
+    takes.unshift(n.values.take);
+    return taken(n.values.take, row);
   }
   const degrees = source(node);
   // Follow the first instrument branch for the register shown by the face.
@@ -64,8 +76,8 @@ export function arpContext(p: Patch, node: Node, scales?: Record<string, number[
     }
   }
   if (harmony && scales) {
-    const rows = chordRows(harmony, scales[key.mode]);
-    return { voices: Math.max(...rows.map((row) => row.length)), degrees: rows[0], chromatic: true, key, octave };
+    const rows = chordRows(harmony, scales[key.mode]).map((row) => takes.reduceRight((r, take) => taken(take, r), row));
+    return { voices: Math.max(1, ...rows.map((row) => row.length)), degrees: rows[0], chromatic: true, key, octave };
   }
   return { voices: Math.max(1, degrees.length), key, octave, degrees };
 }

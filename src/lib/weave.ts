@@ -17,7 +17,9 @@ export type Thread = {
   /** Pitch, age in seconds, force and a number of its own, for each note. */
   notes?: number[];
   text?: string;
-  photo?: ImageBitmap;
+  photo?: ImageBitmap | HTMLVideoElement;
+  /** The painted scene to read. */
+  scene?: string;
 };
 /** The patch tells what to paint. The engine paints it when it is time. */
 export const yours = {
@@ -39,6 +41,8 @@ type Tools = {
   target: (w: number, h: number, format: number, filter: number) => Target;
   free: (t: Target) => void;
   paint: (t: Target) => void;
+  /** Paint a whole scene on the side, or answer with nothing while it is made ready. */
+  scene: (name: string, w: number, h: number, dt: number) => WebGLTexture | undefined;
 };
 const NOTES = 24,
   CELL = { w: 256, h: 150, across: 6 };
@@ -53,7 +57,7 @@ function source(type: string) {
     look = looks[type];
   return `${head}${common}
 uniform float hit,phase,beat,ratio,many,wired_in,wired_b,wired_by;
-uniform vec4 note[${NOTES}]; uniform sampler2D in_,b_,by_,past,sheet;
+uniform vec4 note[${NOTES}]; uniform sampler2D in_,b_,by_,c_,d_,past,sheet;
 ${m.params.map((a) => `uniform float v_${a.key};`).join("\n")}
 out vec4 light;
 vec3 tone(float t){ t=fract(t)*3.; float f=smoothstep(0.,1.,fract(t)); return t<1.?mix(A,B,f):t<2.?mix(B,C,f):mix(C,A,f); }
@@ -79,7 +83,7 @@ const copying = `${head}uniform sampler2D src; uniform vec2 res; out vec4 o; voi
 const small = `${head}uniform sampler2D src; uniform vec2 at,res,crop; out vec4 o;
 void main(){ vec2 u=((gl_FragCoord.xy-at)/res-.5)*crop+.5; vec3 c=max(texture(src,u).rgb-.0015,0.); c=(c*(6.2*c+.5))/(c*(6.2*c+1.7)+.06); o=vec4(c,1); }`;
 
-type State = { phase: number; hit: number; env: number; sheet?: WebGLTexture; ratio: number; shown?: string | ImageBitmap };
+type State = { phase: number; hit: number; env: number; sheet?: WebGLTexture; ratio: number; shown?: string | ImageBitmap | HTMLVideoElement; at?: number };
 
 /** Everything before a module, in the order it has to be painted. */
 export function order(threads: Thread[], out?: string): Thread[] {
@@ -99,7 +103,7 @@ export function order(threads: Thread[], out?: string): Thread[] {
 }
 
 export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
-  const { program, use, uniform, sampler, target, free, paint } = tools;
+  const { program, use, uniform, sampler, target, free, paint, scene } = tools;
   const num = (name: string, v: number) => gl.uniform1f(uniform(name), v);
   const states = new Map<string, State>();
   let spare: Target[] = [];
@@ -127,8 +131,31 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
   let fonts = 0;
   document.fonts?.load('850 200px "Bricolage Grotesque Variable"').catch(() => {});
   document.fonts?.addEventListener?.("loadingdone", () => fonts++);
+  /** A film is sent to the graphics card once for every picture in it. */
+  function film(from: HTMLVideoElement, s: State) {
+    if (from.readyState < 2 || !from.videoWidth) return;
+    const fresh = s.shown !== from || !s.sheet;
+    if (!fresh && s.at === from.currentTime) return;
+    if (fresh) {
+      if (s.sheet) gl.deleteTexture(s.sheet);
+      s.sheet = gl.createTexture()!;
+      s.shown = from;
+    }
+    s.at = from.currentTime;
+    s.ratio = from.videoWidth / from.videoHeight;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, s.sheet!);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    if (!fresh) return;
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+  }
   /** Words and photographs become textures when they change. */
   function dress(t: Thread, s: State) {
+    if (t.photo instanceof HTMLVideoElement) return film(t.photo, s);
+    if (t.type === "vCamera") s.ratio = 0;
     if (t.type !== "vLetters" && t.type !== "vPhoto") return;
     const wanted = t.type === "vLetters" ? `${fonts}/${t.text ?? ""}` : t.photo;
     if (s.shown === wanted && s.sheet) return;
@@ -220,6 +247,9 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
         s.hit += (s.env - s.hit) * (dt ? 1 - Math.exp(-dt * 45) : 0);
       }
       dress(t, s);
+      // A scene is a picture in itself, painted here before it is read.
+      const stage = t.scene ? scene(t.scene, w, h, dt) : undefined;
+      if (t.type === "vScene") s.ratio = stage ? 1 : 0;
       const k = look.scale ?? 1,
         a = Math.max(2, Math.round(w * k)),
         b = Math.max(2, Math.round(h * k));
@@ -237,6 +267,7 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
           memory.set(t.id, next);
         }
       }
+      gl.disable(gl.BLEND);
       use(programFor(t.type)!);
       listen(a, b);
       num("hit", s.hit);
@@ -246,14 +277,14 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       for (const [key, v] of Object.entries(t.values)) num("v_" + key, v);
       const wired = new Map(sources.get(t.id));
       let unit = 3;
-      for (const port of ["in", "b", "by"]) {
+      for (const port of ["in", "b", "by", "c", "d"]) {
         const id = wired.get(port);
         const tex = id ? pictures.get(id)?.tex : undefined;
         num("wired_" + port, tex ? 1 : 0);
         sampler(port + "_", tex ?? nothing.tex, unit++);
       }
       sampler("past", memory.get(t.id)?.tex ?? nothing.tex, unit++);
-      sampler("sheet", s.sheet ?? nothing.tex, unit++);
+      sampler("sheet", stage ?? s.sheet ?? nothing.tex, unit++);
       if (t.notes) {
         const data = new Float32Array(NOTES * 4);
         data.set(t.notes.slice(0, NOTES * 4));

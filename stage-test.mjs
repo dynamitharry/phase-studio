@@ -58,7 +58,7 @@ for (const wk of [false, true]) {
     await p.setViewportSize({width:1280,height:410});
     await p.waitForFunction(()=>document.querySelector(".stage")?.clientHeight<=410);
     assert.ok(await editor.isVisible());
-    await p.keyboard.press("Control+a");
+    await p.keyboard.press("ControlOrMeta+a");
     await p.keyboard.insertText('Bass: note("a2 c3 e3 g3").s("sine")');
     await p.getByTitle("Apply code").tap();
     await p.setViewportSize({width:1280,height:855});
@@ -66,11 +66,11 @@ for (const wk of [false, true]) {
     assert.equal(await p.locator(".lane").count(), 1);
     assert.ok(await p.getByTitle("Pause visuals playback").isVisible());
     await editor.click();
-    await p.keyboard.press("Control+a");
+    await p.keyboard.press("ControlOrMeta+a");
     await p.keyboard.insertText("Bass: note(");
     await p.keyboard.press("Control+Enter");
     await p.locator(".projection .error").waitFor();
-    await p.keyboard.press("Control+a");
+    await p.keyboard.press("ControlOrMeta+a");
     await p.keyboard.insertText('Bass: note("a2 c3 e3 g3").s("sine")');
     await p.keyboard.press("Control+Enter");
     await p.locator(".projection .error").waitFor({ state: "detached" });

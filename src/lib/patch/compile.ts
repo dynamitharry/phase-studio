@@ -17,7 +17,7 @@ import {
 } from "./graph";
 import { arpContext } from "./arp";
 import { merged } from "./expansion";
-import { drumRows, modules, num, type As, type Line, type Param, type Sweep } from "./modules";
+import { drumRows, modules, num, type As, type Line, type Param, type Sweep, type Writer } from "./modules";
 
 export type Compiled = {
   code: string;
@@ -116,6 +116,33 @@ export function compile(p: Patch, heading = ""): Compiled {
     if (c.port === "key" && from.type === "drums" && (from.values.sample0 || whole(c.from))) return line(c.from, probe, [0]);
     return line(c.from, probe);
   };
+  /** The values of a module as code: a number, or whatever moves it. */
+  function reading(n: Node, probe: boolean): Pick<Writer, "patched" | "value"> {
+    const { params } = modules[n.type],
+      param = (key: string) => params.find((b) => b.key === key)!;
+    const cable = (key: string) => {
+      const c = inputs(p, n.id, key)[0];
+      const move = c && sweep(c.from, probe);
+      if (!move || c.depth === undefined || c.depth === 1) return move;
+      const depth = c.depth;
+      return (lo: number, hi: number, log?: boolean) => move(lo, log ? lo * (hi / lo) ** depth : lo + (hi - lo) * depth, log);
+    };
+    return {
+      patched: (key) => {
+        const list = !cable(key) && ends(p, n, param(key));
+        return !!cable(key) || (!!list && !still(list));
+      },
+      value: (key, as = {}) => {
+        const a = param(key),
+          to = as.to ?? ((v: number) => v),
+          log = as.log ?? a.log;
+        const moved = cable(key)?.(to(a.min ?? (a.options![0] as number)), to(a.max ?? (a.options!.at(-1) as number)), log);
+        if (moved) return moved;
+        const list = ends(p, n, a, as);
+        return list && !still(list) ? form(p, list, log) : num(to(n.values[key]));
+      },
+    };
+  }
   // Probes stand alone, so they never lean on constants.
   function line(id: string, probe: boolean, rows?: number[], beat = false): Line | undefined {
     const n = find(p, id)!;
@@ -131,13 +158,7 @@ export function compile(p: Patch, heading = ""): Compiled {
     };
     if (n.off) return n.type === "pick" || n.type === "trigger" ? undefined : input("in");
     const gone = n.type === "drums" && !rows ? apart(p, id) : [];
-    const cable = (param: string) => {
-      const c = inputs(p, id, param)[0];
-      const move = c && sweep(c.from, probe);
-      if (!move || c.depth === undefined || c.depth === 1) return move;
-      const depth = c.depth;
-      return (lo: number, hi: number, log?: boolean) => move(lo, log ? lo * (hi / lo) ** depth : lo + (hi - lo) * depth, log);
-    };
+    const { patched, value } = reading(n, probe);
     const arp = ["arp", "steps", "chords", "chance"].includes(n.type) ? arpContext(p, n, modes) : undefined;
     const result = m.write?.({
       scale: modes[arp?.key.mode ?? p.key.mode],
@@ -147,25 +168,8 @@ export function compile(p: Patch, heading = ""): Compiled {
       rows: rows ?? (gone.length ? every.filter((i) => !gone.includes(i)) : undefined),
       beat,
       input,
-      patched: (param) => {
-        const list =
-          !cable(param) &&
-          ends(
-            p,
-            n,
-            m.params.find((b) => b.key === param)!,
-          );
-        return !!cable(param) || (!!list && !still(list));
-      },
-      value: (param, as = {}) => {
-        const a = m.params.find((b) => b.key === param)!,
-          to = as.to ?? ((v: number) => v),
-          log = as.log ?? a.log;
-        const moved = cable(param)?.(to(a.min ?? (a.options![0] as number)), to(a.max ?? (a.options!.at(-1) as number)), log);
-        if (moved) return moved;
-        const list = ends(p, n, a, as);
-        return list && !still(list) ? form(p, list, log) : num(to(n.values[param]));
-      },
+      patched,
+      value,
     });
     if (result && !result.parts && !probe && !rows && p.cables.filter((c) => c.from === id && !["pick", "trigger"].includes(find(p, c.to)!.type) && !["image", "none"].includes(c.to === MIXER ? "" : modules[find(p, c.to)!.type].out)).length > 1) {
       const name = constant(title(n));
@@ -177,6 +181,17 @@ export function compile(p: Patch, heading = ""): Compiled {
   }
   const channels = inputs(p, MIXER),
     total = p.sections.length;
+  // What is done to everything is written once, and every channel goes through it.
+  const all = p.nodes
+    .filter((n) => n.type === "master" && !n.off && channels.length)
+    .flatMap((n) => {
+      const { calls } = modules.master.write!({ v: n.values, key: p.key, scale: modes[p.key.mode], input: () => undefined, ...reading(n, false) })!;
+      if (!calls.length) return [];
+      const name = constant(title(n));
+      statements.push(`const ${name} = (x) => x${calls.map((c) => "\n  " + c).join("")}`);
+      return [`.apply(${name})`];
+    })
+    .join("");
   const solo = channels.some((c) => p.channels[c.from]?.solo);
   const tracks: string[] = [];
   channels.forEach((c, i) => {
@@ -191,7 +206,7 @@ export function compile(p: Patch, heading = ""): Compiled {
         ? `.mask("<${p.sections.map((s, k) => (rests[k] ? 0 : 1) + (s.length > 1 ? "@" + s.length : "")).join(" ")}>")`
         : "";
     // Each channel keeps its own echo and room, here and anywhere else.
-    const end = `.postgain(${num(m.level)}).orbit(${i + 1})`;
+    const end = `.postgain(${num(m.level)}).orbit(${i + 1})${all}`;
     const quiet = m.mute || (solo && !m.solo);
     // A pump presses on the whole channel, with hits that make no sound.
     const whole: Line = out.pumps?.length
@@ -202,7 +217,7 @@ export function compile(p: Patch, heading = ""): Compiled {
     );
   });
   for (const n of p.nodes) {
-    if (n.type === MIXER) continue;
+    if (n.type === MIXER || n.type === "master") continue;
     if (modules[n.type].sweep) {
       const code = sweep(n.id, true)?.(0, 1);
       if (code) probes[n.id] = code;

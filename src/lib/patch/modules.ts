@@ -110,6 +110,8 @@ export function beats(row: (number | null)[], word: (v: number) => string): stri
 }
 
 export const drumRows = ["kick", "snare", "clap", "hat", "open"];
+/** Which notes of a chord go on. */
+export const takes = ["lowest", "middle", "highest", "all but lowest", "all but highest"];
 /** The five sounds of a kit. The ones that are made and not recorded are tuned here. */
 const drumVoice: Record<string, ((tune: number) => string)[]> = {
   synth: [
@@ -188,6 +190,38 @@ export const instrumentNames: Record<string, string> = {
   organ: "pipeorgan_quiet",
   "wine glass": "wineglass",
 };
+/** More of them, to be found under Edit. The names are those of strudel.cc. */
+export const moreInstruments: Record<string, string> = {
+  steinway: "grand piano",
+  kawai: "bright grand piano",
+  piano1: "digital piano",
+  clavisynth: "clavi synth",
+  sax: "tenor sax",
+  sax_vib: "tenor sax, vibrato",
+  saxello: "saxello",
+  ocarina: "ocarina",
+  ocarina_vib: "ocarina, vibrato",
+  recorder_alto_sus: "alto recorder",
+  recorder_tenor_sus: "tenor recorder",
+  recorder_bass_sus: "bass recorder",
+  harmonica: "harmonica",
+  super64: "chromatic harmonica",
+  organ_full: "chamber organ",
+  organ_4inch: "small chamber organ",
+  pipeorgan_loud: "loud pipe organ",
+  psaltery_pluck: "plucked psaltery",
+  psaltery_bow: "bowed psaltery",
+  dantranh: "dan tranh",
+  dantranh_tremolo: "dan tranh, tremolo",
+  kalimba: "kalimba",
+  kalimba3: "mbira",
+  kalimba5: "nyunga nyunga",
+  vibraphone: "hard vibraphone",
+  vibraphone_bowed: "bowed vibraphone",
+  xylophone_medium_pp: "xylophone",
+  tubularbells2: "church bells",
+  balafon_hard: "hard balafon",
+};
 /** One drum at a time. Tuned in semitones, all made by Strudel itself. */
 const up = (hz: number) => ({ to: (t: number) => hz * 2 ** (t / 12), log: true });
 export const hits: Record<string, { length: number; code: (tune: (as: As) => string, length: string) => string }> = {
@@ -200,6 +234,14 @@ export const hits: Record<string, { length: number; code: (tune: (as: As) => str
   hat: { length: 0.04, code: (tune, d) => `s("white").hpf(${tune(up(8000))}).decay(${d}).sustain(0)` },
   shaker: { length: 0.07, code: (tune, d) => `s("white").bpf(${tune(up(5200))}).attack(0.02).decay(${d}).sustain(0)` },
 };
+/** The sound of a Drum module that plays a recording. */
+const recorded = (v: Values) => (/^\w+$/.test(v.sound ?? "") ? (v.sound as string) : "");
+/** Which row of the kit a drum is like, for the sounds that suit it. */
+export const likeRow: Record<string, number> = { kick: 0, tom: 0, snare: 1, clap: 2, rim: 2, bell: 4, hat: 3, shaker: 3 };
+export const drumName = (name: string) => drumSounds.map((row) => row[name]).find(Boolean) ?? name.replace(/^(own|vcsl)_/, "").replaceAll("_", " ");
+/** The recording an Acoustic module plays. */
+export const instrumentOf = (v: Values): string => (Object.hasOwn(moreInstruments, v.other ?? "") ? v.other : (instrumentNames[v.sound] ?? v.sound));
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 const seconds = (v: number) => (v < 1 ? Math.round(v * 1000) + "ms" : num(+v.toFixed(1)) + "s");
 const waves: Record<string, string> = { sine: "sine", triangle: "tri", square: "sqr", sawtooth: "saw", supersaw: "super", noise: "noise" };
 const strudelMode = (key: Key) => key.mode.replace(" ", ":");
@@ -528,6 +570,30 @@ const list: Module[] = [
     mutate: (v, amount) => maybe(amount) ? { ...v, direction: "Shuffle", seed: Math.floor(Math.random()*1e9) } : v,
   },
   {
+    type: "voice",
+    title: "One voice",
+    called: (v) => (v.take === "lowest" ? "Lowest note" : v.take === "highest" ? "Highest note" : v.take === "middle" ? "Middle notes" : capital(v.take)),
+    group: "Melody",
+    blurb: "Takes one note out of each chord, or everything but that one",
+    hint: "Tap a line to choose. Connect Chords, and give the bass and the top a sound of their own.",
+    w: 240,
+    h: 124,
+    inputs: tune,
+    out: "notes",
+    params: [{ key: "take", label: "takes", options: takes }],
+    defaults: { take: "lowest" },
+    write: (w) => {
+      const line = w.input("in");
+      // Notes that begin together are one chord, whatever they are written as.
+      const keep = { lowest: "i === 0", highest: "i === all.length - 1", middle: "all.length < 3 || (i > 0 && i < all.length - 1)", "all but lowest": "i > 0", "all but highest": "i < all.length - 1" }[w.v.take as string];
+      return more(
+        line,
+        `.withHaps(haps => { const high = v => { const n = v?.note ?? v?.n ?? v; return isNaN(n) ? noteToMidi(n) : +n }; return haps.filter(h => { const all = [...new Set(haps.filter(o => o.whole && h.whole && +o.whole.begin === +h.whole.begin).map(o => high(o.value)))].sort((a, b) => a - b), i = all.indexOf(high(h.value)); return ${keep} }) })`,
+      );
+    },
+    mutate: (v) => ({ ...v, take: pick(takes) }),
+  },
+  {
     type: "canon",
     title: "Canon",
     group: "Melody",
@@ -681,10 +747,10 @@ const list: Module[] = [
   {
     type: "sampler",
     title: "Acoustic",
-    called: (v) => v.sound[0].toUpperCase() + v.sound.slice(1),
+    called: (v) => capital(moreInstruments[v.other] ?? v.sound),
     group: "Instruments",
     blurb: "Recorded instruments, from marimba to wine glass",
-    hint: "The recording is the real one. A line shows where each note is in it.",
+    hint: "Drag sideways for another instrument. Edit has many more.",
     w: 288,
     h: 138,
     inputs: [
@@ -702,18 +768,18 @@ const list: Module[] = [
     write: (w) =>
       voice(
         w,
-        `.s("${instrumentNames[w.v.sound]}").mul(clip(${w.value("ring")}))${w.v.start && !w.v.slices ? ".begin(" + w.v.start + ")" : ""}${w.v.speed !== 1 ? ".speed(" + w.v.speed + ")" : ""}${sampleTail(w.v)}`,
+        `.s("${instrumentOf(w.v)}").mul(clip(${w.value("ring")}))${w.v.start && !w.v.slices ? ".begin(" + w.v.start + ")" : ""}${w.v.speed !== 1 ? ".speed(" + w.v.speed + ")" : ""}${sampleTail(w.v)}`,
         `.gain(${w.value("level")})`,
       ),
-    mutate: (v) => ({ ...v, sound: pick(Object.keys(instrumentNames)) }),
+    mutate: (v) => ({ ...v, sound: pick(Object.keys(instrumentNames)), other: "" }),
   },
   {
     type: "drum",
     title: "Drum",
-    called: (v) => v.voice[0].toUpperCase() + v.voice.slice(1),
+    called: (v) => capital(recorded(v) ? drumName(v.sound) : v.voice),
     group: "Instruments",
     blurb: "One drum that plays any rhythm you patch into it",
-    hint: "Drag sideways to tune it, up to let it ring. Tap for another drum.",
+    hint: "Drag sideways to tune it, up to let it ring. Tap for another drum. Edit has recorded ones.",
     w: 240,
     h: 132,
     inputs: [{ port: "rhythm", label: "rhythm", kinds: ["rhythm"], many: true }],
@@ -724,11 +790,24 @@ const list: Module[] = [
       { key: "length", label: "length", min: 0.2, max: 4, step: 0.05, log: true, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },
       { key: "level", label: "level", min: 0, max: 1, step: 0.01, mod: true, show: percent },
     ],
-    defaults: { voice: "kick", tune: 0, length: 1, level: 0.8 },
+    defaults: { voice: "kick", sound: "", tune: 0, length: 1, level: 0.8 },
     write: (w) => {
       const rhythm = w.input("rhythm"),
         hit = hits[w.v.voice];
       if (!rhythm) return;
+      const sound = recorded(w.v);
+      if (sound)
+        return {
+          head: `s("${sound}")`,
+          calls: [
+            `.struct(${inline(rhythm)})` + dynamics(rhythm),
+            (w.patched("tune") || w.v.tune ? `.speed(${w.value("tune", up(1))})` : "") +
+              // Left alone a recording rings for as long as it is.
+              (w.patched("length") || w.v.length !== 1 ? `.decay(${w.value("length", { to: (v) => v * 0.25, log: true })}).sustain(0)` : "") +
+              `.gain(${w.value("level")})`,
+          ],
+          kind: "sound",
+        };
       const [head, ...rest] = hit.code((as) => w.value("tune", as), w.value("length", { to: (v) => v * hit.length, log: true })).split(/(?<=^s\("\w+"\))/);
       return {
         head,
@@ -1076,6 +1155,35 @@ const list: Module[] = [
     }),
   },
   {
+    type: "master",
+    title: "Master",
+    group: "Effects",
+    blurb: "Everything in the mixer at once: a sweep, a chop and the volume",
+    hint: "Drag left to go under water, right to lose the bass, up to chop. It needs no cables.",
+    w: 256,
+    h: 132,
+    inputs: [],
+    out: "none",
+    params: [
+      { key: "tone", label: "tone", min: -1, max: 1, step: 0.01, mod: true, show: (v) => (Math.abs(v) < 0.02 ? "open" : (v < 0 ? "dark " : "thin ") + percent(Math.abs(v))) },
+      { key: "chop", label: "chop", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+      { key: "times", label: "per bar", options: [4, 8, 16, 32] },
+      { key: "level", label: "level", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+    ],
+    defaults: { tone: 0, chop: 0, times: 16, level: 1 },
+    write: (w) => ({
+      head: "",
+      calls: [
+        // From about 120 Hz to 3.5 kHz. Further out there would be nothing left.
+        w.patched("tone") || w.v.tone ? `.djf(${w.value("tone", { to: (v) => 0.5 + v * 0.35 })})` : "",
+        w.patched("chop") || w.v.chop ? `.tremolosync(${w.v.times}).tremolodepth(${w.value("chop")}).tremoloshape("square")` : "",
+        w.patched("level") || w.v.level !== 1 ? `.mul(postgain(${w.value("level")}))` : "",
+      ].filter(Boolean),
+      kind: "sound",
+    }),
+    mutate: (v, amount) => ({ ...v, tone: near(v.tone, amount * 0.2, -0.6, 0.6), times: pick([8, 16]) }),
+  },
+  {
     type: "lfo",
     title: "Wave",
     group: "Movement",
@@ -1102,6 +1210,26 @@ const list: Module[] = [
       low: near(v.low, amount * 0.2, 0, 0.45),
       high: near(v.high, amount * 0.2, 0.55, 1),
     }),
+  },
+  {
+    type: "listen",
+    title: "Listen",
+    group: "Movement",
+    blurb: "Follows what you hear, to move a picture with the bass or the treble",
+    hint: "Patch it into any value of a picture. Drag up for more. It hears the whole mix, so it cannot move a sound.",
+    w: 240,
+    h: 116,
+    inputs: [],
+    out: "mod",
+    params: [
+      { key: "to", label: "to", options: ["bass", "middle", "treble", "volume", "kick"] },
+      { key: "reach", label: "reach", min: 0.2, max: 3, step: 0.05, log: true, show: (v) => "×" + num(+v.toFixed(2)) },
+      { key: "calm", label: "calm", min: 0, max: 1, step: 0.01, show: percent },
+    ],
+    defaults: { to: "bass", reach: 1, calm: 0.3 },
+    // It is heard as it happens, in the picture. There is nothing to write as code.
+    sweep: () => () => "pure(0)",
+    mutate: (v) => ({ ...v, to: pick(["bass", "middle", "treble", "volume"]) }),
   },
   {
     type: "macro",

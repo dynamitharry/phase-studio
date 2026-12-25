@@ -19,15 +19,16 @@
   } from "./graph";
   import { compile, type Compiled } from "./compile";
   import { modules, type Kind, type Param } from "./modules";
-  import { OWN, direct, paintFaces, prepared } from "$lib/cinema";
+  import { OWN, direct, hearing, nestable, paintFaces, prepared } from "$lib/cinema";
   import { yours, type Thread } from "$lib/weave";
   import { spectrumFrame } from "$lib/audio";
   import { adoptPhoto, forgetPhoto, photo, photos, pictureFile, restorePhotos } from "$lib/photos.svelte";
+  import { adoptClip, camera, clip as film, clipFile, clips, forgetClip, look as openCamera, restoreClips, roll as rollClips, stopLooking, view as lensView } from "$lib/clips.svelte";
   import { looks as painters } from "./pictures";
   import { adopt, forget, own } from "$lib/own.svelte";
   import Sheet from "./Sheet.svelte";
   import { examples, starter } from "./examples";
-  import { surprise, takeOut, withPart, withSight, type Part as Ready } from "./ideas";
+  import { divide, striking, surprise, takeOut, withPart, withSight, type Part as Ready } from "./ideas";
   import Detail from "./Detail.svelte";
   import { additions,normalize } from "./expansion";
   import { modes as scales } from "./graph";
@@ -198,6 +199,8 @@
         change = { ...change, length: Math.max(n.values.length, Math.min(32, span)) };
       }
     }
+    // One of the chosen instruments takes over from any other.
+    if ("sound" in change && !("other" in change) && find(graph, id)?.type === "sampler") change = { ...change, other: "" };
     show({ ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, values: { ...n.values, ...change } } : n)) });
     // A macro is live: the knob is heard before the code has been rewritten.
     if ("value" in change && find(graph, id)?.type === "macro") {
@@ -777,12 +780,28 @@
     fit();
     tell(how === "sound" ? `The ${rows[0]} has its own channel. Put effects between it and the mixer.` : "Played by synths now, from the steps in Drums. Each has a channel of its own.");
   }
+  function apartFrom(id: string, note: "lowest" | "highest") {
+    const made = divide(graph, id, note);
+    edit(made.patch);
+    detail = "";
+    picked = made.ids;
+    fit();
+    tell(note === "lowest" ? "The bass has a synth and a channel of its own. The chords play the rest." : "The top note has a synth and a channel of its own. The chords play the rest.");
+  }
+  function hitWith(id: string, row: string) {
+    const made = striking(graph, id, row);
+    edit(made.patch);
+    detail = "";
+    picked = made.ids;
+    fit();
+    tell(`The ${row} strikes the picture now, and it still plays in the kit.`);
+  }
   async function take(files: Iterable<File>, to?: string, q?: { x: number; y: number }) {
     let at = q && world(q);
     for (const file of files) {
       try {
-        if (pictureFile(file)) {
-          const image = await adoptPhoto(file),
+        if (pictureFile(file) || clipFile(file)) {
+          const image = await (pictureFile(file) ? adoptPhoto(file, clips.names) : adoptClip(file, photos.names)),
             onto = to && find(graph, to)?.type === "vPhoto" ? to : undefined;
           if (onto) return edit({ ...graph, nodes: graph.nodes.map((n) => (n.id === onto ? { ...n, values: { ...n.values, image } } : n)) });
           const n = fresh("vPhoto", at);
@@ -792,7 +811,7 @@
           if (at) at = { x: at.x, y: at.y + size(graph, n).h + 44 };
           continue;
         }
-        if (to && find(graph, to)?.type === "vPhoto") throw Error(`${file.name} is not a picture`);
+        if (to && find(graph, to)?.type === "vPhoto") throw Error(`${file.name} is not a picture or a film`);
         const sound = await adopt(file);
         renewed(sound);
         if (to) return edit({ ...graph, nodes: graph.nodes.map((n) => (n.id === to ? { ...n, values: { ...n.values, sound } } : n)) });
@@ -810,13 +829,13 @@
   }
   async function discardPhoto(name: string) {
     if (!confirm(`Remove ${name} from this browser? Every patch that shows it goes without it there.`)) return;
-    await forgetPhoto(name).catch(() => tell("The picture could not be removed"));
+    await (clips.names.includes(name) ? forgetClip(name) : forgetPhoto(name)).catch(() => tell("The picture could not be removed"));
     stale = true;
   }
   function browse(to: string) {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = find(graph, to)?.type === "vPhoto" ? "image/*" : "audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aif,.aiff";
+    input.accept = find(graph, to)?.type === "vPhoto" ? "image/*,video/*" : "audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aif,.aiff";
     input.onchange = () => take(input.files ?? [], to);
     input.click();
   }
@@ -919,10 +938,33 @@
   }
 
   // --- the picture ---------------------------------------------------------
+  /** Where a movement stands, 0 to 1. What only listens is asked what it hears. */
+  const calm = new Map<string, { at: number; v: number }>();
+  function moving(id: string, cycle: number): number | undefined {
+    const n = find(graph, id);
+    if (n?.type !== "listen") return live.level(id, cycle);
+    const now = performance.now(),
+      old = calm.get(id),
+      goal = Math.min(1, hearing(n.values.to) * n.values.reach);
+    if (!old || now - old.at > 500) return calm.set(id, { at: now, v: goal }), goal;
+    // Asked many times in a frame, it answers the same.
+    if (now - old.at < 4) return old.v;
+    const v = old.v + (goal - old.v) * (1 - Math.exp(-(now - old.at) / (8 + 900 * n.values.calm ** 2)));
+    calm.set(id, { at: now, v });
+    return v;
+  }
+  async function shootCamera() {
+    if (camera.on) return stopLooking();
+    await openCamera().catch((e) => tell(e.message));
+  }
+  // It goes off with the last module that shows it.
+  $effect(() => {
+    if ((camera.on || camera.waiting) && !(p.patch && graph.nodes.some((n) => n.type === "vCamera"))) stopLooking();
+  });
   /** A value as it is this moment: moved by a cable, or by the section. */
   function current(n: Node, a: Param, cycle: number, song: number) {
     const c = inputs(graph, n.id, a.key)[0],
-      level = c && !find(graph, c.from)?.off ? live.level(c.from, cycle) : undefined,
+      level = c && !find(graph, c.from)?.off ? moving(c.from, cycle) : undefined,
       u = level === undefined ? undefined : level * (c.depth ?? 1);
     if (u === undefined) return a.mod && !a.options && !c ? turned(graph, n, a, song) : n.values[a.key];
     const low = a.min ?? (a.options![0] as number),
@@ -957,10 +999,36 @@
     r[1] = Math.max(r[1], pitch + 1);
     return (pitch - r[0]) / (r[1] - r[0]);
   }
+  /** Which of its pictures a Cut shows, and which one it is leaving. */
+  const cuts = new Map<string, { was: number; now: number; since: number; count: number }>();
+  const sockets = ["in", "b", "c", "d"];
+  function cut(n: Node, t: Thread, song: number, index: number, hit: boolean) {
+    const wired = sockets.flatMap((port, i) => (t.from[port] ? [i] : []));
+    if (!wired.length) return;
+    let s = cuts.get(n.id);
+    if (!s) cuts.set(n.id, (s = { was: wired[0], now: wired[0], since: -1e9, count: 0 }));
+    if (hit) s.count++;
+    const { when, bars } = n.values;
+    const turn =
+      when === "by hand"
+        ? wired.indexOf(Math.round(t.values.which) - 1)
+        : when === "with the sections"
+          ? index
+          : when === "on every strike" && t.strike !== undefined
+            ? s.count
+            : Math.floor(song / bars + 1e-6);
+    const next = turn < 0 ? s.now : (wired[turn % wired.length] ?? wired[0]);
+    const now = performance.now();
+    if (next !== s.now) Object.assign(s, { was: wired.includes(s.now) ? s.now : next, now: next, since: now });
+    const mixed = n.values.fade ? Math.min(1, (now - s.since) / 1000 / n.values.fade) : 1;
+    Object.assign(t.values, { was: s.was, now: s.now, mixed });
+    // What is not seen need not be painted either.
+    t.from = Object.fromEntries(Object.entries(t.from).filter(([port]) => [s.now, mixed < 1 ? s.was : s.now].includes(sockets.indexOf(port))));
+  }
   /** Everything the picture modules need to know at this moment. */
   function weave(stopped: boolean, cycle: number, song: number, index: number) {
     const list = p.patch && !detached ? graph.nodes.filter((n) => painters[n.type]) : [];
-    for (const id of threads.keys()) if (!list.some((n) => n.id === id)) threads.delete(id), reach.delete(id);
+    for (const id of threads.keys()) if (!list.some((n) => n.id === id)) threads.delete(id), reach.delete(id), cuts.delete(id);
     const cps = repl.scheduler.cps || 0.5;
     yours.threads = list.map((n) => {
       const m = modules[n.type],
@@ -981,11 +1049,15 @@
           });
       }
       if (n.type === "vLetters") t.text = n.values.text;
-      if (n.type === "vPhoto") t.photo = photo(n.values.image);
+      if (n.type === "vPhoto") t.photo = photo(n.values.image) ?? film(n.values.image);
+      if (n.type === "vCamera") t.photo = lensView();
+      if (n.type === "vScene") t.scene = n.values.scene;
+      if (n.type === "vCut" && !n.off) cut(n, t, song, index, !stopped && blow(n.id, "hit", cycle, index) > 0);
       threads.set(n.id, t);
       return t;
     });
     yours.out = painted(graph) ?? "";
+    rollClips(clock.status === "Playing", new Set(list.filter((n) => n.type === "vPhoto").map((n) => n.values.image)));
   }
   function steer() {
     const n = p.patch && !detached ? pictured(graph) : undefined;
@@ -1110,7 +1182,7 @@
         in: on ? fed(n) : [],
         cycle: (k, of = "out") => (of === "out" ? live.local(n.id, k) : inputs(graph, n.id, "in").flatMap((c) => live.local(c.from, k))),
         at: value,
-        level: (k) => live.value(n.id, k) ?? 0,
+        level: (k) => (n.type === "listen" ? moving(n.id, k) : live.value(n.id, k)) ?? 0,
         accent: solid(kind), ink: "#f4f2fb", dim: "#7c7e8f", line: css.getPropertyValue("--line").trim() || "#262730",
       };
       faces[n.type].draw(pen);
@@ -1139,7 +1211,7 @@
         kind = kindOf(graph, k.from),
         color = solid(kind),
         on = !stopped && sounding.has(k.from) && (k.to === MIXER || sounding.has(k.to)) && !find(graph, k.from)!.off;
-      const level = kind === "mod" && on ? (live.level(k.from, cycle) ?? 0) : 0,
+      const level = kind === "mod" && on ? (moving(k.from, cycle) ?? 0) : 0,
         selected = wire && same(wire, k);
       c.beginPath();
       c.moveTo(q[0], q[1]);
@@ -1336,6 +1408,7 @@
           .map((b) => ({ ...b, groups: instruments({ ...blank(), nodes: b.nodes }, b.groups) }));
     } catch {}
     restorePhotos().then(() => (stale = true), () => {});
+    restoreClips().catch(() => {});
     let frame = 0,
       last = 0,
       ready = 0;
@@ -1367,6 +1440,8 @@
       clearTimeout(press);
       clearTimeout(released);
       clearTimeout(noticed);
+      stopLooking();
+      rollClips(false, new Set());
       Object.assign(direct, { led: false, strike: 0, hue: 0, near: 1, speed: 1, force: 1, glow: 1 });
       window.removeEventListener("keydown", keys);
       if (waiting && !detached) flush();
@@ -1517,7 +1592,7 @@
             {const kind = $derived(kindOf(graph, n.id))}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
-              class={["module", n.type, { picked: picked.includes(n.id), off: n.off, silent: !awake.some((a) => a.has(n.id)) && n.id !== MIXER && kind !== "image" }]}
+              class={["module", n.type, { picked: picked.includes(n.id), off: n.off, silent: !awake.some((a) => a.has(n.id)) && n.id !== MIXER && kind !== "image" && n.type !== "listen" }]}
               data-module={n.type}
               data-own={n.type === "own" || n.type === "vPhoto" ? n.id : undefined}
               style:left={n.x + "px"}
@@ -1558,19 +1633,26 @@
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))}>
                   <canvas {@attach face(n.id)}></canvas>
-                  {#if n.type === "screen" || n.type === "own" || n.type === "vLetters" || n.type === "vPhoto"}
+                  {#if n.type === "screen" || n.type === "own" || ["vLetters", "vPhoto", "vScene", "vCamera"].includes(n.type)}
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
                       {#if n.type === "vLetters"}
                         <input aria-label="Words" maxlength="80" placeholder="write something" value={n.values.text} onfocus={begin} onblur={end} onkeydown={(e) => (e.stopPropagation(), e.key === "Enter" && e.currentTarget.blur())} oninput={(e) => values(n.id, { text: e.currentTarget.value })} />
                       {:else if n.type === "vPhoto"}
                         <select aria-label="Which image" value={n.values.image} onchange={(e) => (begin(), values(n.id, { image: e.currentTarget.value }), end())}>
-                          <option value="" disabled>{photos.names.length ? "choose an image" : "no images yet"}</option>
-                          {#if n.values.image && !photos.names.includes(n.values.image)}<option value={n.values.image}>{n.values.image} (missing)</option>{/if}
+                          <option value="" disabled>{photos.names.length + clips.names.length ? "choose an image" : "no images yet"}</option>
+                          {#if n.values.image && ![...photos.names, ...clips.names].includes(n.values.image)}<option value={n.values.image}>{n.values.image} (missing)</option>{/if}
                           {#each photos.names as name}<option>{name}</option>{/each}
+                          {#if clips.names.length}<optgroup label="Films">{#each clips.names as name}<option>{name}</option>{/each}</optgroup>{/if}
                         </select>
-                        <button title="Choose an image" onclick={() => browse(n.id)}><FolderOpen />File</button>
-                        {#if photos.names.includes(n.values.image)}<button title="Remove this image from the browser" onclick={() => discardPhoto(n.values.image)}><Trash2 /></button>{/if}
+                        <button title="Choose an image or a film" onclick={() => browse(n.id)}><FolderOpen />File</button>
+                        {#if [...photos.names, ...clips.names].includes(n.values.image)}<button title="Remove this image from the browser" onclick={() => discardPhoto(n.values.image)}><Trash2 /></button>{/if}
+                      {:else if n.type === "vScene"}
+                        <select aria-label="Which scene" value={n.values.scene} onchange={(e) => (begin(), values(n.id, { scene: e.currentTarget.value }), end())}>
+                          {#each pictures.filter(nestable) as name}<option>{name}</option>{/each}
+                        </select>
+                      {:else if n.type === "vCamera"}
+                        <button aria-pressed={camera.on} onclick={shootCamera}>{camera.on ? "Turn off the camera" : camera.waiting ? "Waiting for the camera…" : "Turn on the camera"}</button>
                       {:else if n.type === "screen" && painted(graph)}
                         <span class="own-picture">Your own picture</span>
                       {:else if n.type === "screen"}
@@ -1793,6 +1875,8 @@
                 depth={(c, x) => (before ? show : edit)({ ...graph, cables: graph.cables.map((k) => (same(k, c) ? { ...k, depth: x } : k)) })}
                 close={() => (detail = "")}
                 separate={(rows, how) => separate(active.id, rows, how)}
+                divide={(note) => apartFrom(active.id, note)}
+                strike={(row) => hitWith(active.id, row)}
               />
             {/key}
           </div>
@@ -1821,7 +1905,7 @@
           <Palette
             x={ask.x}
             y={ask.y}
-            offer={(type) => (type !== "screen" || !pictured(graph)) && ask!.offer(type)}
+            offer={(type) => (type !== "screen" || !pictured(graph)) && (type !== "master" || !graph.nodes.some((n) => n.type === "master")) && ask!.offer(type)}
             heading={ask.heading}
             {hues}
             {blocks}

@@ -325,6 +325,7 @@ export const additions: Record<string, Values> = {
   },
   chance: { action: 0, field: fill(16, 1), span: 1 },
   lfo: { phase: 0, points: contour() },
+  drum: { sound: "" },
 };
 for (const type of ["own", "sampler"])
   additions[type] = {
@@ -336,7 +337,7 @@ for (const type of ["own", "sampler"])
     pitch: 0,
     slices: 0,
     sequence: Array.from({ length: 16 }, (_, i) => i),
-    ...(type === "sampler" ? { start: 0, speed: 1 } : {}),
+    ...(type === "sampler" ? { start: 0, speed: 1, other: "" } : {}),
   };
 export function normalize(type: string, raw: Values) {
   const v = { ...additions[type], ...raw };

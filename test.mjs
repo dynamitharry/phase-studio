@@ -5,9 +5,8 @@ const wk = process.argv.includes("--webkit");
 const b = await (wk
   ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
   : chromium.launch({
-      executablePath: existsSync("/usr/bin/chromium")
-        ? "/usr/bin/chromium"
-        : undefined,
+      executablePath:
+        process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
     }));
 try {
   const page = await b.newPage({
@@ -79,7 +78,7 @@ try {
   assert.notEqual(await time(), paused);
   const edit = async (code) => {
     await page.locator(".cm-content").click();
-    await page.keyboard.press("Control+a");
+    await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.insertText(code);
     await page.getByText("Update", { exact: true }).click();
     await wait(300);

@@ -100,8 +100,25 @@ function read() {
   rest = parts.filter((p) => p !== slow && p !== quick);
 }
 
+let replay = false;
+const struckNow: [Part, number][] = [];
+/** A second creature in the same moment. It sees the same strikes, and nothing
+ *  fades twice. */
+export function again(live: () => void) {
+  replay = true;
+  try {
+    live();
+  } finally {
+    replay = false;
+  }
+}
 /** Follows the playhead. Calls back once for every note that begins. */
 export function follow(dt: number, struck: (p: Part, note: number) => void) {
+  if (replay) {
+    for (const [p, k] of struckNow) struck(p, k);
+    return;
+  }
+  struckNow.length = 0;
   read();
   const now = score.cycle(),
     { playing } = score;
@@ -115,6 +132,7 @@ export function follow(dt: number, struck: (p: Part, note: number) => void) {
       if (now - p.on[k] < 0.25) {
         p.hit = 0.55 + 0.45 * p.loud[k];
         p.now = p.text[k];
+        struckNow.push([p, k]);
         struck(p, k);
       }
     }

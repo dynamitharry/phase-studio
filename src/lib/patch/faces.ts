@@ -2,7 +2,7 @@
 // its settings and the events that really pass, and answers to touch.
 import { getSampleBuffer, soundMap } from "@strudel/web";
 import { midi, modes, pitchName, roots, type Key, type Values } from "./graph";
-import { drumRows, instrumentNames, fraction, hertz, hits as drumHits, modules, tied } from "./modules";
+import { drumRows, instrumentNames, instrumentOf, fraction, hertz, hits as drumHits, modules, takes, tied } from "./modules";
 import { canPaint, pictureOf, shownOn } from "$lib/cinema";
 import { looks } from "./pictures";
 import type { Ev } from "./live";
@@ -825,7 +825,7 @@ function outline(name: string) {
 export const renewed = (name: string) => outlines.delete(name);
 /** Fetch what an instrument is about to play, so the first bar is not silent. */
 export function warm(v: Values, notes: Ev[]) {
-  const s = instrumentNames[v.sound] ?? v.sound,
+  const s = instrumentOf(v),
     bank = (soundMap as any).get()[s]?.data?.samples;
   if (!bank) return;
   for (const note of new Set(notes.map((e) => e.v?.note)))
@@ -834,7 +834,7 @@ export function warm(v: Values, notes: Ev[]) {
 const sampler: Face = {
   draw(p) {
     const { w, h, v } = p,
-      o = outline(instrumentNames[v.sound]),
+      o = outline(instrumentOf(v)),
       y = h / 2;
     bar(p, 10, y, w - 20, 1, p.line);
     if (typeof o === "string") {
@@ -853,7 +853,7 @@ const sampler: Face = {
   },
   grab(v) {
     const list = Object.keys(instrumentNames);
-    return (q) => (q.tap ? {} : { sound: list[clamp(list.indexOf(v.sound) + Math.round(q.dx / 24), 0, list.length - 1)] });
+    return (q) => (q.tap ? {} : { sound: list[clamp(list.indexOf(v.sound) + Math.round(q.dx / 24), 0, list.length - 1)], other: "" });
   },
 };
 
@@ -904,9 +904,76 @@ const drum: Face = {
     const list = Object.keys(drumHits);
     return (q) =>
       q.tap
-        ? { voice: list[(list.indexOf(v.voice) + 1) % list.length] }
+        ? v.sound
+          ? {}
+          : { voice: list[(list.indexOf(v.voice) + 1) % list.length] }
         : { tune: clamp(Math.round(v.tune + q.dx / 9), -12, 12), length: +clamp(v.length * 2 ** (-q.dy / 45), 0.2, 4).toFixed(2) };
   },
+};
+
+/** A chord as lines on top of each other. Those that go on are lit. */
+const voice: Face = {
+  draw(p) {
+    const { w, h, v } = p,
+      row = (h - 16) / takes.length;
+    const last = latest(p),
+      g = last ? Math.exp(-(p.now - last.s) / p.cps / 0.3) : 0;
+    takes.forEach((take, k) => {
+      const y = 8 + k * row,
+        on = take === v.take;
+      if (on) bar(p, 6, y, w - 12, row, p.accent, 0.14);
+      text(p, take, 12, y + row / 2, 10, on ? p.ink : p.dim);
+      for (let i = 0; i < 4; i++) {
+        const kept = take === "lowest" ? i === 0 : take === "highest" ? i === 3 : take === "middle" ? i === 1 || i === 2 : take === "all but lowest" ? i > 0 : i < 3;
+        bar(p, 126 + i * ((w - 142) / 4), y + row / 2 - 3, (w - 142) / 4 - 4, 6, on && g > 0.5 && kept ? p.ink : on ? p.accent : p.dim, kept ? (on ? 1 : 0.5) : 0.12);
+      }
+    });
+  },
+  grab: () => (t) => ({ take: takes[clamp(Math.floor(((t.y - 8) / (t.h - 16)) * takes.length), 0, takes.length - 1)] }),
+};
+/** What is let through, from low to high, cut into pieces by the chop. */
+const master: Face = {
+  draw(p) {
+    const { w, h, v } = p,
+      tone = p.at("tone"),
+      chop = p.at("chop"),
+      level = p.at("level"),
+      n = v.times,
+      f = p.now < 0 ? -1 : (((p.song % 1) + 1) % 1) * n;
+    // The same curve as the filter has: closed at either end, open between.
+    const edge = Math.abs(tone) < 0.02 ? -1 : across(Math.max(40, Math.min(16000, ((tone < 0 ? 1 + tone * 0.7 : tone * 0.7) * 11) ** 4)));
+    for (let i = 0; i < 64; i++) {
+      const u = (i + 0.5) / 64,
+        open = edge < 0 ? 1 : clamp(tone < 0 ? 1 - (u - edge) * 5 : 1 - (edge - u) * 5),
+        cut = Math.floor((u * n * 2) % 2) ? 1 - chop : 1,
+        tall = (h - 28) * level * (0.12 + 0.88 * open) * (0.35 + 0.65 * cut);
+      bar(p, 12 + ((w - 24) * i) / 64, h - 14 - tall, (w - 24) / 64 - 1, tall, p.accent, 0.3 + 0.6 * open * cut);
+    }
+    bar(p, w / 2, 8, 1, h - 16, p.line);
+    if (f >= 0) bar(p, 12 + ((w - 24) * f) / n, h - 9, (w - 24) / n - 1, 3, p.ink, 0.8);
+  },
+  grab: (v) => (q) => {
+    if (q.tap) return {};
+    // It finds the open middle by itself.
+    const tone = clamp(Math.round((v.tone + (q.dx / q.w) * 2) * 100) / 100, -1, 1);
+    return { tone: Math.abs(tone) < 0.06 ? 0 : tone, chop: clamp(Math.round((v.chop - q.dy / 100) * 100) / 100) };
+  },
+};
+/** The latest moments of what is heard, as it moves the picture. */
+const trails = new Map<string, number[]>();
+const listen: Face = {
+  draw(p) {
+    const { w, h } = p,
+      many = 72;
+    let trail = trails.get(p.id);
+    if (!trail) trails.set(p.id, (trail = Array(many).fill(0)));
+    if (p.now >= 0) {
+      trail.push(p.level(p.now));
+      trail.shift();
+    }
+    trail.forEach((v, i) => bar(p, 12 + (i * (w - 24)) / many, h - 14 - v * (h - 28), (w - 24) / many - 1, Math.max(1, v * (h - 28)), i === many - 1 ? p.ink : p.accent, 0.2 + (0.75 * i) / many));
+  },
+  grab: (v) => (q) => (q.tap ? {} : { reach: clamp(Math.round(v.reach * 2 ** (-q.dy / 40) * 20) / 20, 0.2, 3) }),
 };
 
 /** The kit in small, with the drum that is taken out in front. */
@@ -1635,7 +1702,7 @@ function region(p: Pen) {
 export const faces: Record<string, Face> = {
   ...machines,
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
-  synth, sampler, drum, pick, trigger: pick, own, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
+  voice, master, listen, synth, sampler, drum, pick, trigger: pick, own, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
   ...Object.fromEntries(Object.keys(looks).map((type) => [type, painting(type)])),
 };
 

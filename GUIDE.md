@@ -327,17 +327,23 @@ In the source, `lab/kinds.ts` describes the nodes, `lab/shader.ts` turns a graph
 
 #### World: a scene in space that the music strikes
 
-**World**, among the Pictures in **Add**, is a scene in three dimensions with weight and time in it. Double-click its picture, or press **Open World**, to step inside. The music goes on, and **← Patch** takes you back to where you were. **Magnetic Dust**, **Resonant Skin**, **Collapse** and **Chrome Passage** are examples to take apart.
+**World**, among the Pictures in **Add**, is a scene in three dimensions with weight and time in it. Double-click its picture, or press **Open World**, to step inside. The music goes on, and **← Patch** takes you back to where you were. **Magnetic Dust**, **Resonant Skin**, **Collapse**, **Chrome Passage**, **Liquid Chrome**, **Long Exposure** and **Title Sequence** are examples to take apart.
 
 **The scene is the workspace.** Press **A** to add something. Drag it to move it, pull a coloured arrow to follow one direction, and pull the round handle to change its size or its reach. Drag beside it to look around, scroll or pinch to come closer, and hold Shift to slide. Double-tap a thing to look straight at it. **⌘D** makes one more, **⌫** removes it and **⌘Z** takes back a step. Lines show the place and reach of everything while you work, and are never in the finished picture. **G** hides them.
 
-* **Shapes** are balls, blocks, rings, planes and models of your own. **Copies** makes one into a row, a field, a ring, a tower, a cloud or a chain, or spreads it over the skin of another shape. A shape stands still, floats or falls.
-* **Matter** is dust, a membrane that ripples and an elastic ball full of air.
+* **Shapes** are balls, blocks, rings, planes, models of your own and **words**: up to 24 letters, in three typefaces, where each letter is a body of its own. **Copies** makes one into a row, a field, a ring, a tower, a cloud or a chain, or spreads it over the skin of another shape. A shape stands still, floats or falls, or **falls when struck** and waits in the air until then.
+* **Matter** is dust, a membrane that ripples, an elastic ball full of air, **liquid** in drops that melt together, and **threads** that remember where they have been.
 * **Forces** pull, whirl, blow and press on all of it, all the time.
-* **Strikes** happen once: a shockwave, a burst of sparks, or a rebuild that carries everything fallen back to its place.
-* **Stage** is light, groups to hang things on, the camera, the air with its floor and fog, and a passage without end to travel through.
+* **Strikes** happen once: a shockwave, a burst of sparks, a rebuild that carries everything fallen back to its place, or a **next shot** that changes camera.
+* **Stage** is light, groups to hang things on, the camera and more **shots** to film from, the air with its floor and fog, and a passage without end to travel through.
 
 **The camera** of the finished picture stands still until you move it. You look at the world from a view of your own. Press **C** to look through the real camera instead, and drag to place it. Turning, shaking and blurring by itself are choices under **Opt in**, and are off from the start.
+
+**Several cameras.** Add a **Shot** and it films from where you are looking. Add a **Next shot** and connect a drum to it: every strike goes on to the next one, and after the last comes the camera again. It cuts at once, or glides if you give it time. A camera in the list marks the one that films now.
+
+**Light with a shape.** A light can shine through **blinds**, **a window** or **leaves**. Only the first light casts shadows. Turn up **beams** under the air to see the light on its way through the haze.
+
+**It plays back.** Choose glass, wood, metal or a drum under **Sound** for a shape that moves, and it is heard when it lands. Each body has a tone of its own in the key of the patch, large ones deeper and hard hits brighter. **On the next sixteenth** keeps them in time, and **at once** lets them fall as they like. These sounds are made while you listen, so they are not in the Strudel export.
 
 **Strike it.** Look for the lightning labels on the left edge of World in Patch. Drag a row from **Drums** directly onto the label of the thing to strike, such as **shockwave**. A filled bolt shows a connected input. One hit is one strike, also when the computer drops pictures, and a hit is never caught up with later. The bolt beside its name strikes once by hand. **Knobs** work as in Shader Lab: press ◆ beside a value, and connect a sound, a Wave or a melody to it. The difference matters. A strike gives the dust speed that it keeps, and a knob moves only while something turns it.
 
@@ -345,13 +351,13 @@ In the source, `lab/kinds.ts` describes the nodes, `lab/shader.ts` turns a graph
 
 **Time.** The world moves in steps of the same length on every computer. Pause holds it still. After Stop it comes to rest by itself, and Play begins again from the start, or every section does if you choose so under **The whole world**. A tab that has been hidden goes on from where it was. If a computer cannot keep up, time in the world goes a little slower and never jumps. The same world with the same **chance** number begins alike every time. Falling bodies answer the same strikes in the same way, but dust is worked out by the graphics card and may differ in the details from one computer to another.
 
-**Limits.** There is room for 40 things, 12 knobs, 8 that can be struck, three clouds of dust with at most 120 000 grains each, and 240 bodies that move. Dust and springs meet the sixteen first solid shapes. A passage hides what is behind it and is hidden by what is in front, but nothing bumps into its walls. Quality **auto** steps down when the pictures come too slowly: there are fewer grains, plainer shadows and no reflections in the floor, and the editor stays quick.
+**Limits.** There is room for 40 things, 12 knobs, 8 that can be struck, three clouds of dust with at most 120 000 grains each, two of threads with at most 4 000, one liquid of 20 drops, three words, six shots, and 240 bodies that move. Dust and springs meet the sixteen first solid shapes. A passage hides what is behind it and is hidden by what is in front, but nothing bumps into its walls. Quality **auto** steps down when the pictures come too slowly: there are fewer grains, plainer shadows and no reflections in the floor, and the editor stays quick.
 
 **Models of your own.** Add **Model** and choose a `.glb` file, without Draco or Meshopt compression, up to 40 MB and 200 000 triangles. Shape and plain colours are used, not the textures in the file. The file stays in this browser and is not in the project you save. Send it along if you share the project. Until it is chosen again a ball of wire stands in for it, with the same name and place.
 
 The project file keeps the whole world. The Strudel export has the music only, as before.
 
-In the source, `patch/world/world.ts` describes what a world can hold and `patch/world/World.svelte` is the editor. `world/engine.ts` keeps time and paints, `world/springs.ts` moves membranes and `world/bodies.ts` is the way to [Rapier](https://rapier.rs) (Apache-2.0), which is a file of its own of about 4 MB and is fetched only when a world has bodies that move. The pictures use the WebGL2 renderer that was already here. Three.js would have been a second renderer with a graphics context of its own, and pictures could not have gone between it and the rest without being copied. `node world-test.mjs` checks all of it, and `node world-test.mjs model motion files` needs no browser.
+In the source, `patch/world/world.ts` describes what a world can hold and `patch/world/World.svelte` is the editor. `world/engine.ts` keeps time and paints, `world/springs.ts` moves membranes and `world/letters.ts` cuts letters out of the typefaces, `world/drops.ts` pours the liquid, `world/chimes.ts` makes the sounds of landings and `world/bodies.ts` is the way to [Rapier](https://rapier.rs) (Apache-2.0), which is a file of its own of about 4 MB and is fetched only when a world has bodies that move. The pictures use the WebGL2 renderer that was already here. Three.js would have been a second renderer with a graphics context of its own, and pictures could not have gone between it and the rest without being copied. `node world-test.mjs` checks all of it, and `node world-test.mjs model motion letters files` needs no browser.
 
 ### Film the picture
 

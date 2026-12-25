@@ -82,6 +82,58 @@ export const passage = () =>
     ],
     [["Travel", "hall", "travel"], ["Bend", "hall", "bend", -1.5, 1.5], ["Lamps", "hall", "glow"], ["Twist", "hall", "twist"], ["Roughness", "hall", "rough"]],
   );
+export const chrome = () =>
+  made(
+    "Liquid Chrome",
+    { orbit: 14, tilt: 6, far: 3.9, lens: 40, aim: [0, -0.05, 0] },
+    { above: "#b9c4ff", below: "#1a0b16", strength: 0.85, floor: "polished", level: -1.35, ground: "#050509" },
+    [
+      ["metal", "liquid", "Liquid Chrome", { size: 0.92, drops: 14, melt: 0.42, hold: 0.82, drag: 1.1, colour: "#dfe2ee", rough: 0.03, oil: 0.55 }],
+      ["whirl", "vortex", "Whirl", { axis: [0.2, 1, 0.1], strength: 3, reach: 1 }],
+      ["air2", "swirl", "Restless air", { strength: 1.6, detail: 1.7, speed: 0.5 }],
+      ["wave", "burst", "Shockwave", { force: 6.5, speed: 9, reach: 1.6, wide: 0.35 }],
+      ["key", "light", "Key light", { at: [2.6, 4.4, 1.8], colour: "#ffe9d2", strength: 4.4 }],
+      ["rim", "light", "Rim light", { at: [-4, 0.8, -2.6], colour: "#ff4f8b", strength: 6 }],
+      ["cold", "light", "Cold light", { at: [3.8, -0.4, -3], colour: "#4f7dff", strength: 6 }],
+    ],
+    [["Gather", "metal", "hold", 0, 1], ["Burst", "wave", "force", 0, 12], ["Oil", "metal", "oil"], ["Melt", "metal", "melt"], ["Orbit", CAMERA, "orbit"]],
+  );
+export const exposure = () =>
+  made(
+    "Long Exposure",
+    { orbit: 24, tilt: 14, far: 5.1, lens: 42 },
+    { above: "#8a9cff", below: "#1d0a18", strength: 0.8 },
+    [
+      ["silk", "threads", "Silk", { many: "1 500", form: "shell", size: 1.05, long: 1.5, fine: 0.0055, colour: "#ff9d5c", colour2: "#4a2fff", rough: 0.32, glow: 0.12, spark: 0.7, hold: 0.62, drag: 0.6 }],
+      ["core", "sphere", "Core", { size: 0.42, colour: "#f2f2f8", rough: 0.05 }],
+      ["whirl", "vortex", "Whirl", { axis: [0.2, 1, 0.15], strength: 9, reach: 1.8 }],
+      ["air2", "swirl", "Restless air", { strength: 4.5, detail: 1.5, speed: 0.35 }],
+      ["wave", "burst", "Shockwave", { force: 3, speed: 7, reach: 1.2, wide: 0.3 }],
+      ["key", "light", "Key light", { at: [3, 4, 2.5], colour: "#fff0de", strength: 4.5 }],
+      ["rim", "light", "Rim light", { at: [-3.6, 1, -3], colour: "#5f7dff", strength: 7 }],
+    ],
+    [["Length", "silk", "long", 0.3, 4], ["Whirl", "whirl", "strength", -12, 16], ["Burst", "wave", "force", 0, 12], ["Glow", "silk", "glow", 0, 2], ["Orbit", CAMERA, "orbit"]],
+  );
+export const title = () =>
+  made(
+    "Title Sequence",
+    { orbit: 12, tilt: 7, far: 7, lens: 37, aim: [0, 0.25, 0] },
+    { above: "#8093c9", below: "#0b0a10", strength: 0.38, floor: "polished", level: -1.05, ground: "#15141a", beams: 0.36 },
+    [
+      ["name", "words", "Name", { text: "PHASE", size: 0.52, at: [0, -0.5, 0], apart: 0.07, moves: "falls when struck", weight: 1.4, bounce: 0.24, grip: 0.5, sounds: "metal", loud: 0.45, material: "matte", colour: "#efe9df", rough: 0.22 }],
+      ["beads", "sphere", "Beads", { at: [0, 2.6, -0.1], size: 0.075, copies: 60, layout: "cloud", gap: 1.7, moves: "falls when struck", weight: 0.3, bounce: 0.62, grip: 0.3, sounds: "glass", loud: 0.5, colour: "#ff9a63", rough: 0.08 }],
+      ["blast", "burst", "Blast", { at: [0, -0.7, 1.1], force: 5, speed: 7, reach: 1.8, wide: 0.4 }],
+      ["drop", "burst", "Let go", { at: [0, 2.6, 0], force: 1.4, speed: 9, reach: 1.6, wide: 0.4 }],
+      ["back", "rebuild", "Rebuild", { time: 0.9, also: "with every section" }],
+      ["low", "shot", "Low", { orbit: -38, tilt: 3, far: 4.6, lens: 46, aim: [0.1, -0.2, 0] }],
+      ["over", "shot", "From above", { orbit: 10, tilt: 50, far: 6.4, lens: 42, aim: [0, -0.8, 0] }],
+      ["close", "shot", "Close", { orbit: 46, tilt: 9, far: 4, lens: 40, aim: [0.3, -0.7, 0.4], spin: 0.03 }],
+      ["next", "cut", "Next shot", { time: 0 }],
+      ["key", "light", "Window light", { at: [-3.4, 4.2, 3.4], colour: "#ffd9ae", strength: 6.5, through: "a window" }],
+      ["rim", "light", "Rim light", { at: [4, 1.6, -3.4], colour: "#5b7cff", strength: 6 }],
+    ],
+    [["Blast", "blast", "force", 0, 14], ["Beams", AIR, "beams"], ["Roughness", "name", "rough"], ["Orbit", CAMERA, "orbit"]],
+  );
 export type Start = { name: string; blurb: string; make: () => World };
 export const starts: Start[] = [
   { name: "Empty", blurb: "A camera, a sky and one light", make: empty },
@@ -89,4 +141,7 @@ export const starts: Start[] = [
   { name: "Resonant Skin", blurb: "A sheet of copper that rings like a drumhead, and a bubble that wobbles", make: resonant },
   { name: "Collapse", blurb: "A tower that falls when it is struck, and builds itself again", make: collapse },
   { name: "Chrome Passage", blurb: "A polished tunnel without end, to travel through in time with the music", make: passage },
+  { name: "Liquid Chrome", blurb: "Liquid metal that a strike tears apart, and that melts together again", make: chrome },
+  { name: "Long Exposure", blurb: "Thousands of threads that remember where the air has carried them", make: exposure },
+  { name: "Title Sequence", blurb: "Your own words in light from a window. They fall, and are heard when they land", make: title },
 ];

@@ -2,12 +2,12 @@
   // The inside of a World. The picture is the workspace: everything in it can be
   // taken hold of, and the camera of the finished picture stays where it was put.
   import { onMount, untrack } from "svelte";
-  import { ArrowLeft, Camera, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Pause, Play, Plus, Redo2, RotateCcw, Trash2, Undo2, X, Zap } from "lucide-svelte";
+  import { ArrowLeft, Camera, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Pause, Play, Plus, Redo2, RotateCcw, Trash2, Undo2, X, Zap } from "lucide-svelte";
   import { yours } from "$lib/weave";
   import type { Bench } from "$lib/world/engine";
   import { inverse, moved, type Eye as View, type Vec } from "$lib/world/maths";
   import Num from "../lab/Num.svelte";
-  import { added, again, AIR, bound, CAMERA, changed, circles, families, find, fresh, isShape, kindOf, kinds, loose, MOST_KNOBS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
+  import { added, again, AIR, bound, CAMERA, changed, circles, families, find, fresh, isShape, kindOf, kinds, loose, MOST_KNOBS, MOST_LETTERS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
   import { along, grips, guides, handled, middle, spots, touched, type Grip } from "./hand";
   import { starts } from "./starts";
 
@@ -41,7 +41,6 @@
     dropModel: (name: string) => void;
   } = $props();
 
-  const cam = $derived(world.things.find((t) => t.type === CAMERA)!);
   let picked = $state(""),
     adding = $state(false),
     gallery = $state(false),
@@ -99,6 +98,8 @@
     if (why) return tell(why);
     const t = fresh(type);
     // It lands in the middle of the view, and not on top of the last one.
+    // A shot begins where you look from, so finding a place and adding it is all there is to it.
+    if (type === "shot") Object.assign(t.values, { orbit: round(eye.orbit), tilt: eye.tilt, far: eye.far, aim: [...eye.aim], lens: eye.lens });
     if (handled(t) && type !== "light") t.values.at = eye.aim.map((v, i) => +(v + (world.things.some((o) => o.type === type) && !i ? 0.6 : 0)).toFixed(2));
     if (type === "passage") tell("It is all around you. Look through the camera to see it as in the finished picture.");
     once(added(world, t));
@@ -132,6 +133,9 @@
     room = $state({ w: 800, h: 450 });
   const bench: Bench = { id: untrack(() => id), places: new Map() };
   let report = $state.raw<Bench["report"]>();
+  const filming = $derived(report?.shot ?? CAMERA);
+  /** The camera that films at this moment: the camera itself, or the shot a cut has gone to. */
+  const cam = $derived((through && filming !== CAMERA && find(world, filming)) || world.things.find((t) => t.type === CAMERA)!);
   const struck = new Map<string, number>(),
     counts: Record<string, number> = {};
   onMount(() => {
@@ -368,7 +372,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="lab inside" aria-label="World" ondblclick={(e) => e.stopPropagation()} data-begun={report?.begun ?? 0} data-struck={JSON.stringify(report?.struck ?? {})}>
+<section class="lab inside" aria-label="World" ondblclick={(e) => e.stopPropagation()} data-begun={report?.begun ?? 0} data-landed={report?.landed ?? 0} data-shot={filming} data-struck={JSON.stringify(report?.struck ?? {})}>
   <header>
     <button class="back" title="Back to the patch" onclick={close}><ArrowLeft />Patch</button>
     <input class="title" aria-label="Name of the world" maxlength="40" value={world.name} onfocus={begin} onblur={end} oninput={(e) => set({ ...world, name: e.currentTarget.value || "World" })} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
@@ -387,7 +391,7 @@
     <div class={["scene", { through }]} role="application" aria-label="The world. Drag to look around, drag a thing to move it" tabindex="0" onpointerdown={down} onpointermove={moves} onpointerup={lift} onpointercancel={lift} onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}>
       <canvas bind:this={large} data-large></canvas>
       <canvas class="over" bind:this={sheet}></canvas>
-      {#if through}<span class="tag">Camera</span>{/if}
+      {#if through}<span class="tag">{cam.name}</span>{/if}
       {#if says || notice}<p class="says" role="status">{notice || says}</p>{/if}
     </div>
     {#if adding}
@@ -410,7 +414,7 @@
       <div class="things" role="listbox" aria-label="Things in the world">
         {#each world.things as t (t.id)}
           <div class={["thing", { on: t.id === picked, off: t.off }]} style:--hue={kindOf[t.type].hue}>
-            <button role="option" aria-selected={t.id === picked} onclick={() => (picked = picked === t.id ? "" : t.id)} onpointerenter={() => (over = t.id)} onpointerleave={() => (over = "")}><i></i>{t.name}</button>
+            <button role="option" aria-selected={t.id === picked} onclick={() => (picked = picked === t.id ? "" : t.id)} onpointerenter={() => (over = t.id)} onpointerleave={() => (over = "")}><i></i>{t.name}{#if report && world.things.some((o) => o.type === "shot") && t.id === filming}<Video class="films" aria-label="films now" />{/if}</button>
             {#if kindOf[t.type].strikes}<button class="zap" title={"Strike " + t.name + " once"} aria-label={"Strike " + t.name} onclick={() => strike("hit_" + t.id)}><Zap /></button>{/if}
             {#if !kindOf[t.type].one}<button class="eye" title={t.off ? "Bring it back" : "Leave it out"} aria-label={(t.off ? "Show " : "Hide ") + t.name} onclick={() => once({ ...world, things: world.things.map((o) => (o.id === t.id ? { ...o, off: !o.off || undefined } : o)) })}>{#if t.off}<EyeOff />{:else}<Eye />{/if}</button>{/if}
           </div>
@@ -438,6 +442,7 @@
                 <span>{f.label}</span>
                 {#if f.type === "num"}{@render number(t, f, f.key, f.label, now[f.key])}
                 {:else if f.type === "vec"}<div class="three">{#each [0, 1, 2] as i}{@render number(t, f, f.key + "." + i, f.label + " " + "xyz"[i], now[f.key][i])}{/each}</div>
+                {:else if f.type === "text"}<input class="words" aria-label={f.label} maxlength={MOST_LETTERS} value={t.values[f.key]} onfocus={begin} onblur={(e) => { if (!e.currentTarget.value.trim()) e.currentTarget.value = t.values[f.key]; end(); }} oninput={(e) => e.currentTarget.value.trim() && set(changed(world, t.id, { [f.key]: e.currentTarget.value }))} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
                 {:else if f.type === "col"}<input type="color" aria-label={f.label} value={t.values[f.key]} onfocus={begin} onblur={end} oninput={(e) => put(t, { [f.key]: e.currentTarget.value })} />
                 {:else if f.type === "pick"}<select aria-label={f.label} value={t.values[f.key]} onchange={(e) => once(changed(world, t.id, { [f.key]: e.currentTarget.value }))}>{#each f.options! as o}<option>{o}</option>{/each}</select>
                 {:else if f.type === "thing"}<select aria-label={f.label} value={t.values[f.key]} onchange={(e) => once(changed(world, t.id, { [f.key]: e.currentTarget.value }))}><option value="">{f.key === "group" ? "nothing" : fit(f).length ? "choose a shape" : "no shapes yet"}</option>{#each fit(f) as o}<option value={o.id}>{o.name}</option>{/each}</select>
@@ -455,6 +460,9 @@
           {/each}
           {#if t.type === "mesh" && t.values.model && !models.includes(t.values.model)}<p class="blurb"><b>{t.values.model} is not in this browser.</b> A ball of wire stands in for it. Choose the file again to bring it back.</p>{/if}
           {#if t.type === "passage"}<p class="blurb">Things in front of it hide it, and it hides what is behind. Dust and bodies pass straight through its walls.</p>{/if}
+          {#if t.type === "cut" && !world.things.some((o) => o.type === "shot")}<p class="blurb"><b>There is no Shot to go to yet.</b> Add one, and place it where you want to film from.</p>{/if}
+          {#if t.type === "shot"}<button class="wide" onclick={() => (eye = { ...lensOf(now), flat: eye.flat })} disabled={through}><Eye />Look from there</button>{/if}
+          {#if t.type === "shot"}<button class="wide" onclick={() => (begin(), put(t, { orbit: eye.orbit, tilt: eye.tilt, far: eye.far, aim: eye.aim }), end(), tell(t.name + " films from here now."))} disabled={through}><Camera />Put it where I am looking from</button>{/if}
           {#if t.type === CAMERA}<button class="wide" onclick={() => (begin(), put(cam, { orbit: eye.orbit, tilt: eye.tilt, far: eye.far, aim: eye.aim }), end(), tell("The finished picture is seen from here now."))} disabled={through}><Camera />Put the camera where I am looking from</button>{/if}
         {:else}
           <div class="top"><h3>Knobs on the module</h3></div>
@@ -523,7 +531,7 @@
   .thing { display: flex; align-items: center; padding-right: 6px; }
   .thing > button:first-child { flex: 1; min-width: 0; justify-content: flex-start; gap: 9px; padding: 6px 8px 6px 14px; font: 12.5px var(--ui); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .thing.on { background: var(--ink); }
-  .thing.on > button { color: var(--bg); }
+  .thing.on > button, .thing.on > button:hover { color: var(--bg); background: var(--ink); }
   .thing.off > button:first-child { opacity: 0.4; }
   .zap, .eye { padding: 5px; color: var(--faint); }
   .zap :global(svg), .eye :global(svg) { width: 14px; height: 14px; }
@@ -544,11 +552,14 @@
   .field.vec { flex-wrap: wrap; padding: 3px 0; }
   .field.vec .three { flex-basis: 100%; }
   .cell { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; --hue: #57a0ff; }
-  .axis { position: absolute; left: 5px; z-index: 1; font: 11px/19px var(--mono); color: var(--sub); pointer-events: none; }
+  .axis { position: absolute; left: 5px; width: auto; height: auto; background: none; z-index: 1; font: 11px/19px var(--mono); color: var(--sub); pointer-events: none; }
   .expose { padding: 4px; font-size: 9px; color: var(--faint); }
   .expose:hover { color: #2fe0b5; }
   .expose.on { color: #2fe0b5; }
   select { flex: 1; min-width: 0; height: 24px; padding: 0 20px 0 6px; font: 12px var(--ui); border: 1px solid var(--edge); background-color: var(--lift); }
+  .words { flex: 1; min-width: 0; height: 26px; padding: 0 7px; font: 700 13px var(--display); color: var(--ink); background: var(--lift); border: 1px solid var(--edge); outline: none; user-select: text; -webkit-user-select: text; }
+  .words:focus { border-color: var(--ink); }
+  .thing :global(.films) { width: 13px; height: 13px; flex-shrink: 0; margin-left: 2px; }
   .file { flex-shrink: 0; padding: 4px 7px; font: 12px var(--ui); border: 1px solid var(--edge); }
   input[type="color"] { width: 44px; height: 21px; padding: 0; border: 1px solid var(--edge); background: none; cursor: pointer; }
   input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }

@@ -35,12 +35,21 @@ vec3 sky(vec3 d, float r){
   }
   return c;
 }
+uniform int through; uniform float sway;
+float speck(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(vec3(i,7)),hash(vec3(i+vec2(1,0),7)),f.x),mix(hash(vec3(i+vec2(0,1),7)),hash(vec3(i+1.,7)),f.x),f.y); }
+/** What the first lamp shines through, seen from the lamp. */
+float cutout(vec2 p){
+  if(through==1){ float y=abs(fract(p.y*1.7+.2)-.5); return smoothstep(.34,.26,y)*smoothstep(3.3,3.2,abs(p.x)); }
+  if(through==2){ vec2 q=abs(p-vec2(0,.25)), e=smoothstep(vec2(1.92,2.32),vec2(1.86,2.26),q), c=abs(fract((p-vec2(0,.25))/vec2(1.28,1.53)+.5)-.5)*vec2(1.28,1.53), b=smoothstep(vec2(.07),vec2(.12),abs(vec2(.64,.765)-c)); return e.x*e.y*b.x*b.y; }
+  if(through==3){ vec2 q=p*1.5+vec2(sin(sway*.7+p.y*.6),cos(sway*.5+p.x*.5))*.16; return smoothstep(.42,.6,speck(q)*.62+speck(q*2.3+9.)*.38); }
+  return 1.;
+}
 float shadow(vec3 p, vec3 n){
   if(shadeOn<.5) return 1.;
-  vec4 q=shadeM*vec4(p+n*.02,1); vec3 s=q.xyz*.5+.5; if(any(lessThan(s,vec3(0)))||any(greaterThan(s,vec3(1)))) return 1.;
+  vec4 q=shadeM*vec4(p+n*.02,1); float cut=cutout(q.xy*5.5); vec3 s=q.xyz*.5+.5; if(cut<.01) return 0.; if(any(lessThan(s,vec3(0)))||any(greaterThan(s,vec3(1)))) return cut;
   s.z-=.0012; float sum=0., t=hash(vec3(HERE,1.))*6.28;
   for(int i=0;i<6;i++){ float a=t+float(i)*2.4, r=sqrt(float(i)+.5)*texel*1.1; sum+=texture(shade_,vec3(s.xy+vec2(cos(a),sin(a))*r,s.z)); }
-  return sum/6.;
+  return sum/6.*cut;
 }
 float gloss(float nh, float r){ float a=max(r*r,.0016), k=nh*nh*(a*a-1.)+1.; return a*a/(3.14159*k*k); }
 vec3 lit(vec3 p, vec3 n, vec3 v, vec3 base, float r, float metal, float dark){
@@ -143,7 +152,7 @@ void main(){
   // A flake turns as it flies, and flashes when it faces a light.
   float t=dot(p.xyz,vec3(3.1,4.7,3.9))*(.6+r.y); vec3 n=normalize(vec3(sin(t+r.x*6.28),cos(t*1.3+r.y*6.28),sin(t*.7+r.z*6.28))+e*.9+w*.05);
   vec3 base=mix(colour,colour2,smoothstep(.25,.95,r.z*.75+min(speed*.09,.5)));
-  float dark=1.; if(shadeOn>.5){ vec4 k=shadeM*vec4(p.xyz,1); vec3 d=k.xyz*.5+.5; d.z-=.004; dark=0.; for(int i=0;i<4;i++) dark+=textureLod(shade_,vec3(d.xy+(vec2(i&1,i>>1)-.5)*texel*2.5,d.z),0.); dark=mix(.14,1.,dark*.25); }
+  float dark=1.; if(shadeOn>.5){ vec4 k=shadeM*vec4(p.xyz,1); vec3 d=k.xyz*.5+.5; d.z-=.004; dark=0.; for(int i=0;i<4;i++) dark+=textureLod(shade_,vec3(d.xy+(vec2(i&1,i>>1)-.5)*texel*2.5,d.z),0.); dark=mix(.14,1.,dark*.25*cutout(k.xy*5.5)); }
   C=lit(p.xyz,n,e,base,rough,.86,dark)*mix(.4+.6*dark,1.,.2)+base*.02;
   H=mix(colour2,vec3(1.1,.95,.85),clamp(v.w*v.w-.25,0.,.8))*v.w*v.w*spark*1.5;
   vec4 m=misted(C,1.,p.xyz); C=m.rgb; A*=m.a; L=vec3(dot(normalize(lampAt[0]-p.xyz),right),dot(normalize(lampAt[0]-p.xyz),up),dot(normalize(lampAt[0]-p.xyz),-ahead));
@@ -153,6 +162,93 @@ in vec3 C, H; in float A; flat in vec3 L; out vec4 o;
 void main(){ vec2 q=gl_PointCoord*2.-1.; q.y=-q.y; float d=dot(q,q); if(d>1.) discard; vec3 n=vec3(q,sqrt(1.-d));
   float k=.45+.75*max(dot(n,L),0.)+.9*pow(max(dot(n,normalize(L+vec3(0,0,1))),0.),24.);
   float a=A*(1.-smoothstep(.55,1.,d)*.65); o=vec4((C*k+H),1)*a; if(any(isnan(o))) o=vec4(0); }`;
+
+// ------------------------------------------------------------------ threads
+/** Where every thread has been: one row for each moment, used in a ring. */
+export const threadKeep = `${head} uniform sampler2D pos_, vel_; uniform int wide; layout(location=0) out vec4 o;
+void main(){ int i=int(gl_FragCoord.x); ivec2 c=ivec2(i%wide,i/wide); o=vec4(texelFetch(pos_,c,0).xyz,texelFetch(vel_,c,0).w); }`;
+const thread = `
+uniform sampler2D past_; uniform mat4 both; uniform int rows, first; uniform float since, fine, lens, least, flat_;
+vec4 been(int k){ return texelFetch(past_,ivec2(gl_InstanceID,(first-clamp(k,0,rows-1)+128)%64),0); }
+void strand(out vec4 p, out vec3 way, out float a, out float x){
+  int k=gl_VertexID>>1; x=float(gl_VertexID&1)*2.-1.; p=been(k); a=k==0?0.:(float(k)-1.+since)/float(rows-2);
+  way=been(k-1).xyz-been(k+1).xyz; float l=length(way); way=l>1e-6?way/l:vec3(0,1,0);
+}`;
+export const threadShade = `${head}${thread} uniform vec3 ahead; out float K;
+void main(){ vec4 p; vec3 w; float a,x; strand(p,w,a,x); vec3 s=cross(w,ahead); float l=length(s); s=l>1e-4?s/l:vec3(1,0,0); K=1.-a;
+  p.xyz+=s*x*max(fine*.7,.5/lens); gl_Position=both*vec4(p.xyz,1); }`;
+export const threadShadePaint = `${head} in float K; out vec4 o; void main(){ if(K<.25) discard; o=vec4(1); }`;
+export const threadVertex = `${head}#define HERE vec2(gl_InstanceID%977,gl_VertexID)
+${air}${thread}
+uniform vec3 colour, colour2; uniform float rough, glow, spark, clip; out vec3 C; out vec2 A;
+void main(){
+  vec4 p; vec3 w; float a,x; strand(p,w,a,x); vec3 r=hash3(float(gl_InstanceID)*.731+3.), e=normalize(eye-p.xyz), s=cross(w,e); float l=length(s); s=l>1e-4?s/l:vec3(0);
+  float wide=fine*(.45+1.1*r.x*r.x)*smoothstep(1.05,.35,a), q=(both*vec4(p.xyz,1)).w, px=2.*wide*lens/(flat_>.5?1.:max(q,.02)), k=min(1.,px/least);
+  vec3 at=p.xyz+s*x*(px<least?wide*least/max(px,1e-5):wide), n=e-w*dot(e,w); n=normalize(n+w*1e-4);
+  gl_Position=p.y<clip?vec4(2,2,2,1):both*vec4(at,1);
+  vec3 base=mix(colour,colour2,smoothstep(.05,.95,a*.75+(r.y-.5)*.7)); float dark=1.;
+  if(shadeOn>.5){ vec4 k=shadeM*vec4(p.xyz,1); vec3 d=k.xyz*.5+.5; d.z-=.006; dark=0.; for(int i=0;i<4;i++) dark+=textureLod(shade_,vec3(d.xy+(vec2(i&1,i>>1)-.5)*texel*3.,d.z),0.); dark=mix(.05,1.,dark*.25*cutout(k.xy*5.5)); }
+  // Light runs along a thread as along a hair: brightest where it lies across the light.
+  vec3 c=sky(reflect(-e,n),max(rough,.25))*base*.55+base*mix(below,above,.5+.5*n.y)*skyK*.18;
+  for(int i=0;i<lamps;i++){ vec3 d=lampAt[i]-p.xyz; float q=dot(d,d); vec3 L=d/sqrt(q), h=normalize(L+e); float tl=dot(w,L), th=dot(w,h);
+    c+=lampInk[i]*8./(6.+q*.3)*(i==0?dark:1.)*(base*sqrt(max(0.,1.-tl*tl))*.16+mix(base,vec3(1),.18)*pow(max(0.,1.-th*th),mix(140.,6.,rough))*.36*(1.-rough*.6)); }
+  c*=mix(.35,1.,dark); float hot=p.w*p.w*(1.-a); c+=base*glow*(.35+1.3*(1.-a)*(1.-a))+mix(base,vec3(1.1,.95,.85),clamp(hot,0.,.8))*hot*spark*2.;
+  vec4 m=misted(c,1.,p.xyz); C=m.rgb; A=vec2(k*m.a*smoothstep(1.,.55,a),x);
+}`;
+export const threadPaint = `${head} in vec3 C; in vec2 A; out vec4 o; void main(){ float a=A.x*(1.-A.y*A.y*.55); if(a<.004) discard; o=vec4(C,1)*a; if(any(isnan(o))) o=vec4(0); }`;
+
+// ------------------------------------------------------------------ liquid
+export const liquidPaint = `${head}#define HERE gl_FragCoord.xy
+${air}
+uniform mat4 back, both; uniform vec4 drop[20]; uniform int drops, kind, steps; uniform vec3 colour; uniform vec2 pixel; uniform float melt, rough, glow, oil, clip; out vec4 o;
+int near_[20]; int many;
+/** Distance to one skin around all drops, and which way is out. */
+float skin(vec3 p, bool all, out vec3 n){
+  float d[20]; float least=1e9, s=0.; int count=all?drops:many; n=vec3(0);
+  for(int i=0;i<count;i++){ vec4 q=drop[all?i:near_[i]]; d[i]=length(p-q.xyz)-q.w; least=min(least,d[i]); }
+  for(int i=0;i<count;i++){ float w=exp((least-d[i])/melt); if(w<.001) continue; s+=w; n+=w*normalize(p-drop[all?i:near_[i]].xyz); }
+  return least-melt*log(s);
+}
+void main(){
+  vec2 u=gl_FragCoord.xy/res*2.-1.; vec4 a=back*vec4(u,-1,1), b=back*vec4(u,1,1); vec3 from=a.xyz/a.w, d=normalize(b.xyz/b.w-from), n, g; float t=1e9, end=0.; many=0;
+  for(int i=0;i<drops;i++){ vec3 e=drop[i].xyz-from; float k=dot(e,d), h=dot(e,e)-k*k, R=drop[i].w+melt*3.; if(h<R*R){ float q=sqrt(R*R-h); near_[many++]=i; t=min(t,k-q); end=max(end,k+q); } }
+  if(many==0||end<0.) discard; t=max(t,0.);
+  float close=1e9, at=t; bool hit=false;
+  for(int i=0;i<steps;i++){ float f=skin(from+d*t,false,g), e=pixel.x+pixel.y*t; if(f<e*.25){ hit=true; at=t; break; } if(f/e<close){ close=f/e; at=t; } t+=f; if(t>end) break; }
+  // What just misses covers a part of the point, which keeps the edge smooth.
+  float cover=hit?1.:clamp(1.25-close,0.,1.); if(cover<.01) discard;
+  vec3 p=from+d*at; if(p.y<clip) discard; skin(p,true,n); n=normalize(n+1e-6); vec3 v=-d, base=colour, c; float nv=max(dot(n,v),0.);
+  if(oil>0.){ float deep=1.5+.5*sin(p.x*2.3+sin(p.y*2.9+sway*.5)*1.3)+.35*n.y; vec3 film=.5+.5*cos(6.28318*deep*sqrt(1.-(1.-nv*nv)*.52)*vec3(1.,1.24,1.55)); base=mix(base,film*film*1.25+.04,oil*.9); }
+  float dark=shadow(p,n);
+  if(kind==3) c=base*(1.+glow)*(.7+.6*nv*nv);
+  else {
+    float metal=kind==0?1.:0.; c=lit(p,n,v,base,rough,metal,dark)+base*glow;
+    if(steps>50&&rough<.6){
+      // Drops are seen in each other.
+      vec3 r=reflect(d,n), m; float q=.04+melt*.3; bool other=false; for(int i=0;i<14;i++){ float f=skin(p+n*.01+r*q,true,m); if(f<.006){ other=true; break; } q+=f; if(q>5.) break; }
+      if(other){ vec3 F=mix(vec3(.045),base,metal); F+=(max(vec3(1.-rough),F)-F)*pow(1.-nv,5.); m=normalize(m); vec3 k=sky(reflect(r,m),rough+.06)*mix(vec3(.05),base,metal)+base*.05; c=max(c-sky(r,rough)*F*.75,c*.12)+k*F; }
+    }
+  }
+  o=misted(c,1.,p)*cover; if(any(isnan(o))||any(isinf(o))) o=vec4(0); o=min(o,vec4(60,60,60,1)); vec4 k=both*vec4(p,1); gl_FragDepth=clamp(k.z/k.w*.5+.5,0.,1.);
+}`;
+
+// ------------------------------------------------------------------ beams
+/** Light of the first lamp in the haze between the eye and what it sees. Painted small, and softened afterwards. */
+export const beamPaint = `${head}#define HERE gl_FragCoord.xy
+${air} uniform mat4 back; uniform sampler2D depth_; uniform float beams, clip; uniform vec3 mid; out vec4 o;
+void main(){
+  vec2 w=gl_FragCoord.xy/res, u=w*2.-1.; vec4 a=back*vec4(u,-1,1), b=back*vec4(u,texture(depth_,w).r*2.-1.,1); vec3 from=a.xyz/a.w, d=b.xyz/b.w-from; float far=length(d), near=0.; d/=max(far,1e-5);
+  // Only the part around what the camera looks at has haze in it.
+  float k=dot(mid-from,d), h=dot(mid-from,mid-from)-k*k, R=9.; if(h>R*R) discard; float q=sqrt(R*R-h); near=max(0.,k-q); far=min(far,k+q); if(far<=near) discard;
+  const int N=30; float s=(far-near)/float(N), t=near+s*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); vec3 sum=vec3(0);
+  for(int i=0;i<N;i++,t+=s){
+    vec3 p=from+d*t; vec4 m=shadeM*vec4(p,1); vec3 z=m.xyz*.5+.5; float cut=shadeOn>.5?cutout(m.xy*5.5):1.; if(cut<.01) continue;
+    if(shadeOn>.5&&all(greaterThan(z,vec3(0)))&&all(lessThan(z,vec3(1)))) cut*=textureLod(shade_,vec3(z.xy,z.z-.002),0.);
+    vec3 e=lampAt[0]-p; float g=dot(e,e), haze=.72+.28*sin(p.x*1.1+sin(p.y*1.7+sway*.21)*1.4+sway*.13)*sin(p.z*1.3-sway*.17+p.y);
+    sum+=cut*haze*exp(-dot(p-mid,p-mid)*.035)*(.35+1.3*pow(max(dot(d,e)/sqrt(g),0.),5.))*8./(6.+g*.3);
+  }
+  o=vec4(min(sum*s*lampInk[0]*beams*beams*.16,vec3(30)),0);
+}`;
 
 // ------------------------------------------------------------------ sparks
 export const sparkVertex = `${head}
@@ -241,7 +337,7 @@ void main(){
   } else c=lit(P,n,v,colour,.85,0.,dark);
   o=misted(c,1.,P)*a;
 }`;
-export const finish = `${head} uniform sampler2D src, depth; uniform vec2 res, near; uniform float blur, focus; out vec4 o;
+export const finish = `${head} uniform sampler2D src, depth, beams_; uniform float beamed; uniform vec2 res, near; uniform float blur, focus; out vec4 o;
 float away(vec2 u){ float z=texture(depth,u).r*2.-1.; return near.y>.5?focus:2.*near.x*80./(80.+near.x-z*(80.-near.x)); }
 float ring(float d){ return clamp(abs(1./focus-1./d)*focus*blur*1.4,0.,1.)*.022; }
 void main(){
@@ -251,5 +347,6 @@ void main(){
     for(int i=1;i<32;i++){ float k=sqrt(float(i)/32.)*.022, a=t+float(i)*2.39996; vec2 q=u+vec2(cos(a)/asp,sin(a))*k; float d=away(q), w=ring(d); w=smoothstep(k-.002,k+.002,d>own?min(w,r+.001):w); c+=texture(src,q)*w; sum+=w; }
     c/=sum;
   }
+  if(beamed>.5){ vec2 e=1./vec2(textureSize(beams_,0)); vec3 l=vec3(0); for(int i=0;i<16;i++) l+=texture(beams_,u+(vec2(i&3,i>>2)-1.5)*e).rgb; c.rgb+=l*.0625; }
   o=clamp(c,vec4(0),vec4(60,60,60,1)); if(any(isnan(o))) o=vec4(0);
 }`;

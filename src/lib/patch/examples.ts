@@ -2,7 +2,7 @@ import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, t
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { cell, coral, liquid, metal } from "./lab/starts";
-import { collapse, magnetic, passage, resonant } from "./world/starts";
+import { chrome, exposure, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -438,6 +438,133 @@ export const examples: Example[] = [
           "hall > picture.image",
         ],
         [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Liquid Chrome",
+    blurb: "Liquid metal in World that the kick tears apart. It melts together again before the next one",
+    bpm: 112,
+    make: () =>
+      build(
+        ["D", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, 0.7, o, 1, o, o, o, o, o, o, o],
+              [o, o, o, o, 0.9, o, o, o, o, o, o, o, 0.9, o, o, 0.3],
+              Array(16).fill(0),
+              [0.3, o, 0.6, 0.2, 0.3, o, 0.6, o, 0.3, 0.2, 0.6, o, 0.3, o, 0.6, 0.3],
+              Array(16).fill(0),
+            ],
+          }],
+          line: ["steps", { length: 16, notes: [0, null, 0, null, null, null, 3, null, null, 0, null, null, 4, null, null, 3] }, "Bass line"],
+          bass: ["synth", { wave: "sawtooth", octave: 1, attack: 0.01, decay: 0.22, sustain: 0.35, release: 0.12, level: 0.55 }, "Bass"],
+          dark: ["filter", { cutoff: 420, bite: 12, snap: 1.8 }, "Dark"],
+          chords: ["chords", { chords: [0, 5, 2, 4, ...off(4)], count: 4, voices: 4, bars: 2 }],
+          pad: ["synth", { wave: "triangle", octave: 4, fm: 1.2, attack: 0.4, decay: 0.6, sustain: 0.6, release: 1.8, level: 0.22 }, "Pad"],
+          room: ["space", { size: 8, amount: 0.5 }],
+          slow: ["lfo", { shape: "sine", bars: 8, low: 0.35, high: 0.65 }, "Walk around"],
+          metal: ["vWorld", { world: chrome() }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > dark > mixer",
+          "chords > pad > room > mixer",
+          "drums:kick > metal.hit_wave",
+          "drums:snare > metal.oil*step*0.6*0.4",
+          "slow > metal.orbit",
+          "metal > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Long Exposure",
+    blurb: "Four thousand threads in World, drawn by whatever the air carries. The kick parts them, and the tune turns the whirl",
+    bpm: 88,
+    make: () =>
+      build(
+        ["E", "dorian"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, o, o, o, 0.8, o, o, o, o, o],
+              [o, o, o, o, o, o, o, o, 0.8, o, o, o, o, o, o, 0.2],
+              Array(16).fill(0),
+              [0.4, o, 0.2, o, 0.4, o, 0.2, 0.2, 0.4, o, 0.2, o, 0.4, 0.2, 0.2, o],
+              Array(16).fill(0),
+            ],
+          }],
+          line: ["steps", { length: 16, notes: [0, null, null, null, null, null, null, null, null, null, 4, null, null, null, null, null] }, "Bass line"],
+          bass: ["synth", { wave: "sine", octave: 2, fm: 0.8, attack: 0.02, decay: 0.7, sustain: 0.4, release: 0.6, level: 0.6 }, "Bass"],
+          tune: ["wander", { notes: 8, reach: 8, loop: 4, seed: 27 }, "Tune"],
+          harp: ["synth", { wave: "triangle", octave: 4, fm: 1.6, attack: 0.005, decay: 0.6, sustain: 0.1, release: 1.2, level: 0.32 }, "Harp"],
+          echo: ["delay", { time: 3 / 16, repeats: 0.6, amount: 0.5 }],
+          room: ["space", { size: 9, amount: 0.5 }],
+          slow: ["lfo", { shape: "sine", bars: 16, low: 0.3, high: 0.7 }, "Walk around"],
+          silk: ["vWorld", { world: exposure() }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > mixer",
+          "tune > harp > echo > room > mixer",
+          "drums:kick > silk.hit_wave",
+          "tune > silk.whirl*pitch*0.35*0.8",
+          "slow > silk.orbit",
+          "silk > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Title Sequence",
+    blurb: "A name in light from a window, in World. The beads and the letters fall in the second part, and play the key as they land",
+    bpm: 96,
+    make: () =>
+      build(
+        ["C", "minor pentatonic"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, o, 0.9, o, o, 0.5, o, o, o, o],
+              [o, o, o, o, 0.7, o, o, o, o, o, o, o, 0.7, o, o, o],
+              Array(16).fill(0),
+              [o, o, 0.4, o, o, o, 0.4, o, o, o, 0.4, o, o, 0.2, 0.4, o],
+              Array(16).fill(0),
+            ],
+          }],
+          fall: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, o, 1, o, o, o, o, o, o, o],
+              [1, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o],
+              Array(16).fill(0),
+              [0.15, ...Array(15).fill(0)],
+              Array(16).fill(0),
+            ],
+          }, "Fall"],
+          line: ["steps", { length: 16, notes: [0, null, null, null, null, null, 0, null, 2, null, null, null, null, null, 1, null] }, "Bass line"],
+          bass: ["synth", { wave: "triangle", octave: 1, fm: 0.6, attack: 0.01, decay: 0.5, sustain: 0.4, release: 0.3, level: 0.6 }, "Bass"],
+          chords: ["chords", { chords: [0, 3, ...off(6)], count: 2, voices: 3, bars: 2 }],
+          pad: ["synth", { wave: "sawtooth", octave: 3, attack: 0.8, decay: 0.6, sustain: 0.6, release: 2, level: 0.16 }, "Pad"],
+          soft: ["filter", { cutoff: 900, bite: 2, snap: 0.2 }, "Soft"],
+          room: ["space", { size: 9, amount: 0.55 }],
+          titles: ["vWorld", { world: title() }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "fall > mixer",
+          "line > bass > mixer",
+          "chords > pad > soft > room > mixer",
+          "fall:snare > titles.hit_drop",
+          "fall:kick > titles.hit_blast",
+          "fall:hat > titles.hit_next",
+          "titles > picture.image",
+        ],
+        [{ name: "Name", length: 4 }, { name: "Fall", length: 4 }],
+        { fall: { rests: [0] } },
       ),
   },
   {

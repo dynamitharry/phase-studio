@@ -1,14 +1,16 @@
 // Lines on top of the picture while a world is edited: where things are, how
 // far forces reach and which way they push. And which thing is under a finger.
-import { add, moved, mul, ray, seen, sub, unit, type Mat, type Shot, type Vec } from "$lib/world/maths";
+import { add, moved, mul, ray, seen, shot as shotOf, sub, unit, type Eye, type Mat, type Shot, type Vec } from "$lib/world/maths";
+import { wordOf } from "$lib/world/letters";
 import { AIR, CAMERA, isShape, kindOf, valuesOf, type Thing, type World } from "./world";
 
 export type Spot = { id: string; x: number; y: number; r: number; far: number };
 export const middle = (m: Mat): Vec => [m[12], m[13], m[14]];
 /** How large a thing is around its middle. */
 export function reachOf(t: Thing, v: Record<string, any>): number {
+  if (t.type === "words") return Math.max(wordOf(v.text, v.font, v.apart).half[0] * v.stretch[0], v.stretch[1]) * v.size;
   if (isShape(t)) return v.size * Math.max(...v.stretch) * (t.type === "box" ? 1.3 : 1);
-  if (t.type === "dust" || t.type === "jelly") return v.size;
+  if (["dust", "jelly", "liquid", "threads"].includes(t.type)) return v.size;
   if (t.type === "skin") return Math.min(v.wide, v.high) / 2;
   return 0;
 }
@@ -33,7 +35,7 @@ export function touched(list: Spot[], w: World, x: number, y: number, room: numb
   for (const s of list) {
     const d = Math.hypot(s.x - x, s.y - y),
       t = w.things.find((k) => k.id === s.id)!,
-      most = isShape(t) || t.type === "jelly" || t.type === "skin" ? Math.max(room, s.r) : t.type === "dust" ? Math.max(room, s.r * 0.95) : room;
+      most = isShape(t) || t.type === "jelly" || t.type === "skin" ? Math.max(room, s.r) : ["dust", "liquid", "threads"].includes(t.type) ? Math.max(room, s.r * 0.95) : room;
     if (d > most) continue;
     // A small mark in front of a large cloud is what someone aims for.
     const by = (d <= room && !isShape(t) ? 0 : 1000) + most;
@@ -133,12 +135,23 @@ export function guides(d: Drawing) {
       hue = kindOf[t.type].hue,
       soft = on ? hue : hue + "88",
       flash = Math.max(0, 1 - (d.now - (d.hit.get(t.id) ?? -1e9)) / 350);
-    if (t.type === CAMERA) {
-      if (d.eye || !on) continue;
+    if (t.type === CAMERA || t.type === "shot") {
+      // What it sees, as a frame in the air with lines to where it stands.
+      if (d.eye || !(on || t.id === d.over)) continue;
+      const e: Eye = { orbit: v.orbit, tilt: v.tilt, far: v.far, aim: v.aim, lens: v.lens },
+        s = shotOf(e, 16 / 9),
+        deep = Math.min(0.8, v.far * 0.3),
+        corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => add(s.eye, add(mul(s.ahead, deep), add(mul(s.right, (x * deep) / s.proj[0]), mul(s.up, (y * deep) / s.proj[5]))))) as Vec[];
+      line(corners, on ? "#fff" : "#ffffff77", 1.5, true);
+      for (const q of corners) line([s.eye, q], on ? "#ffffffaa" : "#ffffff55", 1);
+      line([s.eye, v.aim], "#ffffff44", 1);
       continue;
     }
     if (!p || !handled(t)) continue;
-    if (isShape(t) || ["jelly", "dust"].includes(t.type)) {
+    if (t.type === "words") {
+      const [x, y] = wordOf(v.text, v.font, v.apart).half.map((h, i) => h * v.size * v.stretch[i] * 1.03);
+      if (on || t.id === d.over) line(([[-x, -y, 0], [x, -y, 0], [x, y, 0], [-x, y, 0]] as Vec[]).map((q) => moved(m, q)), on ? "#fff" : "#ffffff77", on ? 1.5 : 1, true);
+    } else if (isShape(t) || ["jelly", "dust", "liquid", "threads"].includes(t.type)) {
       if (on || t.id === d.over) circle(at, reachOf(t, v) * 1.04, right, up, on ? "#fff" : "#ffffff77", on ? 1.5 : 1);
     } else if (t.type === "skin") {
       const e = (x: number, y: number) => moved(m, [(x * v.wide) / 2, (y * v.high) / 2, 0]);

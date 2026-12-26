@@ -1,9 +1,20 @@
 <script lang="ts">
   // Find what a control should move: by its name, or by turning it where it is.
   import { onMount } from "svelte";
-  import { MousePointerClick, X } from "lucide-svelte";
+  import { Check, MousePointerClick, X } from "lucide-svelte";
   import type { Target } from "./reach";
-  let { targets, choose, close, point }: { targets: Target[]; choose: (to: string) => void; close: () => void; point?: () => void } = $props();
+  let { targets, choose, close, point, who, now, used = [] }: {
+    targets: Target[];
+    choose: (to: string) => void;
+    close: () => void;
+    point?: () => void;
+    /** The control that is being connected. */
+    who: string;
+    /** What the connection goes to until something else is chosen. */
+    now?: string;
+    /** What the control moves already. */
+    used?: string[];
+  } = $props();
   let words = $state(""),
     box: HTMLInputElement,
     at = $state(0);
@@ -16,6 +27,7 @@
   onMount(() => {
     const was = document.activeElement as HTMLElement | null;
     box.focus();
+    at = Math.max(0, flat.findIndex((t) => t.to === now));
     return () => was?.focus?.({ preventScroll: true });
   });
   function keys(e: KeyboardEvent) {
@@ -38,14 +50,14 @@
 <div class="shade" onclick={close}></div>
 <!-- svelte-ignore a11y_interactive_supports_focus -->
 <div class="reach" role="dialog" aria-label="What it moves" onkeydown={keys}>
-  <div class="top"><h3>What should it move?</h3><button aria-label="Close" onclick={close}><X /></button></div>
-  {#if point}<button class="bordered point" onclick={point}><MousePointerClick />Turn it in the patch instead</button>{/if}
-  <input bind:this={box} bind:value={words} oninput={() => (at = 0)} placeholder="Search: cutoff, light, bell…" aria-label="Search for a value" />
+  <div class="top"><h3>{now ? `What should ${who} move instead?` : `What should ${who} move?`}</h3><button aria-label="Close" onclick={close}><X /></button></div>
+  {#if point}<button class="bordered point" onclick={point}><MousePointerClick />Go to the patch and turn it there</button>{/if}
+  <input bind:this={box} bind:value={words} oninput={() => (at = 0)} placeholder="Or search here: cutoff, light, bell…" aria-label="Search for a value" />
   <div class="list">
     {#each groups as { g, list }}
       <small>{g}</small>
       {#each list as t (t.to)}
-        <button class={{ at: flat[at] === t }} data-at={flat.indexOf(t)} {@attach near} onclick={() => choose(t.to)}><b>{t.name}</b><span>{t.of}{t.moved ? " · " + t.moved : ""}</span></button>
+        <button class={{ at: flat[at] === t }} data-at={flat.indexOf(t)} {@attach near} onclick={() => choose(t.to)}><b>{t.name}{#if t.to === now}<em><Check />now</em>{:else if used.includes(t.to)}<em><Check />connected</em>{/if}</b><span>{t.of}{t.moved ? " · " + t.moved : ""}</span></button>
       {/each}
     {:else}<p>Nothing is called that.</p>{/each}
   </div>
@@ -112,6 +124,18 @@
     font-size: 12px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .list em {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 8px;
+    color: var(--accent);
+    font: 500 11px/1 var(--mono, inherit);
+  }
+  .list em :global(svg) {
+    width: 12px;
+    height: 12px;
   }
   .list .at {
     background: var(--tint);

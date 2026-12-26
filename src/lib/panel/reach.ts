@@ -7,7 +7,9 @@ import { find, inputs, place, placed, title, type Patch } from "../patch/graph";
 import { moduleOf, shown, type Param } from "../patch/modules";
 import { sourceIds } from "../space/engine";
 import { HIGH, REACH } from "../space/room";
+import { playable } from "../patch/hand";
 import { link } from "./link";
+import type { Control } from "./panel";
 
 export type Target = {
   to: string;
@@ -118,6 +120,36 @@ export function actual(t: Target): number | undefined {
     return link.actual(id, key) ?? t.get();
   }
   return t.get();
+}
+export type Tie = { /** Shorter than a sentence: what it does with the other end. */ verb: string; name: string; of?: string; /** How many more there are. */ more: number; state: "tied" | "free" | "lost" };
+/** What a control is connected to, in a few words. A text is not connected to anything. */
+export function tieOf(c: Control, p: Project, targets: Map<string, Target>): Tie | undefined {
+  const free = (name = "Not connected"): Tie => ({ verb: "", name, more: 0, state: "free" }),
+    lost = (name: string): Tie => ({ verb: "", name, more: 0, state: "lost" }),
+    tie = (verb: string, name: string, of?: string, more = 0): Tie => ({ verb, name, of, more, state: "tied" });
+  if (c.type === "text") return;
+  if (c.type === "portable") {
+    const g = p.patch?.groups?.find((g) => g.id === c.of && g.look);
+    return g ? tie("Plays", g.name) : c.of ? lost("Its portable is gone") : free();
+  }
+  if (c.type === "pads" || c.type === "keys") {
+    const n = c.play?.node && p.patch ? playable(p.patch).find((n) => n.id === c.play!.node) : undefined;
+    return n ? tie("Plays", title(n)) : c.play?.node ? lost("Its instrument is gone") : free();
+  }
+  if (c.type === "monitor") {
+    if (c.show === "module") {
+      const n = c.of && p.patch ? find(p.patch, c.of) : undefined;
+      return n ? tie("Shows", title(n)) : c.of ? lost("Its picture is gone") : free();
+    }
+    return tie("Shows", (c.show ?? "picture") === "picture" ? "the picture" : c.of?.replace(/^track:/, "") || "everything", c.show === "scope" ? "as a wave" : c.show === "meter" ? "as a level" : undefined);
+  }
+  if (c.type === "scenes") return p.scenes.length ? tie("Launches", c.scenes?.length ? c.scenes.join(", ") : "every scene") : free("No scenes yet");
+  if (c.type === "glide") return p.scenes.length > 1 ? tie("Glides", "between two scenes") : free("Needs two scenes");
+  if (!c.dests.length) return free();
+  const gone = c.dests.filter((d) => !targets.has(d.to));
+  if (gone.length) return lost(gone.length === c.dests.length ? "Has lost what it moves" : "Has lost " + gone.length + " of " + c.dests.length);
+  const t = targets.get(c.dests[0].to)!;
+  return tie("Moves", t.name, t.of, c.dests.length - 1);
 }
 /** What an address was about, when it leads nowhere any more. */
 export function lostName(to: string): string {

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Where a panel is put together: what lies where, and what each thing moves.
-  import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Copy, Crosshair, Fullscreen, Group, Lock, LockOpen, OctagonX, Redo2, Trash2, Undo2, Ungroup, X } from "lucide-svelte";
+  import { tick } from "svelte";
+  import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Cable, Copy, CornerUpRight, Crosshair, Fullscreen, Group, Lock, LockOpen, OctagonX, Redo2, Trash2, Undo2, Ungroup, X } from "lucide-svelte";
   import type { Project } from "$lib/projects";
   import type { Session } from "$lib/session.svelte";
   import type { Spatial } from "$lib/space/engine";
@@ -9,7 +10,7 @@
   import { playable } from "$lib/patch/hand";
   import Panel from "./Panel.svelte";
   import Reach from "./Reach.svelte";
-  import { actual, lostName } from "./reach";
+  import { actual, lostName, tieOf } from "./reach";
   import { marks } from "./paint";
   import { starter } from "./starter";
   import { followed, reaches, voiceOf } from "$lib/portable/portable";
@@ -24,6 +25,7 @@
     room,
     screen,
     point,
+    visit,
     publish,
   }: {
     p: Project;
@@ -34,6 +36,8 @@
     screen: (el: HTMLCanvasElement | undefined) => void;
     /** Go to the patch and wait there until a value is turned. */
     point: (found: (to: string) => void) => void;
+    /** Show a module where it is, in the patch. */
+    visit: (node: string) => void;
     publish: () => void;
   } = $props();
   const surface = $derived(p.surface ?? blank());
@@ -237,6 +241,32 @@
       v = t && actual(t);
     return v === undefined ? "not set" : t!.show(v);
   };
+  // --- what is connected to what -------------------------------------------------
+  const movers: Type[] = ["knob", "fader", "xy", "button"];
+  const ties = $derived(new Map(surface.controls.map((c) => [c.id, tieOf(c, p, desk.targets)])));
+  const called = (c: Control) => c.label || kindOf(c.type).title;
+  const said = (id: string) => {
+    const t = ties.get(id);
+    return t ? [t.verb, t.name, t.of && "· " + t.of, t.more && "+" + t.more].filter(Boolean).join(" ") : "";
+  };
+  /** The same without the verb, for where there is little room. */
+  const brief = (id: string) => said(id).slice(ties.get(id)?.verb ? ties.get(id)!.verb.length + 1 : 0);
+  let wires = $state<HTMLElement>(),
+    lit = $state(0);
+  /** To where the connection is changed. One that has none goes straight to choosing. */
+  function connect(id: string) {
+    const c = surface.controls.find((c) => c.id === id);
+    if (!c || locked) return;
+    drag = undefined;
+    chosen = [id];
+    if (movers.includes(c.type) && !c.dests.length) return void (adding = { id });
+    tick().then(() => {
+      lit++;
+      wires?.scrollIntoView({ block: "nearest" });
+      wires?.querySelector<HTMLElement>("button, select, input")?.focus({ preventScroll: true });
+    });
+  }
+  const nodeOf = (to: string) => (to.startsWith("node/") ? to.split("/")[1] : undefined);
   $effect(() => () => clearTimeout(timer));
 </script>
 
@@ -270,7 +300,8 @@
             {#snippet over(id)}
               {#if !locked}
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div class={["over", { chosen: chosen.includes(id) }]} data-over={id} onpointerdown={(e) => down(e, id, "move")} onpointermove={pull} onpointerup={() => (drag = undefined)} onpointercancel={() => (drag = undefined)}>
+                <div class={["over", { chosen: chosen.includes(id) }]} data-over={id} onpointerdown={(e) => down(e, id, "move")} onpointermove={pull} onpointerup={() => (drag = undefined)} onpointercancel={() => (drag = undefined)} ondblclick={() => connect(id)}>
+                  {#if ties.get(id)}<button class={["tietag", ties.get(id)!.state]} title={said(id) + ". Press to change the connection"} aria-label={"Connection: " + said(id)} onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onclick={() => connect(id)}><Cable /><span>{brief(id)}</span></button>{/if}
                   {#if one?.id === id && !folds}<span class="grow" title="Drag to change the size" onpointerdown={(e) => down(e, id, "size")} onpointermove={pull} onpointerup={() => (drag = undefined)} onpointercancel={() => (drag = undefined)}></span>{/if}
                 </div>
               {/if}
@@ -290,7 +321,7 @@
       <aside class="fields" aria-label="What is chosen">
         {#if broken.length}
           <div class="lost" role="status"><b>{broken.length === 1 ? "One control has lost" : broken.length + " controls have lost"} what it moves.</b>
-            {#each broken as c}<button onclick={() => (chosen = [c.id])}>{c.label || kindOf(c.type).title}</button>{/each}
+            {#each broken as c}<button onclick={() => connect(c.id)}>{called(c)}</button>{/each}
           </div>
         {/if}
         {#if picked.length > 1}
@@ -303,12 +334,9 @@
         {:else if one}
           {const c = $derived(one)}
           <div class="line top"><h3>{kindOf(c.type).title}</h3><button title="Duplicate" aria-label="Duplicate" onclick={copy}><Copy /></button><button title="Remove" aria-label="Remove" onclick={remove}><Trash2 /></button></div>
-          <label>Name<input value={c.label} maxlength="40" placeholder={c.dests.map((d) => desk.targets.get(d.to)?.name).filter(Boolean).slice(0, 2).join(" × ")} oninput={(e) => change(c.id, { label: e.currentTarget.value }, "label")} /></label>
-          {#if c.type !== "text" && c.type !== "portable"}
-            <div class="swatches" role="group" aria-label="Colour">
-              {#each colours as hue}<button aria-label={hue || "The colour of the theme"} aria-pressed={c.colour === hue} style:background={hue || "var(--accent)"} onclick={() => change(c.id, { colour: hue })}></button>{/each}
-            </div>
-          {/if}
+          {#if c.type !== "text"}
+            {#key lit}<section class={["wires", { lit }]} aria-label="Connection" bind:this={wires}>
+              <h3><Cable />Connection</h3>
           {#if c.type === "portable"}
             <label>Which one<select value={c.of ?? ""} onchange={(e) => change(c.id, being(cases.find((g) => g.id === e.currentTarget.value)))}>
                 {#if !cases.some((g) => g.id === c.of)}<option value={c.of ?? ""}>{c.of ? "Gone: choose another" : "None yet"}</option>{/if}
@@ -323,6 +351,7 @@
                 {#if !players.some((k) => k.id === play.node)}<option value={play.node}>{play.node ? "Gone: choose another" : "Nothing yet"}</option>{/if}
                 {#each players as k}<option value={k.id}>{title(k)}</option>{/each}
               </select></label>
+            {#if n}<div class="line"><button title="Show the instrument in the patch" onclick={() => visit(n.id)}><CornerUpRight />In Patch</button></div>{/if}
             {#if c.type === "pads"}
               <div class="pair">
                 <label>Across<input type="number" min="1" max="8" value={play.cols} onchange={(e) => change(c.id, { play: { ...play, cols: Math.max(1, Math.min(8, +e.currentTarget.value || 1)) } })} /></label>
@@ -358,30 +387,45 @@
                   }} />{s.name}</label>{:else}<small>None are kept yet. Keep one on LIVE.</small>{/each}
             </fieldset>
           {/if}
-          {#if c.type === "button"}<label class="tick"><input type="checkbox" checked={!!c.stays} onchange={(e) => change(c.id, { stays: e.currentTarget.checked || undefined })} />Stays on until pressed again</label>{/if}
-          {#if ["xy", "knob", "fader"].includes(c.type)}<label class="tick"><input type="checkbox" checked={!!c.home} onchange={(e) => change(c.id, { home: e.currentTarget.checked ? [desk.thumb(c).x, desk.thumb(c).y] : undefined })} />Goes back here when let go</label>{/if}
           {#if ["knob", "fader", "xy", "button"].includes(c.type)}
-            <h3>Moves</h3>
+            {#if !c.dests.length}<p>It moves nothing yet.</p>{/if}
             {#each c.dests as d, i}
               {const t = $derived(desk.targets.get(d.to))}
               <div class={["dest", { gone: !t }]} style:--mark={marks[i % marks.length]}>
                 <div class="line top">
-                  <button class="what" title="Choose something else" onclick={() => (adding = { id: c.id, at: i })}>{#if t}<b>{t.name}</b><small>{t.of}</small>{:else}<b>Gone</b><small>{lostName(d.to)} · choose another</small>{/if}</button>
-                  <button aria-label="Take away" title="Take away" onclick={() => change(c.id, { dests: ($state.snapshot(c.dests) as Dest[]).filter((_, k) => k !== i) })}><X /></button>
+                  <div class="what">{#if t}<b>{t.name}</b><small>{t.of}</small>{:else}<b>Gone</b><small>{lostName(d.to)}</small>{/if}</div>
+                  <button aria-label="Disconnect" title="Disconnect" onclick={() => change(c.id, { dests: ($state.snapshot(c.dests) as Dest[]).filter((_, k) => k !== i) })}><X /></button>
+                </div>
+                <div class="line">
+                  <button class="bordered" onclick={() => (adding = { id: c.id, at: i })}><Crosshair />Change</button>
+                  {#if t && nodeOf(d.to)}<button title="Show the module in the patch" onclick={() => visit(nodeOf(d.to)!)}><CornerUpRight />In Patch</button>{/if}
                 </div>
                 {#if t}
                   <small class="now">{standing(d)}{t.moved ? " · " + t.moved + ", so a hand cannot" : ""}</small>
                   {#if c.type === "xy"}<label>Direction of the finger<select value={d.axis} onchange={(e) => redest(c, i, { axis: e.currentTarget.value as Dest["axis"] })}><option value="x">Sideways</option><option value="y">Up and down</option></select></label>{/if}
+                  <details>
+                  <summary>Range: {t.show(d.from)} to {t.show(d.till)}</summary>
                   <label>From <output>{t.show(d.from)}</output><input type="range" min="0" max="1" step="0.01" value={d.from} style:--v={d.from * 100 + "%"} oninput={(e) => redest(c, i, { from: +e.currentTarget.value }, "from")} /></label>
                   <label>To <output>{t.show(d.till)}</output><input type="range" min="0" max="1" step="0.01" value={d.till} style:--v={d.till * 100 + "%"} oninput={(e) => redest(c, i, { till: +e.currentTarget.value }, "till")} /></label>
                   <div class="line"><button onclick={() => redest(c, i, { from: d.till, till: d.from })}>Turn around</button></div>
                   <label>Curve <output>{d.curve > 0.02 ? "late" : d.curve < -0.02 ? "early" : "even"}</output><input type="range" min="-1" max="1" step="0.05" value={d.curve} style:--v={(d.curve + 1) * 50 + "%"} oninput={(e) => redest(c, i, { curve: +e.currentTarget.value }, "curve")} /></label>
                   <label>Glides for <output>{d.smooth < 0.01 ? "no time" : d.smooth.toFixed(2) + " s"}</output><input type="range" min="0" max="2" step="0.01" value={d.smooth} style:--v={d.smooth * 50 + "%"} oninput={(e) => redest(c, i, { smooth: +e.currentTarget.value }, "smooth")} /></label>
+                  </details>
                 {/if}
               </div>
             {/each}
-            <button class="bordered wide" disabled={c.dests.length >= 12} onclick={() => (adding = { id: c.id })}><Crosshair />{c.dests.length ? "One more thing" : "Choose what it moves"}</button>
+            <button class="bordered wide" disabled={c.dests.length >= 12} onclick={() => (adding = { id: c.id })}><Crosshair />{c.dests.length ? "Connect one more thing" : "Choose what it moves"}</button>
           {/if}
+            </section>{/key}
+          {/if}
+          <label>Name<input value={c.label} maxlength="40" placeholder={c.dests.map((d) => desk.targets.get(d.to)?.name).filter(Boolean).slice(0, 2).join(" × ")} oninput={(e) => change(c.id, { label: e.currentTarget.value }, "label")} /></label>
+          {#if c.type !== "text" && c.type !== "portable"}
+            <div class="swatches" role="group" aria-label="Colour">
+              {#each colours as hue}<button aria-label={hue || "The colour of the theme"} aria-pressed={c.colour === hue} style:background={hue || "var(--accent)"} onclick={() => change(c.id, { colour: hue })}></button>{/each}
+            </div>
+          {/if}
+          {#if c.type === "button"}<label class="tick"><input type="checkbox" checked={!!c.stays} onchange={(e) => change(c.id, { stays: e.currentTarget.checked || undefined })} />Stays on until pressed again</label>{/if}
+          {#if ["xy", "knob", "fader"].includes(c.type)}<label class="tick"><input type="checkbox" checked={!!c.home} onchange={(e) => change(c.id, { home: e.currentTarget.checked ? [desk.thumb(c).x, desk.thumb(c).y] : undefined })} />Goes back here when let go</label>{/if}
           {#if ["knob", "fader", "button", "glide"].includes(c.type)}
             <h3>MIDI</h3>
             <div class="line">
@@ -393,13 +437,22 @@
         {:else}
           <h3>The panel</h3>
           <label class="tick"><input type="checkbox" checked={surface.backdrop} onchange={(e) => commit({ ...plain(), backdrop: e.currentTarget.checked })} />The picture behind everything</label>
-          <p>Press a control to change it. Shift adds more to what is chosen. Arrows move, and Shift with arrows changes the size.</p>
+          {#if surface.controls.length}
+            <h3><Cable />Connections</h3>
+            <div class="map">
+              {#each surface.controls.filter((c) => ties.get(c.id)) as c (c.id)}
+                {const t = $derived(ties.get(c.id)!)}
+                <button class={t.state} onclick={() => connect(c.id)}><b>{called(c)}</b><span>{said(c.id)}</span></button>
+              {/each}
+            </div>
+          {/if}
+          <p>Press a control to change it. Its tag says what it is connected to: press the tag to change that. Shift adds more to what is chosen. Arrows move, and Shift with arrows changes the size.</p>
           {#if device === "Phone"}<p>Held upright, a phone gets the same controls in rows. Lay them out on a wider screen.</p>{/if}
         {/if}
       </aside>
     {/if}
   </div>
-  {#if adding}<Reach targets={[...desk.targets.values()]} choose={reach} close={() => (adding = undefined)} point={p.patch ? pointed : undefined} />{/if}
+  {#if adding}{const who = $derived(surface.controls.find((c) => c.id === adding?.id))}<Reach who={who ? called(who) : "it"} now={adding.at === undefined ? undefined : who?.dests[adding.at]?.to} used={who?.dests.map((d) => d.to) ?? []} targets={[...desk.targets.values()]} choose={reach} close={() => (adding = undefined)} point={p.patch ? pointed : undefined} />{/if}
 </section>
 
 <style>
@@ -489,6 +542,116 @@
     inset: 4px;
     cursor: grab;
     touch-action: none;
+  }
+  /* What a control is connected to, on the control itself. */
+  .tietag {
+    position: absolute;
+    right: 0;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 5px;
+    width: max-content;
+    max-width: 100%;
+    min-height: 24px;
+    padding: 3px 7px;
+    font-size: 11px;
+    line-height: 1.2;
+    text-align: left;
+    color: var(--ink);
+    background: var(--raised);
+    border: 1px solid var(--edge);
+    cursor: pointer;
+  }
+  .tietag span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .tietag :global(svg) {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    color: var(--accent);
+  }
+  .tietag:hover {
+    border-color: var(--accent);
+  }
+  .tietag.free,
+  .tietag.lost {
+    color: #16110d;
+    background: var(--warn);
+    border-color: var(--warn);
+  }
+  .tietag:is(.free, .lost) :global(svg) {
+    color: inherit;
+  }
+  .wires {
+    display: grid;
+    gap: 9px;
+    padding: 10px;
+    border: 1px solid var(--edge);
+  }
+  .wires .line {
+    align-items: center;
+  }
+  .wires.lit {
+    animation: found 0.9s ease-out;
+  }
+  @keyframes found {
+    from {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wires.lit {
+      animation: none;
+    }
+  }
+  h3 :global(svg) {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    vertical-align: -2px;
+    color: var(--accent);
+  }
+  details {
+    display: grid;
+    gap: 7px;
+  }
+  details[open] > :global(* + *) {
+    margin-top: 8px;
+  }
+  summary {
+    min-height: 26px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+  summary small {
+    margin-left: 8px;
+  }
+  .map {
+    display: grid;
+  }
+  .map button {
+    display: grid;
+    justify-content: stretch;
+    gap: 2px;
+    padding: 7px 8px;
+    text-align: left;
+    white-space: normal;
+    border-bottom: 1px solid var(--line);
+  }
+  .map span {
+    color: var(--sub);
+    font-size: 12px;
+  }
+  .map :is(.free, .lost) span {
+    color: var(--warn);
   }
   .over:hover {
     outline: 1px solid var(--faint);

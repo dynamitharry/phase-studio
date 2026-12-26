@@ -1,5 +1,5 @@
 // Panel, Space and Player in a real browser: fingers, what is kept, the room by ear, and a site that is sent out.
-// Parts can be named, so that they can run beside each other: hold keep clock room out
+// Parts can be named, so that they can run beside each other: hold keep ties clock room out
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -172,6 +172,55 @@ try {
     await page.context().close();
   });
 
+  await part("ties", async () => {
+    // What a control is connected to is written on it, and changed there.
+    const page = await open("one synth"),
+      tag = (i) => page.locator(".place").nth(i).locator(".tietag"),
+      wires = page.locator(".wires"),
+      reach = page.getByRole("dialog", { name: "What it moves" });
+    await go(page, "Panel");
+    await page.getByRole("button", { name: "Begin with one knob" }).click();
+    await reach.waitFor();
+    await page.keyboard.press("Escape");
+    assert.match(await tag(0).innerText(), /Not connected/);
+    await tag(0).click();
+    assert.match(await reach.locator("h3").innerText(), /What should Knob move\?/);
+    await reach.getByRole("textbox").fill("synth level"), await page.keyboard.press("Enter");
+    await until(async () => /^level · Synth/i.test(await tag(0).innerText()), "The tag says what it moves");
+    // Changed from the tag, with the old one marked.
+    await tag(0).click();
+    await wires.getByRole("button", { name: "Change" }).click();
+    assert.match(await reach.locator("h3").innerText(), /instead/);
+    assert.match(await reach.locator(".at").innerText(), /level[\s\S]*now/i);
+    await reach.getByRole("textbox").fill("everything volume"), await page.keyboard.press("Enter");
+    await until(async () => /^Volume · Everything/.test(await tag(0).innerText()), "And the new one");
+    await wires.getByRole("button", { name: "Connect one more thing" }).click();
+    await reach.getByRole("textbox").fill("synth level"), await page.keyboard.press("Enter");
+    await until(async () => /\+1/.test(await tag(0).innerText()), "Two things");
+    // To the patch and back, with the module chosen there.
+    await wires.getByRole("button", { name: "In Patch" }).click();
+    await page.locator('[data-module="synth"]').waitFor();
+    await page.getByRole("button", { name: "Portable", exact: true }).waitFor();
+    await go(page, "Panel");
+    // Pads have one as well. With nothing chosen there is a list of all of them.
+    await page.locator(".kinds button", { hasText: "Pads" }).click();
+    assert.match(await tag(1).innerText(), /^Synth/);
+    await page.locator("[data-over]").nth(1).focus().catch(() => {});
+    await page.keyboard.press("Escape");
+    const map = page.locator(".map button");
+    await until(async () => (await map.count()) === 2, "Both are in the list");
+    await map.nth(0).click();
+    await wires.waitFor();
+    await wires.getByRole("button", { name: "Disconnect" }).first().click();
+    await wires.getByRole("button", { name: "Disconnect" }).click();
+    await until(async () => /Not connected/.test(await tag(0).innerText()), "Disconnected");
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await until(async () => /Volume|level/.test(await tag(0).innerText()), "Undo connects it again");
+    // Played, there are no tags.
+    await page.getByRole("button", { name: "Perform" }).click();
+    await until(async () => (await page.locator(".tietag").count()) === 0, "Nothing in the way");
+    await page.context().close();
+  });
   await part("clock", async () => {
     const page = await open("Night Garden");
     await go(page, "Panel");

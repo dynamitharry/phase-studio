@@ -2,7 +2,7 @@ import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, t
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { cell, coral, liquid, metal } from "./lab/starts";
-import { chrome, exposure, title, collapse, magnetic, passage, resonant } from "./world/starts";
+import { chrome, exposure, gravity, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -265,6 +265,44 @@ export const examples: Example[] = [
           "slow > glass.heat",
           "drums:snare > glass.melting*strike*0.55*0.6",
           "drums:kick > glass.split*strike*0.35*0.25",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Gravity Keys",
+    blurb: "Balls fall between pegs in a World, and every landing plays. Move a peg, then press Record to keep the tune",
+    bpm: 104,
+    make: () =>
+      build(
+        ["A", "minor pentatonic"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, o, 0.9, o, o, o, o, o, 0.5, o],
+              [o, o, o, o, 0.6, o, o, o, o, o, o, o, 0.6, o, o, o],
+              Array(16).fill(0),
+              [o, o, 0.35, o, o, o, 0.35, o, o, o, 0.35, o, o, o, 0.35, 0.2],
+              Array(16).fill(0),
+            ],
+            level: 0.6,
+          }],
+          world: ["vWorld", { world: gravity() }],
+          keys: ["landings", { source: "balls", gives: "height", grid: "1/16", low: -1.4, high: 1.3, steps: 9, wide: 0.9, least: 0.06, rest: 0.05 }, "Keys"],
+          bell: ["sampler", { sound: "vibraphone", octave: 4, ring: 4, level: 0.62 }],
+          echo: ["delay", { time: 3 / 16, repeats: 0.35, amount: 0.22 }],
+          hall: ["space", { size: 6, amount: 0.35 }],
+          line: ["steps", { length: 16, bars: 2, notes: [0, null, null, null, null, null, 0, null, 3, null, null, null, 2, null, null, null] }, "Bass line"],
+          bass: ["synth", { wave: "triangle", octave: 2, fm: 0.4, decay: 0.4, sustain: 0.3, release: 0.2, level: 0.55 }, "Bass"],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > mixer",
+          "drums:kick > world.hit_wave",
+          "world > keys.world",
+          "keys > bell > echo > hall > mixer",
+          "world > picture.image",
         ],
         [{ name: "A", length: 8 }],
       ),

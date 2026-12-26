@@ -18,7 +18,7 @@ export function height(e: Ev): number {
 }
 type Asked = { pattern: any; cycles: Map<number, Ev[]>; curve: Map<number, number | undefined> };
 
-async function run(code: string): Promise<any> {
+export async function run(code: string): Promise<any> {
   const { output } = (transpiler as any)(code, { wrapAsync: false });
   return Function(`"use strict";return (async()=>{${output}})()`)();
 }
@@ -39,6 +39,8 @@ export function listener() {
     known: Record<string, string> = {},
     turn = 0;
   const macros = new Map<string, number>();
+  /** What a world has played lately, in playing time. No code could have told. */
+  const landed = new Map<string, Ev[]>();
   (globalThis as any).phaseMacro = (id: string) => macros.get(id) ?? 0;
   /** Scheduler cycle to place in the song, which differs after a jump. */
   let place = (cycle: number) => cycle;
@@ -85,8 +87,10 @@ export function listener() {
   function during(id: string, cycle: number): Ev[] {
     if (cycle < 0) return [];
     const at = Math.round(place(cycle));
-    const list = local(id, at);
-    return at === cycle ? list : list.map((n) => ({ ...n, s: n.s + cycle - at, e: n.e + cycle - at }));
+    const list = local(id, at),
+      moved = at === cycle ? list : list.map((n) => ({ ...n, s: n.s + cycle - at, e: n.e + cycle - at })),
+      own = landed.get(id)?.filter((e) => Math.floor(e.s) === cycle);
+    return own?.length ? [...moved, ...own].sort((a, b) => a.s - b.s) : moved;
   }
   function around(id: string, now: number): Ev[] {
     const c = Math.floor(Math.max(0, now));
@@ -116,6 +120,12 @@ export function listener() {
     return v;
   }
   return {
+    /** Something landed, and this module passed it on. */
+    add(id: string, e: Ev) {
+      const list = (landed.get(id) ?? []).filter((o) => o.s > e.s - 3 && o.s <= e.s + 1);
+      landed.set(id, [...list.slice(-63), e]);
+    },
+    forget: () => landed.clear(),
     follow,
     local,
     during,

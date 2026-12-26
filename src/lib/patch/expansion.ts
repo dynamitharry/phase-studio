@@ -290,6 +290,8 @@ export const qualities: Record<string, number[]> = {
 export const kinds = ["Auto", ...Object.keys(qualities).filter((k) => k !== "Auto")];
 const fill = (n: number, x: number) => Array(n).fill(x);
 export const additions: Record<string, Values> = {
+  landings: {},
+  motion: {},
   chords: {
     quality: fill(8, 0),
     inversion: fill(8, 0),

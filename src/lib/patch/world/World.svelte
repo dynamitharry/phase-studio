@@ -2,7 +2,7 @@
   // The inside of a World. The picture is the workspace: everything in it can be
   // taken hold of, and the camera of the finished picture stays where it was put.
   import { onMount, untrack } from "svelte";
-  import { ArrowLeft, Camera, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Pause, Play, Plus, Redo2, RotateCcw, Trash2, Undo2, X, Zap } from "lucide-svelte";
+  import { ArrowLeft, Camera, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Music, Pause, Play, Plus, Redo2, RotateCcw, Trash2, Undo2, X, Zap } from "lucide-svelte";
   import { yours } from "$lib/weave";
   import type { Bench } from "$lib/world/engine";
   import { inverse, moved, type Eye as View, type Vec } from "$lib/world/maths";
@@ -13,7 +13,7 @@
 
   let {
     id, world, values, driven, struckBy, fed, models, status, frozen, resting, undoable, redoable,
-    set, turn, begin, end, undo, redo, close, freeze, restart, strike, chooseModel, dropModel,
+    set, turn, begin, end, undo, redo, close, freeze, restart, strike, sends, sentTo, chooseModel, dropModel,
   }: {
     id: string;
     world: World;
@@ -37,6 +37,9 @@
     freeze: () => void;
     restart: () => void;
     strike: (port: string) => void;
+    /** Let the landings of a thing play in Patch, and which modules they reach already. */
+    sends: (thing: string) => void;
+    sentTo: (thing: string) => string[];
     chooseModel: (done: (name: string) => void) => void;
     dropModel: (name: string) => void;
   } = $props();
@@ -458,6 +461,12 @@
               </div>
             {/each}
           {/each}
+          {#if isShape(t)}
+            {const to = $derived(sentTo(t.id))}
+            <h4>To Patch</h4>
+            {#if to.length}<p class="blurb">Its landings play <b>{to.join(" and ")}</b> in Patch.</p>{/if}
+            <button class="wide" title={now.moves === "stands still" ? "Whatever hits it is sent" : "Every time it hits something is sent"} onclick={() => (sends(t.id), tell("There is a Landings for it in Patch now. Connect that to an instrument."))}><Music />Play an instrument with it</button>
+          {/if}
           {#if t.type === "mesh" && t.values.model && !models.includes(t.values.model)}<p class="blurb"><b>{t.values.model} is not in this browser.</b> A ball of wire stands in for it. Choose the file again to bring it back.</p>{/if}
           {#if t.type === "passage"}<p class="blurb">Things in front of it hide it, and it hides what is behind. Dust and bodies pass straight through its walls.</p>{/if}
           {#if t.type === "cut" && !world.things.some((o) => o.type === "shot")}<p class="blurb"><b>There is no Shot to go to yet.</b> Add one, and place it where you want to film from.</p>{/if}

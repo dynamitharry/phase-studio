@@ -327,7 +327,7 @@ In the source, `lab/kinds.ts` describes the nodes, `lab/shader.ts` turns a graph
 
 #### World: a scene in space that the music strikes
 
-**World**, among the Pictures in **Add**, is a scene in three dimensions with weight and time in it. Double-click its picture, or press **Open World**, to step inside. The music goes on, and **← Patch** takes you back to where you were. **Magnetic Dust**, **Resonant Skin**, **Collapse**, **Chrome Passage**, **Liquid Chrome**, **Long Exposure** and **Title Sequence** are examples to take apart.
+**World**, among the Pictures in **Add**, is a scene in three dimensions with weight and time in it. Double-click its picture, or press **Open World**, to step inside. The music goes on, and **← Patch** takes you back to where you were. **Gravity Keys**, **Magnetic Dust**, **Resonant Skin**, **Collapse**, **Chrome Passage**, **Liquid Chrome**, **Long Exposure** and **Title Sequence** are examples to take apart.
 
 **The scene is the workspace.** Press **A** to add something. Drag it to move it, pull a coloured arrow to follow one direction, and pull the round handle to change its size or its reach. Drag beside it to look around, scroll or pinch to come closer, and hold Shift to slide. Double-tap a thing to look straight at it. **⌘D** makes one more, **⌫** removes it and **⌘Z** takes back a step. Lines show the place and reach of everything while you work, and are never in the finished picture. **G** hides them.
 
@@ -347,6 +347,22 @@ In the source, `lab/kinds.ts` describes the nodes, `lab/shader.ts` turns a graph
 
 **Strike it.** Look for the lightning labels on the left edge of World in Patch. Drag a row from **Drums** directly onto the label of the thing to strike, such as **shockwave**. A filled bolt shows a connected input. One hit is one strike, also when the computer drops pictures, and a hit is never caught up with later. The bolt beside its name strikes once by hand. **Knobs** work as in Shader Lab: press ◆ beside a value, and connect a sound, a Wave or a melody to it. The difference matters. A strike gives the dust speed that it keeps, and a knob moves only while something turns it.
 
+**The world plays your instruments.** Open **Gravity Keys** and press Play: balls fall between pegs, and every landing is a tone. To do it yourself, choose a shape in World and press **Play an instrument with it**, or add **Landings** in Patch and connect a World to it. Connect Landings to a Synth, a Sampler or anything else that takes a rhythm or notes.
+
+* The menu on the module chooses **what plays**: everything that lands, one shape, or a group. A shape that stands still plays when something hits it.
+* **Plays** chooses what a landing becomes: a **hit**, a tone by **height** or from left to **right**, or a tone for **which one** of the copies it was. The tones follow the key of the patch. Harder landings are louder, and **wide** spreads them over the loudspeakers.
+* **In time** waits for the next place in the grid, or lets them sound **as they fall**. **From force** leaves out the soft ones, and **at least apart** thins out what comes too close.
+* **Falling bodies** can **start over** when they have fallen far enough, which makes rain that never ends.
+* Sounds of its own, under **Sound** in World, are separate. Use either, both or neither.
+
+**Keep what it played.** Press **Record** while the music plays. It waits for the next bar, listens for one to sixteen bars, and becomes a **take**: an ordinary pattern on the face of the module. Tap in it to add or remove a landing, and drag to move one. The take remembers when everything really fell, so **in time** can be changed afterwards, and back. It plays without the world, survives if you remove it, and is in the Strudel export. **Live** gives the instrument back to the world and keeps the take. Duplicate the module to have one of each.
+
+While it is live a landing cannot be known beforehand, so the Strudel export has silence there until you record. The world goes on playing in Code and Live, and with every picture hidden, but not in a browser tab that is hidden: then it waits, and nothing is caught up with. At most 48 landings a second are played.
+
+**Knobs that follow the world.** **Motion** is a movement like Wave, but it follows something in a World: its height, how far to the side or how deep it is, its speed, how far it has turned, or the distance to something else. Connect it to any knob with a socket. Drag on its face to choose the range that counts, and **Flip** turns it round. In the Strudel export it is a slider that stands still.
+
+A world cannot be struck by what it plays itself, not even by way of other modules. Patch does not take cables that go in a circle.
+
 **Pictures in and out.** A picture from Patch, such as one from Shader Lab, can be the **skin** of any shape, or what everything **reflects**. There is room for two. **Itself** wraps the world's own last picture around a shape. The world is a picture like any other on the way out, so it goes through Light, Mirror and the rest, and into a shader.
 
 **Time.** The world moves in steps of the same length on every computer. Pause holds it still. After Stop it comes to rest by itself, and Play begins again from the start, or every section does if you choose so under **The whole world**. A tab that has been hidden goes on from where it was. If a computer cannot keep up, time in the world goes a little slower and never jumps. The same world with the same **chance** number begins alike every time. Falling bodies answer the same strikes in the same way, but dust is worked out by the graphics card and may differ in the details from one computer to another.
@@ -357,7 +373,7 @@ In the source, `lab/kinds.ts` describes the nodes, `lab/shader.ts` turns a graph
 
 The project file keeps the whole world. The Strudel export has the music only, as before.
 
-In the source, `patch/world/world.ts` describes what a world can hold and `patch/world/World.svelte` is the editor. `world/engine.ts` keeps time and paints, `world/springs.ts` moves membranes and `world/letters.ts` cuts letters out of the typefaces, `world/drops.ts` pours the liquid, `world/chimes.ts` makes the sounds of landings and `world/bodies.ts` is the way to [Rapier](https://rapier.rs) (Apache-2.0), which is a file of its own of about 4 MB and is fetched only when a world has bodies that move. The pictures use the WebGL2 renderer that was already here. Three.js would have been a second renderer with a graphics context of its own, and pictures could not have gone between it and the rest without being copied. `node world-test.mjs` checks all of it, and `node world-test.mjs model motion letters files` needs no browser.
+In the source, `patch/world/world.ts` describes what a world can hold and `patch/world/World.svelte` is the editor. `world/engine.ts` keeps time and paints, `world/springs.ts` moves membranes and `world/letters.ts` cuts letters out of the typefaces, `world/drops.ts` pours the liquid, `world/chimes.ts` makes the sounds of landings, `patch/world/play.ts` decides what a landing plays and writes takes, `patch/world/perform.ts` plays them at once through their channel, and `world/bodies.ts` is the way to [Rapier](https://rapier.rs) (Apache-2.0), which is a file of its own of about 4 MB and is fetched only when a world has bodies that move. The pictures use the WebGL2 renderer that was already here. Three.js would have been a second renderer with a graphics context of its own, and pictures could not have gone between it and the rest without being copied. `node world-test.mjs` checks all of it, and `node world-test.mjs model motion letters take files` needs no browser.
 
 ### Film the picture
 

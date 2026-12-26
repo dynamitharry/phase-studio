@@ -3,9 +3,11 @@ import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { build } from "esbuild";
+import { n as tones, stack, silence } from "@strudel/core";
+import { mini } from "@strudel/mini";
 const made = await build({
   stdin: {
-    contents: `export * as W from "./src/lib/patch/world/world";export {starts} from "./src/lib/patch/world/starts";
+    contents: `export * as W from "./src/lib/patch/world/world";export * as P from "./src/lib/patch/world/play";export {starts} from "./src/lib/patch/world/starts";
       export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
       export {pushAt} from "./src/lib/world/forces";export {bodies,bodiesReady} from "./src/lib/world/bodies";export {layout} from "./src/lib/world/layout";export {readGlb} from "./src/lib/world/meshes";
       export {sheetNet,ballNet,step,strike,restart} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";
@@ -20,7 +22,7 @@ const made = await build({
 });
 const source = made.outputFiles[0].text.replace(/(["'])@dimforge\/rapier3d-deterministic-compat\1/g, JSON.stringify(new URL("./node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs", import.meta.url).href));
 const L = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
-const { W } = L;
+const { W, P } = L;
 const again = (v) => JSON.parse(JSON.stringify(v));
 const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const part = (name) => !only.length || only.includes(name);
@@ -100,20 +102,20 @@ if (part("model")) {
       back = L.cleaned(again(p));
     assert.equal(L.compile(back, e.name).code, code, e.name + " after saving");
     assert.equal(back.cables.length, p.cables.length, e.name + " keeps its cables");
-    assert.ok(!/world|gravity|impulse/i.test(code), e.name + " exports only music");
+    assert.ok(!/world|gravity|impulse|phaseLanding/i.test(code.replace(e.name, "")), e.name + " exports only music");
     const other = L.reshaped(p, n.id, W.empty());
     assert.equal(L.compile(other, e.name).code, code, "another world, the same music");
     assert.ok(!other.cables.some((c) => c.to === n.id && /^hit_/.test(c.port)), "cables to what is gone go too");
   }
-  assert.equal(seen, 7, "seven examples with a world");
+  assert.equal(seen, 8, "eight examples with a world");
   assert.equal(new Set(L.examples.map((e) => e.name)).size, L.examples.length, "no two examples share a name");
   // A world saved before there were beams, blinds and sounds looks and sounds as it did.
   const old = again(L.starts.find((s) => s.name === "Collapse").make());
-  for (const t of old.things) for (const k of ["beams", "through", "sounds", "loud", "beat"]) delete t.values[k];
+  for (const t of old.things) for (const k of ["beams", "through", "sounds", "loud", "beat", "falls", "deep"]) delete t.values[k];
   for (const t of W.cleanedWorld(old).things) {
     if (t.type === "air") assert.equal(t.values.beams, 0);
     if (t.type === "light") assert.equal(t.values.through, "nothing");
-    if (t.type === "box") assert.equal(t.values.sounds, "nothing");
+    if (t.type === "box") (assert.equal(t.values.sounds, "nothing"), assert.equal(t.values.falls, "stays there"));
   }
   // Words are words, however much somebody pastes.
   const says = (text) => W.cleanedWorld({ things: [{ type: "words", id: "a", values: { text } }] }).things.find((t) => t.type === "words").values.text;
@@ -244,6 +246,70 @@ if (part("letters")) {
       }
 }
 
+// What a world has played, written down, is what Strudel plays back.
+if (part("take")) {
+  const heard = (v) => {
+    const { head, force, pan } = P.takeCode(v),
+      own = (code) => Function("n", "stack", "silence", "mini", "return " + code.replace(/"(.*?)"/g, 'mini("$1")'))(tones, stack, silence, mini);
+    let p = own(head);
+    if (force) p = p.withValue((x) => ({ x })).velocity(own(force));
+    if (pan) p = p.pan(own(pan));
+    return p.queryArc(0, v.bars).filter((h) => h.hasOnset()).map((h) => [+h.whole.begin, +h.whole.end - +h.whole.begin, h.value.n ?? 0, h.value.velocity, h.value.pan ?? 0.5]).sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+  };
+  const close = (a, b, what) => {
+    assert.equal(a.length, b.length, what + ": as many");
+    a.forEach((e, i) => e.forEach((x, k) => assert.ok(Math.abs(x - b[i][k]) < 2e-3, `${what}: event ${i} is ${e} and not ${b[i]}`)));
+  };
+  let seed = 7;
+  const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const base = again(L.modules.landings.defaults);
+  for (const bars of P.lengths)
+    for (const grid of P.grids)
+      for (const gives of ["hits", "height"]) {
+        const take = P.cleanedTake(Array.from({ length: bars * 9 }, () => [chance() * bars, Math.floor(chance() * 10), chance(), chance()]), bars),
+          v = { ...base, bars, grid, gives, take, from: "take" },
+          want = P.settledTake(v).map((e) => [e.at, e.long, gives === "hits" ? 0 : e.step, e.force, e.pan]).sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+        close(heard(v), want, `${bars} bars, ${grid}, ${gives}`);
+        if (grid === "as they fall") for (const e of take) assert.ok(want.some((w) => Math.abs(w[0] - e[0]) < 1 / 900), "nothing has moved");
+      }
+  // Things that land together: a chord of tones, but one hit.
+  const both = [[0.5, 2, 0.4, 0.5], [0.5, 5, 0.9, 0.5]];
+  assert.equal(heard({ ...base, bars: 1, gives: "height", take: both }).length, 2);
+  assert.deepEqual(heard({ ...base, bars: 1, gives: "hits", take: both }).map((e) => e[3]), [0.9], "the harder one is heard");
+  assert.equal(heard({ ...base, bars: 1, take: [] }).length, 0);
+  assert.equal(P.gridded(0.0621, "1/16"), 0.0625);
+  assert.equal(P.gridded(0.0645, "1/16"), 0.0625, "just after is still in time");
+  assert.equal(P.gridded(0.08, "1/16"), 0.125);
+  // A file can say anything.
+  for (const bad of [null, "x", [1], [[NaN, 1, 1, 1]], [["0", 1, 1, 1]], [[-1, 0, 0, 0], [99, 0, 0, 0]]]) assert.deepEqual(P.cleanedTake(bad, 4), []);
+  assert.equal(P.cleanedTake(Array(9000).fill([0.5, 1, 1, 1]), 4).length, P.MOST_STRUCK);
+  // Who counts: a shape by itself, as a copy, as part of a group, or as what others land on.
+  const w = L.starts.find((s) => s.name === "Gravity Keys").make(),
+    id = (name) => w.things.find((t) => t.name === name).id,
+    ball = { id: id("Balls"), index: 3, at: [1.2, 0, 0], on: { id: id("Peg B2"), index: 0 }, ago: 0 };
+  const v = { ...base, least: 0.1 };
+  assert.ok(P.played(v, w, ball, 0.5), "everything that lands");
+  assert.ok(P.played({ ...v, source: id("Balls") }, w, ball, 0.5));
+  assert.ok(P.played({ ...v, source: id("Peg B2") }, w, ball, 0.5), "the peg that it hit");
+  assert.ok(!P.played({ ...v, source: id("Peg B3") }, w, ball, 0.5), "another peg");
+  assert.ok(!P.played(v, w, ball, 0.05), "too soft");
+  assert.ok(!P.played({ ...v, source: "gone" }, w, ball, 1), "what is gone is silent");
+  assert.equal(P.played({ ...v, gives: "which one", source: id("Balls") }, w, ball, 1)[1], 3);
+  const grouped = { ...w, things: [...w.things.map((t) => (t.id === id("Balls") ? { ...t, values: { ...t.values, group: "g" } } : t)), { type: "group", id: "g", name: "G", values: {} }] };
+  assert.ok(P.played({ ...v, source: "g" }, grouped, ball, 0.5), "a group is all that hangs on it");
+  // On paper a live source is silent, and a take is the same with and without its world.
+  const e = L.examples.find((e) => e.name === "Gravity Keys").make(),
+    made = L.compile(e, "x");
+  assert.ok(/silence/.test(made.code));
+  assert.equal(made.lives.length, 1);
+  assert.ok(/phaseLanding/.test(made.lives[0].code));
+  const kept = L.cleaned(again({ ...e, nodes: e.nodes.map((n) => (n.type === "landings" ? { ...n, values: { ...n.values, from: "take", take: [[0.25, 3, 0.7, 0.4]] } } : n)) })),
+    alone = { ...kept, nodes: kept.nodes.filter((n) => n.type !== "vWorld"), cables: kept.cables.filter((c) => !kept.nodes.some((n) => n.type === "vWorld" && (n.id === c.from || n.id === c.to))) };
+  assert.equal(L.compile(kept, "x").lives.length, 0, "a take never plays live as well");
+  assert.ok(!/silence|phaseLanding/.test(L.compile(kept, "x").code));
+  assert.equal(L.compile(alone, "x").code, L.compile(kept, "x").code, "the take needs no world");
+}
+
 if (part("files")) {
   const m = L.readGlb(buffer(glb()));
   assert.equal(m.count, 12, "four sides of three corners");
@@ -257,8 +323,8 @@ if (part("files")) {
   says(glb({ sides: [0, 1, 900] }), /./);
   says(glb({ more: { nodes: [{ mesh: 0, children: [0] }] } }), /./);
 }
-if (["model", "motion", "letters", "files"].some(part)) console.log("World without a browser: ok");
-if (only.length && only.every((o) => ["model", "motion", "letters", "files"].includes(o))) process.exit(0);
+if (["model", "motion", "letters", "take", "files"].some(part)) console.log("World without a browser: ok");
+if (only.length && only.every((o) => ["model", "motion", "letters", "take", "files"].includes(o))) process.exit(0);
 
 // --- in a real browser -----------------------------------------------------------------
 const { compile, cleaned } = L;
@@ -691,6 +757,130 @@ if (part("matter"))
     assert.ok((await t.large()).light > 1, name + " is still there");
     await t.close();
   }
+
+// The world plays an instrument: every landing once, wherever you look, and then as a pattern without it.
+if (part("plays")) {
+  const t = await open("Gravity Keys", { viewport: { width: 1700, height: 950 } }),
+    { page, lab } = t,
+    keys = page.locator("[data-module=landings]"),
+    played = async () => +(await page.locator("section.patch").getAttribute("data-played")),
+    heard = () => page.evaluate(() => window.samples);
+  await page.evaluate(() => {
+    window.samples = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...a) {
+      // The kit is made of noise, and is muted below. What is left are the samples of the instrument.
+      window.samples++;
+      return start.apply(this, a);
+    };
+  });
+  const mixer = page.locator("[data-module=mixer]");
+  for (const name of ["Drums", "Bass"]) await mixer.getByRole("button", { name: `Mute ${name}`, exact: true }).click();
+  await t.play();
+  await t.until(async () => (await played()) > 4, "landings are played", 20000);
+  const once = async (where, ms = 2500) => {
+    const [p, h] = [await played(), await heard()];
+    await page.waitForTimeout(ms);
+    const [q, i] = [await played(), await heard()];
+    assert.ok(q - p > 2, `${where}: it goes on, ${q - p} landings`);
+    assert.ok(Math.abs(q - p - (i - h)) <= 3, `${where}: every landing is heard once, ${q - p} landings and ${i - h} tones`);
+  };
+  await once("in Patch");
+  await t.enter();
+  await once("with the world open, which is a second picture of it");
+  await t.leave();
+  await page.getByRole("button", { name: "Code", exact: true }).first().click();
+  await once("while nobody looks");
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  // Pause and Stop are at once, and nothing is caught up with.
+  await t.pause();
+  await page.waitForTimeout(400);
+  const still = [await played(), await heard()];
+  await page.waitForTimeout(1500);
+  assert.deepEqual([await played(), await heard()], still, "silent in pause");
+  await t.play();
+  await once("after pause");
+  // One bar, kept.
+  await keys.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "1 bar", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await keys.getByRole("button", { name: "Record 1 bar" }).click();
+  await keys.getByRole("button", { name: "Live", exact: true }).waitFor({ timeout: 15000 });
+  const after = await played();
+  await page.waitForTimeout(2500);
+  assert.equal(await played(), after, "the world plays no more, though it moves");
+  const tonesNow = await heard();
+  await page.waitForTimeout(2500);
+  assert.ok((await heard()) > tonesNow, "the take plays");
+  // Without the world.
+  await t.module.locator(".title").click();
+  await page.keyboard.press("Backspace");
+  await t.until(async () => !(await t.module.count()), "the world is gone");
+  const without = await heard();
+  await page.waitForTimeout(2800);
+  assert.ok((await heard()) > without, "and the take still plays");
+  await page.getByTitle(/^Undo/).first().click();
+  await t.module.waitFor();
+  await page.getByTitle(/^Undo/).first().click();
+  await keys.getByRole("button", { name: "Record 1 bar" }).waitFor();
+  assert.equal(await keys.getByRole("button", { name: "Live", exact: true }).count(), 0, "one step back is before the take");
+  await t.until(async () => (await played()) > after, "and the world plays again");
+  await t.stop();
+  await page.waitForTimeout(500);
+  const last = await played();
+  await page.waitForTimeout(1200);
+  assert.equal(await played(), last, "Stop is silence");
+  await t.close();
+}
+
+// A knob follows what moves in a world, also when nobody looks, and a shape gets a Landings of its own.
+if (part("follows")) {
+  const p = L.examples.find((e) => e.name === "Gravity Keys").make(),
+    world = p.nodes.find((n) => n.type === "vWorld"),
+    bass = p.nodes.find((n) => n.type === "synth"),
+    out = p.cables.find((c) => c.from === bass.id);
+  const ball = world.values.world.things.find((t) => t.name === "Balls").id;
+  p.nodes.push(
+    { id: "follow", type: "motion", x: 100, y: 700, values: { ...again(L.modules.motion.defaults), source: ball, what: "height", low: -1.4, high: 2, calm: 0 } },
+    { id: "tone", type: "filter", x: 500, y: 700, values: again(L.modules.filter.defaults) },
+  );
+  p.cables = p.cables.filter((c) => c !== out);
+  p.cables.push({ from: world.id, to: "follow", port: "world" }, { from: bass.id, to: "tone", port: "in" }, { ...out, from: "tone" }, { from: "follow", to: "tone", port: "cutoff" });
+  const kept = cleaned(again(p)),
+    code = compile(kept).code;
+  assert.ok(kept.cables.some((c) => c.from === "follow" && c.port === "cutoff"), "movement goes to a knob");
+  assert.ok(/slider\(0\.5\)/.test(code) && !/phase/.test(code.replace(/^\/\/.*$/m, "")), "in the export it is a slider");
+  const t = await open("Rose Window", { viewport: { width: 1700, height: 950 } }),
+    { page, lab } = t;
+  await page.evaluate(() => {
+    window.cuts = new Set();
+    const filters = [];
+    setInterval(() => filters.forEach((f, i) => f.type === "lowpass" && window.cuts.add(i + "/" + Math.round(f.frequency.value))), 50);
+    const make = BaseAudioContext.prototype.createBiquadFilter;
+    BaseAudioContext.prototype.createBiquadFilter = function () {
+      const f = make.call(this);
+      filters.push(f);
+      return f;
+    };
+  });
+  await t.file({ version: 1, title: "Follow", code, bpm: 160, patch: { ...kept, code } });
+  await t.play();
+  const many = async (what) => {
+    await page.evaluate(() => window.cuts.clear());
+    await t.until(async () => (await page.evaluate(() => window.cuts.size)) > 12, what, 15000);
+  };
+  await many("the filter follows the ball");
+  await page.getByRole("button", { name: "Code", exact: true }).first().click();
+  await many("and goes on while nobody looks");
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  await t.enter();
+  await t.thing("Peg B2").click();
+  await lab.getByRole("button", { name: "Play an instrument with it" }).click();
+  await lab.getByText("Its landings play").waitFor();
+  await t.leave();
+  assert.equal(await page.locator("[data-module=landings]").count(), 2);
+  await t.close();
+}
 
 // Fingers: two of them move the view, and never the thing that one of them landed on.
 if (part("touch") && !wk) {

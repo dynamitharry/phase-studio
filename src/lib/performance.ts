@@ -43,6 +43,8 @@ export function effects(project: Project, id: string) {
     ...(f.Drive != null ? { distort: f.Drive } : {}),
   };
 }
+/** Sliders that something else moves right now, by the name they have in the code. */
+export const carried = new Map<string, number>();
 export async function registerSliders(p: Project) {
   const dials: Dial[] = [];
   const controls = p.controls;
@@ -74,7 +76,7 @@ export async function registerSliders(p: Project) {
         min,
         Math.min(max, controls.values[key] ?? value),
       );
-      return signal(() => controls.values[key]);
+      return signal(() => carried.get(label) ?? controls.values[key]);
     },
   });
   return dials;

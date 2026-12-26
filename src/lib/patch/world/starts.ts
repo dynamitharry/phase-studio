@@ -134,9 +134,37 @@ export const title = () =>
     ],
     [["Blast", "blast", "force", 0, 14], ["Beams", AIR, "beams"], ["Roughness", "name", "rough"], ["Orbit", CAMERA, "orbit"]],
   );
+/** Bars on a wall, as the pins of a pinball table. They are apart, so that any one of them can be moved. */
+const pegs: Put[] = [0, 1, 2, 3].flatMap((row) =>
+  Array.from({ length: row % 2 ? 4 : 3 }, (_, i): Put => {
+    const x = (i - (row % 2 ? 1.5 : 1)) * 0.78,
+      warm = ["#ffcf8a", "#ff9d6b", "#e8708f", "#9a7bff"][row];
+    return [`peg${row}${i}`, "box", `Peg ${"ABCD"[row]}${i + 1}`, { at: [+x.toFixed(2), +(0.95 - row * 0.62).toFixed(2), 0], turn: [0, 0, 45], size: 0.1, stretch: [1, 1, 3.4], material: "metal", colour: warm, rough: 0.16, glow: 0.32 }];
+  }),
+);
+export const gravity = () =>
+  made(
+    "Gravity Keys",
+    { orbit: -13, tilt: 3, far: 5.4, lens: 38, aim: [0, 0.12, 0] },
+    { above: "#a9b6ff", below: "#2a1224", strength: 0.9, floor: "polished", level: -1.5, ground: "#0b0a10", beams: 0.12 },
+    [
+      ["balls", "sphere", "Balls", { at: [0, 2.15, 0], size: 0.115, copies: 9, layout: "line", gap: 1.18, moves: "falls", falls: "starts over", deep: 3.48, weight: 0.6, bounce: 0.52, grip: 0.1, material: "metal", colour: "#f4f1ea", rough: 0.05 }],
+      ...pegs,
+      ["left", "box", "Left wall", { at: [-1.75, 0.2, 0], turn: [0, 0, 6], size: 1, stretch: [0.05, 2, 0.34], material: "matte", colour: "#2a2735", rough: 0.4 }],
+      ["right", "box", "Right wall", { at: [1.75, 0.2, 0], turn: [0, 0, -6], size: 1, stretch: [0.05, 2, 0.34], material: "matte", colour: "#2a2735", rough: 0.4 }],
+      ["fall", "gravity", "Gravity", { strength: 5.2 }],
+      ["wave", "burst", "Shockwave", { at: [0, -0.9, 0.05], force: 3.4, speed: 8, reach: 1.7, wide: 0.4 }],
+      ["back", "rebuild", "Start over", { time: 0.4 }],
+      ["key", "light", "Key light", { at: [2.6, 4.6, 3.6], colour: "#ffe4c4", strength: 7 }],
+      ["rim", "light", "Rim light", { at: [-3.4, 1.6, -2.4], colour: "#6f84ff", strength: 9 }],
+      ["warm", "light", "Warm light", { at: [3.2, -0.6, -2.2], colour: "#ff6a8a", strength: 6 }],
+    ],
+    [["Gravity", "fall", "strength", 0.5, 14], ["Bounce", "balls", "bounce", 0, 0.95], ["Shockwave", "wave", "force", 0, 12], ["Orbit", CAMERA, "orbit"]],
+  );
 export type Start = { name: string; blurb: string; make: () => World };
 export const starts: Start[] = [
   { name: "Empty", blurb: "A camera, a sky and one light", make: empty },
+  { name: "Gravity Keys", blurb: "Balls that fall between pegs. Patch what lands into an instrument, and move a peg to change the tune", make: gravity },
   { name: "Magnetic Dust", blurb: "A metal cloud held by an invisible pull. Strikes send waves through it.", make: () => magnetic() },
   { name: "Resonant Skin", blurb: "A sheet of copper that rings like a drumhead, and a bubble that wobbles", make: resonant },
   { name: "Collapse", blurb: "A tower that falls when it is struck, and builds itself again", make: collapse },

@@ -87,7 +87,7 @@ async function flow() {
   const stage = await page.locator(".stage").boundingBox();
   await t.drag(await t.at(t.module("synth").locator('[data-port="level"]')), { x: stage.x + 420, y: stage.y + stage.height - 60 });
   const offered = await page.locator(".palette .list strong").allInnerTexts();
-  assert.deepEqual(offered.sort(), ["Envelope", "Macro", "Random Walk", "Wave"]);
+  assert.deepEqual(offered.sort(), ["Envelope", "Macro", "Motion", "Random Walk", "Wave"]);
   await t.choose("Wave");
   assert.match(await t.code(), /\.gain\(sine\.range\(0\.2, 0\.8\)\.slow\(4\)\)/);
   await running();

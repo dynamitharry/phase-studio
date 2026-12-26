@@ -871,7 +871,7 @@ export function prepared(mode: string) {
 }
 /** Paints the faces of the picture modules in sight. */
 export function paintFaces(frame: Float32Array | undefined, running: boolean, accent: string) {
-  if (!yours.faces.length && !yours.bench && !yours.stage) return;
+  if (!yours.faces.length && !yours.bench && !yours.stage && !yours.playing) return;
   try {
     light();
     studio?.faces(frame, running, accent);

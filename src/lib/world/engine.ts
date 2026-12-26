@@ -1,9 +1,9 @@
 // Moves and paints the worlds in a patch. Every module has one world of its own,
 // with its own bodies and its own clock, however many places it is shown in.
-import { valuesOf, kindOf, isShape as isKind, triggers, AIR, CAMERA, grains, skins, threads as strands, type Thing, type World } from "../patch/world/world";
+import { valuesOf, kindOf, reliefs, isShape as isKind, triggers, AIR, CAMERA, grains, skins, threads as strands, type Thing, type World } from "../patch/world/world";
 import { add, chances, inverse, lightOf, look, moved, mul, ortho, placed, shot, times, unit, NEAR, type Eye, type Mat, type Shot, type Vec } from "./maths";
 import { MOST as MOST_FORCES, type Force, type Wave } from "./forces";
-import { capsule, meshOf, skinOf, twig, type Mesh } from "./meshes";
+import { capsule, fineOf, meshOf, skinOf, twig, type Mesh } from "./meshes";
 import { WALLS, wallOf, type Wall } from "./walls";
 import { layout } from "./layout";
 import { ballNet, restart, sheetNet, spread, step as spring, strike as beat, type Net } from "./springs";
@@ -66,6 +66,8 @@ export type Bench = {
   places: Map<string, Mat>;
   shot?: Shot;
   report?: Report;
+  /** Only this thing is shown, under one lamp that can be moved. */
+  alone?: { id: string; lamp: Vec };
 };
 /** What goes into painting that is not part of the world. */
 export type Around = { skins: (WebGLTexture | undefined)[] };
@@ -102,6 +104,8 @@ type State = {
   nets: Map<string, { net: Net; key: string }>;
   trails: Map<string, Trail>;
   drops: Map<string, { d: Drops; key: string }>;
+  /** How much of a flash is left, for one shape or for all. */
+  flashes: Map<string, { rim: number; glow: number; deep: number }>;
   growths: Map<string, Growth>;
   cells: Map<string, Cells>;
   pattern?: Pattern;
@@ -241,7 +245,7 @@ export function worlds(gl: GL, tools: Tools) {
     for (const [m, b] of solid) if (tick - b.used > 600) (gl.deleteBuffer(b.buffer), b.tint && gl.deleteBuffer(b.tint), solid.delete(m));
   }
   const fresh = (): State => ({
-    epoch: "", place: "", wall: 0, left: 0, clock: 0, sums: new Map(), waves: [], bursts: [], dust: new Map(), nets: new Map(), trails: new Map(), drops: new Map(), growths: new Map(), cells: new Map(), film: { at: 0, since: 0, takes: 0 }, drawn: new Map(), sparks: new Map(), shapes: "", forms: new Map(), jolt: 0, pace: 16, strain: 0,
+    epoch: "", place: "", wall: 0, left: 0, clock: 0, sums: new Map(), waves: [], bursts: [], dust: new Map(), nets: new Map(), trails: new Map(), drops: new Map(), flashes: new Map(), growths: new Map(), cells: new Map(), film: { at: 0, since: 0, takes: 0 }, drawn: new Map(), sparks: new Map(), shapes: "", forms: new Map(), jolt: 0, pace: 16, strain: 0,
     quality: typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? 1 : 2,
     report: { struck: {}, begun: 0, grains: 0, bodies: 0, awake: 0, quality: 2, cost: 0, note: "", shot: CAMERA, landed: 0, alive: 0 },
   });
@@ -252,6 +256,7 @@ export function worlds(gl: GL, tools: Tools) {
     s.bursts = [];
     s.nets.clear();
     s.drops.clear();
+    s.flashes.clear();
     s.growths.clear();
     s.cells.clear();
     if (s.pattern) Object.assign(s.pattern, { fresh: true, due: 0, seeds: [], next: chances(p.world.seed + 71), start: p.world.seed % 997 });
@@ -608,7 +613,7 @@ export function worlds(gl: GL, tools: Tools) {
 
     const walls: Wall[] = [];
     for (const n of shapes) {
-      const mesh = meshFor(n, p) ?? meshOf("sphere")!,
+      const mesh = (n.v.relief !== "smooth" && n.v.copies <= 6 && s.quality ? fineOf(n.t.type) : undefined) ?? meshFor(n, p) ?? meshOf("sphere")!,
         d = drawnFor(s, n.t.id, mesh, false),
         flying = s.bodies && n.v.moves !== "stands still";
       solid.get(mesh)!.used = tick;
@@ -685,7 +690,12 @@ export function worlds(gl: GL, tools: Tools) {
         if (s.bursts.length > 16) s.bursts.shift();
       } else if (t.type === "rebuild") lift(v.time);
       else if (t.type === "cut") next(v.time);
-      else if (t.type === "growth") bud(s.growths.get(t.id)!, habit(s, v), m, k.force);
+      else if (t.type === "flash") {
+        const f = s.flashes.get(t.id) ?? { rim: 0, glow: 0, deep: 0 },
+          key = v.what === "a glow" ? "glow" : v.what === "its surface" ? "deep" : "rim";
+        f[key] = Math.max(f[key], v.force * k.force);
+        s.flashes.set(t.id, f);
+      } else if (t.type === "growth") bud(s.growths.get(t.id)!, habit(s, v), m, k.force);
       else if (t.type === "cells") divide(s.cells.get(t.id)!, v as Life, k.force);
       else if (t.type === "spores") for (const g of s.growths.values()) release(g, Math.max(1, Math.round(v.amount * k.force)), v.force * (0.5 + 0.5 * k.force), v.life);
       else if (t.type === "pattern") s.pattern!.seeds.push([s.pattern!.next(), s.pattern!.next()]);
@@ -763,6 +773,11 @@ export function worlds(gl: GL, tools: Tools) {
     if (steps === 6) s.left = 0;
     const passed = steps * STEP;
     s.jolt *= Math.exp(-passed * 7);
+    for (const [id, f] of s.flashes) {
+      const n = now.get(id),
+        k = n ? Math.exp((-passed * 3) / n.v.time) : 0;
+      (f.rim *= k), (f.glow *= k), (f.deep *= k);
+    }
     for (const b of s.bursts) b.age += passed;
     s.bursts = s.bursts.filter((b) => b.age < (now.get(b.thing)?.v.life ?? 0));
     let count = 0;
@@ -846,6 +861,8 @@ export function worlds(gl: GL, tools: Tools) {
     return k < 1 ? between(was!, to, Math.max(0, k)) : to;
   }
   type View = { shot: Shot; both: Mat; eye: Vec; clip: number; w: number; h: number; lens: number; flat: boolean };
+  /** Painted last, over a picture of all that is behind. */
+  const late = (n: Now) => n.v.material === "glass" || n.v.clear > 0;
   const materials = ["metal", "matte", "glass", "glow", "wire"];
   function lightUp(s: State, view: View, shade: WebGLTexture | undefined, shadeM: Mat, size: number, around: Around) {
     const now = s.now!,
@@ -879,6 +896,28 @@ export function worlds(gl: GL, tools: Tools) {
     gl.drawArraysInstanced(gl.TRIANGLES, 0, d.mesh.count, d.count);
     gl.bindVertexArray(usual);
   };
+  /** The layers of Material Lab. Without a thing they are all taken off. */
+  function finishOf(s: State, n: Now | undefined, d: Drawn, skin: WebGLTexture | undefined) {
+    const v = n?.v,
+      id = n?.t.id.split("/")[0],
+      flash = { rim: 0, glow: 0, deep: 0 };
+    if (id)
+      for (const [f, a] of s.flashes) {
+        const on = s.now!.get(f)?.v.on;
+        if (s.now!.has(f) && (!on || on === id)) (flash.rim += a.rim), (flash.glow += a.glow), (flash.deep += a.deep);
+      }
+    const size = v ? (Array.isArray(v.stretch) ? Math.min(...sizeOf(v)) : (v.size ?? Math.min(v.wide, v.high) / 2)) : 1,
+      kind = v?.relief ? reliefs.indexOf(v.relief) : 0,
+      // How far it rises, in the world. Depth never turns a shape inside out.
+      deep = kind > 0 && !(kind === 7 && !skin) ? Math.min(0.45, v!.depth * 0.24 * (1 + flash.deep)) * size : 0;
+    int("relief", deep ? kind : 0);
+    num("fine", (v?.fine ?? 1) / Math.max(0.2, size) ** 0.5);
+    num("flow", n ? (s.sums.get(id + ".flow") ?? 0) : 0);
+    num("lift", deep && (d.mesh === fineOf(n!.t.type) || (d.own && s.quality)) ? deep : 0);
+    int("net", d.own ? 1 : 0);
+    sampler("tall_", skin ?? plain, 9);
+    return { deep, flash };
+  }
   function surfaces(s: State, view: View, glass: boolean, p: Play, dress: () => void, around: Around, behind?: WebGLTexture) {
     use(list.body()!);
     dress();
@@ -887,15 +926,20 @@ export function worlds(gl: GL, tools: Tools) {
     sampler("behind_", behind ?? plain, 8);
     for (const [id, d] of s.drawn) {
       const n = s.now!.get(id);
-      if (!n || !d.count || d.mesh === twig || d.mesh === capsule || (n.v.material === "glass") !== glass) continue;
+      if (!n || !d.count || d.mesh === twig || d.mesh === capsule || late(n) !== glass) continue;
       const missing = n.t.type === "mesh" && !p.models(n.v.model),
         skin = skinTex(s, n.v.skin, around);
       int("kind", missing ? 4 : materials.indexOf(n.v.material));
       vec3("colour", lightOf(n.v.colour));
       num("rough", n.v.rough);
-      num("glow", n.v.glow);
       num("skinned", skin ? 1 : 0);
       sampler("skin_", skin ?? plain, 9);
+      const { deep, flash } = finishOf(s, n, d, skin);
+      num("glow", n.v.glow + flash.glow);
+      num("bump", deep);
+      for (const k of ["clear", "oil", "holo", "brush", "wax", "fuzz"]) num(k, n.v[k] ?? 0);
+      num("rim", (n.v.rim ?? 0) + flash.rim);
+      vec3("rimc", lightOf(n.v.rimc ?? "#ffffff"));
       drawShape(d);
     }
     for (const [id, d] of s.drawn) {
@@ -916,6 +960,8 @@ export function worlds(gl: GL, tools: Tools) {
       num("rough", n.v.rough);
       num("glow", n.v.glow);
       num("skinned", 0);
+      int("relief", 0);
+      for (const k of ["clear", "oil", "holo", "brush", "wax", "fuzz", "rim", "bump"]) num(k, 0);
       drawShape(d);
     }
   }
@@ -970,6 +1016,7 @@ export function worlds(gl: GL, tools: Tools) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     for (const [id, { d }] of s.drops) {
+      if (!s.now!.has(id)) continue;
       const { v } = s.now!.get(id)!;
       use(list.liquid()!);
       dress();
@@ -990,6 +1037,7 @@ export function worlds(gl: GL, tools: Tools) {
       gl.disable(gl.BLEND);
     }
     for (const [id, t] of s.trails) {
+      if (!s.now!.has(id)) continue;
       const n = s.now!.get(id)!,
         { v } = n;
       use(list.threads()!);
@@ -1077,7 +1125,7 @@ export function worlds(gl: GL, tools: Tools) {
     for (const [id, d] of s.sparks) if (!s.now!.has(id)) (gl.deleteVertexArray(d.vao), gl.deleteBuffer(d.buffer), s.sparks.delete(id));
   }
   /** What the first lamp sees. Shared by every view of the same moment. */
-  function shadows(s: State, tier: (typeof tiers)[0], aim: Vec): { tex?: WebGLTexture; m: Mat; size: number } {
+  function shadows(s: State, tier: (typeof tiers)[0], aim: Vec, around: Around): { tex?: WebGLTexture; m: Mat; size: number } {
     const lamps = [...s.now!.values()].filter((n) => n.t.type === "light").slice(0, 4);
     s.lights = { at: lamps.map((n) => [n.m[12], n.m[13], n.m[14]] as Vec), ink: lamps.flatMap((n) => mul(lightOf(n.v.colour), n.v.strength)), through: lamps[0]?.v.through ?? "nothing" };
     const none = { m: placed([0, 0, 0], [0, 0, 0], [1, 1, 1]), size: 16 };
@@ -1104,6 +1152,7 @@ export function worlds(gl: GL, tools: Tools) {
       mat("both", m);
       if (piped) int("cells", d.mesh === capsule ? 1 : 0);
       int("kind", materials.indexOf(n.v.material));
+      if (!piped) finishOf(s, isShape(n.t) || d.own ? n : undefined, d, skinTex(s, n.v.skin, around));
       drawShape(d);
     }
     for (const n of s.now!.values()) {
@@ -1114,6 +1163,7 @@ export function worlds(gl: GL, tools: Tools) {
       grainsOf(s, n, d, tier.shade / 2 / wide, 1);
     }
     for (const [id, t] of s.trails) {
+      if (!s.now!.has(id)) continue;
       use(list.threadShade()!);
       mat("both", m);
       vec3("ahead", mul(way, -1));
@@ -1183,7 +1233,7 @@ export function worlds(gl: GL, tools: Tools) {
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, film.one.fbo);
       gl.blitFramebuffer(0, 0, to.w, to.h, 0, 0, to.w, to.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     };
-    if ([...s.drawn.keys()].some((id) => now.get(id)?.v.material === "glass")) {
+    if ([...s.drawn.keys()].some((id) => now.has(id) && late(now.get(id)!))) {
       develop();
       gl.bindFramebuffer(gl.FRAMEBUFFER, film.many);
       gl.enable(gl.DEPTH_TEST);
@@ -1251,11 +1301,22 @@ export function worlds(gl: GL, tools: Tools) {
     kindle(s, p);
     const tier = tiers[s.quality],
       e = eyeOf(s, s.now!),
-      shade = shadows(s, tier, e.aim);
+      shade = shadows(s, tier, e.aim, around);
     let own = picture(s, p, e, to, 0, around, shade, tier);
     if (bench?.view?.width && benchTo) {
       const at = benchTo(bench.view.width, bench.view.height);
-      if (at) own = picture(s, p, bench.eye ?? e, at, 1, around, shade, tier);
+      if (at && bench.alone && s.now!.has(bench.alone.id)) {
+        // On the bench in Material Lab there is one thing, and one lamp that can be carried around it.
+        const all = s.now!,
+          { id: only, lamp } = bench.alone,
+          air = all.get(AIR)!,
+          sky = { ...air, v: { ...air.v, floor: "none", fog: 0, beams: 0, back: "nothing", strength: Math.max(0.35, air.v.strength * 0.7) } },
+          mid = bench.eye?.aim ?? e.aim,
+          bulb = { t: { id: "bulb", type: "light" } as Thing, v: { colour: "#fff4e6", strength: 5, through: "nothing" }, m: placed(add(mid, lamp), [0, 0, 0], [1, 1, 1]) };
+        s.now = new Map([[CAMERA, all.get(CAMERA)!], [AIR, sky], ...[...all].filter(([k]) => k === only || k.startsWith(only + "/") || s.flashes.has(k)), ["bulb", bulb]] as [string, Now][]);
+        own = picture(s, p, bench.eye ?? e, at, 1, around, shadows(s, tier, mid, around), tier);
+        s.now = all;
+      } else if (at) own = picture(s, p, bench.eye ?? e, at, 1, around, shade, tier);
       bench.shot = own;
       bench.places = new Map([...s.now!].map(([k, n]) => [k, n.m]));
       bench.report = s.report;

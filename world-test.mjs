@@ -8,7 +8,7 @@ import { mini } from "@strudel/mini";
 const made = await build({
   stdin: {
     contents: `export * as W from "./src/lib/patch/world/world";export * as P from "./src/lib/patch/world/play";export {starts} from "./src/lib/patch/world/starts";
-      export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
+      export {materials} from "./src/lib/patch/world/materials";export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
       export {pushAt} from "./src/lib/world/forces";export {bodies,bodiesReady} from "./src/lib/world/bodies";export {layout} from "./src/lib/world/layout";export {readGlb} from "./src/lib/world/meshes";
       export {sheetNet,ballNet,step,strike,restart} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";
       export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";`,
@@ -107,7 +107,7 @@ if (part("model")) {
     assert.equal(L.compile(other, e.name).code, code, "another world, the same music");
     assert.ok(!other.cables.some((c) => c.to === n.id && /^hit_/.test(c.port)), "cables to what is gone go too");
   }
-  assert.equal(seen, 10, "ten examples with a world");
+  assert.equal(seen, 11, "eleven examples with a world");
   assert.equal(new Set(L.examples.map((e) => e.name)).size, L.examples.length, "no two examples share a name");
   // A world saved before there were beams, blinds and sounds looks and sounds as it did.
   const old = again(L.starts.find((s) => s.name === "Collapse").make());
@@ -116,6 +116,17 @@ if (part("model")) {
     if (t.type === "air") assert.equal(t.values.beams, 0);
     if (t.type === "light") assert.equal(t.values.through, "nothing");
     if (t.type === "box") (assert.equal(t.values.sounds, "nothing"), assert.equal(t.values.falls, "stays there"));
+  }
+  for (const k of W.kinds) assert.equal(new Set(k.fields.map((f) => f.key)).size, k.fields.length, k.title + " has every name once");
+  // Everything in Material Lab begins at nothing, so a world from before it looks as it did.
+  for (const k of W.kinds.filter((k) => W.finished(k))) {
+    const v = W.fresh(k.type).values;
+    for (const key of ["clear", "oil", "holo", "brush", "wax", "fuzz", "rim", "flow"]) assert.equal(v[key], 0, k.title + " " + key);
+    assert.equal(v.relief, "smooth");
+    for (const m of L.materials) {
+      const t = W.cleanedWorld({ things: [{ type: k.type, id: "a", values: { ...v, ...m.values } }] }).things.find((o) => o.id === "a");
+      for (const [key, x] of Object.entries(m.values)) assert.deepEqual(t.values[key], x, `${m.name} on ${k.title}: ${key}`);
+    }
   }
   // Words are words, however much somebody pastes.
   const says = (text) => W.cleanedWorld({ things: [{ type: "words", id: "a", values: { text } }] }).things.find((t) => t.type === "words").values.text;
@@ -885,6 +896,47 @@ if (part("plays")) {
   const last = await played();
   await page.waitForTimeout(1200);
   assert.equal(await played(), last, "Stop is silence");
+  await t.close();
+}
+
+// Material Lab: one thing by itself, a lamp that is carried around it, and a strike that lights it up.
+if (part("material")) {
+  const t = await open("Second Skin"),
+    { page, lab } = t;
+  await t.enter();
+  await t.play();
+  await t.until(async () => (await t.struck("flash")) > 0 && (await t.struck("swell")) > 0, "the snare and the kick strike it", 20000);
+  await t.pause();
+  await t.thing("Being").click();
+  const world = await t.large();
+  await page.keyboard.press("m");
+  await lab.getByText("Being in Material Lab").waitFor();
+  await page.waitForTimeout(500);
+  const alone = await t.large();
+  assert.ok(apart(world, alone) > 3, "it stands by itself");
+  // The lamp follows the hand, and nothing in the world is changed by it.
+  const box = await lab.locator(".scene").boundingBox(),
+    undo = lab.getByTitle("Undo", { exact: true });
+  assert.ok(await undo.isDisabled());
+  await drag(page, [box.x + box.width * 0.5, box.y + box.height * 0.5], [box.x + box.width * 0.15, box.y + box.height * 0.8]);
+  await page.waitForTimeout(300);
+  const lit = await t.large();
+  assert.ok(apart(alone, lit) > 1, "the light has moved: " + apart(alone, lit));
+  assert.ok(await undo.isDisabled(), "and nothing else");
+  // Every material is another picture, and one step to undo.
+  let last = lit;
+  for (const m of L.materials) {
+    await lab.getByRole("button", { name: m.name, exact: true }).click();
+    await page.waitForTimeout(250);
+    const next = await t.large();
+    assert.ok(apart(last, next) > 0.8, m.name + " is another picture");
+    last = next;
+  }
+  for (let i = 0; i < L.materials.length; i++) await undo.click();
+  assert.ok(await undo.isDisabled(), "one step each");
+  // See-through shapes show what is behind them in the world.
+  await page.keyboard.press("Escape");
+  await lab.getByText("Being in Material Lab").waitFor({ state: "detached" });
   await t.close();
 }
 

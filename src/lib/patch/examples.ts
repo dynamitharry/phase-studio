@@ -2,7 +2,7 @@ import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, t
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { cell, coral, liquid, metal } from "./lab/starts";
-import { chrome, division, exposure, gravity, mycelium, title, collapse, magnetic, passage, resonant } from "./world/starts";
+import { chrome, division, exposure, gravity, mycelium, second, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -385,6 +385,49 @@ export const examples: Example[] = [
           "world > births.world",
           "births > pluck > echo > mixer",
           "world > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Second Skin",
+    blurb: "The bass makes the skin of a being rise, and the snare lights up its rim. Open Material Lab to change what it is made of",
+    bpm: 98,
+    make: () =>
+      build(
+        ["E", "phrygian"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, 0.7, o, o, o, 0.9, o, o, o, o, o],
+              [o, o, o, o, 0.9, o, o, o, o, o, o, o, 0.9, o, o, 0.3],
+              Array(16).fill(0),
+              [0.4, 0.2, 0.4, 0.2, 0.4, 0.2, 0.4, 0.2, 0.4, 0.2, 0.4, 0.2, 0.4, 0.2, 0.4, 0.3],
+              Array(16).fill(0),
+            ],
+            level: 0.6,
+          }],
+          line: ["steps", { length: 16, bars: 2, notes: [0, null, 0, null, null, 0, null, 1, null, null, 0, null, null, 3, 1, null] }, "Bass line"],
+          bass: ["synth", { wave: "sawtooth", octave: 1, decay: 0.3, sustain: 0.35, release: 0.15, level: 0.6 }, "Bass"],
+          sweep: ["lfo", { shape: "sine", bars: 4, low: 0.35, high: 0.6 }, "Sweep"],
+          tone: ["filter", { cutoff: 600 }],
+          pad: ["chords", {}, "Pad"],
+          air: ["synth", { wave: "triangle", octave: 4, attack: 0.4, decay: 0.5, sustain: 0.6, release: 0.8, level: 0.22 }, "Air"],
+          hall: ["space", { size: 7, amount: 0.5 }],
+          ear: ["listen", { to: "volume", reach: 1, calm: 0.35 }, "Hear the bass"],
+          being: ["vWorld", { world: second() }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > tone > mixer",
+          "sweep > tone.cutoff",
+          "pad > air > hall > mixer",
+          "tone > ear.sound",
+          "ear > being.surface",
+          "drums:snare > being.hit_flash",
+          "drums:kick > being.hit_swell",
+          "being > picture.image",
         ],
         [{ name: "A", length: 8 }],
       ),

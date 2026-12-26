@@ -192,12 +192,29 @@ export const division = () =>
     ],
     [["Growth", "cells", "speed", 0, 1.5], ["Gather", "cells", "hold", 0, 1], ["Shockwave", "wave", "force", 0, 10], ["Orbit", CAMERA, "orbit"]],
   );
+export const second = () =>
+  made(
+    "Second Skin",
+    { orbit: 24, tilt: 7, far: 4.7, lens: 36, aim: [0, 0.02, 0] },
+    { above: "#7f9cff", below: "#230b1c", strength: 0.62, floor: "polished", level: -1.28, ground: "#08080c", beams: 0.1 },
+    [
+      ["being", "sphere", "Being", { size: 0.92, spin: 0.06, material: "matte", colour: "#141c2b", rough: 0.2, oil: 0.62, rim: 0.12, rimc: "#6cffd2", relief: "scales", depth: 0.24, fine: 1, flow: 0.16 }],
+      ["halo", "torus", "Halo", { size: 1.55, turn: [78, 0, 14], stretch: [1, 1, 0.12], material: "metal", colour: "#d7dbe8", rough: 0.2, brush: 0.9 }],
+      ["flash", "flash", "Flash", { on: "being", what: "a shining rim", force: 2.6, time: 0.4 }],
+      ["swell", "flash", "Swell", { on: "being", what: "its surface", force: 1, time: 0.5 }],
+      ["key", "light", "Key light", { at: [2.6, 3.8, 2.8], colour: "#ffe9d6", strength: 5.5 }],
+      ["rim", "light", "Rim light", { at: [-3.4, 1, -3], colour: "#ff5fa0", strength: 9 }],
+      ["cold", "light", "Cold light", { at: [3.6, -0.2, -2.6], colour: "#4f7dff", strength: 7 }],
+    ],
+    [["Surface", "being", "depth"], ["Fineness", "being", "fine", 0.4, 3], ["Oil", "being", "oil"], ["Rim", "being", "rim", 0, 3], ["Orbit", CAMERA, "orbit"]],
+  );
 export type Start = { name: string; blurb: string; make: () => World };
 export const starts: Start[] = [
   { name: "Empty", blurb: "A camera, a sky and one light", make: empty },
   { name: "Gravity Keys", blurb: "Balls that fall between pegs. Patch what lands into an instrument, and move a peg to change the tune", make: gravity },
   { name: "Living Mycelium", blurb: "Threads that grow towards a light, branch and wither. Spores begin again elsewhere", make: mycelium },
   { name: "Cell Division", blurb: "One cell that becomes many, in a dish with a coat that lives", make: division },
+  { name: "Second Skin", blurb: "A being whose skin rises with the bass, and whose rim lights up when it is struck", make: second },
   { name: "Magnetic Dust", blurb: "A metal cloud held by an invisible pull. Strikes send waves through it.", make: () => magnetic() },
   { name: "Resonant Skin", blurb: "A sheet of copper that rings like a drumhead, and a bubble that wobbles", make: resonant },
   { name: "Collapse", blurb: "A tower that falls when it is struck, and builds itself again", make: collapse },

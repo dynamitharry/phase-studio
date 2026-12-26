@@ -9,6 +9,7 @@
   import { drumName, drumRows, drumSounds, instrumentNames, likeRow, moreInstruments } from "./modules";
   import { audition as listen, instruments } from "../library";
   import { hexes } from "../artPalette";
+  import { lengths } from "./world/play";
   import { companions } from "../cinema";
   import Inks from "../Inks.svelte";
   let {
@@ -393,6 +394,34 @@
       {:else if t === "vColour"}The picture is coloured from these, from dark to light. Another palette on the module puts them away.
       {:else}<em>Colour</em> on the module moves through them, and a sound or a movement can do it too. With only one, it never changes.{/if}
     </p>
+  {:else if t === "landings"}
+    <h4>Record</h4>
+    <div>
+      {#each lengths as bars}<button class={{ on: v.bars === bars }} onclick={() => change({ bars, take: v.take.filter((e: number[]) => e[0] < bars) })}>{bars} {bars > 1 ? "bars" : "bar"}</button>{/each}
+    </div>
+    {#if v.gives !== "hits"}
+      <h4>Tones</h4>
+      {@render slider("steps", "Steps", 1, 28, 1)}
+      {#if v.gives !== "which one"}
+        {@render slider("low", "Lowest at", -10, 10, 0.05)}
+        {@render slider("high", "Highest at", -10, 10, 0.05)}
+      {/if}
+    {/if}
+    {#if v.take.length}
+      <h4>The take · {v.take.length} landings</h4>
+      <div>
+        <button onclick={() => change({ take: v.take.map(([at, step, force, pan]: number[]) => [(at + v.bars - 1 / 16) % v.bars, step, force, pan]).sort((a: number[], b: number[]) => a[0] - b[0]) })}>Earlier</button>
+        <button onclick={() => change({ take: v.take.map(([at, step, force, pan]: number[]) => [(at + 1 / 16) % v.bars, step, force, pan]).sort((a: number[], b: number[]) => a[0] - b[0]) })}>Later</button>
+        <button onclick={() => change({ take: v.take.filter((e: number[]) => e[2] > Math.min(...v.take.map((o: number[]) => o[2]))) })}>Without the softest</button>
+        <button onclick={() => change({ take: [], from: "live" })}>Throw it away</button>
+      </div>
+      <p>The take keeps when everything really fell. <em>In time</em> on the module moves it to a grid, and back again. It plays without the world, here and in the Strudel export.</p>
+    {:else}<p>Record waits for the next bar, listens for as long as you have chosen, and then plays what it heard. Until then nothing of this is in the Strudel export, since nobody knows beforehand when something will fall.</p>{/if}
+  {:else if t === "motion"}
+    <h4>The range that counts</h4>
+    {@render slider("low", "From", -10, 10, 0.05)}
+    {@render slider("high", "To", -10, 12, 0.05)}
+    <p>{v.what === "speed" ? "Metres a second, more or less." : v.what === "turning" ? "One time round goes from 0 to 1." : "Places in the world, as they are written beside each thing in World."} In the Strudel export it is a slider that stands still, for you to turn by hand.</p>
   {:else if t === "drum"}
     <h4>Made or recorded</h4>
     {@render drumList("sound", likeRow[v.voice], "Made here, as a " + v.voice, "Drum sound")}

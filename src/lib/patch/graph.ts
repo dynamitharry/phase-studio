@@ -8,6 +8,7 @@ import { cleanedLab, type Lab } from "./lab/shader";
 import { worn } from "./lab/module";
 import { cleanedWorld, type World } from "./world/world";
 import { inhabited } from "./world/module";
+import { cleanedTake, lengths } from "./world/play";
 
 export type Key = { root: string; mode: string };
 export type Values = Record<string, any>;
@@ -757,7 +758,18 @@ function restored(type: string, raw: any): Values {
       base[key] = v.slice(0, 80);
       continue;
     }
+    if (type === "landings" && key === "take") continue;
+    if (type === "landings" && key === "bars" && !lengths.includes(v)) continue;
+    if (type === "landings" && ["low", "high", "steps"].includes(key)) {
+      base[key] = key === "steps" ? Math.max(1, Math.min(28, Math.round(v))) : Math.max(-10, Math.min(10, v));
+      continue;
+    }
+    if (typeof v === "string" && v.length > 64 && key === "source") continue;
     base[key] = a && !a.options && typeof v === "number" ? Math.max(a.min!, Math.min(a.max!, v)) : copy(v);
+  }
+  if (type === "landings") {
+    base.take = cleanedTake(raw?.take, base.bars);
+    if (base.from !== "take") base.from = "live";
   }
   return base;
 }
@@ -821,6 +833,16 @@ export function reshaped(p: Patch, id: string, inside: Lab | World): Patch {
     cables: p.cables.filter((c) => c.to !== id || has(c.port) || m.inputs.some((i) => i.port === c.port)),
     ...(p.groups ? { groups: p.groups.map((g) => ({ ...g, knobs: g.knobs.filter((k) => k.node !== id || has(k.key)) })) } : {}),
   };
+}
+/** What plays hits begins to play tones, or the other way. Its cables move to the socket that fits, where there is one. */
+export function refitted(p: Patch, id: string): Patch {
+  let next: Patch = { ...p, cables: p.cables.filter((c) => c.from !== id) };
+  for (const c of p.cables)
+    if (c.from === id) {
+      const other = { ...c, port: c.port === "in" ? "rhythm" : c.port === "rhythm" ? "in" : c.port };
+      next = connected(next, c) ?? connected(next, other) ?? next;
+    }
+  return next;
 }
 /** The values of a new module, with some of them chosen. */
 export const starting = (type: string, values: Values = {}): Values =>

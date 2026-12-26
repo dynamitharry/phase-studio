@@ -53,6 +53,8 @@ export const yours = {
   bench: undefined as Bench | undefined,
   /** The world that is open in its editor. */
   stage: undefined as Stage | undefined,
+  /** Something in a world plays in the patch, so it goes on also when no picture is wanted. */
+  playing: false,
   /** A world is still coming to rest, though the music has stopped. */
   lively: false,
   /** Where the pointer is over the picture, and whether it is pressed. */
@@ -611,6 +613,7 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
           }
         }
     }
+    for (const t of yours.threads) if (t.world?.plays && !t.off && !list.includes(t)) lands.run(t.id, t.world);
     shop.sweep(new Set([...states.values()].flatMap((s) => [s.live, s.view?.e]).filter((e) => !!e)));
     lands.sweep(known);
     if (ground && !yours.stage) (free(ground), (ground = undefined));

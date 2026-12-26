@@ -67,6 +67,8 @@ const body: Field[] = [
   num("weight", "weight", 1, 0.1, 10, 0.1, { part: "Body", when: (v) => v.moves !== "stands still" }),
   num("bounce", "bounce", 0.2, 0, 1, 0.01, { part: "Body", when: (v) => v.moves !== "stands still" }),
   num("grip", "grip", 0.6, 0, 1.5, 0.01, { part: "Body", when: (v) => v.moves !== "stands still" }),
+  pick("falls", "when it is gone", ["stays there", "starts over"], { part: "Body", when: (v) => v.moves.startsWith("falls"), says: "Starting over makes rain that never ends" }),
+  num("deep", "after falling", 4, 0.5, 20, 0.1, { part: "Body", when: (v) => v.moves.startsWith("falls") && v.falls === "starts over" }),
   pick("sounds", "lands like", ["nothing", "glass", "wood", "metal", "a drum"], { part: "Sound", when: (v) => v.moves !== "stands still", says: "It is heard when it hits something, in the key of the patch. Large ones are deep, and hard hits are loud." }),
   num("loud", "loudness", 0.5, 0, 1, 0.01, { part: "Sound", when: heard }),
   pick("beat", "heard", ["on the next sixteenth", "at once"], { part: "Sound", when: heard }),

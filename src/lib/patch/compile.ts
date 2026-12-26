@@ -17,6 +17,7 @@ import {
 } from "./graph";
 import { arpContext } from "./arp";
 import { merged } from "./expansion";
+import type { Live } from "./world/play";
 import { drumRows, modules, num, type As, type Line, type Param, type Sweep, type Writer } from "./modules";
 
 export type Compiled = {
@@ -27,6 +28,8 @@ export type Compiled = {
   labels: Record<string, string>;
   macros: Record<string, string>;
   heard: Set<string>;
+  /** The channels that something in a world plays, each as code that can ask what it does. */
+  lives: Live[];
 };
 const reserved = new Set(
   "n s x note sound stack silence slider sine cosine saw isaw tri square perlin rand irand signal cat seq velocity pan gain m mini if in do let var new for case class const break catch default delete else enum export extends false finally function import instanceof null return super switch this throw true try typeof void while with yield await async static setcpm setcps all each eval arguments hush samples arrange pure run".split(" "),
@@ -93,6 +96,9 @@ export function compile(p: Patch, heading = ""): Compiled {
     if (n.type === "macro") {
       macros[n.id] = constant(title(n));
       statements.push(`const ${macros[n.id]} = slider(${num(n.values.value)})`);
+    } else if (n.type === "motion" && !n.off && p.cables.some((c) => c.from === n.id && !["image", "none"].includes(modules[find(p, c.to)!.type].out))) {
+      macros[n.id] = constant(title(n));
+      statements.push(`const ${macros[n.id]} = slider(0.5)`);
     }
   const sweep = (id: string, probe: boolean): Sweep | undefined => {
     const n = find(p, id)!;
@@ -100,8 +106,8 @@ export function compile(p: Patch, heading = ""): Compiled {
     const trigger = n.type === "envelope" ? inputs(p, id, "in")[0] : undefined;
     const l = trigger && line(trigger.from, probe, whole(trigger.from));
     const make = modules[n.type].sweep!(n.values, l ? print(l) : undefined);
-    if (n.type !== "macro") return make;
-    const source = probe ? `signal(() => phaseMacro('${id}'))` : macros[id];
+    if (n.type !== "macro" && n.type !== "motion") return make;
+    const source = probe || !macros[id] ? `signal(() => phaseMacro('${id}'))` : macros[id];
     return (...range) => source + make(...range);
   };
   const every = drumRows.map((_, i) => i);
@@ -167,6 +173,7 @@ export function compile(p: Patch, heading = ""): Compiled {
       key: p.key,
       rows: rows ?? (gone.length ? every.filter((i) => !gone.includes(i)) : undefined),
       beat,
+      live: probe ? id : undefined,
       input,
       patched,
       value,
@@ -182,10 +189,11 @@ export function compile(p: Patch, heading = ""): Compiled {
   const channels = inputs(p, MIXER),
     total = p.sections.length;
   // What is done to everything is written once, and every channel goes through it.
-  const all = p.nodes
-    .filter((n) => n.type === "master" && !n.off && channels.length)
+  const masters = p.nodes.filter((n) => n.type === "master" && !n.off && channels.length),
+    ruled = (n: Node, probe: boolean) => modules.master.write!({ v: n.values, key: p.key, scale: modes[p.key.mode], input: () => undefined, ...reading(n, probe) })!.calls;
+  const all = masters
     .flatMap((n) => {
-      const { calls } = modules.master.write!({ v: n.values, key: p.key, scale: modes[p.key.mode], input: () => undefined, ...reading(n, false) })!;
+      const calls = ruled(n, false);
       if (!calls.length) return [];
       const name = constant(title(n));
       statements.push(`const ${name} = (x) => x${calls.map((c) => "\n  " + c).join("")}`);
@@ -193,7 +201,16 @@ export function compile(p: Patch, heading = ""): Compiled {
     })
     .join("");
   const solo = channels.some((c) => p.channels[c.from]?.solo);
-  const tracks: string[] = [];
+  const tracks: string[] = [],
+    lives: Live[] = [];
+  /** The live sources that end up here. */
+  const wild = (id: string, seen = new Set<string>()): string[] => {
+    const n = find(p, id)!;
+    if (seen.has(id)) return [];
+    seen.add(id);
+    if (n.type === "landings") return n.off || n.values.from === "take" ? [] : [id];
+    return inputs(p, id).filter((c) => (!n.off || c.port === "in") && c.port !== "world" && modules[find(p, c.from)!.type].out !== "mod").flatMap((c) => wild(c.from, seen));
+  };
   channels.forEach((c, i) => {
     const name = label(title(origin(p, c.from)));
     labels[c.from] = name;
@@ -209,12 +226,20 @@ export function compile(p: Patch, heading = ""): Compiled {
     const end = `.postgain(${num(m.level)}).orbit(${i + 1})${all}`;
     const quiet = m.mute || (solo && !m.solo);
     // A pump presses on the whole channel, with hits that make no sound.
-    const whole: Line = out.pumps?.length
-      ? { ...out, head: "stack(\n  " + [print(out), ...out.pumps.map((k) => `${k}.duckorbit(${i + 1})`)].map(indent).join(",\n  ") + "\n)", calls: [] }
-      : out;
+    const pressed = (l: Line): Line => l.pumps?.length
+      ? { ...l, head: "stack(\n  " + [print(l), ...l.pumps.map((k) => `${k}.duckorbit(${i + 1})`)].map(indent).join(",\n  ") + "\n)", calls: [] }
+      : l;
+    const whole = pressed(out);
     tracks.push(
       (quiet ? "_" : "") + name + ": " + print({ ...whole, calls: [...whole.calls, rest, end].filter(Boolean) }),
     );
+    const from = quiet ? [] : wild(c.from),
+      own = from.length ? line(c.from, true) : undefined;
+    if (own) {
+      const l = pressed(own),
+        tail = `.postgain(${num(m.level)}).orbit(${i + 1})` + masters.flatMap((n) => ruled(n, true)).join("");
+      lives.push({ channel: c.from, label: name, from, code: print({ ...l, calls: [...l.calls, rest, tail].filter(Boolean) }) });
+    }
   });
   for (const n of p.nodes) {
     if (n.type === MIXER || n.type === "master") continue;
@@ -248,5 +273,6 @@ export function compile(p: Patch, heading = ""): Compiled {
     labels,
     macros,
     heard: heard(p),
+    lives,
   };
 }

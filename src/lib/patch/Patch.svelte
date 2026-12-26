@@ -8,6 +8,9 @@
   import { position } from "$lib/arrangement";
   import { clock, cycleNow } from "$lib/playback.svelte";
   import { ctx, output, repl } from "$lib/engine";
+  import { webaudioOutput } from "@strudel/web";
+  import { tracks } from "$lib/tracks";
+  import { carried, effects } from "$lib/performance";
   import { chimes, type Landing } from "$lib/world/chimes";
   import { wave } from "$lib/audio";
   import { patched, type Project } from "$lib/projects";
@@ -15,7 +18,7 @@
   import {
     FOOT, HEAD, MIXER, ROW, STRIP, accepts, blank, channel, clone, connected, copy, find, forShow, heard, inputs, kindOf,
     modes, painted, pictured, pinned, placeIn, reformed, roots, turnable, turned, turnsOf, same, size, socket, tidy, title, uid,
-    box, closed, grouped, instruments, kept, knob, leaves, opened, outlet, outside, pieces, place, placed, reshaped, starting, shell, shifted, through,
+    box, closed, grouped, instruments, kept, knob, leaves, opened, outlet, outside, pieces, place, placed, refitted, reshaped, starting, shell, shifted, through,
     type Cable, type Group, type Knob, type Node, type Patch, type Piece, type Values,
   } from "./graph";
   import { compile, type Compiled } from "./compile";
@@ -27,7 +30,9 @@
   import { yours, type Thread } from "$lib/weave";
   import WorldView from "./world/World.svelte";
   import { triggers, type World } from "./world/world";
-  import type { Stroke } from "$lib/world/engine";
+  import type { Pose, Stroke } from "$lib/world/engine";
+  import { gridded, lengths, longOf, MOST_STRUCK, played as playedBy, sources, type Struck } from "./world/play";
+  import { performer } from "./world/perform";
   import { adoptModel, forgetModel, model, models, restoreModels } from "$lib/models.svelte";
   import { spectrumFrame } from "$lib/audio";
   import { adoptPhoto, forgetPhoto, photo, photos, pictureFile, restorePhotos } from "$lib/photos.svelte";
@@ -46,7 +51,7 @@
   import { modes as scales } from "./graph";
   import { arpContext, arpValues } from "./arp";
   import { faces, passage, renewed, warm, type Pen, type Touch } from "./faces";
-  import { height, listener, trial, type Ev } from "./live";
+  import { height, listener, run, trial, type Ev } from "./live";
   import Readout from "./Readout.svelte";
   import Mixer from "./Mixer.svelte";
   import Palette from "./Palette.svelte";
@@ -132,6 +137,9 @@
   const live = listener();
   live.placed((cycle) => position(cycle, move));
 
+  /** What lands in a world is played here, through the same code as the rest of its channel. */
+  const stage_ = performer(run);
+
   let waiting = false,
     sending = false;
   const heading = () => p.name + " · patched in Phase";
@@ -163,6 +171,7 @@
       for (const n of graph.nodes)
         if (n.type === "sampler" || n.type === "own") warm(n.values, Array.from({ length: 8 }, (_, i) => live.local(n.id, i)).flat());
     });
+    stage_.follow(made.lives, (id) => (find(graph, id)?.values.gives === "hits" ? 0 : find(graph, id)?.values.steps ?? 0));
     stale = true;
     if (tell) waiting = true;
   }
@@ -242,7 +251,8 @@
     }
     // One of the chosen instruments takes over from any other.
     if ("sound" in change && !("other" in change) && find(graph, id)?.type === "sampler") change = { ...change, other: "" };
-    show({ ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, values: { ...n.values, ...change } } : n)) });
+    const next = { ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, values: { ...n.values, ...change } } : n)) };
+    show("gives" in change && find(graph, id)?.type === "landings" ? refitted(next, id) : next);
     // A macro is live: the knob is heard before the code has been rewritten.
     if ("value" in change && find(graph, id)?.type === "macro") {
       const dial = dials.find((d) => d.label === made.macros[id]);
@@ -1092,6 +1102,7 @@
   const calm = new Map<string, { at: number; v: number }>();
   function moving(id: string, cycle: number): number | undefined {
     const n = find(graph, id);
+    if (n?.type === "motion") return followed.get(id) ?? 0.5;
     if (n?.type !== "listen") return live.level(id, cycle);
     const now = performance.now(),
       old = calm.get(id),
@@ -1197,8 +1208,9 @@
   }
   /** What lands in a world is heard in the key of the patch, and in time with it. */
   const struckBars = chimes(ctx, () => output.output.destinationGain);
-  function land(l: Landing) {
+  function land(world: string, l: Landing) {
     const cps = repl.scheduler.cps || 0.5;
+    if (l.who) pass(world, l.who, l.force, cps);
     struckBars.land(l, roots.indexOf(graph.key.root), modes[graph.key.mode], () => {
       if (clock.status !== "Playing") return;
       const at = cycleNow() * 16,
@@ -1207,6 +1219,137 @@
       return ctx.currentTime + (late < 0.012 ? 0 : (Math.ceil(at) - at) / 16 / cps);
     });
   }
+  // --- a world that plays --------------------------------------------------------
+  /** A take that is being recorded: it waits for the next bar, and then listens for some bars. */
+  type Taking = { id: string; from: number; bars: number; list: Struck[]; was: Values };
+  let taking = $state.raw<Taking>();
+  const rested = new Map<string, number>();
+  /** So many landings a second, however much falls. The rest are left out, and not saved up. */
+  const MOST_PLAYED = 48;
+  let spent = 0,
+    spentAt = 0,
+    heardLandings = $state(0);
+  const wired = (id: string, type: string) => graph.nodes.filter((n) => n.type === type && !n.off && inputs(graph, n.id, "world").some((c) => c.from === id));
+  /** Something landed. Every Landings that listens to it passes it on, once. */
+  function pass(world: string, l: NonNullable<Landing["who"]>, force: number, cps: number) {
+    if (clock.status !== "Playing" || detached) return;
+    const w = find(graph, world)?.values.world as World,
+      now = cycleNow(),
+      cycle = now - l.ago * cps;
+    for (const n of wired(world, "landings")) {
+      const e = w && playedBy(n.values, w, l, force);
+      if (!e || (cycle - (rested.get(n.id) ?? -9)) / cps < n.values.rest) continue;
+      rested.set(n.id, cycle);
+      const t = taking?.id === n.id ? taking : undefined;
+      if (t && cycle >= t.from && cycle < t.from + t.bars && t.list.length < MOST_STRUCK) t.list.push([+(cycle - t.from).toFixed(5), e[1], e[2], e[3]]);
+      if (n.values.from === "take") continue;
+      const wall = performance.now();
+      spent = Math.max(0, spent - ((wall - spentAt) / 1000) * MOST_PLAYED);
+      spentAt = wall;
+      if (spent >= MOST_PLAYED / 2) continue;
+      spent++;
+      ring(n, e, Math.max(now, gridded(cycle, n.values.grid, 0.012 * cps)), now, cps);
+    }
+  }
+  function ring(n: Node, e: Struck, cycle: number, now: number, cps: number) {
+    const long = longOf(n.values.grid),
+      at = ctx.currentTime + Math.max(0.004, (cycle - now) / cps),
+      song = position(cycle, move);
+    const shown: Ev = { s: cycle, e: cycle + long, v: n.values.gives === "hits" ? { velocity: e[2] } : { n: e[1], velocity: e[2] } };
+    live.add(n.id, shown);
+    // Pictures and other worlds that listen further on see it too.
+    for (let next = [n.id], seen = new Set(next); next.length; ) {
+      next = graph.cables.filter((c) => next.includes(c.from) && c.port !== "world" && !seen.has(c.to) && c.to !== MIXER && moduleOf(find(graph, c.to)!).out !== "image").map((c) => c.to);
+      for (const id of new Set(next)) if (!seen.has(id)) (seen.add(id), live.add(id, shown));
+      if (seen.size > 80) break;
+    }
+    const many = stage_.ring(n.id, e, song, long, (l, h, after) => {
+      const t = tracks.find((k) => k.name === l.label);
+      if (!t) return;
+      h.ensureObjectValue();
+      const v = { ...h.value, ...effects(p, t.id), orbit: t.orbit, ...(h.value.duckorbit == null ? {} : { duckorbit: [t.orbit] }) };
+      Promise.resolve((webaudioOutput as any)(h.withValue(() => v), Math.max(ctx.currentTime + 0.002, at + after / cps), cps)).catch(() => {});
+    });
+    if (many) heardLandings++;
+  }
+  /** A Landings for one thing in a world, beside the module of that world. */
+  function sendOut(world: string, thing: string) {
+    const at = find(graph, world)!,
+      s = size(graph, at),
+      name = (at.values.world as World).things.find((t) => t.id === thing)?.name,
+      n = { ...fresh("landings", { x: at.x + s.w + 48, y: at.y + s.h + 40 }), ...(name ? { name } : {}) };
+    n.values.source = thing;
+    const taken = (y: number) => graph.nodes.some((o) => o.x < n.x + 304 && o.x + size(graph, o).w > n.x && o.y < y + 250 && o.y + size(graph, o).h > y);
+    for (let i = 0; i < 40 && taken(n.y); i++) n.y += 56;
+    edit(connected({ ...graph, nodes: [...graph.nodes, n] }, { from: world, to: n.id, port: "world" }));
+  }
+  function record(n: Node) {
+    if (taking?.id === n.id) return stopTaking(false);
+    if (clock.status !== "Playing") return tell("Press Play first. The take begins with the next bar.");
+    if (!inputs(graph, n.id, "world").length) return tell("Patch a World into it first.");
+    const was = n.values;
+    if (was.from === "take") values(n.id, { from: "live" });
+    taking = { id: n.id, from: Math.floor(cycleNow()) + 1, bars: was.bars, list: [], was };
+  }
+  /** The take is over. It becomes the pattern, or everything is as it was. */
+  function stopTaking(keep: boolean) {
+    const t = taking;
+    taking = undefined;
+    const n = t && find(graph, t.id);
+    if (!t || !n) return;
+    if (!keep || !t.list.length) {
+      if (t.was.from === "take") values(t.id, { from: "take" });
+      if (keep) tell("Nothing landed in those bars, so there is no take.");
+      return;
+    }
+    // One step to undo, whatever happened on the way there.
+    show({ ...graph, nodes: graph.nodes.map((k) => (k.id === t.id ? { ...k, values: { ...k.values, from: t.was.from } } : k)) });
+    begin();
+    values(t.id, { take: t.list, bars: t.bars, from: "take" });
+    end();
+    tell(`${t.list.length} landings kept. The world is still there: press Live to go back to it.`);
+  }
+  $effect(() => {
+    if (!taking) return;
+    if (clock.status === "Stopped" || !find(graph, taking.id)) untrack(() => stopTaking(false));
+    else if (clock.cycle >= taking.from + taking.bars + 0.02) untrack(() => stopTaking(true));
+  });
+  /** Where a Motion stands, 0 to 1, and when that was last told to the patterns that are drawn. */
+  const followed = new Map<string, number>(),
+    toldAt = new Map<string, number>();
+  const seenIn = new Map<string, Map<string, Pose>>();
+  let followedAt = 0;
+  function followMotions() {
+    const now = performance.now(),
+      dt = Math.min(0.1, (now - followedAt) / 1000);
+    followedAt = now;
+    const list = graph.nodes.filter((n) => n.type === "motion");
+    for (const id of followed.keys()) if (!list.some((n) => n.id === id)) followed.delete(id);
+    const names = new Set<string>();
+    if (!detached)
+      for (const n of list) {
+        const { v } = { v: n.values },
+          world = inputs(graph, n.id, "world")[0]?.from,
+          seen = seenIn.get(world ?? ""),
+          a = seen?.get(v.source),
+          b = seen?.get(v.to);
+        if (!a || n.off) continue;
+        const raw = v.what === "height" ? a.at[1] : v.what === "across" ? a.at[0] : v.what === "depth" ? a.at[2] : v.what === "speed" ? a.speed : v.what === "turning" ? a.turn : Math.hypot(...a.at.map((x, i) => x - (b?.at[i] ?? 0)));
+        let to = Math.max(0, Math.min(1, (raw - v.low) / (v.high - v.low || 1e-3)));
+        if (v.flip) to = 1 - to;
+        const old = followed.get(n.id) ?? to,
+          next = old + (to - old) * (1 - Math.exp(-dt / (0.004 + 0.9 * v.calm ** 2)));
+        followed.set(n.id, next);
+        const name = made.macros[n.id];
+        if (name) (names.add(name), carried.set(name, next));
+        // Patterns that are only drawn need not know of every small step.
+        if (now - (toldAt.get(n.id) ?? 0) > 120) (toldAt.set(n.id, now), live.knob(n.id, +next.toFixed(2)));
+      }
+    for (const name of carried.keys()) if (!names.has(name)) carried.delete(name);
+  }
+  /** What the modules after a world need to know of it. */
+  const watched = (id: string) => [...new Set(wired(id, "motion").flatMap((n) => [n.values.source, n.values.to]).filter(Boolean))] as string[];
+
   let plays = 0,
     was = "Stopped",
     stirred = performance.now(),
@@ -1336,8 +1479,14 @@
           place: place || places.get(n.id) || "",
           going: inside ? !frozen && clock.status !== "Paused" : lively(),
           models: model,
-          land,
+          land: (l) => land(n.id, l),
+          plays: !n.off && (wired(n.id, "landings").length > 0 || wired(n.id, "motion").length > 0),
         };
+        const ids = watched(n.id);
+        if (ids.length) {
+          if (!seenIn.has(n.id)) seenIn.set(n.id, new Map());
+          t.world.watch = { ids, seen: seenIn.get(n.id)! };
+        }
         if (place) places.set(n.id, place);
         t.values = {};
       }
@@ -1345,6 +1494,7 @@
       threads.set(n.id, t);
       return t;
     });
+    yours.playing = clock.status === "Playing" && list.some((n) => threads.get(n.id)?.world?.plays);
     yours.threads.push(...inner);
     yours.out = painted(graph) ?? "";
     // With a background as well, one more pass lays the picture over it.
@@ -1364,6 +1514,7 @@
       song = stopped ? 0 : position(cycle, move),
       { index } = placeIn(graph.sections, song);
     keepTime();
+    followMotions();
     if (threads.size || graph.nodes.some((k) => painters[k.type])) weave(stopped, cycle, song, index);
     if (!n || n.off) {
       struck = stopped ? -1e-3 : cycle;
@@ -1424,6 +1575,7 @@
     if (inLab) {
       // The patch rests underneath, and only the shader and what feeds it are painted.
       yours.faces = [lab];
+      faced = now;
       paintFaces(spectrumFrame(), playing, artAccent());
       stale = true;
       return;
@@ -1490,7 +1642,10 @@
         in: on ? fed(n) : [],
         cycle: (k, of = "out") => (of === "out" ? live.local(n.id, k) : inputs(graph, n.id, "in").flatMap((c) => live.local(c.from, k))),
         at: value,
-        level: (k) => (n.type === "listen" ? moving(n.id, k) : live.value(n.id, k)) ?? 0,
+        taking: taking?.id === n.id ? { from: taking.from, bars: taking.bars, list: taking.list } : undefined,
+        world: n.type === "landings" || n.type === "motion" ? find(graph, inputs(graph, n.id, "world")[0]?.from ?? "")?.values.world : undefined,
+        clock: stopped ? -1 : cycle,
+        level: (k) => (n.type === "listen" || n.type === "motion" ? moving(n.id, k) : live.value(n.id, k)) ?? 0,
         accent: solid(kind), ink: "#f4f2fb", dim: "#7c7e8f", line: css.getPropertyValue("--line").trim() || "#262730",
       };
       faces[n.type].draw(pen);
@@ -1731,6 +1886,8 @@
         ready = now;
         rehearse();
       }
+      // A world that plays goes on wherever you are in the studio.
+      if (yours.playing && now - faced > 45) (faced = now), paintFaces(spectrumFrame(), true, artAccent());
       if (!visible) {
         yours.faces = [];
         if (waiting && !detached) flush();
@@ -1842,7 +1999,7 @@
     </div>
   </section>
 {:else}
-  <section class="patch" hidden={!visible}>
+  <section class="patch" hidden={!visible} data-played={heardLandings}>
     <div class="tools" hidden={!!inLab}>
       <button class="add" onclick={() => add()}><Plus />Add</button>
       <button title="Undo" disabled={!past.length} onclick={() => back("past")}><Undo2 /></button>
@@ -1928,7 +2085,7 @@
             {const kind = $derived(kindOf(graph, n.id))}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
-              class={["module", n.type, { picked: picked.includes(n.id), off: n.off, silent: !awake.some((a) => a.has(n.id)) && n.id !== MIXER && kind !== "image" && n.type !== "listen" }]}
+              class={["module", n.type, { picked: picked.includes(n.id), off: n.off, silent: !awake.some((a) => a.has(n.id)) && n.id !== MIXER && kind !== "image" && !["listen", "motion"].includes(n.type) }]}
               data-module={n.type}
               data-own={n.type === "own" || n.type === "vPhoto" ? n.id : undefined}
               style:left={n.x + "px"}
@@ -1969,7 +2126,7 @@
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))} ondblclick={(e) => (n.type === "vShader" || n.type === "vWorld") && !(e.target as Element).closest(".choice") && openLab(n.id)}>
                   <canvas {@attach face(n.id)}></canvas>
-                  {#if n.type === "screen" || n.type === "own" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld"].includes(n.type)}
+                  {#if n.type === "screen" || n.type === "own" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion"].includes(n.type)}
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
                       {#if n.type === "vLetters"}
@@ -1977,6 +2134,28 @@
                       {:else if n.type === "vShader"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><FlaskConical />Open Lab</button>
                         {#if n.values.lab.guest && byHand(n.values.lab)}<small>Its code came with a file. Open Lab to run it.</small>{/if}
+                      {:else if n.type === "landings" || n.type === "motion"}
+                        {const from = $derived(find(graph, inputs(graph, n.id, "world")[0]?.from ?? "")?.values.world as World | undefined)}
+                        {#if n.values.from !== "take"}
+                          <select aria-label={n.type === "motion" ? "What to follow" : "What plays"} value={n.values.source} onchange={(e) => (begin(), values(n.id, { source: e.currentTarget.value }), end())}>
+                            <option value="" disabled={n.type === "motion"}>{!from ? "no world yet" : n.type === "motion" ? "choose something" : "everything that lands"}</option>
+                            {#each from ? (n.type === "motion" ? from.things.filter((t) => t.values.at) : sources(from)) : [] as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+                          </select>
+                          {#if n.type === "motion" && n.values.what === "distance"}
+                            <select aria-label="Distance to" value={n.values.to} onchange={(e) => (begin(), values(n.id, { to: e.currentTarget.value }), end())}>
+                              <option value="">to the middle</option>
+                              {#each from ? from.things.filter((t) => t.values.at && t.id !== n.values.source) : [] as t (t.id)}<option value={t.id}>to {t.name}</option>{/each}
+                            </select>
+                          {/if}
+                        {/if}
+                        {#if n.type === "motion"}
+                          <button aria-pressed={!!n.values.flip} title="Turn it round, so that low becomes high" onclick={() => (begin(), values(n.id, { flip: n.values.flip ? 0 : 1 }), end())}>Flip</button>
+                        {:else}
+                          {#if n.values.take.length && taking?.id !== n.id}
+                            <button aria-pressed={n.values.from === "take"} title={n.values.from === "take" ? "Let the world play again. The take is kept" : "Play the take instead of the world"} onclick={() => (begin(), values(n.id, { from: n.values.from === "take" ? "live" : "take" }), end())}>{n.values.from === "take" ? "Live" : "Take"}</button>
+                          {/if}
+                          <button class={["rec", { on: taking?.id === n.id }]} aria-pressed={taking?.id === n.id} title="Keep what lands during the next bars as a pattern" onclick={() => record(n)}>{taking?.id !== n.id ? `Record ${n.values.bars} bar${n.values.bars > 1 ? "s" : ""}` : clock.cycle < taking.from ? "Waiting for the bar" : `${Math.min(taking.bars, Math.floor(clock.cycle - taking.from) + 1)} of ${taking.bars}`}</button>
+                        {/if}
                       {:else if n.type === "vWorld"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><Orbit />Open World</button>
                       {:else if n.type === "vPhoto"}
@@ -2335,6 +2514,8 @@
             freeze={() => (frozen = !frozen)}
             restart={() => restarts.set(n.id, (restarts.get(n.id) ?? 0) + 1)}
             strike={(port) => knock(n.id, port)}
+            sends={(thing) => sendOut(n.id, thing)}
+            sentTo={(thing) => graph.nodes.filter((k) => (k.type === "landings" || k.type === "motion") && k.values.source === thing && inputs(graph, k.id, "world").some((c) => c.from === n.id)).map(title)}
             chooseModel={modelFile}
             {dropModel}
           />

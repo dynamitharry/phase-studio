@@ -6,6 +6,8 @@ import { drumRows, instrumentNames, instrumentOf, fraction, hertz, hits as drumH
 import { canPaint, pictureOf, shownOn } from "$lib/cinema";
 import { looks } from "./pictures";
 import type { Ev } from "./live";
+import { gridded, settledTake, type Struck } from "./world/play";
+import { find as thingIn, type World } from "./world/world";
 
 import { directions, arpRows, arpValues, asCustom, type ArpContext } from "./arp";
 export type Pen = {
@@ -30,6 +32,12 @@ export type Pen = {
   /** A value as it is this moment, moved by whatever is patched into it. */
   at: (param: string) => number;
   level: (cycle: number) => number;
+  /** A take on its way, for the module that records one. */
+  taking?: { from: number; bars: number; list: Struck[] };
+  /** The world that is patched into it. */
+  world?: World;
+  /** Playing time, also for what is not heard. */
+  clock?: number;
   song: number;
   accent: string;
   ink: string;
@@ -976,6 +984,83 @@ const listen: Face = {
   grab: (v) => (q) => (q.tap ? {} : { reach: clamp(Math.round(v.reach * 2 ** (-q.dy / 40) * 20) / 20, 0.2, 3) }),
 };
 
+/** Live: what has just landed, by height and force. A take: its events, to be moved by hand. */
+const landings: Face = {
+  draw(p) {
+    const { v, w } = p,
+      h = p.h - 38,
+      tones = v.gives !== "hits",
+      x0 = 10,
+      wide = w - 20,
+      y = (step: number, force: number) => (tones ? h - 10 - (step / Math.max(1, v.steps)) * (h - 22) : h - 10);
+    const mark = (x: number, step: number, force: number, g: number, alpha = 1) => {
+      if (tones) (bar(p, x, y(step, force) - 2, 5, 4, g > 0.4 ? p.ink : p.accent, alpha * (0.35 + 0.65 * force)), g > 0.05 && dot(p, x + 2, y(step, force), 5 + 8 * g, p.accent, 0.35 * g));
+      else (bar(p, x, h - 10 - force * (h - 24), 2.5, force * (h - 24), g > 0.4 ? p.ink : p.accent, alpha), dot(p, x + 1.2, h - 10 - force * (h - 24), 2.6 + 2 * g, g > 0.4 ? p.ink : p.accent, alpha));
+    };
+    const t = p.taking,
+      bars = t?.bars ?? v.bars;
+    bar(p, x0, h - 9, wide, 1, p.line);
+    if (t || v.from === "take") {
+      for (let i = 0; i <= bars * 4; i++) bar(p, x0 + (i / (bars * 4)) * wide, i % 4 ? h - 14 : 8, 1, i % 4 ? 5 : h - 17, p.line, i % 4 ? 0.7 : 1);
+      const at = t ? (p.clock ?? -1) - t.from : p.now < 0 ? -1 : ((p.song % bars) + bars) % bars;
+      if (t) for (const e of t.list) mark(x0 + (e[0] / bars) * wide, e[1], e[2], Math.exp(-(at - e[0]) * 5));
+      else for (const e of settledTake(v)) mark(x0 + (e.at / bars) * wide, e.step, e.force, at >= e.at ? Math.exp(-(at - e.at) * 6) : 0);
+      if (at >= 0 && at <= bars) bar(p, x0 + (at / bars) * wide, 6, 1.5, h - 14, t ? "#ff4d4d" : p.ink, 0.85);
+      if (t && at < 0) text(p, "begins with the next bar", w / 2, h / 2, 11, p.ink, "center");
+      return;
+    }
+    // The newest is to the right, and two bars fit.
+    if (p.now >= 0) for (const e of p.out) if (e.s <= p.now + 0.3 && p.now - e.s < 2) mark(x0 + wide - 8 - ((p.now - Math.min(p.now, e.s)) / 2) * (wide - 8), Number(e.v?.n ?? 0), Number(e.v?.velocity ?? 1), glow(p, e, 0.25), 1 - Math.max(0, p.now - e.s) / 2.2);
+    if (!p.world) text(p, "patch a World into it", w / 2, h / 2, 11, p.ink, "center");
+    else if (!p.out.some((e) => p.now - e.s < 2)) text(p, p.now < 0 ? "press Play" : "waiting for something to land", w / 2, h / 2, 10, p.dim, "center");
+  },
+  grab(v, t) {
+    if (v.from !== "take") return;
+    const h = t.h - 38,
+      tones = v.gives !== "hits",
+      at = (x: number) => clamp((x - 10) / (t.w - 20), 0, 0.99999) * v.bars,
+      step = (y: number) => clamp(Math.round(((h - 10 - y) / (h - 22)) * v.steps), 0, v.steps),
+      force = (y: number) => +clamp((h - 10 - y) / (h - 24), 0.05, 1).toFixed(2);
+    const take = v.take as Struck[],
+      seen = (e: Struck) => (v.grid === "as they fall" ? e[0] : gridded(e[0], v.grid) % v.bars),
+      near = take
+        .map((e, i) => ({ i, d: Math.hypot(((seen(e) - at(t.x)) / v.bars) * (t.w - 20), tones ? ((e[1] - step(t.y)) / Math.max(1, v.steps)) * (h - 22) : 0) }))
+        .filter((a) => a.d < 9)
+        .sort((a, b) => a.d - b.d)[0];
+    const kept = (list: Struck[]) => ({ take: list.sort((a, b) => a[0] - b[0]) });
+    if (near) {
+      const old = take[near.i],
+        rest = take.filter((_, i) => i !== near.i);
+      return (q) => (q.tap ? kept([...rest]) : kept([...rest, [+clamp(old[0] + (q.dx / (t.w - 20)) * v.bars, 0, v.bars - 1e-4).toFixed(5), tones ? clamp(old[1] - Math.round((q.dy / (h - 22)) * v.steps), 0, v.steps) : old[1], tones ? old[2] : +clamp(old[2] - q.dy / (h - 24), 0.05, 1).toFixed(2), old[3]]]));
+    }
+    return (q) => (q.tap && take.length < 512 ? kept([...take, [+at(t.x).toFixed(5), tones ? step(t.y) : 0, tones ? 0.8 : force(t.y), 0.5]]) : undefined);
+  },
+};
+/** The way something has moved lately, within the range that counts. */
+const motion: Face = {
+  draw(p) {
+    const { v, w } = p,
+      h = p.h - 38,
+      many = 90;
+    let trail = trails.get(p.id);
+    if (!trail) trails.set(p.id, (trail = Array(many).fill(0.5)));
+    trail.push(p.level(0));
+    trail.shift();
+    const y = (u: number) => h - 8 - u * (h - 18);
+    for (const u of [0, 1]) bar(p, 10, y(u), w - 20, 1, p.line);
+    path(p, trail.map((u, i) => [10 + (i / (many - 1)) * (w - 28), y(u)]));
+    stroke(p, p.accent, 1.5, 0.9);
+    dot(p, w - 18, y(trail[many - 1]), 4, p.ink);
+    const t = p.world && thingIn(p.world, v.source);
+    if (!t) text(p, p.world ? "choose what to follow" : "patch a World into it", w / 2, h / 2, 11, p.ink, "center");
+  },
+  grab: (v) => (q) => {
+    if (q.tap) return {};
+    const mid = (v.low + v.high) / 2 + (q.dx / q.w) * 4,
+      half = clamp(((v.high - v.low) / 2) * 2 ** (-q.dy / 60), 0.05, 8);
+    return { low: +clamp(mid - half, -10, 10).toFixed(2), high: +clamp(mid + half, -10, 12).toFixed(2) };
+  },
+};
 /** The kit in small, with the drum that is taken out in front. */
 const pick: Face = {
   draw(p) {
@@ -1702,7 +1787,7 @@ function region(p: Pen) {
 export const faces: Record<string, Face> = {
   ...machines,
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
-  voice, master, listen, synth, sampler, drum, pick, trigger: pick, own, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
+  landings, motion, voice, master, listen, synth, sampler, drum, pick, trigger: pick, own, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
   ...Object.fromEntries(Object.keys(looks).map((type) => [type, painting(type)])),
 };
 

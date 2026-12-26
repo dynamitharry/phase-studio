@@ -26,7 +26,7 @@ export function bodiesReady(): boolean {
     );
   return !!engine;
 }
-export type Shape = { id: string; type: string; size: Vec; places: { at: Vec; turn: Quat }[]; mode: string; weight: number; bounce: number; grip: number; chain: boolean; /** Stacked, so it may rest until something hits it. */ still: boolean; mesh?: Mesh; /** Someone listens for when it lands. */ heard?: boolean };
+export type Shape = { id: string; type: string; size: Vec; places: { at: Vec; turn: Quat }[]; mode: string; weight: number; bounce: number; grip: number; chain: boolean; /** Stacked, so it may rest until something hits it. */ still: boolean; mesh?: Mesh; /** Someone listens for when it lands. */ heard?: boolean; /** So far it may fall before it starts over from where it began. */ fall?: number };
 export type Quat = [number, number, number, number];
 export function quatOf(m: Mat): Quat {
   const c = [0, 1, 2].map((i) => {
@@ -60,13 +60,14 @@ export function matOf(at: Vec, [x, y, z, w]: Quat, s: Vec, out: Float32Array, o 
 }
 type Body = { b: R.RigidBody; /** Stands as if it were built into the ground, until something hits it. */ stands?: boolean; home: { at: Vec; turn: Quat }; shape: Shape; moves: boolean; from?: { at: Vec; turn: Quat }; index: number; quiet: number };
 /** Something hit something. Force is how much its speed changed. */
-export type Hit = { id: string; index: number; force: number };
+export type Hit = { id: string; index: number; force: number; at: Vec; /** What it hit, when that is a shape and not the floor. */ on?: { id: string; index: number } };
 export type Bodies = ReturnType<typeof bodies>;
 export function bodies(shapes: Shape[], ground: number | undefined) {
   const r = engine!,
     world = new r.World({ x: 0, y: 0, z: 0 }),
     all: Body[] = [],
-    of = new Map<string, Body[]>();
+    of = new Map<string, Body[]>(),
+    byHandle = new Map<number, Body>();
   let lifting = -1,
     takes = 1;
   // Tall towers need a few more rounds than usual to stand by themselves.
@@ -95,6 +96,7 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
       }
       list.push(one);
       all.push(one);
+      byHandle.set(body.handle, one);
     });
     of.set(s.id, list);
   }
@@ -109,6 +111,17 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
   const near = (a: Body, b: Body) => {
     const [p, q] = [at(a.b), at(b.b)];
     return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < Math.max(...a.shape.size) + Math.max(...b.shape.size);
+  };
+  /** The shape that a body leans on or has just struck. */
+  const against = (b: Body): Hit["on"] => {
+    let found: Body | undefined;
+    for (let i = 0; i < b.b.numColliders() && !found; i++)
+      world.contactPairsWith(b.b.collider(i), (o) => {
+        const other = byHandle.get(o.parent()?.handle ?? -1);
+        // Between two that touch it, what stands still is what it landed on.
+        if (other && other !== b && (!found || (found.moves && !other.moves))) found = other;
+      });
+    return found && { id: found.shape.id, index: found.index };
   };
   return {
     count: all.filter((b) => b.moves).length,
@@ -129,7 +142,15 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
         b.b.setNextKinematicRotation({ x: q[0], y: q[1], z: q[2], w: q[3] });
       });
     },
-    step(dt: number, forces: Force[], waves: Wave[], falls: number) {
+    /** Where one of them is, which way it is turned, and how fast it goes. */
+    pose(id: string) {
+      const b = of.get(id)?.find((o) => o.moves);
+      if (!b) return;
+      const v = b.b.linvel();
+      return { at: at(b.b), turn: turn(b.b), speed: Math.hypot(v.x, v.y, v.z) };
+    },
+    /** With `everyone` all that moves is listened to, and not only what has a sound of its own. */
+    step(dt: number, forces: Force[], waves: Wave[], falls: number, everyone = false) {
       world.timestep = dt;
       if (lifting >= 0) {
         lifting += dt;
@@ -188,12 +209,14 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
             u = [Math.sin(i * 12.9) * s, Math.sin(i * 78.2) * s, Math.sin(i * 37.7) * s];
           if (hard > 1e-4) b.b.applyImpulseAtPoint({ x: a[0] * m, y: a[1] * m, z: a[2] * m }, { x: p[0] + u[0], y: p[1] + u[1], z: p[2] + u[2] }, true);
           if (b.shape.mode === "falls") b.b.applyImpulse({ x: 0, y: -falls * m, z: 0 }, false);
-          if (Math.abs(p[0]) + Math.abs(p[1]) + Math.abs(p[2]) > 120) {
+          const over = !!b.shape.fall && b.home.at[1] - p[1] > b.shape.fall;
+          if (over) (b.b.setRotation({ x: b.home.turn[0], y: b.home.turn[1], z: b.home.turn[2], w: b.home.turn[3] }, true), b.b.setAngvel({ x: 0, y: 0, z: 0 }, true));
+          if (over || Math.abs(p[0]) + Math.abs(p[1]) + Math.abs(p[2]) > 120) {
             b.b.setTranslation({ x: b.home.at[0], y: b.home.at[1], z: b.home.at[2] }, true);
             b.b.setLinvel({ x: 0, y: 0, z: 0 }, true);
           }
         });
-      const listen = lifting < 0 ? all.filter((b) => b.shape.heard && b.moves && !b.stands && !b.b.isSleeping()) : [],
+      const listen = lifting < 0 ? all.filter((b) => (everyone || b.shape.heard) && b.moves && !b.stands && !b.b.isSleeping()) : [],
         before = listen.map((b) => b.b.linvel()),
         hits: Hit[] = [];
       world.step();
@@ -204,7 +227,7 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
           force = Math.hypot(v.x - before[i].x, v.y - before[i].y, v.z - before[i].z);
         if (force < 0.45 || b.quiet) return;
         b.quiet = 0.12;
-        hits.push({ id: b.shape.id, index: b.index, force });
+        hits.push({ id: b.shape.id, index: b.index, force, at: at(b.b), on: against(b) });
       });
       return hits;
     },

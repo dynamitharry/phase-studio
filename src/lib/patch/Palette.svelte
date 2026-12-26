@@ -81,6 +81,12 @@
       requestAnimationFrame(() => list.querySelector(".at")?.scrollIntoView({ block: "nearest" }));
     }
   }
+  /** Somebody who writes a whole name means that module, wherever it is in the list. */
+  function searched(e: Event & { currentTarget: HTMLInputElement }) {
+    query = e.currentTarget.value;
+    moved = false;
+    index = Math.max(0, found.findIndex((m) => m.title.toLowerCase() === query.trim().toLowerCase()));
+  }
   const hue = (m: Module) => hues[m.out] ?? "#8d8f9f";
 </script>
 
@@ -89,7 +95,7 @@
 <div class="palette" role="dialog" aria-label="Add a module" tabindex="-1" style:left={x + "px"} style:top={y + "px"} onkeydown={keys}>
   <label>
     <Search />
-    <input {@attach focus} placeholder="Find a module" bind:value={query} oninput={() => ((index = 0), (moved = false))} />
+    <input {@attach focus} placeholder="Find a module" bind:value={query} oninput={searched} />
   </label>
   <div class="list" bind:this={list}>
     {#if heading}<p>{heading}</p>{/if}

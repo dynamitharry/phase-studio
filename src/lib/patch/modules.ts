@@ -4,6 +4,7 @@ import { extra, additions, normalize, chordRows, advanced, sequence, drum, sampl
 import { pictures } from "./pictures";
 import { shaped } from "./lab/module";
 import { settled } from "./world/module";
+import { gives, grids, lengths, liveCode, takeCode } from "./world/play";
 import type { Key, Values } from "./graph";
 
 export type Kind = "rhythm" | "notes" | "mod" | "sound" | "image";
@@ -40,7 +41,7 @@ export type Line = {
   /** Has a drum machine in it, so a pump can listen for the kick alone. */
   drums?: boolean;
   /** How hard each hit of a rhythm lands, as long as nothing has changed it. */
-  force?: { of: string; code: string };
+  force?: { of: string; code: string; /** And where between left and right. */ pan?: string };
   /** Silent hits that press the whole channel down. Written where it ends. */
   pumps?: string[];
 };
@@ -60,6 +61,8 @@ export type Writer = {
   /** Only these rows of a drum machine, and only when they strike. */
   rows?: number[];
   beat?: boolean;
+  /** Set when the code is for this studio alone, where a world can be asked what it does. */
+  live?: string;
 };
 export type Module = {
   type: string;
@@ -164,7 +167,7 @@ function rowBeat(v: Values, i: number): Line {
   return { head, calls: [], kind: "rhythm", ...(force === "1" ? {} : { force: { of: head, code: force } }) };
 }
 /** Hits from a drum machine keep how hard they were drawn. */
-const dynamics = (rhythm?: Line) => (rhythm?.force && rhythm.force.of === rhythm.head && !rhythm.calls.length ? `.mul(velocity(${rhythm.force.code}))` : "");
+const dynamics = (rhythm?: Line) => (rhythm?.force && rhythm.force.of === rhythm.head && !rhythm.calls.length ? `.mul(velocity(${rhythm.force.code}))${rhythm.force.pan ? `.pan(${rhythm.force.pan})` : ""}` : "");
 export const twists: Record<string, string> = {
   backwards: "x => x.rev()",
   double: "x => x.fast(2)",
@@ -856,6 +859,39 @@ const list: Module[] = [
     write: (w) => w.input("in"),
   },
   {
+    type: "landings",
+    title: "Landings",
+    called: (v) => (v.from === "take" ? "Take" : "Landings"),
+    group: "Rhythm",
+    blurb: "What falls in a World plays an instrument, and becomes a pattern you can keep",
+    hint: "Patch a World into it, and connect it to an instrument. Record keeps the next bars as a pattern. In a take, tap to add or remove a hit and drag to move it.",
+    w: 304,
+    h: 172,
+    inputs: [{ port: "world", label: "world", kinds: ["image"], only: "vWorld" }],
+    out: "same",
+    produces: (v) => (v.gives === "hits" ? "rhythm" : "notes"),
+    params: [
+      { key: "gives", label: "plays", options: gives },
+      { key: "grid", label: "in time", options: grids },
+      { key: "least", label: "from force", min: 0, max: 0.95, step: 0.01, show: percent },
+      { key: "rest", label: "at least apart", min: 0, max: 1, step: 0.01, show: seconds },
+      { key: "wide", label: "wide", min: 0, max: 1, step: 0.01, show: percent },
+    ],
+    defaults: { from: "live", source: "", gives: "hits", grid: "1/16", least: 0.05, rest: 0.05, wide: 0.6, low: -1.5, high: 1.5, steps: 9, bars: 4, take: [] },
+    write: ({ v, live }) => {
+      const kind: Kind = v.gives === "hits" ? "rhythm" : "notes";
+      if (v.from === "take") {
+        const { head, force, pan } = takeCode(v);
+        return { head, calls: [], kind, ...(force ? { force: { of: head, code: force, pan } } : {}) };
+      }
+      // Nobody knows beforehand when something will land, so on paper it is silent.
+      if (!live) return { head: "silence /* played by what lands, live. Record a take to keep it */", calls: [], kind };
+      const ask = (key: string) => liveCode(live, key);
+      if (kind === "notes") return { head: `n(${ask("n")}).velocity(${ask("velocity")}).pan(${ask("pan")})`, calls: [], kind };
+      return { head: ask("x"), calls: [], kind, force: { of: ask("x"), code: ask("velocity"), pan: ask("pan") } };
+    },
+  },
+  {
     type: "own",
     title: "Sample",
     called: (v) => (v.sound ? v.sound.replace(/^own_/, "").replaceAll("_", " ") : "Sample"),
@@ -1234,6 +1270,27 @@ const list: Module[] = [
     // It is heard as it happens, in the picture. There is nothing to write as code.
     sweep: () => () => "pure(0)",
     mutate: (v) => ({ ...v, to: pick(["bass", "middle", "treble", "volume"]) }),
+  },
+  {
+    type: "motion",
+    title: "Motion",
+    called: (v) => capital(v.what),
+    group: "Movement",
+    blurb: "Where something is in a World, as movement for any knob",
+    hint: "Patch a World into it, and choose what to follow. Drag sideways to move the range, up and down to change how wide it is.",
+    w: 304,
+    h: 132,
+    inputs: [{ port: "world", label: "world", kinds: ["image"], only: "vWorld" }],
+    out: "mod",
+    params: [
+      { key: "what", label: "follows", options: ["height", "across", "depth", "speed", "turning", "distance"] },
+      { key: "low", label: "from", min: -10, max: 10, step: 0.05 },
+      { key: "high", label: "to", min: -10, max: 12, step: 0.05 },
+      { key: "calm", label: "calm", min: 0, max: 1, step: 0.01, show: percent },
+    ],
+    defaults: { source: "", to: "", what: "height", low: -1.5, high: 1.5, calm: 0.2, flip: 0 },
+    // In code it is a slider, which this studio moves. Anywhere else it stands still, and can be turned by hand.
+    sweep: () => (low, high, log) => `.${log ? "rangex" : "range"}(${num(low)}, ${num(high)})`,
   },
   {
     type: "macro",

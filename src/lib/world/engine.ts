@@ -31,7 +31,12 @@ export type Play = {
   models: (name: string) => Mesh | undefined;
   /** Told when a body that makes a sound lands. */
   land?: (l: Landing) => void;
+  /** Its music goes somewhere, so everything that lands is told of, and time passes also when nobody looks. */
+  plays?: boolean;
+  /** Where these things are is written here, once for every picture. */
+  watch?: { ids: string[]; seen: Map<string, Pose> };
 };
+export type Pose = { at: Vec; /** How far it has turned, 0 to 1. */ turn: number; speed: number };
 export type Report = {
   /** How many strikes each socket has had since the world began. */
   struck: Record<string, number>;
@@ -508,7 +513,7 @@ export function worlds(gl: GL, tools: Tools) {
     if (heavy && !bodiesReady()) s.report.note = failed || "Getting the physics ready…";
     const placedNow = new Map<string, { at: Vec; turn: Quat }[]>();
     if (heavy && bodiesReady()) {
-      const key = JSON.stringify([ground, p.world.seed, shapes.map((n) => [n.t.id, n.t.type, n.v.model, n.v.text, n.v.font, n.v.apart, n.v.size, n.v.stretch, n.v.copies, n.v.layout, n.v.gap, n.v.on, n.v.moves, n.v.weight, n.v.bounce, n.v.grip, n.v.sounds === "nothing", n.v.moves === "stands still" ? 0 : [...n.m].map((x) => +x.toFixed(3)), !!meshFor(n, p)])]);
+      const key = JSON.stringify([ground, p.world.seed, shapes.map((n) => [n.t.id, n.t.type, n.v.model, n.v.text, n.v.font, n.v.apart, n.v.size, n.v.stretch, n.v.copies, n.v.layout, n.v.gap, n.v.on, n.v.moves, n.v.weight, n.v.bounce, n.v.grip, n.v.sounds === "nothing", n.v.falls, n.v.deep, n.v.moves === "stands still" ? 0 : [...n.m].map((x) => +x.toFixed(3)), !!meshFor(n, p)])]);
       if (key !== s.shapes) {
         s.bodies?.free();
         let left = MOST_BODIES;
@@ -517,7 +522,7 @@ export function worlds(gl: GL, tools: Tools) {
             const moves = n.v.moves !== "stands still",
               all = copies(s, n, p).slice(0, moves ? left : 200);
             if (moves) left -= all.length;
-            return { id: n.t.id, type: n.t.type, size: sizeOf(n.v), places: all, mode: n.v.moves === WAITS ? "falls" : n.v.moves, weight: n.v.weight, bounce: n.v.bounce, grip: n.v.grip, chain: n.v.layout === "chain" && n.v.copies > 1, still: n.v.moves === WAITS || (n.v.layout === "tower" && n.v.copies > 1), heard: !!n.v.sounds && n.v.sounds !== "nothing", mesh: meshFor(n, p) };
+            return { id: n.t.id, type: n.t.type, size: sizeOf(n.v), places: all, mode: n.v.moves === WAITS ? "falls" : n.v.moves, weight: n.v.weight, bounce: n.v.bounce, grip: n.v.grip, chain: n.v.layout === "chain" && n.v.copies > 1, still: n.v.moves === WAITS || (n.v.layout === "tower" && n.v.copies > 1), heard: !!n.v.sounds && n.v.sounds !== "nothing", fall: n.v.falls === "starts over" ? n.v.deep : 0, mesh: meshFor(n, p) };
           }),
           ground > -900 ? ground : undefined,
         );
@@ -627,12 +632,12 @@ export function worlds(gl: GL, tools: Tools) {
         const own = s.drops.get(t.id);
         if (own) flow(own.d, m, STEP, { hold: v.hold, drag: v.drag }, forces, s.waves, walls, ground);
       }
-      for (const h of s.bodies?.step(STEP, forces, s.waves, falls) ?? []) {
+      for (const h of s.bodies?.step(STEP, forces, s.waves, falls, p.plays) ?? []) {
         const n = now.get(h.id);
         if (!n) continue;
         s.report.landed++;
         const size = sizeOf(n.v);
-        p.land?.({ sounds: n.v.sounds, index: h.index + (n.v.nth ?? 0), size: Math.cbrt(size[0] * size[1] * size[2]), force: Math.min(1, (h.force - 0.3) / 5), loud: n.v.loud, beat: n.v.beat !== "at once" });
+        p.land?.({ sounds: n.v.sounds, index: h.index + (n.v.nth ?? 0), size: Math.cbrt(size[0] * size[1] * size[2]), force: Math.min(1, (h.force - 0.3) / 5), loud: n.v.loud, beat: n.v.beat !== "at once", who: { id: h.id, index: h.index, on: h.on, at: h.at, ago: s.left } });
       }
     }
     for (const id of s.drops.keys()) if (!now.has(id)) s.drops.delete(id);
@@ -678,6 +683,34 @@ export function worlds(gl: GL, tools: Tools) {
     for (const [id, d] of s.drawn) if (!now.has(id.replace("~", ""))) (dropDrawn(d), s.drawn.delete(id));
     Object.assign(s.report, { grains: count, bodies: s.bodies?.count ?? 0, awake: s.bodies?.awake() ?? 0, quality: s.quality, cost: performance.now() - wall });
     return passed;
+  }
+  /** Tell where the things that somebody follows are. */
+  function look_(s: State, p: Play, passed: number) {
+    for (const id of p.watch?.ids ?? []) {
+      const n = s.now!.get(id) ?? s.now!.get(id + "/0"),
+        had = p.watch!.seen.get(id);
+      if (!n) continue;
+      const net = s.nets.get(id)?.net,
+        body = s.bodies?.pose(n.t.id),
+        at: Vec = body?.at ?? (net ? ([...net.mid] as Vec) : [n.m[12], n.m[13], n.m[14]]),
+        [x, y, z, w] = body?.turn ?? quatOf(n.m),
+        far = had ? Math.hypot(...(at.map((v, i) => v - had.at[i]) as Vec)) : 0;
+      // The way round the axis that points at the viewer, or up, whichever it has turned more around.
+      const roll = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)),
+        yaw = Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + x * x)),
+        a = Math.abs(roll) > Math.abs(yaw) ? roll : yaw;
+      p.watch!.seen.set(id, { at, turn: (((a / (Math.PI * 2)) % 1) + 1) % 1, speed: body?.speed ?? (passed ? far / passed : (had?.speed ?? 0)) });
+    }
+  }
+  /** Time passes, and nothing is painted. */
+  function run(id: string, p: Play) {
+    let s = states.get(id);
+    if (!s) {
+      if (!ready(p.world)) return;
+      states.set(id, (s = fresh()));
+    }
+    look_(s, p, advance(s, p));
+    gl.bindVertexArray(usual);
   }
   /** Fewer grains before fewer pictures. It never goes up by itself, so that nothing flickers. */
   function settle(s: State, p: Play, wide: boolean) {
@@ -1078,7 +1111,7 @@ export function worlds(gl: GL, tools: Tools) {
     let s = states.get(id);
     if (!s) states.set(id, (s = fresh()));
     gl.disable(gl.CULL_FACE);
-    advance(s, p);
+    look_(s, p, advance(s, p));
     settle(s, p, to.w > 700 || !!bench);
     kindle(s, p);
     const tier = tiers[s.quality],
@@ -1097,5 +1130,5 @@ export function worlds(gl: GL, tools: Tools) {
     gl.bindVertexArray(usual);
     return true;
   }
-  return { paint, sweep, forget, report: (id: string) => states.get(id)?.report };
+  return { paint, run, sweep, forget, report: (id: string) => states.get(id)?.report };
 }

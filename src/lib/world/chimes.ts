@@ -1,6 +1,7 @@
 // What it sounds like when a body lands. Every sound is a few tones that die
 // away, as in a struck bar or a skin, so nothing has to be fetched.
-export type Landing = { sounds: string; /** Which one it is, so that each has a tone of its own. */ index: number; /** How large it is, in the world. */ size: number; /** 0 to 1. */ force: number; loud: number; beat: boolean };
+export type Landing = { sounds: string; /** Which one it is, so that each has a tone of its own. */ index: number; /** How large it is, in the world. */ size: number; /** 0 to 1. */ force: number; loud: number; beat: boolean; /** Who it was, what it hit, where, and how many seconds ago. */ who?: Who };
+export type Who = { id: string; index: number; on?: { id: string; index: number }; at: [number, number, number]; ago: number };
 type Tone = { parts: [ratio: number, level: number, seconds: number][]; click: number; octave: number };
 const tones: Record<string, Tone> = {
   glass: { parts: [[1, 1, 1.1], [2.76, 0.45, 0.55], [5.4, 0.22, 0.25], [8.93, 0.1, 0.12]], click: 0.12, octave: 5 },

@@ -2,13 +2,14 @@
   // The inside of a World. The picture is the workspace: everything in it can be
   // taken hold of, and the camera of the finished picture stays where it was put.
   import { onMount, untrack } from "svelte";
-  import { ArrowLeft, Camera, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Music, Pause, Play, Plus, Redo2, RotateCcw, Trash2, Undo2, X, Zap } from "lucide-svelte";
+  import { ArrowLeft, Camera, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Lightbulb, Music, Pause, Play, Plus, Redo2, Rotate3d, RotateCcw, Trash2, Undo2, X, Zap } from "lucide-svelte";
   import { yours } from "$lib/weave";
   import type { Bench } from "$lib/world/engine";
   import { inverse, moved, type Eye as View, type Vec } from "$lib/world/maths";
   import Num from "../lab/Num.svelte";
-  import { added, again, AIR, bound, CAMERA, changed, circles, families, find, fresh, isShape, lives, kindOf, kinds, loose, MOST_KNOBS, MOST_LETTERS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
+  import { added, again, AIR, bound, CAMERA, changed, circles, families, find, fresh, finished, isShape, lives, kindOf, kinds, loose, MOST_KNOBS, MOST_LETTERS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
   import { along, grips, guides, handled, middle, spots, touched, type Grip } from "./hand";
+  import { materials } from "./materials";
   import { starts } from "./starts";
 
   let {
@@ -155,7 +156,8 @@
       frame = requestAnimationFrame(loop);
       if (resting) return void (yours.stage = undefined);
       bench.view = el;
-      bench.eye = through ? undefined : eye;
+      bench.eye = lab && thing ? bench_ : through ? undefined : eye;
+      bench.alone = lab && thing ? { id: thing.id, lamp } : undefined;
       yours.stage = bench;
       const c = sheet!.getContext("2d")!,
         d = sheet!.width / room.w;
@@ -165,7 +167,7 @@
         if (n > (counts[port] ?? 0)) struck.set(port.slice(4), t);
         counts[port] = n;
       }
-      if (bench.shot && lines) guides({ c, w: room.w, h: room.h, world, params: values, places: bench.places, shot: bench.shot, picked, over, hit: struck, now: t, eye: through });
+      if (bench.shot && lines && !lab) guides({ c, w: room.w, h: room.h, world, params: values, places: bench.places, shot: bench.shot, picked, over, hit: struck, now: t, eye: through });
       if (t - last > 200 && bench.report) (last = t), (report = { ...bench.report, struck: { ...bench.report.struck } });
     };
     frame = requestAnimationFrame(loop);
@@ -178,13 +180,43 @@
       yours.stage = undefined;
     };
   });
+  // --- Material Lab ----------------------------------------------------------------------
+  /** One thing by itself, under a lamp that follows the hand. Nothing of this view is saved. */
+  let lab = $state(false),
+    lamp = $state.raw<Vec>([1.4, 1.8, 2]),
+    bench_ = $state.raw<View>({ orbit: 20, tilt: 12, far: 3, aim: [0, 0, 0], lens: 36 }),
+    turning = $state(false);
+  $effect(() => {
+    if (lab && !(thing && finished(thing))) lab = false;
+  });
+  function study() {
+    if (lab || !thing) return void (lab = false);
+    const at = middle(bench.places.get(thing.id)!),
+      wide = Math.max(0.3, now!.size ? now!.size * Math.max(1, ...(now!.stretch ?? [])) * (thing.type === "words" ? 3 : 1) : Math.max(now!.wide, now!.high) / 2);
+    bench_ = { orbit: round(eye.orbit), tilt: 12, far: Math.min(30, wide * 4.6), aim: at, lens: 36 };
+    lamp = [wide * 1.6, wide * 2, wide * 2.4];
+    (lab = true), (adding = gallery = false), (turning = false);
+  }
+  /** Carry the lamp around the thing: over it when the hand is in the middle, and beside it at the edges. */
+  function shine(p: { x: number; y: number }) {
+    const s = bench.shot;
+    if (!s) return;
+    const k = Math.min(room.w, room.h) / 2,
+      x = (p.x - room.w / 2) / k,
+      y = (room.h / 2 - p.y) / k,
+      far = bench_.far * 0.75,
+      z = Math.max(-0.7, 1 - Math.hypot(x, y) * 0.95);
+    lamp = [0, 1, 2].map((i) => (s.right[i] * x + s.up[i] * y - s.ahead[i] * z) * far) as Vec;
+  }
+
   /** Turn, move or zoom the view: the one for editing, or the real camera when looking through it. */
   function look(more: Partial<View>) {
+    if (lab) return void (bench_ = { ...bench_, ...more });
     if (!through) return void (eye = { ...eye, ...more });
     const { flat: _, ...rest } = more;
     put(cam, rest);
   }
-  const looking = () => (through ? lensOf(valuesOf(cam, values)) : eye);
+  const looking = () => (lab ? bench_ : through ? lensOf(valuesOf(cam, values)) : eye);
   const round = (a: number) => +((((a + 180) % 360) + 360) % 360 - 180).toFixed(1);
   const zoomed = (e: View, k: number) => ({ far: +Math.max(0.3, Math.min(30, e.far * k)).toFixed(3) });
   function slid(e: View, x: number, y: number): Partial<View> {
@@ -209,7 +241,7 @@
   function under(e: PointerEvent): { grip?: Grip; id?: string } {
     const s = bench.shot,
       { x, y } = local(e);
-    if (!s || !lines) return {};
+    if (!s || !lines || lab) return {};
     const m = thing && !thing.off && bench.places.get(thing.id),
       grip = m && grips(thing!, now!, m, s, room.w, room.h).map((g) => ({ g, d: Math.hypot(g.x - x, g.y - y) })).filter((g) => g.d < reach(e)).sort((a, b) => a.d - b.d)[0]?.g;
     if (grip) return { grip };
@@ -264,6 +296,11 @@
       pinched = false;
     }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (lab && !turning && !e.button && !e.shiftKey && !e.altKey) {
+      shine(local(e));
+      drag = (q) => shine(local(q));
+      return;
+    }
     const from = local(e),
       hit = e.button || e.altKey ? {} : under(e);
     if (hit.grip) return carry(thing!, e, hit.grip);
@@ -287,7 +324,7 @@
       moving = true;
       look(slides ? slid(start, x, y) : { orbit: round(start.orbit - x * 0.4), tilt: +Math.max(-89, Math.min(89, start.tilt + y * 0.3)).toFixed(1) });
     };
-    done = () => !moving && (picked = "");
+    done = () => !moving && !lab && (picked = "");
   }
   function moves(e: PointerEvent) {
     if (touches.has(e.pointerId)) {
@@ -341,9 +378,10 @@
     else if (key === "a") (act(), (adding = !adding));
     else if (key === "r") (act(), restart());
     else if (key === "c") (act(), view());
+    else if (key === "m" && thing && finished(thing)) (act(), study());
     else if (key === "g") (act(), (lines = !lines));
     else if (e.key === "Delete" || e.key === "Backspace") (act(), remove());
-    else if (e.key === "Escape") (act(), adding || gallery ? (adding = gallery = false) : picked ? (picked = "") : close());
+    else if (e.key === "Escape") (act(), adding || gallery ? (adding = gallery = false) : lab ? (lab = false) : picked ? (picked = "") : close());
   }
   function view() {
     through = !through;
@@ -361,6 +399,9 @@
     }
     return list;
   });
+  const rises = (t: Thing, v: Record<string, any>) => report?.quality !== 0 && (["skin", "jelly"].includes(t.type) || (["sphere", "box", "torus", "plane"].includes(t.type) && v.copies <= 6));
+  /** What a material looks like, more or less, on a button. */
+  const swatch = (v: Record<string, any>) => (v.oil > 0.5 ? "conic-gradient(from 40deg, #3b2a6b, #1f7a8c, #b8860b, #a23b72, #3b2a6b)" : v.holo ? "conic-gradient(from 90deg, #ff9ecb, #ffe08a, #9effc9, #8ec5ff, #c79bff, #ff9ecb)" : `radial-gradient(circle at 32% 28%, ${v.material === "matte" ? "#ffffff55" : "#fff"}, ${v.colour} 42%, ${v.rimc ?? "#000000"} 130%)`);
   const fit = (f: Field) => world.things.filter((t) => t !== thing && (f.key === "group" ? t.type === "group" && !circles(world, thing!.id, t.id) : isShape(t)));
   const needs = $derived(thing && Object.values(thing.values).includes("picture") && !fed.includes("in") ? "picture" : thing && Object.values(thing.values).includes("second picture") && !fed.includes("b") ? "second picture" : "");
   const says = $derived(report?.note || (status === "Paused" ? "The music is paused, so the world holds still." : frozen ? "The world is held still." : ""));
@@ -391,10 +432,17 @@
   </header>
   <div class="body">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class={["scene", { through }]} role="application" aria-label="The world. Drag to look around, drag a thing to move it" tabindex="0" onpointerdown={down} onpointermove={moves} onpointerup={lift} onpointercancel={lift} onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}>
+    <div class={["scene", { through, lamp: lab && !turning }]} role="application" aria-label="The world. Drag to look around, drag a thing to move it" tabindex="0" onpointerdown={down} onpointermove={moves} onpointerup={lift} onpointercancel={lift} onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}>
       <canvas bind:this={large} data-large></canvas>
       <canvas class="over" bind:this={sheet}></canvas>
-      {#if through}<span class="tag">{cam.name}</span>{/if}
+      {#if lab && thing}
+        <span class="tag">{thing.name} in Material Lab</span>
+        <div class="tools">
+          <button aria-pressed={!turning} onclick={() => (turning = false)}><Lightbulb />Move the lamp</button>
+          <button aria-pressed={turning} onclick={() => (turning = true)}><Rotate3d />Look around</button>
+          <button onclick={() => (lab = false)}><X />Back to the world</button>
+        </div>
+      {:else if through}<span class="tag">{cam.name}</span>{/if}
       {#if says || notice}<p class="says" role="status">{notice || says}</p>{/if}
     </div>
     {#if adding}
@@ -440,6 +488,14 @@
           {#if needs}<p class="blurb"><b>Nothing is connected to {needs} in Patch,</b> so there is nothing to show yet.</p>{/if}
           {#each parts as part}
             {#if part.name}<h4>{part.name}</h4>{/if}
+            {#if part.name === "Material" && finished(t)}
+              {#if lab}
+                <div class="swatches" role="group" aria-label="Materials to begin from">
+                  {#each materials as m}<button title={m.blurb} onclick={() => (begin(), put(t, m.values), end())}><i style:background={swatch(m.values)}></i>{m.name}</button>{/each}
+                </div>
+              {:else}<button class="wide first" title="The shape by itself, under a lamp that you move (M)" onclick={study}><Lightbulb />Open in Material Lab</button>{/if}
+            {/if}
+            {#if part.name === "Relief" && now.relief !== "smooth"}<p class="blurb">{rises(t, now) ? "The surface itself rises and falls, and its shadow with it." : "Here only the light changes, not the outline. The surface itself moves on balls, blocks, rings, planes and membranes with at most six copies, in medium or high quality."} Bodies still bump into the smooth shape.</p>{/if}
             {#each part.fields as f (f.key)}
               <div class={["field", f.type]} title={f.says}>
                 <span>{f.label}</span>
@@ -525,6 +581,14 @@
   .scene canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
   .over { pointer-events: none; }
   .tag { position: absolute; left: 12px; top: 10px; padding: 3px 8px; font: 700 12px var(--display); color: var(--bg); background: var(--ink); pointer-events: none; }
+  .tools { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; background: var(--panel); border: 1px solid var(--edge); }
+  .tools button { padding: 8px 13px; font: 12px var(--ui); white-space: nowrap; }
+  .tools [aria-pressed="true"] { color: var(--bg); background: var(--ink); }
+  .lamp { cursor: crosshair; }
+  .swatches { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding-bottom: 8px; }
+  .swatches button { justify-content: flex-start; gap: 8px; padding: 5px 7px; font: 12px var(--ui); border: 1px solid var(--line); }
+  .swatches i { width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; }
+  .first { margin: 0 0 8px; }
   .says { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(480px, 90%); padding: 9px 14px; background: var(--ink); color: var(--bg); line-height: 1.5; pointer-events: none; }
   .picker { position: absolute; left: 10px; top: 10px; z-index: 5; width: 340px; max-height: calc(100% - 20px); overflow: auto; padding: 4px 0 10px; background: var(--panel); border: 2px solid var(--ink); touch-action: pan-y; }
   .worlds { left: auto; right: 10px; padding-top: 0; }

@@ -54,6 +54,22 @@ const matter = (material = "metal", colour = "#c9ccda", rough = 0.25): Field[] =
   num("glow", "glow", 0, 0, 6, 0.05, { part: "Material" }),
   pick("skin", "skin", skins, { part: "Material", says: "A picture from Patch, such as a Shader, laid over the surface. Itself is what this world showed a moment ago. A living pattern needs a Living pattern in the world." }),
 ];
+export const reliefs = ["smooth", "waves", "ridges", "hammered", "scales", "stone", "woven", "the skin"];
+/** Layers over a material, and the shape of its surface. Everything begins at nothing. */
+const finish: Field[] = [
+  num("clear", "see-through", 0, 0, 1, 0.01, { part: "Finish", when: (v) => v.material !== "glass" && v.material !== "wire", says: "Shows what is solid behind it, but not other see-through things" }),
+  num("oil", "oil film", 0, 0, 1, 0.01, { part: "Finish", says: "The colours of oil on water, which change with the angle" }),
+  num("holo", "hologram", 0, 0, 1, 0.01, { part: "Finish", says: "A rainbow that moves as you move" }),
+  num("brush", "brushed", 0, 0, 1, 0.01, { part: "Finish", says: "Fine lines that draw the light out" }),
+  num("wax", "waxy", 0, 0, 1, 0.01, { part: "Finish", says: "Light goes into it and out on the other side. It is an approximation, and does not know how thick the shape is." }),
+  num("fuzz", "velvet", 0, 0, 1, 0.01, { part: "Finish", says: "A soft light along the edges, as from fine hairs" }),
+  num("rim", "shining rim", 0, 0, 6, 0.05, { part: "Finish" }),
+  col("rimc", "rim colour", "#ffffff", { part: "Finish" }),
+  pick("relief", "surface", reliefs, { part: "Relief", says: "Hills and valleys in the surface itself, which light and shadow follow. The skin raises what is light in the picture on it." }),
+  num("depth", "how deep", 0.3, 0, 1, 0.01, { part: "Relief", when: (v) => v.relief !== "smooth" }),
+  num("fine", "how fine", 1, 0.2, 6, 0.01, { part: "Relief", when: (v) => v.relief !== "smooth" && v.relief !== "the skin" }),
+  num("flow", "moves", 0, -3, 3, 0.01, { part: "Relief", rate: true, when: (v) => !["smooth", "the skin", "woven"].includes(v.relief) }),
+];
 const crowd: Field[] = [
   num("copies", "copies", 1, 1, 400, 1, { part: "Copies" }),
   pick("layout", "in a", ["line", "grid", "ring", "tower", "cloud", "skin", "chain"], { part: "Copies", value: "grid", when: (v) => v.copies > 1, says: "Skin puts them on the surface of another shape. A chain hangs from its first link." }),
@@ -75,7 +91,7 @@ const body: Field[] = [
 ];
 const size = (value = 0.5) => num("size", "size", value, 0.02, 6, 0.01);
 const stretch = vec("stretch", "stretched", [1, 1, 1], 6, { min: 0.05, value: [1, 1, 1] });
-const solid = (type: string, title: string, blurb: string, first: Field[] = []): Kind => ({ type, title, family: "Shapes", blurb, hue: "#57a0ff", fields: [...first, at(), turn, size(), stretch, group, ...matter(), ...crowd, ...body] });
+const solid = (type: string, title: string, blurb: string, first: Field[] = []): Kind => ({ type, title, family: "Shapes", blurb, hue: "#57a0ff", fields: [...first, at(), turn, size(), stretch, group, ...matter(), ...finish, ...crowd, ...body] });
 const force = (type: string, title: string, blurb: string, fields: Field[]): Kind => ({ type, title, family: "Forces", blurb, hue: "#2fe0b5", fields });
 
 export const CAMERA = "camera",
@@ -89,7 +105,7 @@ export const kinds: Kind[] = [
   solid("plane", "Plane", "A flat sheet, for walls and screens"),
   {
     type: "words", title: "Words", family: "Shapes", blurb: "Your own words in solid letters. Each letter is a body, so they can fall.", hue: "#57a0ff",
-    fields: [{ key: "text", label: "says", type: "text", value: "PHASE" }, pick("font", "set in", ["wide", "mono", "serif"]), num("apart", "letters apart", 0.06, -0.2, 1.5, 0.01), at(), turn, size(), stretch, group, ...matter("metal", "#d8dae6", 0.16), ...body],
+    fields: [{ key: "text", label: "says", type: "text", value: "PHASE" }, pick("font", "set in", ["wide", "mono", "serif"]), num("apart", "letters apart", 0.06, -0.2, 1.5, 0.01), at(), turn, size(), stretch, group, ...matter("metal", "#d8dae6", 0.16), ...finish, ...body],
   },
   solid("mesh", "Model", "A shape of your own from a .glb file", [{ key: "model", label: "file", type: "model", value: "" }]),
   {
@@ -120,7 +136,7 @@ export const kinds: Kind[] = [
       num("hity", "and up", 0, -1, 1, 0.01, { part: "Strike" }),
       num("force", "force", 5, 0, 20, 0.1, { part: "Strike" }),
       num("spread", "spread", 0.25, 0.05, 1.5, 0.01, { part: "Strike" }),
-      ...matter("metal", "#d8b98a", 0.22),
+      ...matter("metal", "#d8b98a", 0.22), ...finish,
     ],
   },
   {
@@ -134,7 +150,7 @@ export const kinds: Kind[] = [
       pick("held", "it", ["stays in place", "is free"], { part: "Springs" }),
       num("force", "force", 5, 0, 20, 0.1, { part: "Strike" }),
       num("spread", "spread", 0.5, 0.05, 1.5, 0.01, { part: "Strike" }),
-      ...matter("glass", "#ff9ec4", 0.08),
+      ...matter("glass", "#ff9ec4", 0.08), ...finish,
     ],
   },
   {
@@ -215,6 +231,10 @@ export const kinds: Kind[] = [
     type: "spores", title: "Spores", family: "Strikes", blurb: "Every strike shakes spores out of all mycelium. Where they come to rest, something new may grow.", hue: "#ff5d8f", strikes: "strike",
     fields: [num("amount", "spores", 16, 1, 60, 1), num("force", "force", 1.6, 0, 8, 0.05), num("life", "fly for", 2, 0.3, 8, 0.05, { unit: "s" })],
   },
+  {
+    type: "flash", title: "Flash", family: "Strikes", blurb: "Every strike lights a shape up for a moment: its rim, all of it, or the surface that rises", hue: "#ff5d8f", strikes: "strike",
+    fields: [thing("on", "on", { says: "One shape. Without one, all of them flash." }), pick("what", "with", ["a shining rim", "a glow", "its surface"]), num("force", "force", 2, 0, 8, 0.05), num("time", "fades in", 0.35, 0.03, 4, 0.01, { unit: "s" })],
+  },
   { type: "rebuild", title: "Rebuild", family: "Strikes", blurb: "Every strike lifts falling and floating bodies back to where they began", hue: "#ff5d8f", strikes: "strike", fields: [num("time", "takes", 0.8, 0.1, 4, 0.05, { unit: "s" }), pick("also", "and", ["only when struck", "with every section"])] },
   {
     type: "cut", title: "Next shot", family: "Strikes", blurb: "Every strike goes on to the next Shot, and after the last one back to the camera", hue: "#ff5d8f", strikes: "strike",
@@ -255,6 +275,8 @@ export const kinds: Kind[] = [
 export const kindOf: Record<string, Kind> = Object.fromEntries(kinds.map((k) => [k.type, k]));
 export const families = ["Shapes", "Matter", "Forces", "Strikes", "Stage"] as const;
 export const isShape = (t: { type: string }) => kindOf[t.type]?.family === "Shapes";
+/** Whether it has the layers of Material Lab. */
+export const finished = (t: { type: string }) => !!kindOf[t.type]?.fields.some((f) => f.key === "relief");
 /** Births in these can be played, as landings can. */
 export const lives = (t: { type: string }) => t.type === "growth" || t.type === "cells";
 export const MOST_THINGS = 40,

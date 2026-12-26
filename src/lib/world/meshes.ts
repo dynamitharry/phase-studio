@@ -19,16 +19,16 @@ function grid(across: number, up: number, at: (u: number, v: number) => [Vec, Ve
   return { data: new Float32Array(out), count: out.length / STRIDE };
 }
 const TAU = Math.PI * 2;
-const ball = () =>
-  grid(48, 24, (u, v) => {
+const ball = (across = 48) =>
+  grid(across, across / 2, (u, v) => {
     // The middle of a picture is in front, and its edges meet at the back.
     const a = (u - 0.5) * TAU,
       b = (v - 0.5) * Math.PI,
       n: Vec = [Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)];
     return [n, n];
   });
-const ring = () =>
-  grid(64, 24, (u, v) => {
+const ring = (across = 64) =>
+  grid(across, (across * 3) / 8, (u, v) => {
     const [a, b] = [u * TAU, v * TAU],
       n: Vec = [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)];
     return [[Math.cos(a) * 0.74 + n[0] * 0.26, Math.sin(a) * 0.74 + n[1] * 0.26, n[2] * 0.26], n];
@@ -48,16 +48,16 @@ export function pipe(sides: number, caps: number, along: number): Mesh {
 }
 export const twig = pipe(7, 1, 1),
   capsule = pipe(22, 6, 8);
-const sheet = () => grid(1, 1, (u, v) => [[u * 2 - 1, v * 2 - 1, 0], [0, 0, 1]]);
+const sheet = (across = 1) => grid(across, across, (u, v) => [[u * 2 - 1, v * 2 - 1, 0], [0, 0, 1]]);
 /** A cube with soft edges that catch the light. */
-function box(): Mesh {
+function box(more = 0): Mesh {
   const faces: Mesh[] = [],
     r = 0.06,
-    n = 8;
+    n = 8 + more;
   // Most of the lines are kept for the edges.
   const line = (t: number) => {
     const i = Math.round(t * n);
-    return i <= 3 ? -1 + r * [0, 0.12, 0.45, 1][i] : i >= n - 3 ? 1 - r * [0, 0.12, 0.45, 1][n - i] : 0;
+    return i <= 3 ? -1 + r * [0, 0.12, 0.45, 1][i] : i >= n - 3 ? 1 - r * [0, 0.12, 0.45, 1][n - i] : more ? -1 + r + ((i - 3) / (n - 6)) * 2 * (1 - r) : 0;
   };
   for (const [a, b, c] of [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]], [[0, 0, 1], [0, 1, 0], [-1, 0, 0]], [[1, 0, 0], [0, 0, -1], [0, 1, 0]], [[1, 0, 0], [0, 0, 1], [0, -1, 0]]] as Vec[][])
     faces.push(grid(n, n, (u, v) => {
@@ -76,6 +76,9 @@ const made: Record<string, Mesh> = {};
 const makers: Record<string, () => Mesh> = { sphere: ball, torus: ring, plane: sheet, box };
 export const meshOf = (type: string): Mesh | undefined => made[type] ?? (makers[type] && (made[type] = makers[type]()));
 
+const finer: Record<string, () => Mesh> = { sphere: () => ball(144), torus: () => ring(160), plane: () => sheet(100), box: () => box(40) };
+/** The same shape in smaller pieces, for a surface that really rises and falls. */
+export const fineOf = (type: string): Mesh | undefined => made[type + "+"] ?? (finer[type] && (made[type + "+"] = finer[type]()));
 export type Spot = { at: Vec; way: Vec };
 /** Places spread evenly over the skin of a mesh. */
 export function skinOf(mesh: Mesh, many: number, seed: number, m?: Mat): Spot[] {

@@ -2,19 +2,21 @@
   // The inside of a World. The picture is the workspace: everything in it can be
   // taken hold of, and the camera of the finished picture stays where it was put.
   import { onMount, untrack } from "svelte";
-  import { ArrowLeft, Camera, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Lightbulb, Music, Pause, Play, Plus, Redo2, Rotate3d, RotateCcw, Trash2, Undo2, X, Zap } from "lucide-svelte";
+  import { ArrowLeft, Camera, Clapperboard, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Lightbulb, Music, Pause, Play, Plus, Redo2, Rotate3d, RotateCcw, Trash2, Undo2, X, Zap } from "lucide-svelte";
   import { yours } from "$lib/weave";
   import type { Bench } from "$lib/world/engine";
   import { inverse, moved, type Eye as View, type Vec } from "$lib/world/maths";
   import Num from "../lab/Num.svelte";
   import { added, again, AIR, bound, CAMERA, changed, circles, families, find, fresh, finished, isShape, lives, kindOf, kinds, loose, MOST_KNOBS, MOST_LETTERS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
   import { along, grips, guides, handled, middle, spots, touched, type Grip } from "./hand";
+  import Director from "./Director.svelte";
+  import { directed, fieldOf, laneOf, partOf, put as direct, recorded, thinned, withLane, within } from "./director";
   import { materials } from "./materials";
   import { starts } from "./starts";
 
   let {
-    id, world, values, driven, struckBy, fed, models, status, frozen, resting, undoable, redoable,
-    set, turn, begin, end, undo, redo, close, freeze, restart, strike, sends, sentTo, chooseModel, dropModel,
+    id, world, values, driven, struckBy, fed, models, status, frozen, sections, resting, undoable, redoable,
+    set, turn, begin: began, end: ended, undo, redo, close, freeze, restart, strike, sends, sentTo, chooseModel, dropModel,
   }: {
     id: string;
     world: World;
@@ -25,6 +27,8 @@
     models: string[];
     status: string;
     frozen: boolean;
+    /** The form of the song. Director has rows for each. */
+    sections: { name: string; length: number }[];
     resting: boolean;
     undoable: boolean;
     redoable: boolean;
@@ -54,7 +58,7 @@
     opened = $state(""),
     notice = $state("");
   const thing = $derived(find(world, picked)),
-    now = $derived(thing && valuesOf(thing, values));
+    now = $derived(thing && standing(thing));
   // Someone who opens it looks from a little to the side of the camera, and can walk away from there.
   const lensOf = (v: Record<string, any>): View => ({ orbit: v.orbit, tilt: v.tilt, far: v.far, aim: v.aim, lens: v.lens, flat: v.sees === "without perspective" });
   let eye = $state.raw<View>(untrack(() => lensOf(valuesOf(world.things.find((t) => t.type === CAMERA)!, values))));
@@ -67,8 +71,81 @@
   const once = (w: World) => (begin(), set(w), end());
 
   // --- values ------------------------------------------------------------------------
+  // --- Director ----------------------------------------------------------------------
+  let director = $state(false),
+    recording = $state(false),
+    /** Where in the song it is, or the moment that is looked at while the music is still. */
+    head = $state.raw({ index: 0, at: 0 }),
+    needle = $state<HTMLElement>();
+  const playing = $derived(status === "Playing"),
+    cues = $derived(director || status !== "Stopped" ? directed(world, head.index, head.at) : undefined);
+  /** A value as it stands at this moment, also when Director has put it there. */
+  function standing(t: Thing) {
+    return valuesOf(t, cues ? { ...values, ...cues.knobs } : values, cues?.values[t.id]);
+  }
+  /** Rows that this movement of the hand has written in, and where it began. */
+  const written = new Map<string, { index: number; thing: string; key: string; from: number; at: number; v: any }>();
+  let holding = false;
+  function begin() {
+    written.clear();
+    holding = true;
+    began();
+  }
+  function end() {
+    let next = world;
+    for (const r of written.values()) {
+      const l = laneOf(next, r.index, r.thing, r.key),
+        f = fieldOf(find(next, r.thing), r.key);
+      if (l && f) next = withLane(next, r.index, r.thing, r.key, thinned(f, l.keys, r.from, r.at));
+    }
+    if (written.size && next !== world) set(next);
+    written.clear();
+    holding = false;
+    ended();
+  }
+  /** What Director takes care of. The rest is written in the world as always. */
+  function led(t: Thing, more: Record<string, any>): Record<string, any> {
+    if (!director || world.director?.off) return more;
+    const rest: Record<string, any> = {},
+      now = playing ? (bench.where ?? head) : head,
+      index = Math.min(now.index, sections.length - 1),
+      at = +within(partOf(world, index), now.at).toFixed(4);
+    let next = world;
+    for (const [key, x] of Object.entries(more)) {
+      const f = fieldOf(t, key),
+        has = laneOf(world, index, t.id, key);
+      if (!f || !(has || recording)) {
+        rest[key] = x;
+        continue;
+      }
+      const fit = (v: number) => +Math.max(f.min!, Math.min(f.max!, v)).toFixed(3),
+        v = f.type === "num" ? fit(x) : f.type === "vec" ? x.map(fit) : x;
+      if (JSON.stringify(v) === JSON.stringify(standing(t)[key])) continue;
+      if (!playing) next = direct(next, index, t.id, key, at, v);
+      else if (!recording) tell("Director moves this. Press Record to move it yourself while it plays.");
+      else {
+        const id = index + t.id + key,
+          was = written.get(id),
+          on = was && was.at <= at ? was : undefined;
+        next = recorded(next, index, t.id, key, at, v, on);
+        written.set(id, { index, thing: t.id, key, from: on?.from ?? at, at, v });
+      }
+    }
+    if (next !== world) set(next);
+    return rest;
+  }
+  /** A mark for a value, at the time where it is now. */
+  function mark(t: Thing, f: Field) {
+    const index = Math.min(head.index, sections.length - 1),
+      at = Math.round(within(partOf(world, index), head.at) * 16) / 16,
+      next = direct(world, index, t.id, f.key, at, standing(t)[f.key]);
+    if (next === world) return tell("There is no more room for rows in this section.");
+    once(next);
+  }
+
   /** Write values of a thing. What follows a knob turns the knob. */
-  function put(t: Thing, more: Record<string, any>) {
+  function put(t: Thing, some: Record<string, any>) {
+    const more = led(t, some);
     const own: Record<string, any> = {},
       knobs: Record<string, number> = {};
     for (const [key, v] of Object.entries(more))
@@ -151,11 +228,18 @@
     });
     watch.observe(el);
     let frame = 0,
-      last = 0;
+      last = 0,
+      headed = 0;
     const loop = (t: number) => {
       frame = requestAnimationFrame(loop);
       if (resting) return void (yours.stage = undefined);
       bench.view = el;
+      bench.directs = director;
+      bench.peek = director && !playing ? head : undefined;
+      // The needle goes with every picture, and the numbers beside it a little calmer.
+      const there = playing ? bench.where : undefined;
+      if (there && t - headed > (holding ? 60 : 160)) (headed = t), (head = { ...there });
+      if (needle) needle.style.left = Math.min(1, (there ?? head).at / (sections[Math.min((there ?? head).index, sections.length - 1)]?.length ?? 1)) * 100 + "%";
       bench.eye = lab && thing ? bench_ : through ? undefined : eye;
       bench.alone = lab && thing ? { id: thing.id, lamp } : undefined;
       yours.stage = bench;
@@ -216,7 +300,7 @@
     const { flat: _, ...rest } = more;
     put(cam, rest);
   }
-  const looking = () => (lab ? bench_ : through ? lensOf(valuesOf(cam, values)) : eye);
+  const looking = () => (lab ? bench_ : through ? lensOf(standing(cam)) : eye);
   const round = (a: number) => +((((a + 180) % 360) + 360) % 360 - 180).toFixed(1);
   const zoomed = (e: View, k: number) => ({ far: +Math.max(0.3, Math.min(30, e.far * k)).toFixed(3) });
   function slid(e: View, x: number, y: number): Partial<View> {
@@ -252,11 +336,11 @@
       m = bench.places.get(t.id)!,
       from = local(e),
       at = middle(m),
-      v = valuesOf(t, values),
+      v = standing(t),
       up = v.group && bench.places.get(v.group),
       back = up ? inverse(up) : undefined,
       far = Math.max(0.1, (at[0] - s.eye[0]) * s.ahead[0] + (at[1] - s.eye[1]) * s.ahead[1] + (at[2] - s.eye[2]) * s.ahead[2]),
-      k = (v0: number) => v0 / ((s.proj[5] * room.h) / 2) * (cam && (through ? valuesOf(cam, values).sees : eye.flat ? "without perspective" : "") === "without perspective" ? looking().far : far),
+      k = (v0: number) => v0 / ((s.proj[5] * room.h) / 2) * (cam && (through ? standing(cam).sees : eye.flat ? "without perspective" : "") === "without perspective" ? looking().far : far),
       flat = (p: { x: number; y: number }) => [(p.x / room.w) * 2 - 1, 1 - (p.y / room.h) * 2] as const,
       zero = grip && grip.kind !== "size" ? along(s, at, grip.way, ...flat(from)) : 0;
     const by = (d: Vec) => {
@@ -379,13 +463,14 @@
     else if (key === "r") (act(), restart());
     else if (key === "c") (act(), view());
     else if (key === "m" && thing && finished(thing)) (act(), study());
+    else if (key === "t") (act(), (director = !director));
     else if (key === "g") (act(), (lines = !lines));
     else if (e.key === "Delete" || e.key === "Backspace") (act(), remove());
     else if (e.key === "Escape") (act(), adding || gallery ? (adding = gallery = false) : lab ? (lab = false) : picked ? (picked = "") : close());
   }
   function view() {
     through = !through;
-    if (!through) eye = lensOf(valuesOf(cam, values));
+    if (!through) eye = lensOf(standing(cam));
   }
   /** What stands under which heading, for the chosen thing. */
   const parts = $derived.by(() => {
@@ -428,6 +513,7 @@
     <button title={frozen ? "Let time pass again" : "Hold everything still"} aria-pressed={frozen} onclick={freeze}>{#if frozen}<Play />Go on{:else}<Pause />Hold{/if}</button>
     <button title="Lines that show places, reach and direction. They are never in the finished picture (G)" aria-label="Guides" aria-pressed={lines} onclick={() => (lines = !lines)}><Grid3x3 /></button>
     <button title="Look through the camera of the finished picture, and move it by dragging (C)" aria-pressed={through} onclick={view}><Camera />Camera</button>
+    <button title="What happens in the world, and when (T)" aria-pressed={director} onclick={() => (director = !director)}><Clapperboard />Director</button>
     <button title="Ready-made worlds to take apart" aria-expanded={gallery} onclick={() => (gallery = !gallery)}><LayoutGrid />Worlds</button>
   </header>
   <div class="body">
@@ -499,10 +585,11 @@
             {#each part.fields as f (f.key)}
               <div class={["field", f.type]} title={f.says}>
                 <span>{f.label}</span>
+                {#if director && fieldOf(t, f.key)}<button class={["time", { on: laneOf(world, head.index, t.id, f.key) }]} title={`Put ${f.label} on the timeline, at the time where it is now`} aria-label={`Put ${t.name} ${f.label} on the timeline`} onclick={() => mark(t, f)}>＋ time</button>{/if}
                 {#if f.type === "num"}{@render number(t, f, f.key, f.label, now[f.key])}
                 {:else if f.type === "vec"}<div class="three">{#each [0, 1, 2] as i}{@render number(t, f, f.key + "." + i, f.label + " " + "xyz"[i], now[f.key][i])}{/each}</div>
                 {:else if f.type === "text"}<input class="words" aria-label={f.label} maxlength={MOST_LETTERS} value={t.values[f.key]} onfocus={begin} onblur={(e) => { if (!e.currentTarget.value.trim()) e.currentTarget.value = t.values[f.key]; end(); }} oninput={(e) => e.currentTarget.value.trim() && set(changed(world, t.id, { [f.key]: e.currentTarget.value }))} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
-                {:else if f.type === "col"}<input type="color" aria-label={f.label} value={t.values[f.key]} onfocus={begin} onblur={end} oninput={(e) => put(t, { [f.key]: e.currentTarget.value })} />
+                {:else if f.type === "col"}<input type="color" aria-label={f.label} value={now[f.key]} onfocus={begin} onblur={end} oninput={(e) => put(t, { [f.key]: e.currentTarget.value })} />
                 {:else if f.type === "pick"}<select aria-label={f.label} value={t.values[f.key]} onchange={(e) => once(changed(world, t.id, { [f.key]: e.currentTarget.value }))}>{#each f.options! as o}<option>{o}</option>{/each}</select>
                 {:else if f.type === "thing"}<select aria-label={f.label} value={t.values[f.key]} onchange={(e) => once(changed(world, t.id, { [f.key]: e.currentTarget.value }))}><option value="">{f.key === "group" ? "nothing" : fit(f).length ? "choose a shape" : "no shapes yet"}</option>{#each fit(f) as o}<option value={o.id}>{o.name}</option>{/each}</select>
                 {:else}
@@ -560,6 +647,9 @@
       </div>
     </aside>
   </div>
+  {#if director}
+    <Director {world} {sections} {head} {playing} {recording} {driven} {set} {begin} {end} go={(index, at) => (head = { index, at })} record={() => ((recording = !recording), recording && tell(playing ? "What you move now is written down." : "Press Play, and move things. Stopped, every change becomes a mark where the time is."))} {tell} close={() => ((director = false), (recording = false))} bind:track={needle} />
+  {/if}
 </section>
 
 <style>
@@ -626,6 +716,8 @@
   .field.vec .three { flex-basis: 100%; }
   .cell { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; --hue: #57a0ff; }
   .axis { position: absolute; left: 5px; width: auto; height: auto; background: none; z-index: 1; font: 11px/19px var(--mono); color: var(--sub); pointer-events: none; }
+  .time { flex-shrink: 0; padding: 3px 6px; font: 11px var(--ui); color: var(--sub); border: 1px solid var(--line); }
+  .time.on { color: #ffb02e; border-color: #ffb02e; }
   .expose { padding: 4px; font-size: 9px; color: var(--faint); }
   .expose:hover { color: #2fe0b5; }
   .expose.on { color: #2fe0b5; }

@@ -30,6 +30,7 @@
   import { yours, type Thread } from "$lib/weave";
   import WorldView from "./world/World.svelte";
   import { triggers, type World } from "./world/world";
+  import { directed, strikes } from "./world/director";
   import type { Pose, Stroke } from "$lib/world/engine";
   import { gridded, lengths, longOf, MOST_STRUCK, played as playedBy, sources, type Struck } from "./world/play";
   import { performer } from "./world/perform";
@@ -1154,18 +1155,20 @@
     return list.filter((e) => (kick ? e.v?.s === kick : e.v?.s === "sbd" || e.v?.s === "bd"));
   }
   /** A value as it is this moment: moved by a cable, or by the section. */
-  function current(n: Node, a: Param, cycle: number, song: number) {
+  /** Director says where a knob stands. Cables do to it what they do to any knob. */
+  function current(n: Node, a: Param, cycle: number, song: number, led?: number) {
     const c = inputs(graph, n.id, a.key)[0],
       level = c && !c.how && !find(graph, c.from)?.off ? moving(c.from, cycle) : undefined,
       u = level === undefined ? undefined : level * (c.depth ?? 1);
     if (c?.how) {
       // A sound moves it from where its knob stands, up or down.
       const at = placeIn(graph.sections, song).index,
-        rest = turnable(a) ? turned(graph, n, a, song) : n.values[a.key];
+        rest = led ?? (turnable(a) ? turned(graph, n, a, song) : n.values[a.key]);
       if (find(graph, c.from)?.off) return rest;
       const to = place(a, rest) + sound(c, cycle, at, a.round) * (c.depth ?? 0);
       return placed(a, a.round ? to - Math.floor(to) : to);
     }
+    if (u === undefined && led !== undefined) return led;
     if (u === undefined) return a.mod && !a.options && !c ? turned(graph, n, a, song) : n.values[a.key];
     const low = a.min ?? (a.options![0] as number),
       high = a.max ?? (a.options!.at(-1) as number);
@@ -1188,6 +1191,35 @@
   // --- worlds ----------------------------------------------------------------
   /** Every strike waits here until the world has used it, once. */
   const strokes = new Map<string, Stroke[]>();
+  /** What Director says about a world at this moment, or at the one being looked at in World. */
+  function direct_(n: Node, stopped: boolean, song: number) {
+    const inside = lab === n.id ? yours.stage : undefined,
+      at = placeIn(graph.sections, song),
+      where = { index: at.index, at: at.at - at.start };
+    if (inside) inside.where = stopped ? undefined : where;
+    // Somebody who builds a world while nothing plays, and has not opened Director, sees it as it stands.
+    if (stopped && inside && !inside.directs) return;
+    const moment = (clock.status === "Playing" ? undefined : inside?.peek) ?? where;
+    return directed(n.values.world, moment.index, moment.at);
+  }
+  /** The strikes of Director since the last time, also those at the very end of the section before. */
+  function cue(id: string, w: World, cycle: number, song: number, cps: number) {
+    const passed = cycle - struck;
+    if (cycle <= 0 || passed <= 0 || passed > 1) return;
+    const now = performance.now(),
+      at = placeIn(graph.sections, song),
+      here = at.at - at.start,
+      send = (index: number, after: number, to: number, late: number) => {
+        for (const k of strikes(w, index, after, to)) knock(id, "hit_" + k.thing, k.force, now - ((to - k.at + late) / cps) * 1000);
+      };
+    if (passed > here) {
+      // The section has just begun. The one before is wherever the music really was.
+      const was = placeIn(graph.sections, position(Math.max(0, struck), move)),
+        long = graph.sections[was.index].length;
+      if (struck > 0) send(was.index, was.at - was.start, Math.min(long - 1e-6, was.at - was.start + passed), here);
+      send(at.index, -1e-6, here, 0);
+    } else send(at.index, here - passed, here, 0);
+  }
   function gather(id: string, port: string, cycle: number, index: number, cps: number) {
     if (cycle <= 0 || cycle <= struck || cycle - struck > 1) return;
     const list = new Map<number, number>();
@@ -1429,7 +1461,8 @@
         old = threads.get(n.id);
       const t: Thread = { id: n.id, type: n.type, off: n.off, from: {}, values: {} };
       for (const c of inputs(graph, n.id)) if (m.inputs.some((i) => i.port === c.port && i.kinds.includes("image"))) t.from[c.port] = c.from;
-      for (const a of m.params) t.values[a.key] = a.options ? a.options.indexOf(n.values[a.key]) : Number(current(n, a, cycle, song));
+      const cues = n.type === "vWorld" ? direct_(n, stopped, song) : undefined;
+      for (const a of m.params) t.values[a.key] = a.options ? a.options.indexOf(n.values[a.key]) : Number(current(n, a, cycle, song, cues?.knobs[a.key]));
       if (inputs(graph, n.id, "hit").length) t.strike = stopped ? 0 : Math.max(old?.strike ?? 0, blow(n.id, "hit", cycle, index));
       if (n.values.ink) t.inks = inksOf(n.values.ink);
       const only = inputs(graph, n.id, "sound")[0];
@@ -1473,8 +1506,9 @@
           inside = lab === n.id;
         if (!strokes.has(n.id)) strokes.set(n.id, []);
         if (!stopped && !n.off) for (const h of triggers(w)) gather(n.id, h.port, cycle, index, cps);
+        if (!stopped && !n.off && w.director) cue(n.id, w, cycle, song, cps);
         t.world = {
-          world: w, params: t.values, strokes: strokes.get(n.id)!,
+          world: w, cues, params: t.values, strokes: strokes.get(n.id)!,
           epoch: [plays, restarts.get(n.id) ?? 0, w.seed, w.again === "with every section" ? place || places.get(n.id) : ""].join("/"),
           place: place || places.get(n.id) || "",
           going: inside ? !frozen && clock.status !== "Paused" : lively(),
@@ -2501,6 +2535,7 @@
             models={models.names}
             status={clock.status}
             {frozen}
+            sections={graph.sections}
             resting={covered || !visible}
             undoable={undoes(past)}
             redoable={undoes(future)}

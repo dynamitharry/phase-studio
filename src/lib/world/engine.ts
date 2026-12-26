@@ -1,5 +1,6 @@
 // Moves and paints the worlds in a patch. Every module has one world of its own,
 // with its own bodies and its own clock, however many places it is shown in.
+import type { Cues } from "../patch/world/director";
 import { valuesOf, kindOf, reliefs, isShape as isKind, triggers, AIR, CAMERA, grains, skins, threads as strands, type Thing, type World } from "../patch/world/world";
 import { add, chances, inverse, lightOf, look, moved, mul, ortho, placed, shot, times, unit, NEAR, type Eye, type Mat, type Shot, type Vec } from "./maths";
 import { MOST as MOST_FORCES, type Force, type Wave } from "./forces";
@@ -36,6 +37,8 @@ export type Play = {
   plays?: boolean;
   /** Where these things are is written here, once for every picture. */
   watch?: { ids: string[]; seen: Map<string, Pose> };
+  /** What Director says about this moment. */
+  cues?: Cues;
 };
 export type Pose = { at: Vec; /** How far it has turned, 0 to 1. */ turn: number; speed: number };
 export type Report = {
@@ -68,6 +71,12 @@ export type Bench = {
   report?: Report;
   /** Only this thing is shown, under one lamp that can be moved. */
   alone?: { id: string; lamp: Vec };
+  /** A moment to look at while the music is still: a section, and cycles into it. */
+  peek?: { index: number; at: number };
+  /** Director is open. */
+  directs?: boolean;
+  /** Where the music is. Filled in by Patch. */
+  where?: { index: number; at: number };
 };
 /** What goes into painting that is not part of the world. */
 export type Around = { skins: (WebGLTexture | undefined)[] };
@@ -198,7 +207,9 @@ export function worlds(gl: GL, tools: Tools) {
   };
   /** Only what this world has in it is compiled. */
   function ready(w: World): boolean {
-    const has = (type: string) => w.things.some((t) => t.type === type && !t.off),
+    // What Director may show later is made ready now, so that nothing stops when it comes.
+    const led = (id: string, key: string) => !!w.director && !w.director.off && w.director.parts.some((q) => q?.lanes.some((l) => l.thing === id && l.key === key)),
+      has = (type: string) => w.things.some((t) => t.type === type && (!t.off || led(t.id, "shown!"))),
       want: (keyof typeof list)[] = ["finish", "body", "bodyShade", "sky", "floor"];
     if (has("dust")) want.push("move", "dust", "dustShade");
     if (has("threads")) want.push("move", "keep", "threads", "threadShade");
@@ -206,7 +217,7 @@ export function worlds(gl: GL, tools: Tools) {
     if (has("growth") || has("cells")) want.push("pipes", "pipeShade");
     if (has("pattern")) want.push("pattern", "patternShow");
     const sky = w.things.find((t) => t.type === AIR)!;
-    if (sky.values.beams > 0 || sky.bound.beams) want.push("beams");
+    if (sky.values.beams > 0 || sky.bound.beams || led(AIR, "beams")) want.push("beams");
     if (has("sparks")) want.push("sparks");
     if (has("passage")) want.push("passage");
     return want.map((k) => list[k]()).every((p) => !!p);
@@ -273,22 +284,23 @@ export function worlds(gl: GL, tools: Tools) {
   // ------------------------------------------------------------ where things are
   function arrange(s: State, p: Play): Map<string, Now> {
     const now = new Map<string, Now>(),
-      byId = new Map(p.world.things.map((t) => [t.id, t]));
+      byId = new Map(p.world.things.map((t) => [t.id, t])),
+      gone = (t: Thing) => !(p.cues?.shown[t.id] ?? !t.off);
     const visit = (t: Thing, deep = 0): Now => {
       const had = now.get(t.id);
       if (had) return had;
-      const v = valuesOf(t, p.params),
+      const v = valuesOf(t, p.params, p.cues?.values[t.id]),
         spin = (s.sums.get(t.id + ".spin") ?? 0) * 60,
         size = t.type === "group" ? v.size : 1,
         own = v.at ? placed(v.at, v.turn ? [v.turn[0], v.turn[1] + (isShape(t) || t.type === "group" ? spin : 0), v.turn[2]] : [0, 0, 0], [size, size, size]) : placed([0, 0, 0], [0, 0, 0], [1, 1, 1]),
         up = deep < 12 && v.group ? byId.get(v.group) : undefined,
-        one = { t, v, m: up && !up.off ? times(visit(up, deep + 1).m, own) : own };
+        one = { t, v, m: up && !gone(up) ? times(visit(up, deep + 1).m, own) : own };
       now.set(t.id, one);
       return one;
     };
     for (const t of p.world.things) visit(t);
     s.forms = new Map(now);
-    for (const t of p.world.things) if (t.off) now.delete(t.id);
+    for (const t of p.world.things) if (gone(t)) now.delete(t.id);
     // Words are taken apart into letters, and each one lives on its own from here.
     for (const n of [...now.values()]) {
       if (n.t.type !== "words") continue;
@@ -673,7 +685,7 @@ export function worlds(gl: GL, tools: Tools) {
     // Strikes. Each one is taken out of the queue, so it can never land twice.
     const strokes = p.strokes.splice(0).filter((k) => p.going && wall - k.at < 500);
     const shots = things.filter((n) => n.t.type === "shot").length + 1,
-      next = (takes: number) => (s.film = { was: takes ? eyeOf(s, now) : undefined, at: (s.film.at + 1) % shots, since: s.clock, takes });
+      next = (takes: number) => (s.film = { was: takes ? eyeOf(s, now, p) : undefined, at: (s.film.at + 1) % shots, since: s.clock, takes });
     if (s.film.at >= shots) s.film.at = 0;
     const lift = (time: number) => s.bodies?.lift(time);
     for (const k of strokes) {
@@ -847,14 +859,24 @@ export function worlds(gl: GL, tools: Tools) {
   }
 
   // ------------------------------------------------------------ painting
-  function eyeOf(s: State, now: Map<string, Now>): Eye {
+  function eyeOf(s: State, now: Map<string, Now>, p: Play): Eye {
     const v = now.get(CAMERA)!.v,
       shots = [CAMERA, ...[...now.values()].filter((n) => n.t.type === "shot").map((n) => n.t.id)],
-      id = shots[s.film.at] ?? CAMERA,
-      at = now.get(id)!.v,
       j = v.shake * s.jolt * 0.09,
       t = s.clock * 34;
-    const to: Eye = { orbit: at.orbit + (s.sums.get(id + ".spin") ?? 0) * 60, tilt: at.tilt, far: at.far, lens: at.lens, flat: v.sees === "without perspective", aim: add(at.aim, [Math.sin(t) * j, Math.sin(t * 1.31 + 1) * j, Math.sin(t * 0.83 + 2) * j]) },
+    const from = (id: string): Eye => {
+      const at = now.get(id)!.v;
+      return { orbit: at.orbit + (s.sums.get(id + ".spin") ?? 0) * 60, tilt: at.tilt, far: at.far, lens: at.lens, flat: v.sees === "without perspective", aim: add(at.aim, [Math.sin(t) * j, Math.sin(t * 1.31 + 1) * j, Math.sin(t * 0.83 + 2) * j]) };
+    };
+    // A row for the camera in Director decides over every Next shot.
+    const film = p.cues?.film;
+    if (film) {
+      const [a, b] = [film.from, film.to].map((id) => (now.has(id) ? id : CAMERA));
+      s.report.shot = film.k < 0.5 ? a : b;
+      return film.k <= 0 || a === b ? from(a) : film.k >= 1 ? from(b) : between(from(a), from(b), film.k);
+    }
+    const id = shots[s.film.at] ?? CAMERA,
+      to = from(id),
       { was, since, takes } = s.film,
       k = was && takes ? (s.clock - since) / takes : 1;
     s.report.shot = id;
@@ -1300,7 +1322,7 @@ export function worlds(gl: GL, tools: Tools) {
     settle(s, p, to.w > 700 || !!bench);
     kindle(s, p);
     const tier = tiers[s.quality],
-      e = eyeOf(s, s.now!),
+      e = eyeOf(s, s.now!, p),
       shade = shadows(s, tier, e.aim, around);
     let own = picture(s, p, e, to, 0, around, shade, tier);
     if (bench?.view?.width && benchTo) {

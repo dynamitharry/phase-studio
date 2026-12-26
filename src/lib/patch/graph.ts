@@ -312,6 +312,7 @@ export function reformed(p: Patch, sections: Section[], moved?: (index: number) 
       ...n,
       ...(n.turns ? { turns: Object.fromEntries(Object.entries(n.turns).map(([k, list]) => [k, follow(list)])) } : {}),
       ...(n.looks ? { looks: follow(n.looks) } : {}),
+      ...(n.values.world?.director ? { values: { ...n.values, world: { ...n.values.world, director: { ...n.values.world.director, parts: Array.from(follow(n.values.world.director.parts), (part) => part ?? null) } } } } : {}),
     })),
   };
 }

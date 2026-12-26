@@ -8,10 +8,10 @@ import { mini } from "@strudel/mini";
 const made = await build({
   stdin: {
     contents: `export * as W from "./src/lib/patch/world/world";export * as P from "./src/lib/patch/world/play";export {starts} from "./src/lib/patch/world/starts";
-      export {materials} from "./src/lib/patch/world/materials";export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
+      export {materials} from "./src/lib/patch/world/materials";export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,reformed,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
       export {pushAt} from "./src/lib/world/forces";export {bodies,bodiesReady} from "./src/lib/world/bodies";export {layout} from "./src/lib/world/layout";export {readGlb} from "./src/lib/world/meshes";
       export {sheetNet,ballNet,step,strike,restart} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";
-      export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";`,
+      export * as D from "./src/lib/patch/world/director";export {eclipse} from "./src/lib/patch/world/starts";export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";`,
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -107,7 +107,7 @@ if (part("model")) {
     assert.equal(L.compile(other, e.name).code, code, "another world, the same music");
     assert.ok(!other.cables.some((c) => c.to === n.id && /^hit_/.test(c.port)), "cables to what is gone go too");
   }
-  assert.equal(seen, 11, "eleven examples with a world");
+  assert.equal(seen, 12, "twelve examples with a world");
   assert.equal(new Set(L.examples.map((e) => e.name)).size, L.examples.length, "no two examples share a name");
   // A world saved before there were beams, blinds and sounds looks and sounds as it did.
   const old = again(L.starts.find((s) => s.name === "Collapse").make());
@@ -389,8 +389,8 @@ if (part("files")) {
   says(glb({ sides: [0, 1, 900] }), /./);
   says(glb({ more: { nodes: [{ mesh: 0, children: [0] }] } }), /./);
 }
-if (["model", "motion", "letters", "take", "living", "files"].some(part)) console.log("World without a browser: ok");
-if (only.length && only.every((o) => ["model", "motion", "letters", "take", "living", "files"].includes(o))) process.exit(0);
+if (["model", "motion", "letters", "take", "living", "directs", "files"].some(part)) console.log("World without a browser: ok");
+if (only.length && only.every((o) => ["model", "motion", "letters", "take", "living", "directs", "files"].includes(o))) process.exit(0);
 
 // --- in a real browser -----------------------------------------------------------------
 const { compile, cleaned } = L;
@@ -448,7 +448,7 @@ async function open(example, context = {}) {
     leave: () => lab.locator(".back").click(),
     struck: async (port) => JSON.parse(await lab.getAttribute("data-struck"))["hit_" + port] ?? 0,
     begun: async () => +(await lab.getAttribute("data-begun")),
-    thing: (name) => lab.getByRole("option", { name, exact: true }),
+    thing: (name) => lab.locator(".things").getByRole("option", { name, exact: true }),
     value: (name) => lab.locator(".side").getByRole("slider", { name, exact: true }),
     async until(fits, what, ms = 12000) {
       for (const end = Date.now() + ms; ; await page.waitForTimeout(100)) {
@@ -899,6 +899,70 @@ if (part("plays")) {
   await t.close();
 }
 
+// Director: a time for everything, and nothing that happens twice.
+if (part("directs")) {
+  const D = L.D,
+    w = W.cleanedWorld(L.eclipse());
+  assert.equal(JSON.stringify(w.director), JSON.stringify(W.cleanedWorld(JSON.parse(JSON.stringify(w))).director), "it survives a file");
+  assert.equal(W.cleanedWorld(W.empty()).director, undefined, "a world from before has none");
+  for (const k of W.kinds) assert.ok(!k.fields.some((f) => [D.STRIKE, D.SHOWN, D.SHOT].includes(f.key)));
+  // Before the first mark it stands there already, and after the last one it stays.
+  const lane = { thing: "a", key: "b", keys: [{ at: 2, v: 10, ease: "soft" }, { at: 4, v: 20, ease: "straight" }, { at: 6, v: 0, ease: "jump" }] };
+  assert.deepEqual([0, 2, 3, 4, 5.99, 6, 40].map((t) => D.valueAt(lane, t)), [10, 10, 15, 20, 20, 0, 0]);
+  for (const ease of D.eases) assert.equal(D.valueAt({ keys: [{ at: 0, v: 1, ease }, { at: 1, v: 3, ease }] }, 1), 3, ease + " arrives");
+  assert.equal(D.mixed("#000000", "#ffffff", 1), "#ffffff");
+  // The film: dark and heavy, close and weightless, and then the light.
+  const at = (i, t) => D.directed(w, i, t);
+  assert.ok(at(0, 0).values.weight.strength > 2 && at(0, 9).values.weight.strength < 0 && at(0, 13).values.weight.strength > 6);
+  assert.deepEqual([at(0, 1).shown.ring, at(0, 7.99).shown.ring, at(0, 8).shown.ring], [false, false, true]);
+  assert.deepEqual([at(0, 7.9).film.to, at(0, 8).film.from, at(0, 7.9).film.k], ["low", "low", 0], "a cut is a cut");
+  assert.ok(at(0, 4).film.k > 0 && at(0, 4).film.k < 1, "and a glide glides");
+  assert.equal(at(1, 5).values.whirl.strength, 3);
+  assert.equal(at(1, 4.5).values.air.strength, at(1, 0.5).values.air.strength, "the second scene goes round");
+  assert.equal(at(7, 0), undefined);
+  // A value that has been brought out moves its knob, within the reach of the knob.
+  assert.equal(at(0, 0).knobs.pull, 6);
+  assert.equal(D.directed({ ...w, director: { ...w.director, off: true } }, 0, 0), undefined);
+  // Every strike once, however the time is cut up, also where it goes round.
+  for (const step of [0.003, 0.0171, 0.4, 0.97]) {
+    const got = [];
+    for (let t = -1e-6; t < 16; t += step) got.push(...D.strikes(w, 0, t, Math.min(16, t + step)).map((k) => k.at));
+    assert.deepEqual(got, [8, 12], "steps of " + step);
+    const round = [];
+    for (let t = -1e-6; t < 7.99; t += step) round.push(...D.strikes(w, 1, t, Math.min(7.99, t + step)).map((k) => k.at));
+    assert.deepEqual(round, [0, 2, 4, 6], "round in steps of " + step);
+  }
+  // A movement of the hand is written down, thinned out, and comes back as it was.
+  let one = { ...w, director: undefined },
+    since;
+  const f = D.fieldOf(W.find(w, "sun"), "strength"),
+    hand = (t) => +(6 + 5 * Math.sin(t * 2.2)).toFixed(3);
+  for (let t = 0; t <= 4; t += 1 / 60) {
+    const k = { at: +t.toFixed(4), v: hand(t) };
+    one = D.recorded(one, 0, "sun", "strength", k.at, k.v, since);
+    since = k;
+  }
+  const all = D.laneOf(one, 0, "sun", "strength").keys,
+    few = D.thinned(f, all, 0, 4);
+  assert.ok(all.length > 200 && few.length < 50, `${all.length} marks become ${few.length}`);
+  for (let t = 0; t < 3.95; t += 0.05) assert.ok(Math.abs(D.valueAt({ keys: few }, t) - hand(t)) < 0.15, "as it was at " + t);
+  // A hand at rest holds. Recording again writes over only what it passes.
+  let two = D.recorded(D.recorded(one, 0, "air", "fog", 0, 0), 0, "air", "fog", 2, 1, { at: 0, v: 0 });
+  assert.ok(D.valueAt(D.laneOf(two, 0, "air", "fog"), 1.9) < 0.01);
+  // The rows go with their section, and with their thing.
+  const p = L.cleaned(L.examples.find((e) => e.name === "Eclipse").make()),
+    film = (q) => q.nodes.find((n) => n.type === "vWorld").values.world.director.parts;
+  const swapped = L.reformed(p, [p.sections[1], p.sections[0]], (i) => 1 - i);
+  assert.deepEqual([film(swapped)[1], film(swapped)[0]], film(p));
+  assert.equal(L.cleaned(JSON.parse(JSON.stringify(L.reformed(p, [p.sections[1]], (i) => (i ? 0 : undefined))))).nodes.length, p.nodes.length);
+  const less = W.without(w, "near").director.parts;
+  assert.ok(!JSON.stringify(less).includes('"near"'), "a shot that is gone is not filmed from");
+  assert.ok(!JSON.stringify(W.without(w, "blast").director).includes('"blast"'));
+  // What makes no sense in a file is left out, and nothing breaks.
+  const odd = W.cleanedWorld({ ...w, director: { parts: [{ loop: 3, lanes: [null, { thing: "sun", key: "colour", keys: [{ at: 1, v: "red" }] }, { thing: "sun", key: "strength", keys: [{ at: -1, v: 1 }, { at: NaN, v: 1 }, { at: 1, v: 1e9 }] }, { thing: "nobody", key: "x", keys: [] }, { thing: "blast", key: D.STRIKE, keys: "no" }] }, 7] } }).director;
+  assert.deepEqual(odd, { parts: [{ loop: 0, lanes: [{ thing: "sun", key: "strength", keys: [{ at: 1, v: 12, ease: "soft" }] }] }, null] });
+}
+
 // Material Lab: one thing by itself, a lamp that is carried around it, and a strike that lights it up.
 if (part("material")) {
   const t = await open("Second Skin"),
@@ -937,6 +1001,78 @@ if (part("material")) {
   // See-through shapes show what is behind them in the world.
   await page.keyboard.press("Escape");
   await lab.getByText("Being in Material Lab").waitFor({ state: "detached" });
+  await t.close();
+}
+
+// Director in the browser: look at any moment, move marks, and write down what the hand does.
+if (part("director")) {
+  const t = await open("Eclipse"),
+    { page, lab } = t,
+    undo = lab.getByTitle("Undo", { exact: true });
+  await t.enter();
+  await page.keyboard.press("t");
+  const rows = lab.getByRole("region", { name: "Director" }),
+    ruler = await rows.locator("[data-ruler]").boundingBox(),
+    go = (cycle) => page.mouse.click(ruler.x + (ruler.width * (cycle - 1)) / 16, ruler.y + ruler.height / 2);
+  await lab.getByTitle(/Look through the camera/).click();
+  await go(1);
+  await page.waitForTimeout(500);
+  const dark = await t.large();
+  await go(14.5);
+  await page.waitForTimeout(500);
+  const light = await t.large();
+  assert.ok(light.light > dark.light + 15, `night and day: ${dark.light} and ${light.light}`);
+  assert.ok(await undo.isDisabled(), "looking changes nothing");
+  // A value that has a row is written in the row, at the time that is looked at.
+  await t.thing("Sun").click();
+  assert.ok(Math.abs(+(await t.value("strength").getAttribute("aria-valuenow")) - 11) < 0.01, "the panel shows what Director says");
+  const marks = rows.getByRole("button", { name: /^Sun strength, cycle/ }),
+    many = await marks.count();
+  await t.value("strength").click();
+  await page.keyboard.type("4");
+  await page.keyboard.press("Enter");
+  assert.equal(await marks.count(), many + 1);
+  assert.equal(await t.value("strength").getAttribute("aria-valuenow"), "4");
+  // Marks are pulled along the row, one step to undo.
+  const m = await rows.getByRole("button", { name: "Sun strength, cycle 14.5" }).boundingBox();
+  await drag(page, [m.x + m.width / 2, m.y + m.height / 2], [m.x + m.width / 2 + ruler.width / 16, m.y + m.height / 2]);
+  await rows.getByRole("button", { name: "Sun strength, cycle 15.5" }).waitFor();
+  await undo.click();
+  await rows.getByRole("button", { name: "Sun strength, cycle 14.5" }).waitFor();
+  await undo.click();
+  assert.equal(await marks.count(), many);
+  // Another value gets a row of its own.
+  await t.thing("Moon").click();
+  await lab.getByRole("button", { name: "Put Moon size on the timeline" }).click();
+  await rows.getByRole("button", { name: "Moon size, cycle 14.5" }).waitFor();
+  // Once every cycle means once every cycle.
+  await rows.getByLabel("Goes round").selectOption({ label: "again every cycle" });
+  await go(1);
+  await rows.getByRole("button", { name: "Add a mark to Blast strikes" }).click();
+  // Recording: what the hand does while it plays, and one step to undo.
+  await t.thing("Ash").click();
+  await rows.getByRole("button", { name: "Record" }).click();
+  await t.play();
+  await t.until(async () => (await t.struck("blast")) >= 1, "Director strikes");
+  await t.value("settles").scrollIntoViewIfNeeded();
+  const s = await t.value("settles").boundingBox();
+  await page.mouse.move(s.x + 10, s.y + 8);
+  await page.mouse.down();
+  for (let i = 0; i < 14; i++) (await page.mouse.move(s.x + 10 + i * 5, s.y + 8), await page.waitForTimeout(50));
+  await page.mouse.up();
+  const drawn = rows.getByRole("button", { name: /^Ash settles, cycle/ });
+  await t.until(async () => (await drawn.count()) >= 2, "the movement is in a row");
+  await t.until(async () => (await t.struck("blast")) >= 4, "it goes round", 15000);
+  const cycles = async () => Math.floor((await t.struck("blast")) + 0);
+  const before = await cycles(),
+    t0 = Date.now();
+  await page.waitForTimeout(5300);
+  const passed = ((Date.now() - t0) / 1000) * (92 / 240),
+    after = (await cycles()) - before;
+  assert.ok(Math.abs(after - passed) <= 1.1, `${after} strikes in ${passed.toFixed(2)} cycles`);
+  await t.stop();
+  await undo.click();
+  assert.equal(await drawn.count(), 0, "one step");
   await t.close();
 }
 

@@ -461,6 +461,20 @@ Everything becomes standard Strudel, and sounds in strudel.cc without Phase. Goo
 
 In the source, `patch/sound/voice.ts` describes an instrument and writes its code, `patch/sound/presets.ts` has the ready-made ones and the library, `patch/sound/preview.ts` plays by hand and `patch/sound/SoundLab.svelte` is the screen.
 
+### Portables: instruments in a case of their own
+
+A **portable** is an instrument in its own case, with keys, up to six knobs, a small screen and sixteen steps. It can be one synth, or a synth with everything after it. Keep it on the shelf and it is there in every patch.
+
+* **Make one.** Choose the modules of an instrument in Patch and press **Portable**. Give it a name, a case and somebody to live on the screen, and choose under **Knobs** what the knobs turn.
+* **Or begin with one.** **Portables** in the toolbar opens the shelf. Pip, Dune, Kettle, Fog Horn and Knock come with Phase. Try one on the keys first, and press **Put in this patch** when it fits.
+* **Play it** with fingers, on A to P, or from a MIDI keyboard. Z and X change the octave. The pin holds the keys that you press.
+* **Steps.** Press one to turn it on or off. With the pencil on, every key you play is written on the next step. While the music plays it lands on the step that sounds.
+* **The shelf is yours.** **Put on the shelf** keeps a copy in this browser. A patch has a copy of its own, so what you change there stays there until you press **Update shelf**, and **Keep as new** makes one more.
+* **Give it away.** **Save a file** makes a small file, and **Open a file** takes it in. If there is written code in it you see that code, and nothing runs until you say yes.
+* **To the panel** puts the whole machine on your panel, and it goes along when you export a Player.
+
+**Look inside** shows the modules, and they are ordinary modules: the music that comes out is the same Strudel as before. In the source, `portable/portable.ts` packs and unpacks, `portable/shelf.ts` has the shelf and the ready-made ones, `portable/Device.svelte` is the machine and `portable/PortableView.svelte` is the workshop.
+
 ### Logic Lab: a part that listens and answers
 
 **Logic Lab**, under Melody in **Add**, takes in a phrase, chords and something to listen to, and decides for every bar what to play. Open the example **Answering Machine**: when the kick has been busy the bass plays one low note, otherwise it answers in the gaps between the kicks, and after two answers it plays a fill.
@@ -516,6 +530,7 @@ Open a project and choose **Panel**. **Make one from this patch** lays out pads,
 * Drag a control to move it and pull its corner to size it. Shift or a drawn square chooses several, to align, group, copy or remove together. Every step can be undone. The menu beside **Perform** shows the panel at the size of another screen.
 * **Choose what it moves** takes you to Phase: press the knob that you want in Patch, or find it by name. A control can move up to twelve things, and each has its own range, direction, curve and glide. A line on the control shows where the value really is, whoever moved it.
 * Pads and keys play an instrument in the patch with its effects, on its own track. **Perform** locks the layout, and every touch plays. Hold **Hold to edit** to change it again. **Panic** silences everything and is always there.
+* **Portable** puts a whole [portable](#portables-instruments-in-a-case-of-their-own) on the panel, with its keys, knobs and steps.
 * Scenes start on the next cycle. The one that waits says *next bar*. A glide moves between the scene that plays and the one before it.
 * **MIDI → Learn** ties a control to a MIDI wheel. The wheel does nothing until it passes the value it is to turn, so that nothing jumps. The same now holds for wheels in the MIDI tab.
 * If a module is removed, only the controls that used it are marked with an exclamation mark. Its name says what is gone. Choose something else, or undo.

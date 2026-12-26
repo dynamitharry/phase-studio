@@ -31,7 +31,7 @@ export type Play = {
   midi?: boolean;
 };
 export type Shows = "picture" | "scope" | "meter" | "module";
-export type Type = "knob" | "fader" | "xy" | "button" | "pads" | "keys" | "scenes" | "glide" | "monitor" | "text";
+export type Type = "knob" | "fader" | "xy" | "button" | "pads" | "keys" | "scenes" | "glide" | "monitor" | "text" | "portable";
 export type Control = {
   id: string;
   type: Type;
@@ -50,7 +50,7 @@ export type Control = {
   home?: [number, number];
   play?: Play;
   show?: Shows;
-  /** What a monitor looks at: a track or a picture module. */
+  /** What a monitor looks at: a track or a picture module. For a portable: which one it is. */
   of?: string;
   /** Which scenes can be launched. None means all. */
   scenes?: string[];
@@ -71,6 +71,7 @@ export const WIDE = 24,
 export const kinds: { type: Type; title: string; says: string; w: number; h: number; least: [number, number] }[] = [
   { type: "pads", title: "Pads", says: "Play an instrument in the key of the patch", w: 6, h: 6, least: [2, 2] },
   { type: "keys", title: "Keyboard", says: "Play an instrument on black and white keys", w: 14, h: 5, least: [6, 3] },
+  { type: "portable", title: "Portable", says: "A whole little synth from the patch, with its keys and knobs", w: 13, h: 10, least: [6, 6] },
   { type: "xy", title: "XY pad", says: "One finger, two directions, many things", w: 8, h: 8, least: [3, 3] },
   { type: "knob", title: "Knob", says: "Turns one thing or many", w: 3, h: 4, least: [2, 2] },
   { type: "fader", title: "Fader", says: "The same, on a long track", w: 2, h: 7, least: [1, 3] },
@@ -128,7 +129,7 @@ export function roomFor(s: Surface, w: number, h: number): { x: number; y: numbe
 }
 export function added(s: Surface, type: Type, more: Partial<Control> = {}): { surface: Surface; id: string } {
   const k = kindOf(type),
-    c = within({ id: uid(), type, label: "", colour: "", w: k.w, h: k.h, dests: [], ...roomFor(s, more.w ?? k.w, more.h ?? k.h), ...(type === "pads" || type === "keys" ? { play: play("") } : {}), ...(type === "monitor" ? { show: "picture" as Shows } : {}), ...more });
+    c = within({ id: uid(), type, label: "", colour: "", w: k.w, h: k.h, dests: [], ...roomFor(s, more.w ?? k.w, more.h ?? k.h), ...(type === "pads" || type === "keys" || type === "portable" ? { play: play("") } : {}), ...(type === "monitor" ? { show: "picture" as Shows } : {}), ...more });
   return { surface: { ...s, controls: [...s.controls, c] }, id: c.id };
 }
 /** Everything that goes with these: the rest of their groups. */
@@ -199,7 +200,7 @@ export function upright(s: Surface): { controls: Control[]; wide: number; tall: 
   }
   let y = 0;
   const controls = lines.flatMap((line) => {
-    const h = Math.max(...line.map(({ c }) => Math.min(c.type === "xy" ? 11 : 8, c.h))),
+    const h = Math.max(...line.map(({ c }) => Math.min(c.type === "xy" ? 11 : c.type === "portable" ? 16 : 8, c.type === "portable" ? 16 : c.h))),
       used = line.reduce((n, o) => n + o.w, 0);
     line.sort((a, b) => a.c.x - b.c.x || a.c.y - b.c.y);
     let x = 0;
@@ -247,7 +248,7 @@ export function cleanedSurface(raw: any): Surface | undefined {
             .map((d: any): Dest => ({ to: word(d.to, 120), axis: d.axis === "x" ? "x" : "y", from: num(d.from, 0, 1, 0), till: num(d.till, 0, 1, 1), curve: num(d.curve, -1, 1, 0), smooth: num(d.smooth, 0, 4, 0.03) })),
           ...(c.stays ? { stays: true } : {}),
           ...(Array.isArray(c.home) ? { home: [num(c.home[0], 0, 1, 0.5), num(c.home[1], 0, 1, 0.5)] as [number, number] } : {}),
-          ...(c.type === "pads" || c.type === "keys"
+          ...(c.type === "pads" || c.type === "keys" || c.type === "portable"
             ? {
                 play: {
                   node: word(p.node),
@@ -262,6 +263,7 @@ export function cleanedSurface(raw: any): Surface | undefined {
               }
             : {}),
           ...(c.type === "monitor" ? { show: (["picture", "scope", "meter", "module"].includes(c.show) ? c.show : "picture") as Shows, ...(word(c.of) ? { of: word(c.of) } : {}) } : {}),
+          ...(c.type === "portable" && word(c.of) ? { of: word(c.of, 24) } : {}),
           ...(c.type === "scenes" && Array.isArray(c.scenes) ? { scenes: c.scenes.filter((n: any) => typeof n === "string").slice(0, 32) } : {}),
           ...(/^\d+:\d+$/.test(c.midi) ? { midi: c.midi } : {}),
         });

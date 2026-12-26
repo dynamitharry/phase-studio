@@ -220,14 +220,12 @@ export function ready(p: Project) {
   Object.assign(p, fitted(snapshot(p, p.name), open, p.name));
   p.scenes = p.scenes.map((s) => fitted(s, open, p.name));
 }
-/** A scene that leaves the same values open as the panel plays, so that they can be played in it too. */
-export function fitted(scene: Scene, played: string[] | undefined, name: string): Scene {
-  const { patch } = scene;
-  if (!patch || patch.code !== scene.code || (patch.played ?? []).join(" ") === (played ?? []).join(" ")) return scene;
+/** A copy of the patch with every value where its slider in the code stands now. */
+export function turned(patch: Patch, code: string, controls: Controls): Patch {
   const next: Patch = JSON.parse(JSON.stringify(patch)),
     made = compile(next),
-    knobs = named(scene.code),
-    turnedTo = (constant: string) => knobs[constant] && scene.controls.values[knobs[constant].key];
+    knobs = named(code),
+    turnedTo = (constant: string) => knobs[constant] && controls.values[knobs[constant].key];
   for (const n of next.nodes) {
     const v = made.macros[n.id] && n.type === "macro" ? turnedTo(made.macros[n.id]) : undefined;
     if (v !== undefined) n.values.value = v;
@@ -236,6 +234,13 @@ export function fitted(scene: Scene, played: string[] | undefined, name: string)
       if (typeof u === "number") n.values[a.key] = placed(a, u);
     }
   }
+  return next;
+}
+/** A scene that leaves the same values open as the panel plays, so that they can be played in it too. */
+export function fitted(scene: Scene, played: string[] | undefined, name: string): Scene {
+  const { patch } = scene;
+  if (!patch || patch.code !== scene.code || (patch.played ?? []).join(" ") === (played ?? []).join(" ")) return scene;
+  const next = turned(patch, scene.code, scene.controls);
   next.played = played?.length ? played : undefined;
   next.code = compile(next, name + " · patched in Phase").code;
   const values = Object.fromEntries(Object.entries(scene.controls.values).filter(([k]) => k.startsWith("node/")));

@@ -11,6 +11,7 @@ import { inhabited } from "./world/module";
 import { cleanedTake, lengths } from "./world/play";
 import { cleanedVoice, type Voice } from "./sound/voice";
 import { strung } from "./sound/module";
+import { cleanedLook, type Look } from "../portable/look";
 import { cleanedNotes, cleanedRules, minded, type Rules } from "./logic/rules";
 
 export type Key = { root: string; mode: string };
@@ -47,6 +48,12 @@ export type Group = {
   open?: boolean;
   members: string[];
   knobs: Knob[];
+  /** The case of a portable. Without one it is an instrument like any other. */
+  look?: Look;
+  /** What its keys play, when there is more than one thing to choose from. */
+  plays?: string;
+  /** The one on the shelf that it is a copy of. */
+  from?: string;
 };
 /** What a sound does to a value in a picture. */
 export type How = "strike" | "step" | "jump" | "pitch" | "loud";
@@ -642,6 +649,7 @@ export function clone(nodes: Node[], cables: Cable[], dx: number, dy: number, gr
         x: g.x + dx,
         y: g.y + dy,
         members: g.members.map((id) => ids.get(id)!),
+        ...(g.plays ? { plays: ids.get(g.plays) } : {}),
         knobs: g.knobs.filter((k) => ids.has(k.node)).map((k) => ({ ...k, node: ids.get(k.node)! })),
       })),
   };
@@ -717,6 +725,9 @@ export function instruments(p: Patch, raw: any): Group[] {
       y: Number.isFinite(g.y) ? g.y : find(p, members[0])!.y,
       ...(g.open ? { open: true } : {}),
       members,
+      ...(g.look ? { look: cleanedLook(g.look) } : {}),
+      ...(members.includes(g.plays) ? { plays: g.plays } : {}),
+      ...(typeof g.from === "string" && /^[\w-]{1,24}$/.test(g.from) ? { from: g.from } : {}),
       knobs: (Array.isArray(g.knobs) ? g.knobs : [])
         .map((k: any) => ({ node: String(k?.node), key: String(k?.key) }))
         .filter((k: Knob, i: number, all: Knob[]) => members.includes(k.node) && knob(p, k) && all.findIndex((a) => a.node === k.node && a.key === k.key) === i),

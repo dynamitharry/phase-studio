@@ -2,7 +2,7 @@ import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, t
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { cell, coral, liquid, metal } from "./lab/starts";
-import { chrome, exposure, gravity, title, collapse, magnetic, passage, resonant } from "./world/starts";
+import { chrome, division, exposure, gravity, mycelium, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -302,6 +302,88 @@ export const examples: Example[] = [
           "drums:kick > world.hit_wave",
           "world > keys.world",
           "keys > bell > echo > hall > mixer",
+          "world > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Living Mycelium",
+    blurb: "The melody starts new branches, the snare shakes out spores, and every branch that is born plays a bell",
+    bpm: 84,
+    make: () =>
+      build(
+        ["D", "dorian"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, 0.5, o, o, o, 0.8, o, o, o, o, o],
+              [o, o, o, o, 0.7, o, o, o, o, o, o, o, 0.7, o, o, 0.25],
+              Array(16).fill(0),
+              [0.3, o, 0.2, o, 0.3, o, 0.2, o, 0.3, o, 0.2, o, 0.3, 0.15, 0.2, o],
+              Array(16).fill(0),
+            ],
+            level: 0.5,
+          }],
+          tune: ["steps", { length: 16, bars: 2, notes: [0, null, null, 4, null, null, 6, null, null, 7, null, null, 4, null, null, null] }, "Tune"],
+          keys: ["synth", { wave: "triangle", octave: 4, decay: 0.5, sustain: 0.1, release: 0.4, level: 0.4 }, "Keys"],
+          drift: ["lfo", { shape: "sine", bars: 8, low: 0.1, high: 0.95 }, "Drift"],
+          rise: ["lfo", { shape: "sine", bars: 4, low: 0.15, high: 0.85 }, "Rise"],
+          world: ["vWorld", { world: mycelium() }],
+          births: ["landings", { source: "threads", gives: "height", grid: "1/16", low: -1.1, high: 1.2, steps: 11, least: 0.2, rest: 0.22, wide: 0.9 }, "Births"],
+          bell: ["sampler", { sound: "vibraphone", octave: 5, ring: 3, level: 0.4 }],
+          hall: ["space", { size: 8, amount: 0.45 }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "tune > keys > mixer",
+          "tune > world.hit_threads",
+          "drums:snare > world.hit_spores",
+          "drift > world.lurex",
+          "rise > world.lurey",
+          "world > births.world",
+          "births > bell > hall > mixer",
+          "world > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Cell Division",
+    blurb: "Every kick divides a cell, and every new cell plays. When the dish is full they melt together again",
+    bpm: 118,
+    make: () =>
+      build(
+        ["F", "major pentatonic"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, 1, o, o, o, 1, o, o, o, 1, o, o, 0.5],
+              [o, o, o, o, 0.6, o, o, o, o, o, o, o, 0.6, o, o, o],
+              Array(16).fill(0),
+              [o, o, 0.4, o, o, o, 0.4, o, o, o, 0.4, o, o, o, 0.4, o],
+              Array(16).fill(0),
+            ],
+            level: 0.6,
+          }],
+          world: ["vWorld", { world: division() }],
+          births: ["landings", { source: "cells", gives: "which one", grid: "1/16", steps: 7, least: 0.1, rest: 0.1, wide: 0.9 }, "Births"],
+          pluck: ["synth", { wave: "sine", octave: 5, fm: 1.4, decay: 0.25, sustain: 0, release: 0.2, level: 0.45 }, "Pluck"],
+          echo: ["delay", { time: 3 / 16, repeats: 0.45, amount: 0.3 }],
+          line: ["steps", { length: 16, bars: 1, notes: [0, null, null, 0, null, null, 2, null, 0, null, null, 3, null, null, 2, null] }, "Bass line"],
+          bass: ["synth", { wave: "sawtooth", octave: 2, decay: 0.2, sustain: 0.2, release: 0.1, level: 0.4 }, "Bass"],
+          tone: ["filter", { cutoff: 700 }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > tone > mixer",
+          "drums:kick > world.hit_cells",
+          "drums:snare > world.hit_wave",
+          "drums:hat > world.hit_coat",
+          "world > births.world",
+          "births > pluck > echo > mixer",
           "world > picture.image",
         ],
         [{ name: "A", length: 8 }],

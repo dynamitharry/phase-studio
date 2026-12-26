@@ -161,10 +161,43 @@ export const gravity = () =>
     ],
     [["Gravity", "fall", "strength", 0.5, 14], ["Bounce", "balls", "bounce", 0, 0.95], ["Shockwave", "wave", "force", 0, 12], ["Orbit", CAMERA, "orbit"]],
   );
+export const mycelium = () =>
+  made(
+    "Living Mycelium",
+    { orbit: 22, tilt: 9, far: 4.6, lens: 40, aim: [0, 0.05, 0] },
+    { above: "#7f95d8", below: "#1a0c10", strength: 0.62, floor: "soft", level: -1.25, ground: "#120f12", beams: 0.16 },
+    [
+      ["lure", "sphere", "Lure", { at: [0.9, 0.6, 0.3], size: 0.075, material: "glow", colour: "#ffb070", glow: 3.2 }],
+      ["threads", "growth", "Mycelium", { at: [-0.5, -0.5, 0], size: 1.75, to: "lure", want: 0.34, speed: 0.5, stems: 9, branch: 3.4, wander: 0.95, lives: 14, thick: 0.02, knotty: 0.75, material: "matte", colour: "#e6d6bd", colour2: "#ff8a4a", rough: 0.42, spark: 1.6 }],
+      ["spores", "spores", "Spores", { amount: 18, force: 1.7, life: 1.9 }],
+      ["air2", "swirl", "Restless air", { strength: 0.8, detail: 1.6, speed: 0.3 }],
+      ["key", "light", "Key light", { at: [2.4, 4.6, 2.6], colour: "#ffe3c2", strength: 6.5 }],
+      ["rim", "light", "Rim light", { at: [-3.6, 1.4, -3], colour: "#5f86ff", strength: 8 }],
+    ],
+    [["Lure x", "lure", "at.0", -1.5, 1.5], ["Lure y", "lure", "at.1", -1, 1.4], ["Speed", "threads", "speed", 0, 2], ["Wither", "threads", "lives", 3, 40], ["Orbit", CAMERA, "orbit"]],
+  );
+export const division = () =>
+  made(
+    "Cell Division",
+    { orbit: 16, tilt: 17, far: 5, lens: 38, aim: [0, -0.2, 0] },
+    { above: "#ffb3cf", below: "#1a1238", strength: 0.8, floor: "polished", level: -1.12, ground: "#0c0a14" },
+    [
+      ["cells", "cells", "Cells", { size: 1.02, most: 56, speed: 0.2, hold: 0.55, stick: 0.5, material: "glass", colour: "#ff6f8f", colour2: "#6d5bff", rough: 0.06, glow: 0.7, spark: 1.8 }],
+      ["coat", "pattern", "Coat", { form: "coral", speed: 0.8, colour: "#180c22", colour2: "#ff9d7a" }],
+      ["dish", "torus", "Dish", { at: [0, -0.86, 0], turn: [90, 0, 0], size: 1.45, stretch: [1, 1, 0.55], material: "matte", colour: "#c9b8d8", rough: 0.25, skin: "living pattern" }],
+      ["wave", "burst", "Shockwave", { at: [0, -0.7, 0], force: 3.4, speed: 6, reach: 1.4, wide: 0.35 }],
+      ["key", "light", "Key light", { at: [2.6, 4.2, 2], colour: "#fff0e2", strength: 5 }],
+      ["rim", "light", "Rim light", { at: [-3.4, 1, -2.8], colour: "#ff5f9c", strength: 7 }],
+      ["cold", "light", "Cold light", { at: [3.4, 0.2, -3], colour: "#5b7cff", strength: 7 }],
+    ],
+    [["Growth", "cells", "speed", 0, 1.5], ["Gather", "cells", "hold", 0, 1], ["Shockwave", "wave", "force", 0, 10], ["Orbit", CAMERA, "orbit"]],
+  );
 export type Start = { name: string; blurb: string; make: () => World };
 export const starts: Start[] = [
   { name: "Empty", blurb: "A camera, a sky and one light", make: empty },
   { name: "Gravity Keys", blurb: "Balls that fall between pegs. Patch what lands into an instrument, and move a peg to change the tune", make: gravity },
+  { name: "Living Mycelium", blurb: "Threads that grow towards a light, branch and wither. Spores begin again elsewhere", make: mycelium },
+  { name: "Cell Division", blurb: "One cell that becomes many, in a dish with a coat that lives", make: division },
   { name: "Magnetic Dust", blurb: "A metal cloud held by an invisible pull. Strikes send waves through it.", make: () => magnetic() },
   { name: "Resonant Skin", blurb: "A sheet of copper that rings like a drumhead, and a bubble that wobbles", make: resonant },
   { name: "Collapse", blurb: "A tower that falls when it is struck, and builds itself again", make: collapse },

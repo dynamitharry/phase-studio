@@ -46,13 +46,13 @@ const at = (value: Vec = [0, 0, 0]) => vec("at", "place", value);
 const turn = vec("turn", "turned", [0, 0, 0], 180, { step: 1, unit: "°" });
 const group = thing("group", "moves with", { says: "A Group that carries it along" });
 
-export const skins = ["none", "picture", "second picture", "itself"];
+export const skins = ["none", "picture", "second picture", "itself", "living pattern"];
 const matter = (material = "metal", colour = "#c9ccda", rough = 0.25): Field[] => [
   pick("material", "material", ["metal", "matte", "glass", "glow", "wire"], { part: "Material", value: material }),
   col("colour", "colour", colour, { part: "Material" }),
   num("rough", "rough", rough, 0.02, 1, 0.01, { part: "Material", when: (v) => ["metal", "matte", "glass"].includes(v.material) }),
   num("glow", "glow", 0, 0, 6, 0.05, { part: "Material" }),
-  pick("skin", "skin", skins, { part: "Material", says: "A picture from Patch, such as a Shader, laid over the surface. Itself is what this world showed a moment ago." }),
+  pick("skin", "skin", skins, { part: "Material", says: "A picture from Patch, such as a Shader, laid over the surface. Itself is what this world showed a moment ago. A living pattern needs a Living pattern in the world." }),
 ];
 const crowd: Field[] = [
   num("copies", "copies", 1, 1, 400, 1, { part: "Copies" }),
@@ -169,6 +169,32 @@ export const kinds: Kind[] = [
       num("drag", "settles", 0.8, 0, 4, 0.01, { part: "Movement", says: "How soon it comes to rest" }),
     ],
   },
+  {
+    type: "growth", title: "Mycelium", family: "Matter", blurb: "Threads that grow, branch and wither. A Pull draws them, and every strike starts a new branch.", hue: "#ffb02e", strikes: "sprout",
+    fields: [
+      at(), num("size", "reach", 1.6, 0.2, 6, 0.05, { says: "How far from its middle it grows" }), group,
+      thing("to", "grows towards", { says: "A shape. Every Pull and Whirl in the world bends it as well." }), num("want", "how eagerly", 0.5, 0, 1, 0.01, { when: (v) => !!v.to }),
+      num("speed", "speed", 0.45, 0, 3, 0.01, { part: "Growth" }), num("stems", "stems", 6, 1, 20, 1, { part: "Growth" }), num("branch", "branches", 1.6, 0, 6, 0.05, { part: "Growth" }), num("wander", "wanders", 0.4, 0, 2, 0.01, { part: "Growth" }), num("flat", "keeps flat", 0, 0, 1, 0.01, { part: "Growth" }),
+      num("lives", "withers after", 14, 0, 60, 0.5, { unit: "s", part: "Growth", says: "At 0 it lives until there is no more room" }),
+      num("thick", "thickness", 0.02, 0.004, 0.12, 0.001, { part: "Threads" }), num("knotty", "uneven", 0.35, 0, 1, 0.01, { part: "Threads" }),
+      pick("material", "material", ["matte", "metal", "glow"], { part: "Material" }), col("colour", "old", "#e9dcc6", { part: "Material" }), col("colour2", "new", "#ff9a5c", { part: "Material" }),
+      num("rough", "rough", 0.4, 0.02, 1, 0.01, { part: "Material", when: (v) => v.material !== "glow" }), num("spark", "new ones shine", 1, 0, 6, 0.05, { part: "Material" }), num("glow", "glow", 0, 0, 6, 0.05, { part: "Material" }),
+    ],
+  },
+  {
+    type: "cells", title: "Cells", family: "Matter", blurb: "One cell that becomes many. Every strike divides the largest, and when it is full two melt together.", hue: "#ffb02e", strikes: "divide",
+    fields: [
+      at(), size(1), group,
+      num("most", "at most", 60, 2, 120, 1), num("speed", "grows by itself", 0.35, 0, 3, 0.01, { says: "At 0 it only divides when it is struck" }), num("lives", "lives for", 0, 0, 60, 0.5, { unit: "s", says: "At 0 for ever" }),
+      num("hold", "gathers", 0.4, 0, 1, 0.01, { part: "Movement" }), num("stick", "sticks together", 0.4, 0, 1, 0.01, { part: "Movement" }),
+      pick("material", "material", ["glass", "matte", "metal", "glow"], { part: "Material" }), col("colour", "colour", "#ff8fb0", { part: "Material" }), col("colour2", "and", "#8f86ff", { part: "Material" }),
+      num("rough", "rough", 0.08, 0.02, 1, 0.01, { part: "Material", when: (v) => v.material !== "glow" }), num("spark", "lights up", 1, 0, 6, 0.05, { part: "Material", says: "How much a cell shines when it divides" }), num("glow", "glow", 0.1, 0, 6, 0.05, { part: "Material" }),
+    ],
+  },
+  {
+    type: "pattern", title: "Living pattern", family: "Matter", blurb: "Spots and stripes that spread like the coat of an animal. Choose it as the skin of any shape. Every strike sets a new seed.", hue: "#ffb02e", strikes: "seed",
+    fields: [pick("form", "becomes", ["spots", "coral", "a maze", "worms", "restless"]), num("speed", "speed", 1, 0, 3, 0.01), col("colour", "ground", "#120d1c"), col("colour2", "and", "#ffb489")],
+  },
   force("pull", "Pull", "Draws everything towards a point. Below zero it pushes away.", [at(), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group]),
   force("vortex", "Vortex", "Carries everything around an axis", [at(), vec("axis", "axis", [0, 1, 0], 1), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group]),
   force("wind", "Wind", "Blows the same way everywhere, in gusts if you like", [vec("way", "towards", [1, 0, 0], 1), num("strength", "strength", 2, 0, 20, 0.1), num("gusts", "gusts", 0.3, 0, 1)]),
@@ -184,6 +210,10 @@ export const kinds: Kind[] = [
       at(), num("size", "from a ball of", 0.6, 0, 5), num("amount", "sparks", 160, 5, 600, 5), num("force", "force", 4, 0, 20, 0.1), num("life", "burn for", 0.9, 0.1, 5, 0.05, { unit: "s" }),
       num("fine", "thickness", 0.012, 0.002, 0.08, 0.001), num("fall", "fall", 2, -10, 10, 0.1), col("colour", "colour", "#ffd9a0"), num("glow", "glow", 8, 0, 30, 0.5), thing("on", "from the skin of", { says: "Another shape to throw them from" }), group,
     ],
+  },
+  {
+    type: "spores", title: "Spores", family: "Strikes", blurb: "Every strike shakes spores out of all mycelium. Where they come to rest, something new may grow.", hue: "#ff5d8f", strikes: "strike",
+    fields: [num("amount", "spores", 16, 1, 60, 1), num("force", "force", 1.6, 0, 8, 0.05), num("life", "fly for", 2, 0.3, 8, 0.05, { unit: "s" })],
   },
   { type: "rebuild", title: "Rebuild", family: "Strikes", blurb: "Every strike lifts falling and floating bodies back to where they began", hue: "#ff5d8f", strikes: "strike", fields: [num("time", "takes", 0.8, 0.1, 4, 0.05, { unit: "s" }), pick("also", "and", ["only when struck", "with every section"])] },
   {
@@ -225,12 +255,14 @@ export const kinds: Kind[] = [
 export const kindOf: Record<string, Kind> = Object.fromEntries(kinds.map((k) => [k.type, k]));
 export const families = ["Shapes", "Matter", "Forces", "Strikes", "Stage"] as const;
 export const isShape = (t: { type: string }) => kindOf[t.type]?.family === "Shapes";
+/** Births in these can be played, as landings can. */
+export const lives = (t: { type: string }) => t.type === "growth" || t.type === "cells";
 export const MOST_THINGS = 40,
   MOST_KNOBS = 12,
   MOST_STRIKES = 8,
   MOST_LETTERS = 24;
 /** So many of each kind that the sums stay the same size on every computer. */
-export const limits: Record<string, number> = { dust: 3, light: 4, passage: 1, skin: 4, jelly: 4, sparks: 4, words: 3, liquid: 1, threads: 2, shot: 6, cut: 2 };
+export const limits: Record<string, number> = { dust: 3, light: 4, passage: 1, skin: 4, jelly: 4, sparks: 4, words: 3, liquid: 1, threads: 2, growth: 2, cells: 2, pattern: 1, shot: 6, cut: 2 };
 
 const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 let count = 0;

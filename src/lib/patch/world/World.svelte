@@ -7,7 +7,7 @@
   import type { Bench } from "$lib/world/engine";
   import { inverse, moved, type Eye as View, type Vec } from "$lib/world/maths";
   import Num from "../lab/Num.svelte";
-  import { added, again, AIR, bound, CAMERA, changed, circles, families, find, fresh, isShape, kindOf, kinds, loose, MOST_KNOBS, MOST_LETTERS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
+  import { added, again, AIR, bound, CAMERA, changed, circles, families, find, fresh, isShape, lives, kindOf, kinds, loose, MOST_KNOBS, MOST_LETTERS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
   import { along, grips, guides, handled, middle, spots, touched, type Grip } from "./hand";
   import { starts } from "./starts";
 
@@ -375,7 +375,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="lab inside" aria-label="World" ondblclick={(e) => e.stopPropagation()} data-begun={report?.begun ?? 0} data-landed={report?.landed ?? 0} data-shot={filming} data-struck={JSON.stringify(report?.struck ?? {})}>
+<section class="lab inside" aria-label="World" ondblclick={(e) => e.stopPropagation()} data-begun={report?.begun ?? 0} data-landed={report?.landed ?? 0} data-alive={report?.alive ?? 0} data-shot={filming} data-struck={JSON.stringify(report?.struck ?? {})}>
   <header>
     <button class="back" title="Back to the patch" onclick={close}><ArrowLeft />Patch</button>
     <input class="title" aria-label="Name of the world" maxlength="40" value={world.name} onfocus={begin} onblur={end} oninput={(e) => set({ ...world, name: e.currentTarget.value || "World" })} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
@@ -461,11 +461,11 @@
               </div>
             {/each}
           {/each}
-          {#if isShape(t)}
+          {#if isShape(t) || lives(t)}
             {const to = $derived(sentTo(t.id))}
             <h4>To Patch</h4>
-            {#if to.length}<p class="blurb">Its landings play <b>{to.join(" and ")}</b> in Patch.</p>{/if}
-            <button class="wide" title={now.moves === "stands still" ? "Whatever hits it is sent" : "Every time it hits something is sent"} onclick={() => (sends(t.id), tell("There is a Landings for it in Patch now. Connect that to an instrument."))}><Music />Play an instrument with it</button>
+            {#if to.length}<p class="blurb">{lives(t) ? "What is born in it plays" : "Its landings play"} <b>{to.join(" and ")}</b> in Patch.</p>{/if}
+            <button class="wide" title={lives(t) ? "Every new branch or cell is sent" : now.moves === "stands still" ? "Whatever hits it is sent" : "Every time it hits something is sent"} onclick={() => (sends(t.id), tell("There is a Landings for it in Patch now. Connect that to an instrument."))}><Music />Play an instrument with it</button>
           {/if}
           {#if t.type === "mesh" && t.values.model && !models.includes(t.values.model)}<p class="blurb"><b>{t.values.model} is not in this browser.</b> A ball of wire stands in for it. Choose the file again to bring it back.</p>{/if}
           {#if t.type === "passage"}<p class="blurb">Things in front of it hide it, and it hides what is behind. Dust and bodies pass straight through its walls.</p>{/if}

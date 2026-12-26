@@ -33,6 +33,21 @@ const ring = () =>
       n: Vec = [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)];
     return [[Math.cos(a) * 0.74 + n[0] * 0.26, Math.sin(a) * 0.74 + n[1] * 0.26, n[2] * 0.26], n];
   });
+/** A pipe with round ends. Both ends are placed by the graphics card, so the numbers are where it is around, along and out. */
+export function pipe(sides: number, caps: number, along: number): Mesh {
+  const rows: [t: number, off: number, wide: number][] = [];
+  for (let i = 0; i <= caps; i++) rows.push([0, -Math.cos((i / caps) * Math.PI / 2), Math.sin((i / caps) * Math.PI / 2)]);
+  for (let i = 1; i <= along; i++) rows.push([i / along, 0, 1]);
+  for (let i = 1; i <= caps; i++) rows.push([1, Math.sin((i / caps) * Math.PI / 2), Math.cos((i / caps) * Math.PI / 2)]);
+  const m = grid(sides, rows.length - 1, (u, v) => {
+    const [t, off, wide] = rows[Math.round(v * (rows.length - 1))],
+      a = u * TAU;
+    return [[Math.cos(a), Math.sin(a), t], [off, wide, 0]];
+  });
+  return m;
+}
+export const twig = pipe(7, 1, 1),
+  capsule = pipe(22, 6, 8);
 const sheet = () => grid(1, 1, (u, v) => [[u * 2 - 1, v * 2 - 1, 0], [0, 0, 1]]);
 /** A cube with soft edges that catch the light. */
 function box(): Mesh {

@@ -11,7 +11,7 @@ const made = await build({
       export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
       export {pushAt} from "./src/lib/world/forces";export {bodies,bodiesReady} from "./src/lib/world/bodies";export {layout} from "./src/lib/world/layout";export {readGlb} from "./src/lib/world/meshes";
       export {sheetNet,ballNet,step,strike,restart} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";
-      export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";`,
+      export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";`,
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -22,7 +22,7 @@ const made = await build({
 });
 const source = made.outputFiles[0].text.replace(/(["'])@dimforge\/rapier3d-deterministic-compat\1/g, JSON.stringify(new URL("./node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs", import.meta.url).href));
 const L = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
-const { W, P } = L;
+const { W, P, A } = L;
 const again = (v) => JSON.parse(JSON.stringify(v));
 const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const part = (name) => !only.length || only.includes(name);
@@ -107,7 +107,7 @@ if (part("model")) {
     assert.equal(L.compile(other, e.name).code, code, "another world, the same music");
     assert.ok(!other.cables.some((c) => c.to === n.id && /^hit_/.test(c.port)), "cables to what is gone go too");
   }
-  assert.equal(seen, 8, "eight examples with a world");
+  assert.equal(seen, 10, "ten examples with a world");
   assert.equal(new Set(L.examples.map((e) => e.name)).size, L.examples.length, "no two examples share a name");
   // A world saved before there were beams, blinds and sounds looks and sounds as it did.
   const old = again(L.starts.find((s) => s.name === "Collapse").make());
@@ -310,6 +310,61 @@ if (part("take")) {
   assert.equal(L.compile(alone, "x").code, L.compile(kept, "x").code, "the take needs no world");
 }
 
+// What lives grows the same way for the same seed, keeps within its room and always hangs together.
+if (part("living")) {
+  const m = L.placed([0, 0, 0], [0, 0, 0], [1, 1, 1]),
+    room = { forces: [], waves: [], walls: [], ground: -1 },
+    habit = { speed: 1.4, branch: 4, wander: 0.8, thick: 0.02, rough: 0.5, lives: 4, stems: 8, size: 1.6, flat: 0, want: 0.5, aim: [1, 0.5, 0] };
+  const grown = (seconds, seed = 1, more = {}, hit) => {
+    const g = A.seedling(seed),
+      h = { ...habit, ...more };
+    for (let i = 0; i < seconds * 120; i++) {
+      hit?.(g, h, i);
+      A.grow(g, m, 1 / 120, h, room);
+      if (i % 60 === 0) {
+        const there = new Set(g.parts);
+        assert.ok(g.parts.length <= A.MOST_PARTS && g.tips.length <= A.MOST_TIPS && g.spores.length <= A.MOST_SPORES, "within its room");
+        assert.ok(g.parts.every((p) => (!p.on || there.has(p.on)) && p.b.at.every(Number.isFinite) && p.b.at[1] >= -1), "nothing hangs in the air");
+      }
+    }
+    return g;
+  };
+  const shape = (g) => g.parts.map((p) => p.b.at.map((v) => v.toFixed(6)).join()).join();
+  assert.equal(shape(grown(3)), shape(grown(3)), "the same seed");
+  assert.notEqual(shape(grown(3)), shape(grown(3, 2)), "another seed");
+  const spores = (g, h, i) => i % 60 === 30 && (A.bud(g, h, m, 1), A.release(g, 60, 2, 1));
+  const old = grown(14, 1, { lives: 0, speed: 3 }, spores);
+  assert.ok(old.parts.length > 1200, "it fills its room: " + old.parts.length);
+  // It leans towards what it wants.
+  const lean = (g) => g.tips.concat(g.parts.map((p) => p.b)).reduce((s, t) => s + t.at[0], 0) / (g.tips.length + g.parts.length);
+  assert.ok(lean(grown(2)) > lean(grown(2, 1, { aim: [-1, 0.5, 0] })) + 0.3);
+  // One strike is one birth.
+  const g = grown(1);
+  g.births = [];
+  A.bud(g, habit, m, 0.8);
+  assert.deepEqual(g.births.map((b) => b.force), [0.8]);
+  // Cells: one strike divides one, and when it is full two become one.
+  const life = { most: 12, size: 1, speed: 0, hold: 0.5, stick: 0.5, lives: 0 },
+    c = A.culture(3),
+    wait = (n) => { for (let i = 0; i < n * 120; i++) A.live(c, m, 1 / 120, life, room); };
+  wait(0.5);
+  assert.equal(c.list.length, 1);
+  const much = () => c.list.reduce((s, k) => s + k.r ** 3, 0),
+    before = much();
+  for (let i = 2; i <= 12; i++) {
+    A.divide(c, life, 1);
+    wait(1.4);
+    assert.equal(c.list.length, i, "one more");
+  }
+  assert.ok(Math.abs(much() - before) < 0.02 * before, "nothing comes from nothing");
+  A.divide(c, life, 1);
+  wait(1.4);
+  assert.equal(c.list.length, 11, "two melted together");
+  assert.equal(c.births.length, 12);
+  assert.ok(c.list.every((k) => k.at.every(Number.isFinite)));
+  for (let i = 0; i < 11; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(...c.list[i].at.map((v, k) => v - c.list[j].at[k])) > (c.list[i].r + c.list[j].r) * 0.5, "they keep apart");
+}
+
 if (part("files")) {
   const m = L.readGlb(buffer(glb()));
   assert.equal(m.count, 12, "four sides of three corners");
@@ -323,8 +378,8 @@ if (part("files")) {
   says(glb({ sides: [0, 1, 900] }), /./);
   says(glb({ more: { nodes: [{ mesh: 0, children: [0] }] } }), /./);
 }
-if (["model", "motion", "letters", "take", "files"].some(part)) console.log("World without a browser: ok");
-if (only.length && only.every((o) => ["model", "motion", "letters", "take", "files"].includes(o))) process.exit(0);
+if (["model", "motion", "letters", "take", "living", "files"].some(part)) console.log("World without a browser: ok");
+if (only.length && only.every((o) => ["model", "motion", "letters", "take", "living", "files"].includes(o))) process.exit(0);
 
 // --- in a real browser -----------------------------------------------------------------
 const { compile, cleaned } = L;
@@ -832,6 +887,26 @@ if (part("plays")) {
   assert.equal(await played(), last, "Stop is silence");
   await t.close();
 }
+
+// Things that live: they grow, answer the music, play when something is born, and begin again alike.
+if (part("grows"))
+  for (const [name, port] of [["Living Mycelium", "threads"], ["Cell Division", "cells"]]) {
+    const t = await open(name),
+      { page, lab } = t,
+      alive = async () => +(await lab.getAttribute("data-alive"));
+    await t.enter();
+    await t.play();
+    await t.until(async () => (await t.struck(port)) >= 3, "the music strikes it", 20000);
+    await t.until(async () => (await alive()) > (port === "cells" ? 4 : 200), name + " grows");
+    assert.ok(+(await page.locator("section.patch").getAttribute("data-played")) > 0, "what is born is played");
+    if (port === "cells") await t.until(async () => (await t.struck("coat")) > 0, "the coat is seeded");
+    else await t.until(async () => (await t.struck("spores")) > 0, "spores fly");
+    const many = await alive();
+    await t.stop();
+    await t.play();
+    await t.until(async () => (await alive()) < many, "Play begins from the start");
+    await t.close();
+  }
 
 // A knob follows what moves in a world, also when nobody looks, and a shape gets a Landings of its own.
 if (part("follows")) {

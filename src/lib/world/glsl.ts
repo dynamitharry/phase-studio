@@ -80,6 +80,35 @@ void main(){
   N=m*(way/max(vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])),1e-8));
   U=uv; T=tint; B=vec3(gl_VertexID%3==0,gl_VertexID%3==1,gl_VertexID%3==2); I=float(gl_InstanceID); gl_Position=both*p;
 }`;
+/** Pipes and cells: two ends, how thick each is, which way it runs there, and how new it is. */
+export const pipeVertex = `${head}
+layout(location=0) in vec3 at; layout(location=1) in vec3 way; layout(location=2) in vec2 uv; layout(location=4) in mat4 put;
+uniform mat4 both; uniform vec3 inkA, inkB; uniform float spark; uniform int cells; out vec3 P,N,B,T; out vec2 U; flat out float I;
+void main(){
+  float t=at.z, w=put[3].w, hue=floor(w*.5), pinch=cells==1?w-hue*2.:0.; vec3 a=put[0].xyz, b=put[1].xyz, d=normalize(mix(put[2].xyz,put[3].xyz,t)+1e-6);
+  vec3 s=normalize(cross(d,abs(d.y)<.93?vec3(0,1,0):vec3(1,0,0))), q=cross(d,s), e=s*at.x+q*at.y;
+  float r=mix(put[0].w,put[1].w,t), k=way.x==0.?1.-pinch*4.*t*(1.-t):1.;
+  P=mix(a,b,t)+e*way.y*r*k+d*way.x*r;
+  float slope=way.x==0.?pinch*4.*(1.-2.*t)*r/max(length(b-a),r*.4):0.;
+  N=normalize(e*way.y+d*(way.x+slope)); U=vec2(uv.x*2.,t); B=vec3(1);
+  T=cells==1?mix(inkA,inkB,hue/98.)*(1.+put[2].w*spark*1.6):mix(inkA,inkB,put[2].w)*(1.+put[2].w*put[2].w*spark*2.);
+  I=float(gl_InstanceID); gl_Position=both*vec4(P,1);
+}`;
+// ------------------------------------------------------------------ a pattern that lives
+/** Two substances. One feeds on the other, and dies. All kinds of skin come of it. */
+export const patternStep = `${head} uniform sampler2D was_; uniform vec2 feed; uniform vec3 seed_; uniform float fresh; out vec4 o;
+float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+seed_.z)*43758.5453); }
+vec2 at(ivec2 c){ ivec2 s=textureSize(was_,0); return texelFetch(was_,(c+s)%s,0).xy; }
+void main(){
+  ivec2 c=ivec2(gl_FragCoord.xy);
+  if(fresh>.5){ vec2 g=floor(gl_FragCoord.xy/10.); float k=step(.93,h(g)); o=vec4(1.-k*.5,k*.3,0,1); return; }
+  vec2 v=at(c), l=-v+.2*(at(c+ivec2(1,0))+at(c-ivec2(1,0))+at(c+ivec2(0,1))+at(c-ivec2(0,1)))+.05*(at(c+1)+at(c-1)+at(c+ivec2(1,-1))+at(c+ivec2(-1,1)));
+  float r=v.x*v.y*v.y; v+=vec2(l.x-r+feed.x*(1.-v.x),.5*l.y+r-(feed.x+feed.y)*v.y);
+  if(seed_.x>=0.){ vec2 d=abs(gl_FragCoord.xy/vec2(textureSize(was_,0))-seed_.xy); d=min(d,1.-d); if(length(d)<.035) v=vec2(.5,.35); }
+  o=vec4(clamp(v,0.,1.),0,1);
+}`;
+export const patternPaint = `${head} uniform sampler2D was_; uniform vec3 inkA, inkB; out vec4 o;
+void main(){ vec2 v=texture(was_,gl_FragCoord.xy/vec2(textureSize(was_,0))).xy; float k=smoothstep(.12,.32,v.y); o=vec4(mix(inkA,inkB,k),k); }`;
 export const bodyShade = `${head}
 in vec3 P,N,B,T; in vec2 U; flat in float I; uniform int kind; out vec4 o;
 void main(){ if(kind==4&&min(B.x,min(B.y,B.z))>.06) discard; o=vec4(1); }`;

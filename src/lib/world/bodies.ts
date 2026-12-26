@@ -150,7 +150,26 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
       return { at: at(b.b), turn: turn(b.b), speed: Math.hypot(v.x, v.y, v.z) };
     },
     /** With `everyone` all that moves is listened to, and not only what has a sound of its own. */
-    step(dt: number, forces: Force[], waves: Wave[], falls: number, everyone = false) {
+    /** All the bodies of a thing, also of a word, which has one for every letter. */
+    keys: (id: string) => all.flatMap((b, i) => (b.shape.id === id || b.shape.id.startsWith(id + "/") ? [i] : [])),
+    home: (key: number) => all[key].home.at,
+    /** How a body moves right now. What stands still, or is being carried, has no mass that can be pulled. */
+    end(key: number) {
+      const b = all[key],
+        v = b.b.linvel();
+      return { at: at(b.b), vel: [v.x, v.y, v.z] as Vec, mass: b.moves && !b.stands && !b.from ? b.b.mass() : 0 };
+    },
+    find: (id: string, index: number) => all.findIndex((b) => b.shape.id === id && b.index === index),
+    /** A push from something that is not a body. What sleeps only wakes for one that can be felt. */
+    push(key: number, by: Vec) {
+      const b = all[key];
+      if (!b.moves || b.stands || b.from) return;
+      const hard = Math.hypot(...by) / b.b.mass();
+      if (b.b.isSleeping() && hard < 0.12) return;
+      b.b.applyImpulse({ x: by[0], y: by[1], z: by[2] }, true);
+    },
+    /** `also` pulls and pushes after everything else, and before anything moves. */
+    step(dt: number, forces: Force[], waves: Wave[], falls: number, everyone = false, also?: () => void) {
       world.timestep = dt;
       if (lifting >= 0) {
         lifting += dt;
@@ -216,6 +235,7 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
             b.b.setLinvel({ x: 0, y: 0, z: 0 }, true);
           }
         });
+      if (lifting < 0) also?.();
       const listen = lifting < 0 ? all.filter((b) => (everyone || b.shape.heard) && b.moves && !b.stands && !b.b.isSleeping()) : [],
         before = listen.map((b) => b.b.linvel()),
         hits: Hit[] = [];

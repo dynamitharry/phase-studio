@@ -1,6 +1,6 @@
 // Membranes and elastic balls: points joined by springs. There are few enough
 // of them to move here, which also lets every strike land exactly once.
-import { moved, type Mat, type Vec } from "./maths";
+import { moved, unit, type Mat, type Vec } from "./maths";
 import { pushAt, type Force, type Wave } from "./forces";
 import { outside, type Wall } from "./walls";
 import type { Mesh } from "./meshes";
@@ -26,7 +26,7 @@ export type Net = {
   volume: number;
   ball: boolean;
 };
-export type Settings = { tight: number; drag: number; weight: number; air?: number; free?: boolean };
+export type Settings = { tight: number; drag: number; weight: number; air?: number; free?: boolean; /** How well it carries bodies. At nothing they only push it aside. */ carry?: number };
 function net(home: number[], uv: number[], near: number[], ways: number, corners: number[], ball: boolean, gap: number, held: (i: number) => boolean, pairs: number[] = []): Net {
   const many = home.length / 3;
   return {
@@ -194,7 +194,13 @@ export function step(n: Net, m: Mat, dt: number, s: Settings, forces: Force[], w
       }
     for (let x = 0; x < many * 3; x++) if (!n.held[(x / 3) | 0]) vel[x] = Math.max(-40, Math.min(40, (pos[x] - was[x]) / dt));
   }
-  const skin = 0.02;
+  const skin = 0.02,
+    carry = s.carry ?? 0,
+    // Nothing further from its middle than this can be touched by a wall.
+    far = walls.map((w) => (Math.hypot(...w.half) + skin) ** 2),
+    // What it carries is met by itself, below.
+    carried = walls.map((w) => carry > 0 && !!w.body && w.body.mass > 0);
+  const near_ = (q: number, x: number) => (pos[x] - walls[q].at[0]) ** 2 + (pos[x + 1] - walls[q].at[1]) ** 2 + (pos[x + 2] - walls[q].at[2]) ** 2 <= far[q];
   for (let i = 0; i < many; i++) {
     if (n.held[i]) continue;
     const x = i * 3;
@@ -204,8 +210,9 @@ export function step(n: Net, m: Mat, dt: number, s: Settings, forces: Force[], w
       vel[x] *= 0.9;
       vel[x + 2] *= 0.9;
     }
-    for (const w of walls) {
-      const { d, n: out } = outside(w, [pos[x], pos[x + 1], pos[x + 2]]);
+    for (let q = 0; q < walls.length; q++) {
+      if (carried[q] || !near_(q, x)) continue;
+      const { d, n: out } = outside(walls[q], [pos[x], pos[x + 1], pos[x + 2]]);
       if (d >= skin) continue;
       const v = vel[x] * out[0] + vel[x + 1] * out[1] + vel[x + 2] * out[2];
       for (let k = 0; k < 3; k++) {
@@ -215,7 +222,61 @@ export function step(n: Net, m: Mat, dt: number, s: Settings, forces: Force[], w
     }
     if (!(Math.abs(pos[x]) + Math.abs(pos[x + 1]) + Math.abs(pos[x + 2]) < 200)) return restart(n, m);
   }
+  if (carry && hangs && carried.some(Boolean)) facing(n);
+  if (carry) walls.forEach((w, q) => carried[q] && bear(n, m, w, goal, dt, s, skin, (x) => near_(q, x), hangs));
   if (n.ball) facing(n);
+}
+/** A body and a soft surface meet, and both give way. */
+function bear(n: Net, m: Mat, w: Wall, goal: Float32Array, dt: number, s: Settings, skin: number, close: (x: number) => boolean, hangs: boolean) {
+  const { pos, vel, normal } = n,
+    { mass, vel: v, felt } = w.body!,
+    flat = unit([m[8], m[9], m[10]]),
+    touch: { x: number; d: number; out: Vec }[] = [];
+  let side = 0;
+  // The points are pushed straight through the surface and never aside, or it would open around the body and let it by.
+  const face = (x: number): Vec => (n.ball || hangs ? [normal[x], normal[x + 1], normal[x + 2]] : flat);
+  for (let i = 0; i < n.many; i++) {
+    const x = i * 3;
+    if (n.held[i] || !close(x)) continue;
+    const { d, n: out } = outside(w, [pos[x], pos[x + 1], pos[x + 2]]);
+    if (d >= skin) continue;
+    const f = face(x);
+    side += f[0] * out[0] + f[1] * out[1] + f[2] * out[2];
+    touch.push({ x, d, out });
+  }
+  if (!touch.length) return;
+  w.body!.met += touch.length;
+  side = n.ball ? -1 : side < 0 ? -1 : 1;
+  const heavy = 14 * s.weight * s.carry! * n.gap ** 2,
+    dent: Vec = [0, 0, 0],
+    lost: Vec = [0, 0, 0];
+  for (const { x, d, out } of touch) {
+    const f = face(x),
+      way: Vec = [f[0] * side, f[1] * side, f[2] * side],
+      along = Math.max(0.3, way[0] * out[0] + way[1] * out[1] + way[2] * out[2]),
+      by = Math.max(0, (v[0] - vel[x]) * way[0] + (v[1] - vel[x + 1]) * way[1] + (v[2] - vel[x + 2]) * way[2]);
+    for (let k = 0; k < 3; k++) {
+      pos[x + k] += (way[k] * (skin - d)) / along;
+      vel[x + k] += way[k] * by;
+      lost[k] -= way[k] * by * heavy;
+    }
+    // How far it has been pressed from where it rests.
+    const deep = Math.max(0, (pos[x] - goal[x]) * way[0] + (pos[x + 1] - goal[x + 1]) * way[1] + (pos[x + 2] - goal[x + 2]) * way[2]);
+    for (let k = 0; k < 3; k++) dent[k] -= way[k] * deep;
+  }
+  if (hangs) {
+    // Cloth that hangs has no place to go back to. It gives the speed it takes.
+    const k = mass / (mass + touch.length * heavy);
+    for (let c = 0; c < 3; c++) felt[c] += lost[c] * k;
+    return;
+  }
+  const deep = Math.hypot(...dent) / touch.length;
+  if (deep < 1e-5) return;
+  // The deeper it goes the harder it is thrown back, so nothing is heavy enough to go through.
+  const way = dent.map((x) => x / touch.length / deep) as Vec,
+    firm = Math.min(mass * 5000, s.carry! * (12 + 260 * s.tight ** 2) * (1 + (deep / (n.gap * 6)) ** 2)),
+    by = Math.max(0, firm * deep - (v[0] * way[0] + v[1] * way[1] + v[2] * way[2]) * 0.14 * (0.3 + s.drag) * Math.sqrt(firm * mass)) * dt;
+  for (let c = 0; c < 3; c++) felt[c] += way[c] * by;
 }
 function facing(n: Net) {
   const { pos: p, normal: o, corners: c } = n;

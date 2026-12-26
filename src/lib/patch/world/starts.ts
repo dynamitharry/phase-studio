@@ -296,6 +296,28 @@ export const urchin = () => {
     return { ...next, params: [...next.params.slice(0, -1), { ...p, label: label as string, min: min as number, max: max as number }] };
   }, w);
 };
+/** Things that move each other: a sheet that carries balls, and a lantern that swings on its rope and lights them. */
+export const trampoline = () =>
+  made(
+    "Trampoline",
+    { orbit: 24, tilt: 19, far: 6.4, lens: 38, aim: [0, 0.25, 0] },
+    { above: "#6f7fd8", below: "#2b0f1e", strength: 0.34, floor: "polished", level: -1.6, ground: "#08080c", beams: 0.07 },
+    [
+      ["glow", "light", "Lantern light", { rides: "lantern", at: [0, 0, 0], colour: "#ffb37a", strength: 8 }],
+      ["sheet", "skin", "Drumhead", { at: [0, -0.55, 0], turn: [90, 0, 0], wide: 3.6, high: 2.7, tight: 0.62, drag: 0.7, carry: 1, force: 4.5, spread: 0.7, material: "metal", colour: "#c9a06a", rough: 0.2, oil: 0.35, brush: 0.2 }],
+      ["balls", "sphere", "Balls", { at: [0, 1.5, 0], size: 0.15, copies: 9, layout: "cloud", gap: 2.6, moves: "falls", falls: "starts over", deep: 3.6, weight: 1, bounce: 0.5, grip: 0.2, material: "metal", colour: "#f3f0f6", rough: 0.05 }],
+      ["lantern", "sphere", "Lantern", { at: [1.15, 1.35, 0.35], size: 0.16, moves: "falls", weight: 2.4, bounce: 0.3, material: "glow", colour: "#ffc48c", glow: 1.6 }],
+      ["rope", "tie", "Rope", { on: "lantern", at: [0, 2.5, 0], as: "a rope", fine: 0.011, material: "matte", colour: "#d8c7b2" }],
+      ["fall", "gravity", "Gravity", { strength: 6 }],
+      ["home", "pull", "Keeps them there", { at: [0, 0.4, 0], strength: 1.6, reach: 2.6 }],
+      ["push", "burst", "Push", { at: [1.6, 0.6, 0.9], force: 3, speed: 7, reach: 2.2, wide: 0.5 }],
+      ["rim", "light", "Rim light", { at: [-3.6, 1.4, -3], colour: "#5f7bff", strength: 9 }],
+      ["warm", "light", "Warm light", { at: [3.4, 0.2, -3], colour: "#ff4f86", strength: 7 }],
+      ["side", "shot", "From the side", { orbit: 78, tilt: 3, far: 4.6, lens: 40, aim: [0, 0.1, 0] }],
+      ["cut", "cut", "Next shot", { time: 1.6 }],
+    ],
+    [["Throw", "sheet", "force", 0, 12], ["Tight", "sheet", "tight"], ["Gravity", "fall", "strength", 0.5, 14], ["Orbit", CAMERA, "orbit"]],
+  );
 export type Start = { name: string; blurb: string; make: () => World };
 export const starts: Start[] = [
   { name: "Empty", blurb: "A camera, a sky and one light", make: empty },
@@ -305,6 +327,7 @@ export const starts: Start[] = [
   { name: "Second Skin", blurb: "A being whose skin rises with the bass, and whose rim lights up when it is struck", make: second },
   { name: "Eclipse", blurb: "A short film: a dark moon, a burst, a ring. Open Director to see what happens when", make: eclipse },
   { name: "Urchin", blurb: "One ball that a chain of steps makes into thousands. Every one hears the music", make: urchin },
+  { name: "Trampoline", blurb: "A drumhead that throws balls in the air, under a lantern on a rope", make: trampoline },
   { name: "Magnetic Dust", blurb: "A metal cloud held by an invisible pull. Strikes send waves through it.", make: () => magnetic() },
   { name: "Resonant Skin", blurb: "A sheet of copper that rings like a drumhead, and a bubble that wobbles", make: resonant },
   { name: "Collapse", blurb: "A tower that falls when it is struck, and builds itself again", make: collapse },

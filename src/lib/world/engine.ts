@@ -6,13 +6,14 @@ import { add, chances, inverse, lightOf, look, moved, mul, ortho, placed, shot, 
 import { MOST as MOST_FORCES, type Force, type Wave } from "./forces";
 import { chained, ears, hear, times as repeats, type Ears, type Step as Link } from "./chain";
 import { capsule, coarseOf, fineOf, meshOf, skinOf, twig, type Mesh } from "./meshes";
+import { cut, haul, MOST_TIES, PIECES, strung, type Ends, type Snap, type Tie } from "./ties";
 import { WALLS, wallOf, type Wall } from "./walls";
 import { layout } from "./layout";
 import { ballNet, restart, sheetNet, spread, step as spring, strike as beat, type Net } from "./springs";
 import { flow, pour, sized, type Drops } from "./drops";
 import { bodiesOf, branches, bud, culture, divide, grow, live, MOST_CELLS, MOST_PARTS, MOST_TIPS, release, seedling, sporesOf, type Birth, type Cells, type Growth, type Habit, type Life } from "./alive";
 import { wordOf } from "./letters";
-import { bodies, bodiesReady, failed, matOf, MOST_BODIES, quatOf, type Bodies, type Quat, type Shape } from "./bodies";
+import { bodies, bodiesReady, failed, matOf, MOST_BODIES, quatOf, type Bodies, type Hit, type Quat, type Shape } from "./bodies";
 import type { Landing } from "./chimes";
 import { darkroom } from "../film";
 import * as gls from "./glsl";
@@ -52,6 +53,11 @@ export type Report = {
   grains: number;
   /** Copies of shapes that are painted. */
   copies: number;
+  /** Solid shapes that soft things could meet, also those there is no room for. */
+  solids: number;
+  /** Ties that hold, and those that are broken. */
+  tied: number;
+  snapped: number;
   bodies: number;
   awake: number;
   quality: number;
@@ -124,6 +130,9 @@ type State = {
   ears: Ears;
   /** Sixtieths of a second that have not been heard yet. */
   listened: number;
+  ties: Map<string, { key: string; list: Tie[] }>;
+  /** When a body last lay on something soft. */
+  soft: Map<string, number>;
   /** How much of a flash is left, for one shape or for all. */
   flashes: Map<string, { rim: number; glow: number; deep: number }>;
   growths: Map<string, Growth>;
@@ -225,7 +234,7 @@ export function worlds(gl: GL, tools: Tools) {
     if (has("dust")) want.push("move", "dust", "dustShade");
     if (has("threads")) want.push("move", "keep", "threads", "threadShade");
     if (has("liquid")) want.push("liquid");
-    if (has("growth") || has("cells")) want.push("pipes", "pipeShade");
+    if (has("growth") || has("cells") || has("tie")) want.push("pipes", "pipeShade");
     if (has("pattern")) want.push("pattern", "patternShow");
     const sky = w.things.find((t) => t.type === AIR)!;
     if (sky.values.beams > 0 || sky.bound.beams || led(AIR, "beams")) want.push("beams");
@@ -267,9 +276,9 @@ export function worlds(gl: GL, tools: Tools) {
     for (const [m, b] of solid) if (tick - b.used > 600) (gl.deleteBuffer(b.buffer), b.tint && gl.deleteBuffer(b.tint), solid.delete(m));
   }
   const fresh = (): State => ({
-    epoch: "", place: "", wall: 0, left: 0, clock: 0, sums: new Map(), waves: [], bursts: [], dust: new Map(), nets: new Map(), trails: new Map(), drops: new Map(), ears: ears(), listened: 0, flashes: new Map(), growths: new Map(), cells: new Map(), film: { at: 0, since: 0, takes: 0 }, drawn: new Map(), sparks: new Map(), shapes: "", forms: new Map(), jolt: 0, pace: 16, strain: 0,
+    epoch: "", place: "", wall: 0, left: 0, clock: 0, sums: new Map(), waves: [], bursts: [], dust: new Map(), nets: new Map(), trails: new Map(), drops: new Map(), ears: ears(), listened: 0, ties: new Map(), soft: new Map(), flashes: new Map(), growths: new Map(), cells: new Map(), film: { at: 0, since: 0, takes: 0 }, drawn: new Map(), sparks: new Map(), shapes: "", forms: new Map(), jolt: 0, pace: 16, strain: 0,
     quality: typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? 1 : 2,
-    report: { struck: {}, begun: 0, copies: 0, grains: 0, bodies: 0, awake: 0, quality: 2, cost: 0, note: "", shot: CAMERA, landed: 0, alive: 0 },
+    report: { struck: {}, begun: 0, copies: 0, solids: 0, tied: 0, snapped: 0, grains: 0, bodies: 0, awake: 0, quality: 2, cost: 0, note: "", shot: CAMERA, landed: 0, alive: 0 },
   });
   function begin(s: State, p: Play) {
     s.clock = s.left = s.jolt = 0;
@@ -279,6 +288,8 @@ export function worlds(gl: GL, tools: Tools) {
     s.nets.clear();
     s.drops.clear();
     s.flashes.clear();
+    s.ties.clear();
+    s.soft.clear();
     s.growths.clear();
     s.cells.clear();
     if (s.pattern) Object.assign(s.pattern, { fresh: true, due: 0, seeds: [], next: chances(p.world.seed + 71), start: p.world.seed % 997 });
@@ -310,6 +321,14 @@ export function worlds(gl: GL, tools: Tools) {
       return one;
     };
     for (const t of p.world.things) visit(t);
+    // What rides on a body goes where the body went.
+    for (const n of now.values()) {
+      const on = n.v.rides && now.get(n.v.rides);
+      if (!on) continue;
+      const at = (s.bodies?.pose(on.t.id) ?? s.bodies?.pose(on.t.id + "/0"))?.at ?? ([on.m[12], on.m[13], on.m[14]] as Vec);
+      // Its own place is how far beside it rides.
+      now.set(n.t.id, { ...n, m: placed(add(at, n.v.at), [0, 0, 0], [1, 1, 1]) });
+    }
     s.forms = new Map(now);
     for (const t of p.world.things) if (gone(t)) now.delete(t.id);
     // Words are taken apart into letters, and each one lives on its own from here.
@@ -686,7 +705,11 @@ export function worlds(gl: GL, tools: Tools) {
       }
       shown += count;
       upload(d, mats, count);
-      for (let i = 0; i < count && walls.length < WALLS; i++) walls.push(wallOf(n.t.type, mats.subarray(i * 16, i * 16 + 16), mesh.half)!);
+      for (let i = 0; i < count && walls.length < WALLS; i++) {
+        const w = wallOf(n.t.type, mats.subarray(i * 16, i * 16 + 16), mesh.half)!;
+        if (flying && each === 1) w.body = { id: n.t.id, index: i, vel: [0, 0, 0], mass: 0, felt: [0, 0, 0], met: 0 };
+        walls.push(w);
+      }
     }
 
     // Forces, as they stand right now.
@@ -733,7 +756,46 @@ export function worlds(gl: GL, tools: Tools) {
     const shots = things.filter((n) => n.t.type === "shot").length + 1,
       next = (takes: number) => (s.film = { was: takes ? eyeOf(s, now, p) : undefined, at: (s.film.at + 1) % shots, since: s.clock, takes });
     if (s.film.at >= shots) s.film.at = 0;
-    const lift = (time: number) => s.bodies?.lift(time);
+    const landed = (h: Hit) => {
+      const n = now.get(h.id);
+      if (!n) return;
+      s.report.landed++;
+      const size = sizeOf(n.v);
+      p.land?.({ sounds: n.v.sounds, index: h.index + (n.v.nth ?? 0), size: Math.cbrt(size[0] * size[1] * size[2]), force: Math.min(1, (h.force - 0.3) / 5), loud: n.v.loud, beat: n.v.beat !== "at once", who: { id: h.id, index: h.index, on: h.on, at: h.at, ago: s.left } });
+    };
+    /** What is born is told of as if it had landed. It has no sound of its own. */
+    const born = (id: string, list: Birth[]) => {
+      for (const b of list.splice(0)) p.land?.({ sounds: "nothing", index: b.index, size: 0.1, force: b.force, loud: 0, beat: false, who: { id, index: b.index, at: b.at, ago: s.left } });
+    };
+    const lift = (time: number) => {
+      s.bodies?.lift(time);
+      for (const { list } of s.ties.values()) for (const t of list) t.broken = false;
+    };
+    // Ropes, springs and rods. The last of the ends is the hook.
+    const snapped = (id: string, list: Snap[]) => born(id, list);
+    const hooks = (m: Mat): Ends => ({ of: (k) => (k < 0 ? { at: [m[12], m[13], m[14]], vel: [0, 0, 0], mass: 0 } : s.bodies!.end(k)), push: (k, by) => k >= 0 && s.bodies!.push(k, by) });
+    const sever = (id: string) => {
+      const list = s.ties.get(id)?.list ?? [];
+      let most: Tie | undefined;
+      for (const t of list) if (!t.broken && (!most || t.pull > most.pull)) most = t;
+      if (most && s.bodies) snapped(id, [cut(most, list.indexOf(most), hooks(now.get(id)!.m))]);
+    };
+    let room = MOST_TIES;
+    for (const { t, v, m } of things) {
+      if (t.type !== "tie") continue;
+      const key = JSON.stringify([s.shapes, v.on, v.to, v.how, v.long, room]);
+      if (!s.bodies) s.ties.delete(t.id);
+      else if (s.ties.get(t.id)?.key !== key) {
+        const held = v.on && v.on !== v.to ? s.bodies.keys(v.on) : [],
+          to = v.to ? s.bodies.keys(v.to) : [],
+          home = (k: number): Vec => (k < 0 ? [m[12], m[13], m[14]] : s.bodies!.home(k)),
+          pairs = v.how === "one after another" ? [-1, ...held, ...(to.length ? [to[0]] : [])].slice(held.length ? 0 : 9).map((k, i, a) => [k, a[i + 1]]).slice(0, -1) : held.map((k, i) => [to.length ? to[i % to.length] : -1, k]),
+          list = pairs.slice(0, room).map(([a, b]): Tie => ({ a, b, long: v.long ? v.long / (v.how === "one after another" ? pairs.length : 1) : Math.hypot(...([0, 1, 2].map((i) => home(a)[i] - home(b)[i]) as Vec)), broken: false, pull: 0 }));
+        s.ties.set(t.id, { key, list });
+      }
+      room -= s.ties.get(t.id)?.list.length ?? 0;
+    }
+    for (const id of s.ties.keys()) if (!now.has(id)) s.ties.delete(id);
     for (const k of strokes) {
       const n = now.get(k.port.slice(4));
       if (!n) continue;
@@ -746,7 +808,8 @@ export function worlds(gl: GL, tools: Tools) {
       } else if (t.type === "sparks") {
         s.bursts.push({ thing: t.id, age: 0, seed: s.report.struck[k.port] + p.world.seed, put: m, force: k.force });
         if (s.bursts.length > 16) s.bursts.shift();
-      } else if (t.type === "rebuild") lift(v.time);
+      } else if (t.type === "tie") sever(t.id);
+      else if (t.type === "rebuild") lift(v.time);
       else if (t.type === "cut") next(v.time);
       else if (t.type === "flash") {
         const f = s.flashes.get(t.id) ?? { rim: 0, glow: 0, deep: 0 },
@@ -768,10 +831,6 @@ export function worlds(gl: GL, tools: Tools) {
     if (turned) for (const n of things) if (n.t.type === "cut" && n.v.also === "with every section") next(n.v.time);
     if (turned) for (const n of things) if (n.t.type === "rebuild" && n.v.also === "with every section") lift(n.v.time);
 
-    /** What is born is told of as if it had landed. It has no sound of its own. */
-    const born = (id: string, list: Birth[]) => {
-      for (const b of list.splice(0)) p.land?.({ sounds: "nothing", index: b.index, size: 0.1, force: b.force, loud: 0, beat: false, who: { id, index: b.index, at: b.at, ago: s.left } });
-    };
     // Short steps of the same length on every computer. If it falls behind, time goes slower.
     s.left += dt;
     let steps = 0;
@@ -781,9 +840,32 @@ export function worlds(gl: GL, tools: Tools) {
       s.clock += STEP;
       for (const w of s.waves) w.r += w.speed * STEP;
       s.waves = s.waves.filter((w) => w.r < w.reach * 3.5 + w.wide * 3);
+      const soft = s.bodies && things.some((n) => s.nets.has(n.t.id) && n.v.carry > 0);
+      // Those that soft things can carry are followed step by step.
+      if (soft)
+        for (const w of walls) {
+          if (!w.body) continue;
+          const k = s.bodies!.find(w.body.id, w.body.index);
+          if (k < 0) continue;
+          const e = s.bodies!.end(k);
+          (w.at = e.at), Object.assign(w.body, { vel: e.vel, mass: e.mass, met: 0 });
+        }
       for (const { t, v, m } of things) {
         const net = s.nets.get(t.id)?.net;
-        if (net) spring(net, m, STEP, { tight: v.tight, drag: v.drag, weight: v.weight, air: v.air, free: v.held === "is free" }, forces, s.waves, walls, ground);
+        if (net) spring(net, m, STEP, { tight: v.tight, drag: v.drag, weight: v.weight, air: v.air, free: v.held === "is free", carry: v.carry }, forces, s.waves, walls, ground);
+        if (!net || !soft || !v.carry) continue;
+        for (const w of walls) {
+          if (!w.body || (!w.body.met && !w.body.felt.some((x) => x))) continue;
+          const k = s.bodies!.find(w.body.id, w.body.index),
+            who = t.id + " " + k,
+            last = s.soft.get(who) ?? -1,
+            hard = Math.hypot(...w.body.vel);
+          s.bodies!.push(k, w.body.felt);
+          s.soft.set(who, s.clock);
+          // It lands when it comes, and not all the while it lies there.
+          if (s.clock - last > 0.15 && hard > 0.45 && w.body.mass) landed({ id: w.body.id, index: w.body.index, force: hard, at: w.at, on: { id: t.id, index: 0 } });
+          (w.body.felt = [0, 0, 0]), (w.body.met = 0);
+        }
       }
       for (const { t, v, m } of things) {
         const own = s.drops.get(t.id);
@@ -796,13 +878,32 @@ export function worlds(gl: GL, tools: Tools) {
         if (g) (grow(g, m, STEP, habit(s, v), space), born(t.id, g.births));
         if (c) (live(c, m, STEP, v as Life, space), born(t.id, c.births));
       }
-      for (const h of s.bodies?.step(STEP, forces, s.waves, falls, p.plays) ?? []) {
-        const n = now.get(h.id);
-        if (!n) continue;
-        s.report.landed++;
-        const size = sizeOf(n.v);
-        p.land?.({ sounds: n.v.sounds, index: h.index + (n.v.nth ?? 0), size: Math.cbrt(size[0] * size[1] * size[2]), force: Math.min(1, (h.force - 0.3) / 5), loud: n.v.loud, beat: n.v.beat !== "at once", who: { id: h.id, index: h.index, on: h.on, at: h.at, ago: s.left } });
+      const pull = () => {
+        for (const { t, v, m } of things) {
+          const own = s.ties.get(t.id);
+          if (own?.list.length) snapped(t.id, haul(own.list, hooks(m), STEP, { as: v.as, tight: v.tight, breaks: v.breaks }));
+        }
+      };
+      for (const h of s.bodies?.step(STEP, forces, s.waves, falls, p.plays, s.ties.size ? pull : undefined) ?? []) landed(h);
+    }
+    (s.report.tied = 0), (s.report.snapped = 0);
+    for (const { t, v, m } of things) {
+      const own = s.ties.get(t.id);
+      if (!own || !s.bodies) continue;
+      const ends = hooks(m),
+        mats = new Float32Array(16 * PIECES * own.list.length);
+      let many = 0;
+      for (const o of own.list) {
+        if (o.broken) {
+          s.report.snapped++;
+          continue;
+        }
+        s.report.tied++;
+        many = strung(ends.of(o.a).at, ends.of(o.b).at, o.long, v.as, v.fine, mats, many);
       }
+      const d = drawnFor(s, t.id, twig, false);
+      solid.get(twig)!.used = tick;
+      upload(d, mats, many);
     }
     for (const id of s.drops.keys()) if (!now.has(id)) s.drops.delete(id);
     for (const [id, { d: drops }] of s.drops) {
@@ -865,7 +966,7 @@ export function worlds(gl: GL, tools: Tools) {
     }
     for (const id of s.nets.keys()) if (!now.has(id)) s.nets.delete(id);
     for (const [id, d] of s.drawn) if (!now.has(id.replace("~", ""))) (dropDrawn(d), s.drawn.delete(id));
-    Object.assign(s.report, { copies: shown, grains: count, bodies: s.bodies?.count ?? 0, awake: s.bodies?.awake() ?? 0, quality: s.quality, cost: performance.now() - wall });
+    Object.assign(s.report, { copies: shown, solids: shown, grains: count, bodies: s.bodies?.count ?? 0, awake: s.bodies?.awake() ?? 0, quality: s.quality, cost: performance.now() - wall });
     return passed;
   }
   /** Tell where the things that somebody follows are. */
@@ -1025,8 +1126,8 @@ export function worlds(gl: GL, tools: Tools) {
       int("cells", d.mesh === capsule ? 1 : 0);
       vec3("colour", [1, 1, 1]);
       vec3("inkA", lightOf(n.v.colour));
-      vec3("inkB", lightOf(n.v.colour2));
-      num("spark", n.v.spark);
+      vec3("inkB", lightOf(n.v.colour2 ?? n.v.colour));
+      num("spark", n.v.spark ?? 0);
       num("rough", n.v.rough);
       num("glow", n.v.glow);
       num("skinned", 0);

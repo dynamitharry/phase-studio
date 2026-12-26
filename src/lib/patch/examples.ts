@@ -2,7 +2,7 @@ import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, t
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { cell, coral, liquid, metal } from "./lab/starts";
-import { chrome, urchin, division, eclipse, exposure, gravity, mycelium, second, title, collapse, magnetic, passage, resonant } from "./world/starts";
+import { chrome, trampoline, urchin, division, eclipse, exposure, gravity, mycelium, second, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -385,6 +385,45 @@ export const examples: Example[] = [
           "world > births.world",
           "births > pluck > echo > mixer",
           "world > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Trampoline",
+    blurb: "The kick drum throws balls from a drumhead, and every ball that lands on it plays a note. Things in World move each other now",
+    bpm: 96,
+    make: () =>
+      build(
+        ["F", "major pentatonic"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, o, 1, o, o, o, o, o, o, o],
+              [o, o, o, o, 0.6, o, o, o, o, o, o, o, 0.6, o, o, 0.2],
+              Array(16).fill(0),
+              [0.3, o, 0.3, o, 0.3, o, 0.3, o, 0.3, o, 0.3, o, 0.3, o, 0.3, 0.2],
+              Array(16).fill(0),
+            ],
+            level: 0.55,
+          }],
+          room: ["vWorld", { world: trampoline() }],
+          land: ["landings", { source: "sheet", gives: "across", grid: "1/16", low: -1.7, high: 1.7, steps: 9, wide: 0.9, least: 0.1, rest: 0.05 }, "Landings"],
+          bell: ["sampler", { sound: "vibraphone", octave: 4, ring: 3, level: 0.55 }],
+          echo: ["delay", { time: 3 / 16, repeats: 0.4, amount: 0.25 }],
+          hall: ["space", { size: 6, amount: 0.4 }],
+          line: ["steps", { length: 16, bars: 2, notes: [0, null, null, null, null, 0, null, null, 2, null, null, null, 4, null, 2, null] }, "Bass line"],
+          bass: ["synth", { wave: "triangle", octave: 2, fm: 0.5, decay: 0.4, sustain: 0.3, release: 0.2, level: 0.5 }, "Bass"],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > mixer",
+          "drums:kick > room.hit_sheet",
+          "drums:snare > room.hit_push",
+          "room > land.world",
+          "land > bell > echo > hall > mixer",
+          "room > picture.image",
         ],
         [{ name: "A", length: 8 }],
       ),

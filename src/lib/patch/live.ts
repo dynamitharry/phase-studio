@@ -2,6 +2,7 @@
 // for its events, so a light on a cable always belongs to a note you can hear.
 import { transpiler } from "@strudel/web";
 import type { Compiled } from "./compile";
+import type { Decision } from "./logic/rules";
 
 export type Ev = { s: number; e: number; v: any };
 /** How high something sounds, as a MIDI number. */
@@ -120,6 +121,12 @@ export function listener() {
     return v;
   }
   return {
+    /** What Logic Lab decided in one bar of the song, and why. */
+    told(id: string, bar: number): Decision | undefined {
+      try {
+        return asked.get(id)?.pattern.trace?.(Math.max(0, bar));
+      } catch {}
+    },
     /** Something landed, and this module passed it on. */
     add(id: string, e: Ev) {
       const list = (landed.get(id) ?? []).filter((o) => o.s > e.s - 3 && o.s <= e.s + 1);

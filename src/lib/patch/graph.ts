@@ -9,6 +9,9 @@ import { worn } from "./lab/module";
 import { cleanedWorld, type World } from "./world/world";
 import { inhabited } from "./world/module";
 import { cleanedTake, lengths } from "./world/play";
+import { cleanedVoice, type Voice } from "./sound/voice";
+import { strung } from "./sound/module";
+import { cleanedNotes, cleanedRules, minded, type Rules } from "./logic/rules";
 
 export type Key = { root: string; mode: string };
 export type Values = Record<string, any>;
@@ -149,7 +152,7 @@ export const leaves = (c: Cable) => (c.rows?.length ? c.rows.map((r) => "out." +
 export function outlet(p: Patch, id: string, seen: string[] = []): string | undefined {
   if (p.cables.some((c) => c.from === id && c.to === MIXER)) return id;
   for (const c of p.cables)
-    if (c.from === id && c.port !== "key" && !seen.includes(c.to)) {
+    if (c.from === id && !["key", "heard"].includes(c.port) && !seen.includes(c.to)) {
       const end = moduleOf(find(p, c.to)!).out === "sound" || moduleOf(find(p, c.to)!).out === "same" ? outlet(p, c.to, [...seen, id]) : undefined;
       if (end) return end;
     }
@@ -205,7 +208,7 @@ function sounds(p: Patch, id: string): boolean {
   return (
     id === MIXER ||
     p.cables.some((c) => {
-      const out = c.from === id && c.port !== "key" && moduleOf(find(p, c.to)!).out;
+      const out = c.from === id && !["key", "heard"].includes(c.port) && moduleOf(find(p, c.to)!).out;
       return out && (c.to === MIXER || !["mod", "image", "none"].includes(out)) && sounds(p, c.to);
     })
   );
@@ -738,7 +741,7 @@ function restored(type: string, raw: any): Values {
   if(type==="steps" && Array.isArray(raw?.notes))raw=normalize(type,raw);
   if(type==="arp" && raw?.order?.length===8) raw=arpValues(raw);
   // A shader brings its own knobs, so it is read before their values are.
-  const own = type === "vShader" ? { lab: cleanedLab(raw?.lab) } : type === "vWorld" ? { world: cleanedWorld(raw?.world) } : undefined;
+  const own = type === "vShader" ? { lab: cleanedLab(raw?.lab) } : type === "vWorld" ? { world: cleanedWorld(raw?.world) } : type === "tone" ? { voice: cleanedVoice(raw?.voice) } : type === "rules" ? { rules: cleanedRules(raw?.rules) } : undefined;
   const m = own ? moduleOf({ type, values: own }) : modules[type],
     base: Values = { ...copy(m.defaults), ...own },
     params = m.params;
@@ -759,6 +762,13 @@ function restored(type: string, raw: any): Values {
       base[key] = v.slice(0, 80);
       continue;
     }
+    if (type === "kept" && key === "notes") continue;
+    if (key === "steps" && type === "kept" && !["scale", "semitones", "pitch"].includes(v)) continue;
+    if ((type === "while" || type === "cue") && (key === "state" || key === "name")) {
+      base[key] = key === "state" ? v.replace(/\W/g, "").slice(0, 24) : v.slice(0, 20);
+      continue;
+    }
+    if (type === "rules" && key === "drum" && ![...drumRows, "every drum"].includes(v)) continue;
     if (type === "landings" && key === "take") continue;
     if (type === "landings" && key === "bars" && !lengths.includes(v)) continue;
     if (type === "landings" && ["low", "high", "steps"].includes(key)) {
@@ -768,6 +778,7 @@ function restored(type: string, raw: any): Values {
     if (typeof v === "string" && v.length > 64 && key === "source") continue;
     base[key] = a && !a.options && typeof v === "number" ? Math.max(a.min!, Math.min(a.max!, v)) : copy(v);
   }
+  if (type === "kept") base.notes = cleanedNotes(raw?.notes, 8, 512);
   if (type === "landings") {
     base.take = cleanedTake(raw?.take, base.bars);
     if (base.from !== "take") base.from = "live";
@@ -820,9 +831,9 @@ export function placeIn(sections: Section[], cycle: number) {
 }
 
 /** Another shader, or another world, in a module. Cables, journeys and pins stay with the knobs that are still there. */
-export function reshaped(p: Patch, id: string, inside: Lab | World): Patch {
+export function reshaped(p: Patch, id: string, inside: Lab | World | Voice | Rules): Patch {
   const n = find(p, id)!,
-    values = "things" in inside ? inhabited({ ...n.values, world: inside }) : worn({ ...n.values, lab: inside }),
+    values = "things" in inside ? inhabited({ ...n.values, world: inside }) : "routes" in inside ? strung({ ...n.values, voice: inside }) : "states" in inside ? minded({ ...n.values, rules: inside }) : worn({ ...n.values, lab: inside }),
     m = moduleOf({ type: n.type, values }),
     has = (key: string) => m.params.some((a) => a.key === key);
   if (m === moduleOf(n)) return { ...p, nodes: p.nodes.map((k) => (k === n ? { ...n, values } : k)) };
@@ -847,7 +858,7 @@ export function refitted(p: Patch, id: string): Patch {
 }
 /** The values of a new module, with some of them chosen. */
 export const starting = (type: string, values: Values = {}): Values =>
-  type === "vShader" ? worn({ lab: copy(modules.vShader.defaults.lab), ...values }) : type === "vWorld" ? inhabited({ world: copy(modules.vWorld.defaults.world), ...values }) : { ...copy(modules[type].defaults), ...values };
+  type === "vShader" ? worn({ lab: copy(modules.vShader.defaults.lab), ...values }) : type === "vWorld" ? inhabited({ world: copy(modules.vWorld.defaults.world), ...values }) : type === "tone" ? strung(values.voice ? { octave: 3, ...values } : { ...copy(modules.tone.defaults), ...values }) : type === "rules" ? minded(values.rules ? values : { ...copy(modules.rules.defaults), ...values }) : { ...copy(modules[type].defaults), ...values };
 /** GLSL that came with a file is not run until someone says yes to it. */
 export function held(p: Patch): Patch {
   for (const n of p.nodes) if (n.type === "vShader" && (n.values.lab.code !== undefined || n.values.lab.nodes.some((k: any) => k.type === "glsl"))) n.values.lab.guest = true;

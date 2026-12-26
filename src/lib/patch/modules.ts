@@ -5,6 +5,11 @@ import { pictures } from "./pictures";
 import { shaped } from "./lab/module";
 import { settled } from "./world/module";
 import { gives, grids, lengths, liveCode, takeCode } from "./world/play";
+import { voiceCode } from "./sound/voice";
+import { copper } from "./sound/presets";
+import { answering, minded, ruled } from "./logic/rules";
+import { counted, countOf, keptCode, rulesCode } from "./logic/engine";
+import { strung, tuned as strungUp } from "./sound/module";
 import type { Key, Values } from "./graph";
 
 export type Kind = "rhythm" | "notes" | "mod" | "sound" | "image";
@@ -63,6 +68,8 @@ export type Writer = {
   /** Only these rows of a drum machine, and only when they strike. */
   rows?: number[];
   beat?: boolean;
+  /** How long each section is, in bars. */
+  sections?: number[];
   /** Set when the code is for this studio alone, where a world can be asked what it does. */
   live?: string;
 };
@@ -250,6 +257,7 @@ export const likeRow: Record<string, number> = { kick: 0, tom: 0, snare: 1, clap
 export const drumName = (name: string) => drumSounds.map((row) => row[name]).find(Boolean) ?? name.replace(/^(own|vcsl)_/, "").replaceAll("_", " ");
 /** The recording an Acoustic module plays. */
 export const instrumentOf = (v: Values): string => (Object.hasOwn(moreInstruments, v.other ?? "") ? v.other : (instrumentNames[v.sound] ?? v.sound));
+const plainId = (s: unknown) => String(s).replace(/\W/g, "");
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 const seconds = (v: number) => (v < 1 ? Math.round(v * 1000) + "ms" : num(+v.toFixed(1)) + "s");
 const waves: Record<string, string> = { sine: "sine", triangle: "tri", square: "sqr", sawtooth: "saw", supersaw: "super", noise: "noise" };
@@ -751,6 +759,92 @@ const list: Module[] = [
       decay: near(v.decay, amount * 0.25, 0.03, 1.5),
       sustain: near(v.sustain, amount * 0.4, 0, 1),
       release: near(v.release, amount * 0.2, 0.02, 2),
+    }),
+  },
+  {
+    type: "tone",
+    title: "Sound Lab",
+    called: (v) => v.voice.name,
+    group: "Instruments",
+    blurb: "An instrument of your own: two waves, a filter and knobs that turn many things",
+    hint: "Open Lab to shape it. The knobs below are the ones it brings out. Drag up to open the filter, sideways to blend its two waves.",
+    w: 304,
+    h: 172,
+    inputs: [
+      { port: "in", label: "notes", kinds: ["notes"], many: true },
+      { port: "rhythm", label: "rhythm", kinds: ["rhythm"] },
+    ],
+    out: "sound",
+    params: [
+      { key: "octave", label: "octave", min: 1, max: 7, step: 1 },
+      { key: "level", label: "level", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+    ],
+    defaults: strung({ voice: copper(), octave: 3 }),
+    write: (w) => {
+      const line = voice(w);
+      return line && { ...line, calls: [...line.calls, ...voiceCode(w.v.voice, w)] };
+    },
+  },
+  {
+    type: "rules",
+    title: "Logic Lab",
+    called: (v) => v.rules.name,
+    group: "Melody",
+    blurb: "Listens to one part, remembers it, and decides how another answers",
+    hint: "Patch a phrase into it, the chords it plays over and something to listen to. Each square is a bar. Tap one to see why it was chosen.",
+    w: 448,
+    h: 196,
+    inputs: [
+      { port: "in", label: "phrase", kinds: ["notes"], many: true },
+      { port: "heard", label: "listens to", kinds: ["rhythm", "sound", "notes"], many: true },
+      { port: "chords", label: "chords", kinds: ["notes"] },
+    ],
+    out: "notes",
+    params: [
+      { key: "control", label: "control", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+      { key: "seed", label: "dice", min: 0, max: 999, step: 1 },
+    ],
+    defaults: minded({ rules: answering(), seed: 1 }),
+    write: (w) => {
+      const phrase = w.input("in"),
+        heard = w.input("heard"),
+        chords = w.input("chords"),
+        key = phrase?.key ?? chords?.key ?? w.key,
+        count = counted(phrase, chords, w.key);
+      return {
+        head: rulesCode(w.v, {
+          phrase: phrase && inline(phrase), heard: heard && inline(heard), chords: chords && inline(chords), control: w.value("control"),
+          parts: w.sections ?? [4], count, phraseCount: countOf(phrase), chordCount: countOf(chords), scale: w.scale, root: rootNames.indexOf(key.root),
+        }),
+        calls: [],
+        kind: "notes",
+        key,
+        ...(phrase?.transpose ? { transpose: phrase.transpose } : {}),
+        ...(count === "pitch" ? { pitched: true } : count === "semitones" ? { chromatic: true } : {}),
+      };
+    },
+    mutate: (v) => ({ ...v, seed: Math.floor(Math.random() * 1000) }),
+  },
+  {
+    type: "kept",
+    title: "Kept phrase",
+    group: "Melody",
+    blurb: "Notes that were kept from Logic Lab, to edit and play without it",
+    hint: "Tap to add a note or to take one away. Drag a note to move it, or its right end to make it longer.",
+    w: 400,
+    h: 188,
+    inputs: [],
+    out: "notes",
+    params: [
+      { key: "bars", label: "bars", options: [1, 2, 4, 8] },
+      { key: "grid", label: "grid", options: ["1/8", "1/12", "1/16", "1/32"] },
+    ],
+    defaults: { bars: 8, grid: "1/16", steps: "scale", notes: [] },
+    write: ({ v }) => ({
+      head: keptCode(v.notes.filter((n: number[]) => n[0] < v.bars), v.bars, v.steps === "pitch" ? "note" : "n"),
+      calls: [],
+      kind: "notes",
+      ...(v.steps === "pitch" ? { pitched: true } : v.steps === "semitones" ? { chromatic: true } : {}),
     }),
   },
   {
@@ -1309,6 +1403,62 @@ const list: Module[] = [
     sweep: () => (low, high, log) => `.${log ? "rangex" : "range"}(${num(low)}, ${num(high)})`,
   },
   {
+    type: "while",
+    title: "While",
+    called: (v) => "While " + (v.name || "it plays"),
+    group: "Movement",
+    blurb: "Turns a knob for as long as Logic Lab plays one of its answers",
+    hint: "Patch a Logic Lab into it, and choose the answer to follow. Patch it up into a value.",
+    w: 240,
+    h: 116,
+    inputs: [{ port: "in", label: "Logic Lab", kinds: ["notes"], only: "rules" }],
+    out: "mod",
+    params: [
+      { key: "low", label: "otherwise", min: 0, max: 1, step: 0.01, show: percent },
+      { key: "high", label: "while", min: 0, max: 1, step: 0.01, show: percent },
+    ],
+    defaults: { state: "fill", name: "Fill", low: 0.15, high: 1 },
+    sweep: (v, trigger) => (lo, hi, log) =>
+      `((p) => signal(t => p.choice?.(t) === '${plainId(v.state)}' ? ${num(v.high)} : ${num(v.low)}))(${trigger ?? "silence"}).${log ? "rangex" : "range"}(${num(lo)}, ${num(hi)})`,
+  },
+  {
+    type: "cue",
+    title: "Cue",
+    called: (v) => "Cue on " + (v.name || "it"),
+    group: "Rhythm",
+    blurb: "A hit on the first beat when Logic Lab chooses one of its answers",
+    hint: "Patch a Logic Lab into it, choose the answer, and let it strike a drum or a picture.",
+    w: 240,
+    h: 116,
+    inputs: [{ port: "in", label: "Logic Lab", kinds: ["notes"], only: "rules" }],
+    out: "rhythm",
+    params: [{ key: "when", label: "hits", options: ["every time", "when it begins"] }],
+    defaults: { state: "fill", name: "Fill", when: "every time" },
+    write: (w) => {
+      const line = w.input("in");
+      const is = `p.choice?.(t) === '${plainId(w.v.state)}'`;
+      return line && { head: `((p) => "x".filterWhen(t => ${is}${w.v.when === "every time" ? "" : ` && (+t < 1 || p.choice?.(t - 1) !== '${plainId(w.v.state)}')`}))(${inline(line)})`, calls: [], kind: "rhythm" };
+    },
+  },
+  {
+    type: "velocity",
+    title: "Velocity",
+    group: "Movement",
+    blurb: "How hard each note lands, as movement for any knob",
+    hint: "Patch notes or a sound into it, and it up into a value. Pull the two lines to set how far it moves.",
+    w: 240,
+    h: 116,
+    inputs: [{ port: "in", label: "notes or sound", kinds: ["notes", "sound", "rhythm"] }],
+    out: "mod",
+    params: [
+      { key: "low", label: "soft", min: 0, max: 1, step: 0.01, show: percent },
+      { key: "high", label: "hard", min: 0, max: 1, step: 0.01, show: percent },
+    ],
+    defaults: { low: 0, high: 1 },
+    sweep: (v, trigger) => (lo, hi, log) =>
+      `((p) => signal(t => { const last = p.queryArc(Math.max(0, t - 2), +t + 0.000001).filter(h => h.whole).reduce((m, h) => !m || +h.whole.begin >= +m.whole.begin ? h : m, undefined); return ${num(v.low)} + ${num(v.high - v.low)} * Math.min(1, last ? last.value?.velocity ?? 1 : 0) }))(${trigger ?? "silence"}).${log ? "rangex" : "range"}(${num(lo)}, ${num(hi)})`,
+  },
+  {
     type: "screen",
     title: "Picture",
     group: "Picture",
@@ -1383,7 +1533,7 @@ const list: Module[] = [
 for(const m of list) if(additions[m.type])m.defaults=normalize(m.type,m.defaults)
 export const modules: Record<string, Module> = Object.fromEntries(list.map((m) => [m.type, m]));
 /** What a module is. A shader decides for itself which knobs it has. */
-export const moduleOf = (n: { type: string; values?: Values }): Module => (n.type === "vShader" && n.values?.lab ? shaped(modules.vShader, n.values.lab) : n.type === "vWorld" && n.values?.world ? settled(modules.vWorld, n.values.world) : modules[n.type]);
+export const moduleOf = (n: { type: string; values?: Values }): Module => (n.type === "vShader" && n.values?.lab ? shaped(modules.vShader, n.values.lab) : n.type === "vWorld" && n.values?.world ? settled(modules.vWorld, n.values.world) : n.type === "tone" && n.values?.voice ? strungUp(modules.tone, n.values.voice) : n.type === "rules" && n.values?.rules ? ruled(modules.rules, n.values.rules) : modules[n.type]);
 export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "Pictures", "Picture effects", "Picture", "Custom"];
 /** The basics come first in each group, and the more particular modules after them. */
 export const catalog = [...list.filter((m) => m.type !== "mixer" && !extra.includes(m)), ...extra];

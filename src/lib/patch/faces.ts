@@ -9,6 +9,8 @@ import type { Ev } from "./live";
 import { gridded, settledTake, type Struck } from "./world/play";
 import { find as thingIn, type World } from "./world/world";
 
+import { cycleOf, envelope as shaped, lets, settledAt, type Voice } from "./sound/voice";
+import { stateOf, type Decision, type Rules } from "./logic/rules";
 import { directions, arpRows, arpValues, asCustom, type ArpContext } from "./arp";
 export type Pen = {
   id: string;
@@ -36,6 +38,8 @@ export type Pen = {
   taking?: { from: number; bars: number; list: Struck[] };
   /** The world that is patched into it. */
   world?: World;
+  /** What Logic Lab decided in one bar of the song. */
+  told?: (bar: number) => Decision | undefined;
   /** Playing time, also for what is not heard. */
   clock?: number;
   song: number;
@@ -1784,8 +1788,173 @@ function region(p: Pen) {
     for (const x of [v.start, v.end]) bar(p, 10 + x * (w - 20), 6, 1, h - 12, p.ink, 0.7);
   }
 }
+/** Colours of the answers in Logic Lab, in the order they stand. */
+export const answers = ["#5cc8ff", "#7ce38b", "#ffb454", "#ff5d8f", "#d6a2ff", "#ffe66d", "#5ee6d0", "#ff8f6b"];
+const tone: Face = {
+  draw(p) {
+    const { w, h } = p,
+      v: Voice = p.v.voice,
+      knobs: Record<string, number> = { level: p.at("level") };
+    for (const m of v.macros) knobs[m.key] = p.at(m.key);
+    const last = latest(p),
+      t = last ? (p.now - last.s) / p.cps : -1,
+      held = last ? (last.e - last.s) / p.cps : 0,
+      s = settledAt(v, knobs, Number(last?.v?.velocity ?? 1)),
+      loud = last ? shaped(s.attack, s.decay, s.sustain, s.release, t, held) : 0,
+      open = last ? shaped(s.fattack, s.fdecay, s.fsustain, s.frelease, t, held) : 0;
+    // The blend of its two waves, as tall as it sounds.
+    const A = cycleOf(v.a, 128),
+      B = cycleOf(v.b, 128),
+      ga = Math.cos((s.blend * Math.PI) / 2),
+      gb = Math.sin((s.blend * Math.PI) / 2),
+      step = 2 ** ((v.b.semi - v.a.semi) / 12),
+      mid = 46,
+      tall = 28 * (p.now < 0 ? 1 : 0.35 + 0.65 * loud);
+    path(p, Array.from({ length: 180 }, (_, i) => {
+      const x = (i / 179) * 256;
+      return [14 + (i / 179) * (w - 28), mid - ((A[Math.floor(x) % 128] * ga + B[Math.floor(x * step) % 128] * gb) / (ga + gb)) * tall];
+    }));
+    stroke(p, p.accent, 1.5 + loud, 0.55 + 0.45 * loud);
+    if (v.filter.shape === "off") return;
+    const top = 92,
+      low = h - 40,
+      cut = Math.min(18000, s.tone * 2 ** (s.sweep < 0 ? -s.sweep * (1 - open) : s.sweep * open));
+    const curve = (c: number) => Array.from({ length: 90 }, (_, i) => {
+      const f = 40 * 450 ** (i / 89);
+      return [14 + (i / 89) * (w - 28), Math.max(top - 8, Math.min(low, top + 14 - 20 * Math.log10(Math.max(1e-4, lets(v.filter.shape, v.filter.steep, c, s.peak, f))) * 0.8))];
+    });
+    path(p, curve(s.tone));
+    stroke(p, p.ink, 1.2, 0.35);
+    if (last && open > 0.01) (path(p, curve(cut)), stroke(p, p.accent, 1.6, 0.9));
+  },
+  grab: (v) => {
+    const voice: Voice = v.voice,
+      from = { blend: voice.base.blend, tone: voice.base.tone };
+    return (q) => (q.tap ? undefined : { voice: { ...voice, base: { ...voice.base, blend: clamp(+(from.blend + q.dx / 220).toFixed(2)), tone: Math.round(clamp(from.tone * 2 ** (-q.dy / 34), 60, 14000)) } } });
+  },
+};
+const rulesFace: Face = {
+  draw(p) {
+    const { w, h } = p,
+      r: Rules = p.v.rules,
+      many = 8,
+      first = p.now < 0 ? 0 : Math.max(0, Math.floor(p.song) - 5),
+      // Room for the names of its three ways in.
+      left = 88,
+      cw = (w - left - 12) / many,
+      hue = (id: string) => answers[Math.max(0, r.states.findIndex((s) => s.id === id)) % answers.length];
+    for (let i = 0; i < many; i++) {
+      const b = first + i,
+        d = p.told?.(b),
+        x = left + i * cw,
+        now = p.now >= 0 && Math.floor(p.song) === b;
+      bar(p, x + 1, 12, cw - 2, h - 62, now ? p.ink : p.line, now ? 0.12 : 0.35);
+      if (!d) continue;
+      const color = hue(d.to);
+      // What was heard, what was chosen, and what is played.
+      for (const at of d.hits) bar(p, x + 2 + at * (cw - 4), 16, 2, 9, p.ink, 0.75);
+      bar(p, x + 1, 30, cw - 2, 3, color);
+      text(p, stateOf(r, d.to)?.name.slice(0, Math.floor(cw / 6.4)) ?? "", x + 4, 42, 9.5, color);
+      const low = Math.min(...d.notes.map((n) => n[2])),
+        span = Math.max(6, Math.max(...d.notes.map((n) => n[2])) - low);
+      for (const [at, long, step, force] of d.notes) {
+        const y = h - 58 - ((step - low) / span) * (h - 118),
+          on = now && p.song - b >= at && p.song - b < at + long;
+        bar(p, x + 2 + at * (cw - 4), y, Math.max(2, long * (cw - 4) - 1), 3.5, on ? p.ink : color, 0.35 + 0.6 * Math.min(1, force));
+      }
+      if (now) bar(p, x + 1 + (p.song - b) * (cw - 2), 12, 1, h - 62, p.ink, 0.8);
+    }
+  },
+};
+const kept: Face = {
+  draw(p) {
+    const { w, h, v } = p,
+      { low, high } = keptRange(v),
+      cols = v.bars,
+      rh = (h - 20) / (high - low + 1),
+      X = (at: number) => 10 + (at / cols) * (w - 20);
+    for (let d = low; d <= high; d++) if (v.steps === "scale" ? d % 7 === 0 : d % 12 === 0) bar(p, 10, h - 10 - (d - low + 1) * rh, w - 20, rh, p.accent, 0.09);
+    for (let i = 0; i <= cols; i++) bar(p, X(i), 8, 1, h - 16, p.line, 0.9);
+    const at = p.now < 0 ? -1 : p.song % cols;
+    for (const [s, long, step, force] of v.notes as number[][]) {
+      if (s >= cols) continue;
+      const on = at >= s && at < s + long;
+      bar(p, X(s) + 0.5, h - 10 - (step - low + 1) * rh + 0.5, Math.max(3, X(s + long) - X(s) - 1), Math.max(3, rh - 1), on ? p.ink : p.accent, on ? 1 : 0.35 + 0.6 * Math.min(1, force));
+    }
+    if (at >= 0) bar(p, X(at), 8, 1, h - 16, p.ink, 0.8);
+    if (!v.notes.length) text(p, "tap to add a note", w / 2, h / 2, 11, p.dim, "center");
+  },
+  grab: (v, t) => {
+    const { low, high } = keptRange(v),
+      cell = 1 / +String(v.grid).split("/")[1],
+      wide = (t.w - 20) / v.bars,
+      rh = (t.h - 20) / (high - low + 1),
+      at = (t.x - 10) / wide,
+      step = low + Math.floor((t.h - 10 - t.y) / rh),
+      notes = v.notes as [number, number, number, number][];
+    // Short notes are easier to hit than they are to see: the closest one within a finger's reach.
+    const away = ([s, long, d]: number[]) => {
+      const x = Math.max(0, s - at, at - s - Math.max(long, 9 / wide)) * wide,
+        y = Math.abs(t.h - 10 - (d - low + 0.5) * rh - t.y);
+      return x <= 5 && y <= Math.max(rh / 2, 9) ? Math.hypot(x, y) : Infinity;
+    };
+    const i = notes.reduce((best, n, k) => (away(n) < (best < 0 ? Infinity : away(notes[best])) ? k : best), -1);
+    if (i < 0)
+      return (q) => {
+        if (!q.tap || at < 0 || at >= v.bars) return;
+        return { notes: [...notes, [Math.floor(at / cell + 1e-6) * cell, cell, Math.max(low, Math.min(high, step)), 0.8]].sort((a, b) => a[0] - b[0] || a[2] - b[2]) };
+      };
+    const [s, long, d, force] = notes[i],
+      end = at > s + long - Math.min(long / 3, 9 / wide) && long * wide > 14;
+    return (q) => {
+      if (q.tap) return { notes: notes.filter((_, k) => k !== i) };
+      const by = Math.round(q.dx / wide / cell) * cell,
+        next: [number, number, number, number] = end ? [s, Math.max(cell / 2, Math.min(v.bars - s, long + by)), d, force] : [Math.max(0, Math.min(v.bars - cell, s + by)), long, d - Math.round(q.dy / Math.max(6, rh)), force];
+      return { notes: notes.map((n, k) => (k === i ? next : n)) };
+    };
+  },
+};
+function keptRange(v: Values) {
+  // It only ever grows, so that a note stays under the finger that put it there.
+  const steps = (v.notes as number[][]).map((n) => n[2]),
+    [low, high] = v.steps === "pitch" ? [45, 58] : [-2, 11];
+  return { low: Math.min(low, ...steps.map((d) => d - 1)), high: Math.max(high, ...steps.map((d) => d + 1)) };
+}
+/** Two lines that a value goes between, and where it has been. */
+const between = (rises: boolean, foot = 14): Face => ({
+  draw(p) {
+    const { w, h, v } = p,
+      Y = (u: number) => h - foot - u * (h - foot - 26);
+    for (const [k, u] of [["high", v.high], ["low", v.low]] as [string, number][]) {
+      bar(p, 12, Y(u), w - 24, 1, k === "high" ? p.accent : p.ink, 0.45);
+    }
+    if (p.now >= 0) {
+      path(p, Array.from({ length: 90 }, (_, i) => [12 + (i / 89) * (w - 24), Y(p.level(Math.max(0, p.song - (1 - i / 89) * (rises ? 2 : 4))))]));
+      stroke(p, p.accent, 2);
+      dot(p, w - 12, Y(p.level(p.song)), 4, p.ink);
+    }
+  },
+  grab: (v, t) => {
+    const Y = (u: number) => t.h - foot - u * (t.h - foot - 26),
+      key = Math.abs(t.y - Y(v.high)) <= Math.abs(t.y - Y(v.low)) ? "high" : "low";
+    return (q) => ({ [key]: clamp(Math.round((v[key] - q.dy / (t.h - foot - 26)) * 100) / 100) });
+  },
+});
+const cue: Face = {
+  draw(p) {
+    const { w, h } = p,
+      from = p.now < 0 ? 0 : Math.max(0, Math.floor(p.song) - 4);
+    for (let i = 0; i < 8; i++) {
+      const x = 12 + i * ((w - 24) / 8),
+        hit = p.cycle(from + i).length > 0,
+        now = p.now >= 0 && Math.floor(p.song) === from + i;
+      bar(p, x + 1, h - 50, (w - 24) / 8 - 2, 34, hit ? p.accent : p.line, hit ? (now ? 1 : 0.6) : now ? 0.9 : 0.4);
+    }
+  },
+};
 export const faces: Record<string, Face> = {
   ...machines,
+  tone, rules: rulesFace, kept, while: between(false, 50), velocity: between(true), cue,
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
   landings, motion, voice, master, listen, synth, sampler, drum, pick, trigger: pick, own, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
   ...Object.fromEntries(Object.keys(looks).map((type) => [type, painting(type)])),

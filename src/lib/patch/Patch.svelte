@@ -2,7 +2,7 @@
   import { askName, askSure } from "../question.svelte";
   import { onMount, untrack } from "svelte";
   import {
-    Zap, Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, Orbit, Pencil, Plus, Power,
+    Zap, Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
@@ -42,6 +42,12 @@
   import { looks as painters } from "./pictures";
   import { adopt, forget, own } from "$lib/own.svelte";
   import Sheet from "./Sheet.svelte";
+  import { surface } from "./canvas";
+  import SoundLab from "./sound/SoundLab.svelte";
+  import { fromSynth } from "./sound/voice";
+  import type { Note, Rules } from "./logic/rules";
+  import LogicLab from "./logic/LogicLab.svelte";
+  import { strung } from "./sound/module";
   import LabView from "./lab/Lab.svelte";
   import { byHand, written, loopsOf, type Lab } from "./lab/shader";
   import { codeTexts, textsOf } from "./lab/host";
@@ -107,7 +113,7 @@
 
   // The patch being worked on is plain, immutable data. The project gets a copy.
   let detail = $state("");
-  /** The Shader module that is open in Shader Lab. */
+  /** The module that is open in a lab of its own. */
   let lab = $state("");
   let graph = $state.raw<Patch>(blank());
   let made: Compiled = compile(blank());
@@ -153,21 +159,28 @@
     takeDials();
     sending = true;
     waiting = false;
-    const next = { ...copy(graph), code: made.code };
+    const next = { ...copy(graph), code: made.code },
+      known = seen;
+    // It is our own, so there is nothing to read back when the project has it.
+    seen = next.code;
     try {
       if (await send(next)) {
-        seen = next.code;
         for (const n of next.nodes) if (n.type === "macro") dialSeen.set(n.id, n.values.value);
-      } else waiting = true;
+      } else {
+        waiting = true;
+        if (seen === next.code) seen = known;
+      }
     } finally {
       sending = false;
     }
   }
   function show(next: Patch, tell = true) {
+    // While two versions are compared, the other one is what plays. The patch stays as it is.
+    if (hearing_ && next !== graph) hearing_ = undefined;
     next = kept(next);
     for(const n of next.nodes)if(additions[n.type]&&Object.keys(additions[n.type]).some(k=>!(k in n.values)))n.values=normalize(n.type,n.values);
     graph = next;
-    made = compile(next, heading());
+    made = compile(hearing_ ? { ...next, nodes: next.nodes.map((n) => (n.id === hearing_!.id ? { ...n, values: hearing_!.values } : n)) } : next, heading());
     signals.keep(new Set(next.cables.filter((c) => c.how).map((c) => cableKey(c) + "/" + c.how)));
     awake = next.sections.map((_, i) => heard(next, i));
     for (const n of next.nodes) if (n.type === "macro") live.knob(n.id, n.values.value);
@@ -284,7 +297,8 @@
     }
   }
   // --- Shader Lab ----------------------------------------------------------
-  const inLab = $derived(lab && !detached ? graph.nodes.find((n) => n.id === lab && (n.type === "vShader" || n.type === "vWorld")) : undefined);
+  const inLab = $derived(lab && !detached ? graph.nodes.find((n) => n.id === lab && labs.includes(n.type)) : undefined);
+  const labs = ["vShader", "vWorld", "tone", "rules"];
   function openLab(id: string) {
     frozen = false;
     detail = "";
@@ -293,7 +307,58 @@
     ask = undefined;
     lab = id;
   }
-  /** Only steps that belong to this shader can be undone from inside it. */
+  function closeLab() {
+    picked = [lab];
+    lab = "";
+    stale = true;
+    hearing_ = undefined;
+    // A name or a knob may have changed how wide the module is.
+    view = { ...view };
+  }
+  /** Another version of the instrument in the lab, that is heard and not kept. */
+  let hearing_ = $state.raw<{ id: string; values: Values }>();
+  function hearAs(values: Values | undefined) {
+    const next = values && { id: lab, values };
+    if (!next && !hearing_) return;
+    hearing_ = next;
+    show(graph);
+  }
+  /** What the answers of a Logic Lab are counted in. The code that plays knows. */
+  function countedIn(id: string): "scale" | "semitones" | "pitch" {
+    return (/, count: '(\w+)'/.exec(made.probes[id] ?? "")?.[1] as any) ?? "scale";
+  }
+  /** Whether a World plays any of it live, which no code can know beforehand. */
+  function wild(id: string, seen: string[] = []): boolean {
+    const n = find(graph, id);
+    if (!n || seen.includes(id)) return false;
+    return n.type === "landings" ? n.values.from !== "take" : inputs(graph, id).some((c) => wild(c.from, [...seen, id]));
+  }
+  /** Eight bars of answers become notes to edit, beside the module they came from. */
+  function keepBars(n: Node, from: number, notes: Note[]) {
+    const s = size(graph, n),
+      k = { ...fresh("kept", { x: n.x, y: n.y + s.h + 40 }), name: `Bars ${from + 1}–${from + 8}` };
+    k.values = { ...k.values, bars: 8, steps: countedIn(n.id), notes };
+    const taken = (y: number) => graph.nodes.some((o) => o.x < k.x + 400 && o.x + size(graph, o).w > k.x && o.y < y + 250 && o.y + size(graph, o).h > y);
+    for (let i = 0; i < 40 && taken(k.y); i++) k.y += 56;
+    edit({ ...graph, nodes: [...graph.nodes, k] });
+    closeLab();
+    picked = [k.id];
+    fit(true, [n.id, k.id]);
+    tell("Eight bars are notes of their own now. Patch them in where Logic Lab goes. What While and Cue did is not in them.");
+  }
+  /** A Synth becomes an instrument in Sound Lab. It sounds the same, and keeps its cables. */
+  function openSynth(n: Node) {
+    const voice = fromSynth(n.values, title(n));
+    // What moved a value by cable goes on doing so, through a knob of its own.
+    const moved = ["fm", "attack", "release"].filter((k) => inputs(graph, n.id, k).length || turnsOf(graph, n, k));
+    const next: Node = { ...n, type: "tone", values: strung({ voice, octave: n.values.octave, level: n.values.level }) };
+    delete next.pins;
+    if (next.turns) next.turns = Object.fromEntries(Object.entries(next.turns).filter(([k]) => k === "level"));
+    edit({ ...graph, nodes: graph.nodes.map((k) => (k.id === n.id ? next : k)), cables: graph.cables.filter((c) => c.to !== n.id || !moved.includes(c.port)) });
+    openLab(n.id);
+    if (moved.length) tell(`${moved.join(" and ")} stood still again: make a knob for it in the lab, and patch into that. Undo brings the Synth back.`);
+  }
+  /** Only steps that belong to this module can be undone from inside it. */
   const undoes = (list: Patch[]) => {
     const old = list.at(-1);
     return !!inLab && !!old && !!find(old, inLab.id) && find(old, inLab.id) !== inLab;
@@ -1623,18 +1688,10 @@
     drawnAt = 0,
     here = $state(-1);
   const curves = new Map<string, number[]>();
-  function surface(el: HTMLCanvasElement, w: number, h: number, scale: number) {
-    const a = Math.round(w * scale),
-      b = Math.round(h * scale);
-    if (el.width !== a || el.height !== b) [el.width, el.height] = [a, b];
-    const c = el.getContext("2d")!;
-    c.setTransform(scale, 0, 0, scale, 0, 0);
-    c.clearRect(0, 0, w, h);
-    return c;
-  }
   function paint(now: number) {
     if (!stage || !p.patch) return;
     const playing = clock.status === "Playing";
+    if (inLab && (inLab.type === "tone" || inLab.type === "rules")) return void (yours.faces = []);
     if (inLab) {
       // The patch rests underneath, and only the shader and what feeds it are painted.
       yours.faces = [lab];
@@ -1705,6 +1762,7 @@
         in: on ? fed(n) : [],
         cycle: (k, of = "out") => (of === "out" ? live.local(n.id, k) : inputs(graph, n.id, "in").flatMap((c) => live.local(c.from, k))),
         at: value,
+        told: n.type === "rules" ? (bar) => live.told(n.id, bar) : undefined,
         taking: taking?.id === n.id ? { from: taking.from, bars: taking.bars, list: taking.list } : undefined,
         world: n.type === "landings" || n.type === "motion" ? find(graph, inputs(graph, n.id, "world")[0]?.from ?? "")?.values.world : undefined,
         clock: stopped ? -1 : cycle,
@@ -1887,13 +1945,13 @@
     open(patched(made.name, made.bpm, made.patch));
   }
   /** What an example is most about, so that there is less to look through. */
-  const sorts = ["Music", "Pictures", "Shader Lab", "World"];
+  const sorts = ["Music", "Sound Lab", "Logic Lab", "Pictures", "Shader Lab", "World"];
   let sort = $state("All");
   const sorted = $derived(
     !p.patch || gallery
       ? examples.map((e) => {
           const types = e.make().nodes.map((n) => n.type);
-          return types.includes("vWorld") ? "World" : types.includes("vShader") ? "Shader Lab" : types.some((t) => painters[t]) ? "Pictures" : "Music";
+          return types.includes("vWorld") ? "World" : types.includes("vShader") ? "Shader Lab" : types.some((t) => painters[t]) ? "Pictures" : types.includes("rules") ? "Logic Lab" : types.includes("tone") ? "Sound Lab" : "Music";
         })
       : [],
   );
@@ -2207,9 +2265,9 @@
                 />
               {:else if !n.fold}
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))} ondblclick={(e) => (n.type === "vShader" || n.type === "vWorld") && !(e.target as Element).closest(".choice") && openLab(n.id)}>
+                <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))} ondblclick={(e) => labs.includes(n.type) && !(e.target as Element).closest(".choice") && openLab(n.id)}>
                   <canvas {@attach face(n.id)}></canvas>
-                  {#if n.type === "screen" || n.type === "own" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion"].includes(n.type)}
+                  {#if n.type === "screen" || n.type === "own" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion", "tone", "rules", "while", "cue"].includes(n.type)}
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
                       {#if n.type === "vLetters"}
@@ -2217,6 +2275,19 @@
                       {:else if n.type === "vShader"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><FlaskConical />Open Lab</button>
                         {#if n.values.lab.guest && byHand(n.values.lab)}<small>Its code came with a file. Open Lab to run it.</small>{/if}
+                      {:else if n.type === "tone"}
+                        <button class="open-lab" onclick={() => openLab(n.id)}><AudioWaveform />Open Lab</button>
+                      {:else if n.type === "rules"}
+                        <button class="open-lab" onclick={() => openLab(n.id)}><Split />Open Lab</button>
+                        <select aria-label="Which drum it listens to" title="Which drum it listens to, when a drum machine is patched in" value={n.values.drum} onchange={(e) => (begin(), values(n.id, { drum: e.currentTarget.value }), end())}>
+                          {#each [...drumRows, "every drum"] as d}<option value={d}>{d === "every drum" ? d : "listens to the " + d}</option>{/each}
+                        </select>
+                      {:else if n.type === "while" || n.type === "cue"}
+                        {const from = $derived(find(graph, inputs(graph, n.id, "in")[0]?.from ?? "")?.values.rules as Rules | undefined)}
+                        <select aria-label="Which answer" value={n.values.state} onchange={(e) => (begin(), values(n.id, { state: e.currentTarget.value, name: from?.states.find((s) => s.id === e.currentTarget.value)?.name ?? "" }), end())}>
+                          {#if !from?.states.some((s) => s.id === n.values.state)}<option value={n.values.state}>{from ? "choose an answer" : "no Logic Lab yet"}</option>{/if}
+                          {#each from?.states ?? [] as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+                        </select>
                       {:else if n.type === "landings" || n.type === "motion"}
                         {const from = $derived(find(graph, inputs(graph, n.id, "world")[0]?.from ?? "")?.values.world as World | undefined)}
                         {#if n.values.from !== "take"}
@@ -2457,6 +2528,9 @@
             {:else}
               {#if chosen.length === 1 && chosen[0].type === "vShader"}<button title="Open Shader Lab" onclick={() => openLab(chosen[0].id)}><FlaskConical />Open Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "vWorld"}<button title="Step inside" onclick={() => openLab(chosen[0].id)}><Orbit />Open World</button>{/if}
+              {#if chosen.length === 1 && chosen[0].type === "tone"}<button title="Shape its sound" onclick={() => openLab(chosen[0].id)}><AudioWaveform />Open Lab</button>{/if}
+              {#if chosen.length === 1 && chosen[0].type === "synth"}<button title="Turn it into an instrument of your own that sounds the same, and shape it" onclick={() => openSynth(chosen[0])}><AudioWaveform />Sound Lab</button>{/if}
+              {#if chosen.length === 1 && chosen[0].type === "rules"}<button title="See and change what it decides" onclick={() => openLab(chosen[0].id)}><Split />Open Lab</button>{/if}
               {#if mergeable}
                 <button title="Make one instrument of these" onclick={merge}><Boxes />Instrument</button>
               {/if}
@@ -2610,7 +2684,7 @@
             {end}
             undo={() => undoes(past) && back("past")}
             redo={() => undoes(future) && back("future")}
-            close={() => ((picked = [lab]), (lab = ""), (stale = true))}
+            close={closeLab}
             freeze={() => (frozen = !frozen)}
             restart={() => restarts.set(n.id, (restarts.get(n.id) ?? 0) + 1)}
             strike={(port) => knock(n.id, port)}
@@ -2620,7 +2694,68 @@
             {dropModel}
           />
         {/key}
-      {:else if inLab}
+      {:else if inLab?.type === "tone"}
+        {const n = $derived(inLab)}
+        {#key n.id}
+          <SoundLab
+            voice={n.values.voice}
+            values={n.values}
+            key={graph.key}
+            {driven}
+            status={clock.status}
+            undoable={undoes(past)}
+            redoable={undoes(future)}
+            compared={!!hearing_}
+            set={(next) => show(reshaped(graph, n.id, next))}
+            put={(next) => show(reshaped({ ...graph, nodes: graph.nodes.map((k) => (k.id === n.id ? { ...k, values: { octave: k.values.octave } } : k)) }, n.id, next))}
+            turn={(key, v) => values(n.id, { [key]: v })}
+            {begin}
+            {end}
+            undo={() => undoes(past) && back("past")}
+            redo={() => undoes(future) && back("future")}
+            close={closeLab}
+            compare={hearAs}
+            at={(key) => {
+              const a = moduleOf(n).params.find((k) => k.key === key),
+                cycle = clock.status === "Stopped" ? 0 : cycleNow();
+              return a ? Number(current(n, a, cycle, position(cycle, move))) : 0;
+            }}
+            events={() => {
+              const cycle = clock.status === "Stopped" ? -1 : cycleNow();
+              const on = cycle >= 0 && (awake[placeIn(graph.sections, position(cycle, move)).index] ?? new Set()).has(n.id);
+              return { now: on ? cycle : -1, list: on ? live.around(n.id, cycle) : [] };
+            }}
+            orbits={() => inputs(graph, MIXER).flatMap((c, i) => (outlet(graph, n.id) === c.from ? [i + 1] : []))}
+            time={() => ({ cycle: clock.status === "Stopped" ? 0 : cycleNow(), cps: repl.scheduler.cps || 0.5 })}
+          />
+        {/key}
+      {:else if inLab?.type === "rules"}
+        {const n = $derived(inLab)}
+        {#key n.id}
+          <LogicLab
+            rules={n.values.rules}
+            values={n.values}
+            steps={countedIn(n.id)}
+            {driven}
+            fed={inputs(graph, n.id).map((c) => c.port)}
+            listens={{ drums: inputs(graph, n.id, "heard").some((c) => find(graph, c.from)?.type === "drums"), name: inputs(graph, n.id, "heard").map((c) => title(find(graph, c.from)!)).join(" and "), live: inputs(graph, n.id, "heard").some((c) => wild(c.from)) }}
+            status={clock.status}
+            undoable={undoes(past)}
+            redoable={undoes(future)}
+            set={(next) => show(reshaped(graph, n.id, next))}
+            load={(next) => show(reshaped({ ...graph, nodes: graph.nodes.map((k) => (k.id === n.id ? { ...k, values: { seed: k.values.seed, control: k.values.control, drum: k.values.drum } } : k)) }, n.id, next))}
+            turn={(more) => values(n.id, more)}
+            {begin}
+            {end}
+            undo={() => undoes(past) && back("past")}
+            redo={() => undoes(future) && back("future")}
+            close={closeLab}
+            told={(bar) => live.told(n.id, bar)}
+            here={() => (clock.status === "Stopped" ? -1 : position(cycleNow(), move))}
+            keep={(from, notes) => keepBars(n, from, notes)}
+          />
+        {/key}
+      {:else if inLab?.type === "vShader"}
         {const n = $derived(inLab)}
         {#key n.id}
           <LabView
@@ -2642,7 +2777,7 @@
             typed={typedIn}
             undo={() => undoes(past) && back("past")}
             redo={() => undoes(future) && back("future")}
-            close={() => ((picked = [lab]), (lab = ""), (stale = true))}
+            close={closeLab}
             turnCamera={shootCamera}
             chooseImage={labImage}
           />

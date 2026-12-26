@@ -992,11 +992,11 @@
     />
   {/if}
   {#if view === "Panel" && ready}
-    {#await import("$lib/panel/PanelLab.svelte") then { default: PanelLab }}<PanelLab {p} {music} {desk} hands={grip} {room} screen={(el) => (screen = el)} {point} publish={() => (publishing = true)} />{/await}
+    {#await import("$lib/panel/PanelLab.svelte") then { default: PanelLab }}<PanelLab {p} {music} {desk} hands={grip} {room} screen={(el) => (screen = el)} {point} visit={(id) => ((link.look = id), show("Patch"))} publish={() => (publishing = true)} />{/await}
   {:else if view === "Space" && ready}
     {#await import("$lib/space/SpaceLab.svelte") then { default: SpaceLab }}<SpaceLab {p} {music} {room} />{/await}
   {/if}
-  {#if pointing}<div class="pointing" role="status">Turn the value that the control should move.<button class="bordered" onclick={unpoint}>Cancel</button></div>{/if}
+  {#if pointing}<div class="pointing" role="status">Turn any value here, and the control is connected to it.<button class="bordered" onclick={unpoint}>Cancel</button></div>{/if}
   <section class="panel code">
     <div class="bar">
       {#if view === "Perform"}<strong>Live</strong>

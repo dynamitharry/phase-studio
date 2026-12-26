@@ -528,7 +528,9 @@ A shared melody displays the first instrument branch's scale. Arp uses the large
 Open a project and choose **Panel**. **Make one from this patch** lays out pads, a keyboard, an XY pad, scenes and a picture from what is there. Or begin with one knob.
 
 * Drag a control to move it and pull its corner to size it. Shift or a drawn square chooses several, to align, group, copy or remove together. Every step can be undone. The menu beside **Perform** shows the panel at the size of another screen.
-* **Choose what it moves** takes you to Phase: press the knob that you want in Patch, or find it by name. A control can move up to twelve things, and each has its own range, direction, curve and glide. A line on the control shows where the value really is, whoever moved it.
+* **What is connected to what.** Every control has a tag in its corner that says what it moves, plays or shows. Press the tag, or double-click the control, to change that. An amber tag means that it is not connected, or that what it had is gone. With nothing chosen, the column on the right lists every connection on the panel.
+* **Change** picks something else, the cross disconnects, and **In Patch** shows the module where it is. Search for a value by name, or press **Go to the patch and turn it there** and turn the knob that you want.
+* A control can move up to twelve things. Open **Range** on a connection to set where it begins and ends, which way it goes, its curve and its glide. A line on the control shows where the value really is, whoever moved it.
 * Pads and keys play an instrument in the patch with its effects, on its own track. **Perform** locks the layout, and every touch plays. Hold **Hold to edit** to change it again. **Panic** silences everything and is always there.
 * **Portable** puts a whole [portable](#portables-instruments-in-a-case-of-their-own) on the panel, with its keys, knobs and steps.
 * Scenes start on the next cycle. The one that waits says *next bar*. A glide moves between the scene that plays and the one before it.

@@ -2208,6 +2208,18 @@
       link.actual = link.pose = () => undefined;
     };
   });
+  // Somebody on a panel wants to see where a connection goes.
+  $effect(() => {
+    if (!visible || !stage || !link.look) return;
+    const id = link.look;
+    link.look = undefined;
+    requestAnimationFrame(() => {
+      if (!graph.nodes.some((n) => n.id === id)) return;
+      carrying = undefined;
+      picked = graph.groups?.find((g) => !g.open && g.members.includes(id))?.members ?? [id];
+      fit(true, picked);
+    });
+  });
   $effect(() => {
     if (!stage) return;
     const el = stage;

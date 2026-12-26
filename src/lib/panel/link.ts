@@ -10,6 +10,8 @@ export const link = {
   faces: [] as string[],
   /** The things in Worlds that somebody follows. */
   things: [] as { world: string; thing: string }[],
+  /** The module that the patch should show when it is seen next. */
+  look: undefined as string | undefined,
   /** Somebody waits to be shown a value. The next one that is turned is the one. */
   shown: undefined as ((to: string) => void) | undefined,
 };

@@ -1,6 +1,6 @@
 // Worlds to begin with. There is nothing in them that cannot be made by hand.
 import { SHOT, SHOWN, STRIKE } from "./director";
-import { AIR, bound, CAMERA, empty, find, fresh, type World } from "./world";
+import { AIR, bound, CAMERA, empty, find, fresh, modded, type World } from "./world";
 
 type Put = [id: string, type: string, name: string, values?: Record<string, any>];
 type Knob = [label: string, thing: string, key: string, min?: number, max?: number];
@@ -261,6 +261,41 @@ export const eclipse = () => {
   };
   return w;
 };
+/** One ball, and a chain of steps that makes a sculpture of it. */
+export const urchin = () => {
+  const w = made(
+    "Urchin",
+    { orbit: 26, tilt: 17, far: 6.1, lens: 36, aim: [0, 0, 0] },
+    { above: "#a9bdff", below: "#2a1022", strength: 0.85, floor: "polished", level: -1.9, ground: "#08080b" },
+    [
+      ["form", "sphere", "Form", { size: 0.72, material: "matte", colour: "#0d0b12", rough: 0.35, rim: 0.25, rimc: "#ff5c6e" }],
+      ["spines", "sphere", "Spines", { size: 0.3, stretch: [0.055, 1, 0.055], copies: 400, layout: "skin", on: "form", spin: 0, material: "metal", colour: "#e9e7f2", rough: 0.12 }],
+      ["key", "light", "Key light", { at: [2.5, 4.2, 2.8], colour: "#fff0e0", strength: 5 }],
+      ["rim", "light", "Rim light", { at: [-3.6, 0.8, -2.8], colour: "#ff5c8a", strength: 9 }],
+      ["cold", "light", "Cold light", { at: [3.4, -0.4, -3], colour: "#4f8cff", strength: 7 }],
+    ],
+    [],
+  );
+  const step = (type: string, values: Record<string, any>) => {
+    const next = modded(w, "spines", type)!,
+      t = find(next, "spines")!,
+      id = t.chain!.at(-1)!.id;
+    for (const [k, v] of Object.entries(values)) t.values[id + "_" + k] = v;
+    w.things = next.things;
+  };
+  step("scatter", { far: 0.02, turn: 9, size: 0.45, seed: 4 });
+  step("repeat", { times: 9, form: "ball", far: 0.07, size: 0.8 });
+  step("hear", { hears: "kick", what: "taller", amount: 1.6, order: "by chance", later: 0.35 });
+  step("hear", { hears: "treble", what: "outwards", amount: 0.5, order: "by chance", later: 0.6 });
+  step("drift", { far: 0.05, fine: 1.3, speed: 0.14 });
+  step("tint", { colour: "#ff3d5e", order: "by height", reach: 1.3, amount: 0.95 });
+  w.params = [];
+  return [["Reach", "m3_amount", 0, 3], ["Drift", "m5_far", 0, 0.6], ["Second colour", "m6_amount", 0, 1]].reduce((at, [label, key, min, max]) => {
+    const next = bound(at, "spines", key as string)!,
+      p = next.params.at(-1)!;
+    return { ...next, params: [...next.params.slice(0, -1), { ...p, label: label as string, min: min as number, max: max as number }] };
+  }, w);
+};
 export type Start = { name: string; blurb: string; make: () => World };
 export const starts: Start[] = [
   { name: "Empty", blurb: "A camera, a sky and one light", make: empty },
@@ -269,6 +304,7 @@ export const starts: Start[] = [
   { name: "Cell Division", blurb: "One cell that becomes many, in a dish with a coat that lives", make: division },
   { name: "Second Skin", blurb: "A being whose skin rises with the bass, and whose rim lights up when it is struck", make: second },
   { name: "Eclipse", blurb: "A short film: a dark moon, a burst, a ring. Open Director to see what happens when", make: eclipse },
+  { name: "Urchin", blurb: "One ball that a chain of steps makes into thousands. Every one hears the music", make: urchin },
   { name: "Magnetic Dust", blurb: "A metal cloud held by an invisible pull. Strikes send waves through it.", make: () => magnetic() },
   { name: "Resonant Skin", blurb: "A sheet of copper that rings like a drumhead, and a bubble that wobbles", make: resonant },
   { name: "Collapse", blurb: "A tower that falls when it is struck, and builds itself again", make: collapse },

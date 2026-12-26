@@ -1,7 +1,7 @@
 // Director: what happens in a world, and when. Every section of the song has its own
 // rows, and time in them is counted in cycles from where the section begins. That way
 // a section can be moved, and everything that happens in it comes along.
-import { AIR, CAMERA, find, kindOf, type Field, type Thing, type World } from "./world";
+import { AIR, CAMERA, fieldsOf, find, kindOf, type Field, type Thing, type World } from "./world";
 
 export const eases = ["straight", "soft", "slow start", "slow end", "jump"];
 /** One value at one time. The ease is how it gets here from the one before. */
@@ -27,7 +27,7 @@ export const MOST_LANES = 24,
 const SAME = 0.004;
 
 export const fieldOf = (t: Thing | undefined, key: string): Field | undefined => {
-  const f = t && kindOf[t.type].fields.find((a) => a.key === key);
+  const f = t && fieldsOf(t).find((a) => a.key === key);
   return f && ["num", "vec", "col"].includes(f.type) ? f : undefined;
 };
 export type Sort = "num" | "vec" | "col" | "strike" | "shown" | "shot";
@@ -209,5 +209,5 @@ export function cleanedDirector(raw: any, w: World): Director | undefined {
 /** Words for a row: whose it is, and what. */
 export function named(w: World, l: { thing: string; key: string }): [string, string] {
   const t = find(w, l.thing)!;
-  return l.key === SHOT ? ["Camera", "which shot"] : [t.id === AIR ? "Air" : t.name, l.key === STRIKE ? "strikes" : l.key === SHOWN ? "shows" : kindOf[t.type].fields.find((f) => f.key === l.key)!.label];
+  return l.key === SHOT ? ["Camera", "which shot"] : [t.id === AIR ? "Air" : t.name, l.key === STRIKE ? "strikes" : l.key === SHOWN ? "shows" : fieldsOf(t).find((f) => f.key === l.key)!.label];
 }

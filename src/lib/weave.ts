@@ -550,6 +550,7 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       }
       gl.disable(gl.BLEND);
       if (t.world) {
+        t.world.ear = ear;
         const wired = new Map(sources.get(t.id)),
           of = (port: string) => pictures.get(wired.get(port) ?? "")?.tex;
         if (!lands.paint(t.id, t.world, to, { skins: [of("in"), of("b"), memory.get(t.id)?.tex] }, yours.stage?.id === t.id ? yours.stage : undefined, floor)) {

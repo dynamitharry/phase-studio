@@ -79,6 +79,9 @@ export const meshOf = (type: string): Mesh | undefined => made[type] ?? (makers[
 const finer: Record<string, () => Mesh> = { sphere: () => ball(144), torus: () => ring(160), plane: () => sheet(100), box: () => box(40) };
 /** The same shape in smaller pieces, for a surface that really rises and falls. */
 export const fineOf = (type: string): Mesh | undefined => made[type + "+"] ?? (finer[type] && (made[type + "+"] = finer[type]()));
+const coarser: Record<string, () => Mesh> = { sphere: () => ball(16), torus: () => ring(24), box: () => box(-4) };
+/** The same shape in fewer pieces, for when there are hundreds of it. */
+export const coarseOf = (type: string): Mesh | undefined => made[type + "-"] ?? (coarser[type] && (made[type + "-"] = coarser[type]()));
 export type Spot = { at: Vec; way: Vec };
 /** Places spread evenly over the skin of a mesh. */
 export function skinOf(mesh: Mesh, many: number, seed: number, m?: Mat): Spot[] {

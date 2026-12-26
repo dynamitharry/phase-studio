@@ -1,10 +1,11 @@
 // Moves and paints the worlds in a patch. Every module has one world of its own,
 // with its own bodies and its own clock, however many places it is shown in.
 import type { Cues } from "../patch/world/director";
-import { valuesOf, kindOf, reliefs, isShape as isKind, triggers, AIR, CAMERA, grains, skins, threads as strands, type Thing, type World } from "../patch/world/world";
+import { valuesOf, fieldsOf, kindOf, reliefs, isShape as isKind, triggers, AIR, CAMERA, grains, skins, threads as strands, type Thing, type World } from "../patch/world/world";
 import { add, chances, inverse, lightOf, look, moved, mul, ortho, placed, shot, times, unit, NEAR, type Eye, type Mat, type Shot, type Vec } from "./maths";
 import { MOST as MOST_FORCES, type Force, type Wave } from "./forces";
-import { capsule, fineOf, meshOf, skinOf, twig, type Mesh } from "./meshes";
+import { chained, ears, hear, times as repeats, type Ears, type Step as Link } from "./chain";
+import { capsule, coarseOf, fineOf, meshOf, skinOf, twig, type Mesh } from "./meshes";
 import { WALLS, wallOf, type Wall } from "./walls";
 import { layout } from "./layout";
 import { ballNet, restart, sheetNet, spread, step as spring, strike as beat, type Net } from "./springs";
@@ -39,6 +40,8 @@ export type Play = {
   watch?: { ids: string[]; seen: Map<string, Pose> };
   /** What Director says about this moment. */
   cues?: Cues;
+  /** What is heard now. */
+  ear?: { loud: number; kick: number; bass: number; mid: number; air: number };
 };
 export type Pose = { at: Vec; /** How far it has turned, 0 to 1. */ turn: number; speed: number };
 export type Report = {
@@ -47,6 +50,8 @@ export type Report = {
   /** The number of times it has begun again. */
   begun: number;
   grains: number;
+  /** Copies of shapes that are painted. */
+  copies: number;
   bodies: number;
   awake: number;
   quality: number;
@@ -71,6 +76,8 @@ export type Bench = {
   report?: Report;
   /** Only this thing is shown, under one lamp that can be moved. */
   alone?: { id: string; lamp: Vec };
+  /** The chain of this thing is shown up to and with this step. */
+  upto?: { id: string; mod: string };
   /** A moment to look at while the music is still: a section, and cycles into it. */
   peek?: { index: number; at: number };
   /** Director is open. */
@@ -113,6 +120,10 @@ type State = {
   nets: Map<string, { net: Net; key: string }>;
   trails: Map<string, Trail>;
   drops: Map<string, { d: Drops; key: string }>;
+  upto?: Bench["upto"];
+  ears: Ears;
+  /** Sixtieths of a second that have not been heard yet. */
+  listened: number;
   /** How much of a flash is left, for one shape or for all. */
   flashes: Map<string, { rim: number; glow: number; deep: number }>;
   growths: Map<string, Growth>;
@@ -256,9 +267,9 @@ export function worlds(gl: GL, tools: Tools) {
     for (const [m, b] of solid) if (tick - b.used > 600) (gl.deleteBuffer(b.buffer), b.tint && gl.deleteBuffer(b.tint), solid.delete(m));
   }
   const fresh = (): State => ({
-    epoch: "", place: "", wall: 0, left: 0, clock: 0, sums: new Map(), waves: [], bursts: [], dust: new Map(), nets: new Map(), trails: new Map(), drops: new Map(), flashes: new Map(), growths: new Map(), cells: new Map(), film: { at: 0, since: 0, takes: 0 }, drawn: new Map(), sparks: new Map(), shapes: "", forms: new Map(), jolt: 0, pace: 16, strain: 0,
+    epoch: "", place: "", wall: 0, left: 0, clock: 0, sums: new Map(), waves: [], bursts: [], dust: new Map(), nets: new Map(), trails: new Map(), drops: new Map(), ears: ears(), listened: 0, flashes: new Map(), growths: new Map(), cells: new Map(), film: { at: 0, since: 0, takes: 0 }, drawn: new Map(), sparks: new Map(), shapes: "", forms: new Map(), jolt: 0, pace: 16, strain: 0,
     quality: typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? 1 : 2,
-    report: { struck: {}, begun: 0, grains: 0, bodies: 0, awake: 0, quality: 2, cost: 0, note: "", shot: CAMERA, landed: 0, alive: 0 },
+    report: { struck: {}, begun: 0, copies: 0, grains: 0, bodies: 0, awake: 0, quality: 2, cost: 0, note: "", shot: CAMERA, landed: 0, alive: 0 },
   });
   function begin(s: State, p: Play) {
     s.clock = s.left = s.jolt = 0;
@@ -331,6 +342,22 @@ export function worlds(gl: GL, tools: Tools) {
       const m = times(n.m, placed(c.at, c.turn, [1, 1, 1]));
       return { at: [m[12], m[13], m[14]], turn: quatOf(m) };
     });
+  }
+  /** The steps of its chain that are on, with their values as they stand. */
+  function linksOf(s: State, n: Now): Link[] {
+    if (!n.t.chain) return [];
+    const id = n.t.id.split("/")[0],
+      list: Link[] = [];
+    for (const m of n.t.chain) {
+      const own = m.id + "_",
+        v: Record<string, any> = {};
+      if (!m.off) {
+        for (const key in n.v) if (key.startsWith(own)) v[key.slice(own.length)] = n.v[key];
+        list.push({ type: m.type, v, turned: s.sums.get(id + "." + own + "speed") ?? 0 });
+      }
+      if (s.upto?.id === id && s.upto.mod === m.id) break;
+    }
+    return list;
   }
   function drawnFor(s: State, id: string, mesh: Mesh, changing: boolean): Drawn {
     let d = s.drawn.get(id);
@@ -593,7 +620,10 @@ export function worlds(gl: GL, tools: Tools) {
     const now = s.now,
       tier = tiers[s.quality],
       things = [...now.values()];
-    for (const n of things) for (const f of kindOf[n.t.type]?.fields ?? []) if (f.rate) s.sums.set(n.t.id + "." + f.key, (s.sums.get(n.t.id + "." + f.key) ?? 0) + dt * n.v[f.key]);
+    for (const n of things) for (const f of kindOf[n.t.type] ? fieldsOf(n.t) : []) if (f.rate) s.sums.set(n.t.id + "." + f.key, (s.sums.get(n.t.id + "." + f.key) ?? 0) + dt * n.v[f.key]);
+
+    s.listened += dt * 60;
+    if (p.ear && s.listened >= 1) hear(s.ears, p.ear, Math.floor(s.listened)), (s.listened %= 1);
 
     // Everything that is solid, and the bodies that are given back to the physics.
     const sky = now.get(AIR)?.v ?? {},
@@ -620,25 +650,41 @@ export function worlds(gl: GL, tools: Tools) {
         s.shapes = key;
         if (left <= 0) s.report.note = `Only ${MOST_BODIES} bodies can move at once.`;
       }
-      for (const n of shapes) if (n.v.moves === "stands still") (placedNow.set(n.t.id, copies(s, n, p)), s.bodies!.lead(n.t.id, placedNow.get(n.t.id)!));
+      for (const n of shapes) if (n.v.moves === "stands still") (placedNow.set(n.t.id, copies(s, n, p)), (n.t.chain && repeats(linksOf(s, n)) === 1) || s.bodies!.lead(n.t.id, placedNow.get(n.t.id)!));
     } else if (!heavy && s.bodies) (s.bodies.free(), (s.bodies = undefined), (s.shapes = ""));
 
     const walls: Wall[] = [];
+    let shown = 0;
     for (const n of shapes) {
-      const mesh = (n.v.relief !== "smooth" && n.v.copies <= 6 && s.quality ? fineOf(n.t.type) : undefined) ?? meshFor(n, p) ?? meshOf("sphere")!,
+      const links = linksOf(s, n),
+        each = links.length ? repeats(links) : 1,
+        crowd = n.v.copies * each,
+        mesh = (n.v.relief !== "smooth" && crowd <= 6 && s.quality ? fineOf(n.t.type) : crowd > 500 ? coarseOf(n.t.type) : undefined) ?? meshFor(n, p) ?? meshOf("sphere")!,
         d = drawnFor(s, n.t.id, mesh, false),
         flying = s.bodies && n.v.moves !== "stands still";
       solid.get(mesh)!.used = tick;
+      // As many as the computer can paint: fewer of a heavy model than of a ball.
+      const most = links.length ? Math.max(1, Math.min([1500, 3000, 6000][s.quality], Math.floor([1.2e6, 2.4e6, 4.8e6][s.quality] / mesh.count))) : 400;
       let mats: Float32Array, count: number;
-      if (flying) (mats = new Float32Array(Math.min(400, n.v.copies) * 16)), (count = s.bodies!.write(n.t.id, mats));
+      if (flying) (mats = new Float32Array(Math.max(400, Math.min(most, crowd)) * 16)), (count = s.bodies!.write(n.t.id, mats));
       else {
         const all = placedNow.get(n.t.id) ?? copies(s, n, p),
           size = sizeOf(n.v),
           grown = Math.hypot(n.m[0], n.m[1], n.m[2]);
-        mats = new Float32Array(all.length * 16);
+        mats = new Float32Array(Math.max(all.length, Math.min(most, crowd)) * 16);
         count = all.length;
         all.forEach((c, i) => matOf(c.at, c.turn, mul(size, grown), mats, i * 16));
       }
+      if (links.length) {
+        if (crowd > most && !s.report.note) s.report.note = `${n.t.name}: ${(count * Math.max(1, Math.floor(most / count))).toLocaleString("en")} of ${crowd.toLocaleString("en")} copies are shown, so that it keeps moving smoothly.`;
+        // A letter knows which one it is, and the middle is that of the whole word.
+        const whole = n.t.type === "letter" ? now.get(n.t.id.split("/")[0]) : undefined;
+        count = chained(mats, count, Math.max(count, most), links, s.ears, whole?.m ?? n.m, whole ? n.v.nth : 0, whole ? wordOf(n.v.text, n.v.font, n.v.apart).letters.length : count);
+        // Bodies that stand still are met where they are seen, unless each has become many.
+        const still = each === 1 && placedNow.get(n.t.id);
+        if (still) s.bodies!.lead(n.t.id, still.map((_, i) => ({ at: [mats[i * 16 + 12], mats[i * 16 + 13], mats[i * 16 + 14]] as Vec, turn: quatOf(mats.subarray(i * 16, i * 16 + 16)) })));
+      }
+      shown += count;
       upload(d, mats, count);
       for (let i = 0; i < count && walls.length < WALLS; i++) walls.push(wallOf(n.t.type, mats.subarray(i * 16, i * 16 + 16), mesh.half)!);
     }
@@ -819,7 +865,7 @@ export function worlds(gl: GL, tools: Tools) {
     }
     for (const id of s.nets.keys()) if (!now.has(id)) s.nets.delete(id);
     for (const [id, d] of s.drawn) if (!now.has(id.replace("~", ""))) (dropDrawn(d), s.drawn.delete(id));
-    Object.assign(s.report, { grains: count, bodies: s.bodies?.count ?? 0, awake: s.bodies?.awake() ?? 0, quality: s.quality, cost: performance.now() - wall });
+    Object.assign(s.report, { copies: shown, grains: count, bodies: s.bodies?.count ?? 0, awake: s.bodies?.awake() ?? 0, quality: s.quality, cost: performance.now() - wall });
     return passed;
   }
   /** Tell where the things that somebody follows are. */
@@ -930,6 +976,7 @@ export function worlds(gl: GL, tools: Tools) {
       }
     const size = v ? (Array.isArray(v.stretch) ? Math.min(...sizeOf(v)) : (v.size ?? Math.min(v.wide, v.high) / 2)) : 1,
       kind = v?.relief ? reliefs.indexOf(v.relief) : 0,
+      tint = n?.t.chain?.findLast((m) => m.type === "tint" && !m.off),
       // How far it rises, in the world. Depth never turns a shape inside out.
       deep = kind > 0 && !(kind === 7 && !skin) ? Math.min(0.45, v!.depth * 0.24 * (1 + flash.deep)) * size : 0;
     int("relief", deep ? kind : 0);
@@ -937,6 +984,7 @@ export function worlds(gl: GL, tools: Tools) {
     num("flow", n ? (s.sums.get(id + ".flow") ?? 0) : 0);
     num("lift", deep && (d.mesh === fineOf(n!.t.type) || (d.own && s.quality)) ? deep : 0);
     int("net", d.own ? 1 : 0);
+    vec3("tone", tint ? lightOf(v![tint.id + "_colour"]) : [1, 1, 1]);
     sampler("tall_", skin ?? plain, 9);
     return { deep, flash };
   }
@@ -1319,6 +1367,7 @@ export function worlds(gl: GL, tools: Tools) {
     if (!s) states.set(id, (s = fresh()));
     gl.disable(gl.CULL_FACE);
     look_(s, p, advance(s, p));
+    s.upto = bench?.upto;
     settle(s, p, to.w > 700 || !!bench);
     kindle(s, p);
     const tier = tiers[s.quality],

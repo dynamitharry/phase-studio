@@ -9,7 +9,7 @@ const grid = (key: string, label: string, min: number, max: number, step = 1): P
   step,
 });
 const options = (key: string, label: string, options: (string | number)[]): Param => ({ key, label, options });
-const through: Module["inputs"] = [{ port: "in", label: "input", kinds: ["notes", "sound", "rhythm"] }];
+const through: Module["inputs"] = [{ port: "in", label: "notes or sound", kinds: ["notes", "sound", "rhythm"] }];
 const pair: Module["inputs"] = [
   { port: "in", label: "A", kinds: ["notes"] },
   { port: "b", label: "B", kinds: ["notes"] },
@@ -62,7 +62,7 @@ export const extra: Module[] = [
     type: "transpose",
     title: "Transpose",
     group: "Melody",
-    inputs: pair.slice(0, 1),
+    inputs: [{ ...pair[0], label: "notes" }],
     out: "notes",
     blurb: "Shift a melody in key or in semitones",
     hint: "Drag vertically for pitch.",
@@ -84,7 +84,7 @@ export const extra: Module[] = [
     type: "quantizer",
     title: "Quantizer",
     group: "Melody",
-    inputs: pair.slice(0, 1),
+    inputs: [{ ...pair[0], label: "notes" }],
     out: "notes",
     blurb: "Snap pitches to a scale",
     hint: "Choose a root and a scale.",

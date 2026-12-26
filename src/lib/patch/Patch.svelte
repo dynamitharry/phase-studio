@@ -74,6 +74,7 @@
     pictures,
     picture,
     artAccent,
+    gallery = $bindable(false),
   }: {
     p: Project;
     visible: boolean;
@@ -95,6 +96,8 @@
     picture: (name: string) => boolean;
     /** The colour the pictures are painted from. */
     artAccent: () => string;
+    /** The examples lie in front of the patch. */
+    gallery?: boolean;
   } = $props();
 
   const hues: Record<string, string> = { rhythm: "#ffb02e", notes: "#57a0ff", mod: "#2fe0b5", sound: "var(--accent)", image: "#ff5d8f" };
@@ -788,6 +791,22 @@
       },
     };
   }
+  const spoken: Record<string, string> = { image: "a picture", sound: "sound", notes: "notes", rhythm: "rhythm", mod: "movement" };
+  const nameOf = (n: Node, port: string) => {
+    const m = moduleOf(n),
+      a = m.params.find((k) => k.key === port);
+    return m.inputs.find((i) => i.port === port)?.label ?? "move " + (a?.full ?? a?.label);
+  };
+  const triggerOf = (n: Node, port: string) => (port.startsWith("hit_") ? "strike " + moduleOf(n).inputs.find((i) => i.port === port)?.label : undefined);
+  /** What a socket is, what fits in it, and what is there now. */
+  function about(n: Node, port: string) {
+    const only = moduleOf(n).inputs.find((i) => i.port === port)?.only,
+      takes = only ? modules[only].title : accepts(n, port).map((k) => spoken[k]).join(", ").replace(/, ([^,]*)$/, " or $1"),
+      from = inputs(graph, n.id, port).map((c) => title(find(graph, c.from)!) + (c.rows ? " (" + c.rows.join(", ") + ")" : ""));
+    return ` · takes ${takes}` + (from.length ? " · from " + from.join(" and ") : " · drag a cable here, or press to choose");
+  }
+  /** Where the way in is not given by itself, its name is always there. */
+  const named = (n: Node) => moduleOf(n).inputs.length > 1 || n.type === "screen" || moduleOf(n).out === "image";
   /** Put a module in the middle of a cable. */
   function splice(c: Cable) {
     const q = along(shape(c), 0.5);
@@ -1066,6 +1085,10 @@
   }
 
   function keys(e: KeyboardEvent) {
+    if (gallery) {
+      if (e.key === "Escape") gallery = false;
+      return;
+    }
     if (inLab) return;
     if(detail&&e.key==="Escape"){detail="";return}
     if (!visible) return;
@@ -1090,6 +1113,7 @@
     else if (key === "b" && chosen.length) (act(), tweak(picked, (n) => ({ off: !n.off })));
     else if (key === "m") (act(), mutate(picked));
     else if (key === "g" && mergeable) (act(), merge());
+    else if (key === "escape" && tuning && chosen.length) tuning = false;
     else if (key === "escape") ((picked = []), (wire = undefined), (marking = false));
     else if (key.startsWith("arrow") && chosen.length) {
       act();
@@ -1857,6 +1881,17 @@
     const made = surprise();
     open(patched(made.name, made.bpm, made.patch));
   }
+  /** What an example is most about, so that there is less to look through. */
+  const sorts = ["Music", "Pictures", "Shader Lab", "World"];
+  let sort = $state("All");
+  const sorted = $derived(
+    !p.patch || gallery
+      ? examples.map((e) => {
+          const types = e.make().nodes.map((n) => n.type);
+          return types.includes("vWorld") ? "World" : types.includes("vShader") ? "Shader Lab" : types.some((t) => painters[t]) ? "Pictures" : "Music";
+        })
+      : [],
+  );
   function start(make: () => Patch, name: string, bpm: number) {
     open(patched(name, bpm, make()));
   }
@@ -2008,32 +2043,40 @@
     pull ? (pull.fits.some((c) => (back ? c.from === n.id && port === leaves(c)[0] : c.to === n.id && c.port === port) && pull!.back === back) ? "fits" : "dull") : "";
 </script>
 
-{#if !p.patch}
-  <section class="welcome" hidden={!visible}>
-    <div class="intro">
-      <h1>Patch</h1>
-      <p>
-        Build music by connecting small machines. Everything you see moving is really playing, and all of it is
-        Strudel code you can read and take with you.
-      </p>
-      <p class="note">
-        {p.code.trim() ? `“${p.name}” is written in code and stays as it is. A patch opens as a project of its own.` : "Start from one of these, or from almost nothing."}
-      </p>
-      <button class="begin" onclick={() => start(starter, "New patch", 112)}><Plus />Start with one synth</button>
-      <button class="chance" onclick={chance}><Shuffle />Surprise me</button>
-    </div>
-    <div class="gallery">
-      {#each examples as e}
-        <button onclick={() => start(e.make, e.name, e.bpm)}>
-          <div class="portrait"><canvas {@attach portrait(e.make)}></canvas></div>
-          <strong>{e.name}</strong><em>{e.bpm} bpm</em>
-          <span>{e.blurb}</span>
-        </button>
+{#snippet wall()}
+  <div class="intro">
+    <h1>Patch</h1>
+    <p>
+      Build music by connecting small machines. Everything you see moving is really playing, and all of it is
+      Strudel code you can read and take with you.
+    </p>
+    <p class="note">
+      {p.patch ? `Each one opens as a project of its own. “${p.name}” stays as it is.` : p.code.trim() ? `“${p.name}” is written in code and stays as it is. A patch opens as a project of its own.` : "Start from one of these, or from almost nothing."}
+    </p>
+    <button class="begin" onclick={() => start(starter, "New patch", 112)}><Plus />Start with one synth</button>
+    <button class="chance" onclick={chance}><Shuffle />Surprise me</button>
+    {#if p.patch}<button class="chance" onclick={() => (gallery = false)}><X />Back to {p.name}</button>{/if}
+    <div class="sorts" role="group" aria-label="Which examples">
+      {#each ["All", ...sorts] as s}
+        <button aria-pressed={sort === s} onclick={() => (sort = s)}>{s}<small>{s === "All" ? examples.length : sorted.filter((k) => k === s).length}</small></button>
       {/each}
     </div>
-  </section>
+  </div>
+  <div class="gallery">
+    {#each examples.filter((_, i) => sort === "All" || sorted[i] === sort) as e (e.name)}
+      <button onclick={() => start(e.make, e.name, e.bpm)}>
+        <div class="portrait"><canvas {@attach portrait(e.make)}></canvas></div>
+        <strong>{e.name}</strong><em>{e.bpm} bpm</em>
+        <span>{e.blurb}</span>
+      </button>
+    {/each}
+  </div>
+{/snippet}
+{#if !p.patch}
+  <section class="welcome" hidden={!visible}>{@render wall()}</section>
 {:else}
   <section class="patch" hidden={!visible} data-played={heardLandings}>
+    {#if gallery}<section class="welcome front" aria-label="Examples">{@render wall()}</section>{/if}
     <div class="tools" hidden={!!inLab}>
       <button class="add" onclick={() => add()}><Plus />Add</button>
       <button title="Undo" disabled={!past.length} onclick={() => back("past")}><Undo2 /></button>
@@ -2051,7 +2094,8 @@
       <span class="gap"></span>
       <button title={chosen.length ? "Mutate the selection" : "Mutate everything that is not locked"} onclick={() => mutate(chosen.length ? picked : undefined)}><Dices />Mutate</button>
       <input type="range" class="amount" aria-label="How much mutation changes" min="0.1" max="1" step="0.05" bind:value={amount} style:--v={((amount - 0.1) / 0.9) * 100 + "%"} />
-      <button title="Surprise me with a new patch" onclick={roll}><Shuffle /></button>
+      <button title="Surprise me with a new patch" onclick={roll}><Shuffle /><span class="word">Surprise</span></button>
+      <small class="word versions">version</small>
       <div class="slots" role="group" aria-label="Versions to compare">
         {#each ["A", "B", "C", "D"] as name}
           <button aria-pressed={slot === name} class={{ chosen: slot === name, full: !!slots[name] }} title={slots[name] ? "Hear version " + name : slot === name ? "Version " + name : "Keep going as version " + name} onclick={() => version(name)}>{name}</button>
@@ -2061,12 +2105,12 @@
       {#if queued}<small class="queued">{queued}</small>{/if}
       {#if shows || away}
         <button title={(away ? "Show" : "Hide") + " the picture modules (H)"} aria-label="Hide the picture modules" aria-pressed={!!away} class={{ chosen: !!away }} onclick={() => putAway(!away)}>
-          {#if away}<ImageOff /><span class="count">{shows} hidden</span>{:else}<Image />{/if}
+          {#if away}<ImageOff /><span class="count">{shows} hidden</span>{:else}<Image /><span class="word">Pictures</span>{/if}
         </button>
       {/if}
-      <button title="Select by dragging" aria-pressed={marking} class={{ chosen: marking }} onclick={() => (marking = !marking)}><SquareDashedMousePointer /></button>
-      <button title="Tidy up the layout" onclick={() => (edit(tidy(graph)), fit())}><WandSparkles /></button>
-      <button title="See everything" onclick={() => fit()}><Maximize /></button>
+      <button title="Select by dragging" aria-pressed={marking} class={{ chosen: marking }} onclick={() => (marking = !marking)}><SquareDashedMousePointer /><span class="word">Select</span></button>
+      <button title="Tidy up the layout" onclick={() => (edit(tidy(graph)), fit())}><WandSparkles /><span class="word">Tidy</span></button>
+      <button title="See everything (F)" onclick={() => fit()}><Maximize /><span class="word">Fit</span></button>
       <button aria-pressed={drawer} class={{ chosen: drawer }} onclick={() => (drawer = !drawer)}><Braces />Code</button>
     </div>
     <div class="desk">
@@ -2253,6 +2297,7 @@
                         moved={!!a.mod && inputs(graph, n.id, a.key).some((c) => !c.how)}
                         turned={!!turnsOf(graph, n, a.key)}
                         pinned={!!n.pins?.includes(a.key)}
+                        tight={s.w / m.params.length < 52}
                         {begin}
                         {end}
                         change={(v) => values(n.id, { [a.key]: v })}
@@ -2273,7 +2318,7 @@
                     data-port={port}
                     data-trigger={trigger ? n.id : undefined}
                     aria-label={(m.inputs.find((i) => i.port === port)?.label ?? m.params.find((a) => a.key === port)?.label) + " into " + title(n)}
-                    title={trigger ? "Strike " + trigger : kinds.length > 1 && m.inputs.some((i) => i.port === port) ? "in" : (m.inputs.find((i) => i.port === port)?.label ?? "move " + m.params.find((a) => a.key === port)?.label)}
+                    title={(trigger ? "Strike " + trigger : nameOf(n, port)) + about(n, port)}
                     style:left={q.x + "px"}
                     style:top={q.y + "px"}
                     style:--plug={!m.inputs.some((i) => i.port === port) ? hues.mod : kinds.length > 1 ? (hues[kind] ?? "#8d8f9f") : hues[kinds[0]]}
@@ -2282,6 +2327,8 @@
                   >
                     {#if trigger && !n.fold}
                       <span class="trigger-label" aria-hidden="true"><Zap /><span>{trigger}</span></span>
+                    {:else if !n.fold && n.id !== MIXER && m.inputs.some((i) => i.port === port)}
+                      <span class={["port-label", { shy: !named(n) }]} aria-hidden="true">{#if port === "hit" || port === "flash"}<Zap />{/if}<span>{nameOf(n, port)}</span></span>
                     {/if}
                   </button>
                 {/each}
@@ -2330,13 +2377,15 @@
               class={["socket", { out: back }, lights(n, port, back), { full: back ? graph.cables.some((c) => c.from === id) : inputs(graph, id, port).length > 0 }]}
               data-port={port}
               aria-label={(back ? "Out of " : label + " into ") + g.name + (back ? " from " + title(n) : "")}
-              title={title(n) + " · " + label}
+              title={title(n) + " · " + label + (back ? "" : about(n, port))}
               style:left={q.x + "px"}
               style:top={q.y + "px"}
               style:--plug={hues[back ? kindOf(graph, id) : accepts(n, port).length > 1 ? kindOf(graph, id) : accepts(n, port)[0]] ?? "#8d8f9f"}
               onpointerdown={(e) => plug(e, n, port)}
               onkeydown={(e) => e.key === "Enter" && suggest(id, port, !back, spot(id, port))}
-            ></button>
+            >
+              {#if !back && moduleOf(n).inputs.some((i) => i.port === port)}<span class="port-label" aria-hidden="true"><span>{title(n)} · {label}</span></span>{/if}
+            </button>
           {/snippet}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
@@ -2384,6 +2433,15 @@
           </div>
         {/snippet}
         <canvas class="over" bind:this={over}></canvas>
+        {#if pull}
+          {const to = $derived(pull.to && find(graph, pull.back ? pull.to.from : pull.to.to))}
+          <div class={["landing", { set: !!to, turned: pull.x > room.w - 300 }]} role="status" style:left={pull.x + "px"} style:top={pull.y + "px"}>
+            {#if to && pull.back}<b>{title(to)}</b> into {nameOf(find(graph, pull.node)!, pull.port)}
+            {:else if to && to.id === MIXER}into the <b>Mixer</b>
+            {:else if to}<b>{triggerOf(to, pull.to!.port) ?? nameOf(to, pull.to!.port)}</b> on {title(to)}
+            {:else}Let go here to choose a module{/if}
+          </div>
+        {/if}
         {#if marquee}<div class="marquee" style:left={marquee.x + "px"} style:top={marquee.y + "px"} style:width={marquee.w + "px"} style:height={marquee.h + "px"}></div>{/if}
         {#if bar}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -2480,6 +2538,8 @@
               {begin}
               {end}
               set={(change) => show({ ...graph, nodes: graph.nodes.map((k) => (k.id === n.id ? { ...k, ...change } : k)) })}
+              change={(key, v) => values(n.id, { [key]: v })}
+              reset={(key) => (begin(), values(n.id, { [key]: copy(moduleOf(n).defaults[key]) }), end())}
               grow={() => edit({ ...graph, sections: [...graph.sections, { name: "ABCDEFGHIJKLMNOP"[graph.sections.length] ?? "Part", length: graph.sections.at(-1)!.length }] })}
               close={() => (tuning = false)}
             />
@@ -2616,6 +2676,9 @@
     display: flex;
     flex-direction: column;
   }
+  .patch {
+    position: relative;
+  }
   .patch[hidden],
   .welcome[hidden] {
     display: none;
@@ -2676,9 +2739,12 @@
     color: var(--bg);
     background: var(--ink);
   }
+  .versions {
+    margin-left: 14px;
+  }
   .slots {
     display: flex;
-    margin-left: 14px;
+    margin-left: 6px;
     border: 1px solid var(--edge);
   }
   .slots button {
@@ -2979,14 +3045,15 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    max-width: 154px;
-    height: 26px;
-    padding: 0 8px;
+    max-width: 13.5em;
+    padding: 0.2em 0.55em;
     background: #08090ce6;
     color: #fff;
     border: 1px solid color-mix(in srgb, var(--plug) 55%, transparent);
     border-radius: 5px;
     font: 600 12px var(--mono);
+    font-size: clamp(11px, calc(9.5px / var(--z)), 18px);
+    line-height: 1.35;
   }
   .trigger-label span {
     overflow: hidden;
@@ -2994,9 +3061,90 @@
     white-space: nowrap;
   }
   .trigger-label :global(svg) {
-    width: 13px;
-    height: 13px;
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
     color: var(--plug);
+  }
+  .port-label {
+    position: absolute;
+    left: calc(50% + 8px);
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0.2em 0.45em;
+    background: #08090ccc;
+    color: #d8d6e0;
+    border-radius: 4px;
+    /* Seen from a little further away it is written larger. */
+    font: 500 11px var(--mono);
+    font-size: clamp(11px, calc(9.5px / var(--z)), 18px);
+    line-height: 1.35;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .port-label :global(svg) {
+    width: 0.95em;
+    height: 0.95em;
+    color: var(--plug);
+  }
+  .full .port-label :global(svg) {
+    fill: currentColor;
+  }
+  .full .port-label,
+  .socket:hover .port-label,
+  .fits .port-label {
+    color: #fff;
+  }
+  /* A single way in is clear enough until somebody asks. */
+  .shy {
+    display: none;
+  }
+  .socket:hover .shy,
+  .socket:focus-visible .shy,
+  .fits .shy {
+    display: flex;
+  }
+  .far .port-label {
+    display: none;
+  }
+  /* What happens if the cable is let go of here. */
+  .landing {
+    position: absolute;
+    z-index: 6;
+    margin: 18px 0 0 18px;
+    padding: 7px 10px;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    font: 12px var(--ui);
+    color: var(--sub);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .landing.set {
+    color: var(--ink);
+    border-color: var(--ink);
+  }
+  .landing.turned {
+    transform: translateX(calc(-100% - 36px));
+  }
+  .landing b {
+    font-weight: 700;
+  }
+  .word {
+    display: none;
+  }
+  @media (min-width: 1240px) {
+    .word {
+      display: inline;
+    }
+  }
+  @media (pointer: coarse) {
+    .landing {
+      margin-top: -64px;
+    }
   }
   .full .trigger-label :global(svg) { fill: currentColor; }
   .fits .trigger-label, .socket:hover .trigger-label { border-color: var(--plug); }
@@ -3241,9 +3389,44 @@
     overflow: auto;
     font: 13px/1.65 var(--ui);
   }
+  .welcome.front {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    background: var(--bg);
+  }
+  .sorts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 28px;
+  }
+  .sorts button {
+    display: flex;
+    gap: 7px;
+    padding: 7px 10px;
+    border: 1px solid var(--edge);
+    font: 12px var(--ui);
+  }
+  .sorts button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .sorts small {
+    color: inherit;
+    opacity: 0.6;
+  }
+  @media (pointer: coarse) {
+    .sorts button {
+      padding: 12px;
+    }
+  }
   .intro {
     width: 280px;
     flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
   }
   h1 {
     font: 850 68px/1 var(--display);
@@ -3321,6 +3504,12 @@
   .gallery span {
     grid-column: 1/-1;
     color: var(--sub);
+  }
+  /* The words and the buttons have to be reached on a low screen too. */
+  @media (max-height: 800px) {
+    .intro {
+      position: static;
+    }
   }
   @media (max-width: 900px) {
     .tools label small {

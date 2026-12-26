@@ -189,6 +189,8 @@ The visualization selector groups displays under Worlds, Cosmos, Organic, Motion
 
 Cables carry five kinds of signal: rhythm (amber), notes (blue), movement (green), sound (the theme colour) and pictures (pink). Music runs from left to right and ends in the mixer. Movement enters from below, under the value it moves. While you drag a cable, only ports that can take it respond. Drop it on empty space to choose among the modules that fit. The lights on modules and cables are the notes Strudel is about to play, read from the same patterns.
 
+**Every way in has a name.** Modules with more than one, and all picture modules, show the names beside the sockets. Where there is only one, the name appears when you point at it. Hold the pointer still to read what a socket takes and what is connected to it. A bolt marks a socket that is struck. While you drag a cable, a note beside it says where it would land.
+
 Each module is played on its own picture: turn the ring, draw the melody, pull the filter curve. Drag a value under the picture for exact settings. The key in the toolbar applies to the whole patch, and a **Scale** module overrides it for one chain.
 
 * **Arp** turns a chord into a path. Open **Prism Steps** or connect **Chords → Arp → Synth**. Set **octaves** to 1–4, then choose Up, Down, Bounce, Outside or Shuffle. Shuffle again for another repeatable pattern. Drag across the dots to draw your own path, tap a lit dot for a rest, and drag the **VEL** bars for accents. **Custom** recalls the last drawing. For 17–32 steps the last button switches pages. **Gate** controls note length and **Swing** delays alternate hits. A single input note gives one row per octave. Labels follow the first connected instrument, and arbitrary Code inputs can have more voices than the grid can infer.
@@ -209,11 +211,13 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 * **Pump** presses a channel down each time something else strikes, usually the kick. It presses the whole channel, wherever in the chain it stands. The fader in the mixer is not affected.
 * **Chorus**, **Phaser**, **Tremolo** and **Bend** colour and move a voice. Bend slides into each note from a fixed distance. It does not glide from one note to the next, since Strudel has no such glide.
 * **Sample** plays a sound of your own. Choose a file in the module or drop it on the canvas, up to 25 MB. The files stay in this browser and are not part of an exported project or of the code. Where a file is missing, the module says so.
-* **Picture** steers the visuals. A cable into **flash** strikes on every hit, and colour, closeness, speed, force and light can be moved like any other value. A patch has one Picture. It chooses among the painted scenes, or shows [a picture of your own](#your-own-pictures). It is not part of the code.
+* **Picture** steers the visuals. A cable into **strikes** makes it flash on every hit, and colour, closeness, speed, force and light can be moved like any other value. A patch has one Picture. It chooses among the painted scenes, or shows [a picture of your own](#your-own-pictures). It is not part of the code.
 * Selected modules can be saved as a building block and used in other patches.
 * Select two or more modules and press **Instrument** (or G) to play them as one. Choose under **Knobs** which values stay on the outside. **Open**, or a double-click on the title, shows the modules again. The code is the same either way. Save an instrument as a building block to use it in every patch.
 
-**Values**, above a selected module, shows every value in it. When the song has more than one section, each value can go its own way through them: drag the middle of a section to move it, or one end to let it rise or fall. Turning the knob afterwards moves the whole journey. A value with a cable follows the cable instead. The lock beside a value keeps it from **Mutate**. The Picture can also have a scene of its own for each section.
+**Patch examples**, in the project menu, brings back the examples at any time, sorted into Music, Pictures, Shader Lab and World. The patch you have goes on playing behind them, and an example opens as a project of its own.
+
+**Values**, above a selected module, shows every value in it with its whole name, and they can be changed there too. When the song has more than one section, each value can go its own way through them: drag the middle of a section to move it, or one end to let it rise or fall. Turning the knob afterwards moves the whole journey. A value with a cable follows the cable instead. The lock beside a value keeps it from **Mutate**. The Picture can also have a scene of its own for each section.
 
 | Key | Action |
 | :--- | :--- |
@@ -222,6 +226,7 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 | M | Mutate |
 | B | Bypass the selection |
 | H | Hide or show the picture modules |
+| Esc | Close what is open, then clear the selection |
 | G | Make an instrument of the selection |
 | Delete | Remove the selection and join the chain around it |
 | Arrows, with Shift for longer steps | Move the selection |
@@ -240,19 +245,19 @@ While you edit a patch the picture in the corner runs at half the frame rate. En
 
 ### Your own pictures
 
-Picture modules are patched like instruments, but what runs through their cables is an image. Connect the last one to **your own picture** on the Picture module and it plays in the corner, in Live and in fullscreen, where it is called **Your own**. Every module shows what it makes. Open **Rose Window**, **Long Tunnel**, **Quicksilver** or **Loud Letters** to take one apart, or choose from **Ready to see** in **Add**: those are added under the patch you have and follow its drums and tune.
+Picture modules are patched like instruments, but what runs through their cables is an image. Connect the last one to **picture** on the Picture module and it plays in the corner, in Live and in fullscreen, where it is called **Your own**. Every module shows what it makes. Open **Rose Window**, **Long Tunnel**, **Quicksilver** or **Loud Letters** to take one apart, or choose from **Ready to see** in **Add**: those are added under the patch you have and follow its drums and tune.
 
 * **Pictures** start a chain: **Shader**, which you build yourself, **Shape**, **Clouds**, **Lines**, **Spectrum** (the sound itself), **Notes**, **Text**, **Image**, **Camera**, **Scene**, **Background**, **Particles**, **Landscape** and **Solid**, a body in three dimensions that reflects whatever picture is connected to it.
 * **Picture effects** change what comes in: **Kaleidoscope**, **Warp**, **Repeat**, **Move**, **Pixels**, **Light**, **Glitch**, **Outline** and **Colour**. **Blend** and **Mask** join two pictures, and **Layers** puts up to four on top of each other with room between them. **Feedback** keeps the last image and draws the next one on top, which makes tunnels and trails.
 * **background** on the Picture module takes a picture that lies behind your own. Any picture will do. **Background** is made for it: a wash of colour, a spot, a sunset, stars, a grid or a studio, with two colours and a horizon that you can move. It keeps still when the drums play, unless you connect something to one of its values.
 * **Landscape** is a flight over mountains, dunes or a sea. **sound** decides how much the music raises the ground. Its sky is empty, so the background shows there. Open **Night Drive Home** to see it.
 * **Particles** are snow, rain, fireflies, bubbles or a flight through stars.
-* **Light** makes what is bright glow, throw rays or stretch into streaks. **Glitch** tears the picture apart on every strike, so connect the snare to **hit**. **at rest** is how much is torn in between. **Outline** draws only the edges, which suits Camera and Image.
+* **Light** makes what is bright glow, throw rays or stretch into streaks. **Glitch** tears the picture apart on every strike, so connect the snare to **strikes**. **at rest** is how much is torn in between. **Outline** draws only the edges, which suits Camera and Image.
 * **Scene** is one of the painted scenes, such as Galaxy or Aurora, to put through a Kaleidoscope or any other effect. All of them can be used except the few that are line drawings. The heavy ones cost as much here as they do on their own, so use one or two at a time.
 * **Cut** changes between up to four pictures: with the bars, on every strike, with the sections or by hand. **fade** makes the change soft.
 * **Listen**, under Movement, follows the bass, middle, treble, kick or volume of everything you hear, or of a single sound that you connect to it. It moves pictures only, since the sound is written before it is heard.
 * **Camera** starts when you press **Turn on the camera** in the module, and goes off when the module or the patch is closed. What it sees is only shown. It is never saved or sent, unless you film the picture yourself.
-* **hit** takes any drum, rhythm or instrument and strikes the module each time it plays. From a whole drum kit it follows the kick, until you choose other drums. With nothing connected it follows the bass drum it hears in the mix.
+* **strikes** takes any drum, rhythm or instrument and strikes the module each time it plays. From a whole drum kit it follows the kick, until you choose other drums. With nothing connected it follows the bass drum it hears in the mix.
 * **notes** on the Notes module paints every note where its pitch belongs, low to the left and high to the right.
 * **pulse** decides how much a module grows when it is struck. At 0% it keeps its size and only the light answers. The Picture module has a **pulse** for the whole picture, and **Pulse** above the picture turns it off for every painted scene and every picture of your own. That choice is remembered in the browser.
 * Movement works as everywhere else: an LFO, a Macro or a journey through the sections can turn any value of a picture.
@@ -381,7 +386,7 @@ In the source, `lab/kinds.ts` describes the nodes, `lab/shader.ts` turns a graph
 
 * The menu on the module chooses **what plays**: everything that lands, one shape, or a group. A shape that stands still plays when something hits it. In mycelium and cells, every new branch and every cell that divides or melts together plays.
 * **Plays** chooses what a landing becomes: a **hit**, a tone by **height** or from left to **right**, or a tone for **which one** of the copies it was. The tones follow the key of the patch. Harder landings are louder, and **wide** spreads them over the loudspeakers.
-* **In time** waits for the next place in the grid, or lets them sound **as they fall**. **From force** leaves out the soft ones, and **at least apart** thins out what comes too close.
+* **In time** waits for the next place in the grid, or lets them sound **as they fall**. **Force** leaves out the soft ones, and **apart** thins out what comes too close.
 * **Falling bodies** can **start over** when they have fallen far enough, which makes rain that never ends.
 * Sounds of its own, under **Sound** in World, are separate. Use either, both or neither.
 

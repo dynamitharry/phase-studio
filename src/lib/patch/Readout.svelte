@@ -6,6 +6,8 @@
     moved,
     turned = false,
     pinned = false,
+    tight = false,
+    bare = false,
     begin,
     change,
     end,
@@ -19,11 +21,16 @@
     turned?: boolean;
     /** Mutate leaves it alone. */
     pinned?: boolean;
+    /** Little room, so long names stand closer. */
+    tight?: boolean;
+    /** The name is written somewhere else. */
+    bare?: boolean;
     begin: () => void;
     change: (v: any) => void;
     end: () => void;
     reset: () => void;
   } = $props();
+  const name = $derived(param.full ?? param.label);
   const list = $derived(param.options);
   const index = $derived(list ? list.indexOf(value) : 0);
   let from = 0,
@@ -52,15 +59,15 @@
 </script>
 
 <div
-  class={["readout", { moved, turned, pinned }]}
+  class={["readout", { moved, turned, pinned, bare, tight: tight && param.label.length > 7 }]}
   role="slider"
   tabindex="0"
-  aria-label={param.label}
+  aria-label={name}
   aria-valuemin={list ? 0 : param.min}
   aria-valuemax={list ? list.length - 1 : param.max}
   aria-valuenow={list ? index : value}
   aria-valuetext={shown(param, value)}
-  title={moved ? param.label + " · moved by a cable" : turned ? param.label + " · changes with the sections" : param.label + " · drag, or double-click to reset"}
+  title={moved ? name + " · moved by a cable" : turned ? name + " · changes with the sections" : name + (list ? " · press for the next, or drag" : " · drag, or double-click to reset")}
   onpointerdown={(e) => {
     if (e.button) return;
     e.stopPropagation();
@@ -115,7 +122,7 @@
     flex: 1 1 0;
     min-width: 0;
     height: 100%;
-    padding: 6px 2px 0;
+    padding: 6px 1px 0;
     text-align: center;
     cursor: ew-resize;
     touch-action: none;
@@ -147,6 +154,23 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .tight small {
+    letter-spacing: -0.065em;
+  }
+  .bare {
+    height: 30px;
+    padding: 0 10px;
+    border-left: 0;
+    background: var(--lift);
+    text-align: left;
+  }
+  .bare small {
+    display: none;
+  }
+  .bare b {
+    margin: 0;
+    line-height: 28px;
   }
   /* Above the finger, where it can be read. */
   output {

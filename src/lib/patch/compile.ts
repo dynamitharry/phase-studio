@@ -18,7 +18,7 @@ import {
 import { arpContext } from "./arp";
 import { merged } from "./expansion";
 import type { Live } from "./world/play";
-import { drumRows, modules, num, type As, type Line, type Param, type Sweep, type Writer } from "./modules";
+import { drumRows, moduleOf, modules, num, type As, type Line, type Param, type Sweep, type Writer } from "./modules";
 
 export type Compiled = {
   code: string;
@@ -103,9 +103,10 @@ export function compile(p: Patch, heading = ""): Compiled {
   const sweep = (id: string, probe: boolean): Sweep | undefined => {
     const n = find(p, id)!;
     if (n.off) return;
-    const trigger = n.type === "envelope" ? inputs(p, id, "in")[0] : undefined;
+    const trigger = ["envelope", "velocity", "while"].includes(n.type) ? inputs(p, id, "in")[0] : undefined;
     const l = trigger && line(trigger.from, probe, whole(trigger.from));
-    const make = modules[n.type].sweep!(n.values, l ? print(l) : undefined);
+    const struck = l && n.type === "velocity" && l.force?.of === l.head && !l.calls.length ? `(${print(l)}).velocity(${l.force.code})` : undefined;
+    const make = modules[n.type].sweep!(n.values, struck ?? (l ? print(l) : undefined));
     if (n.type !== "macro" && n.type !== "motion") return make;
     const source = probe || !macros[id] ? `signal(() => phaseMacro('${id}'))` : macros[id];
     return (...range) => source + make(...range);
@@ -118,13 +119,15 @@ export function compile(p: Patch, heading = ""): Compiled {
   const carried = (n: Node, c: { from: string; port: string }, probe: boolean) => {
     const from = find(p, c.from)!;
     if (n.type === "pick" || n.type === "trigger") return line(c.from, probe, [drumRows.indexOf(n.values.row)], n.type === "trigger");
+    // Logic Lab counts one drum, in the kit or wherever else it plays.
+    if (n.type === "rules" && c.port === "heard" && from.type === "drums") return line(c.from, probe, n.values.drum === "every drum" ? every : [drumRows.indexOf(n.values.drum)], n.values.drum !== "every drum");
     // A kick with another sound, or one that plays elsewhere, still pushes the pump.
     if (c.port === "key" && from.type === "drums" && (from.values.sample0 || whole(c.from))) return line(c.from, probe, [0]);
     return line(c.from, probe);
   };
   /** The values of a module as code: a number, or whatever moves it. */
   function reading(n: Node, probe: boolean): Pick<Writer, "patched" | "value"> {
-    const { params } = modules[n.type],
+    const { params } = moduleOf(n),
       param = (key: string) => params.find((b) => b.key === key)!;
     const cable = (key: string) => {
       const c = inputs(p, n.id, key)[0];
@@ -165,7 +168,7 @@ export function compile(p: Patch, heading = ""): Compiled {
     if (n.off) return n.type === "pick" || n.type === "trigger" ? undefined : input("in");
     const gone = n.type === "drums" && !rows ? apart(p, id) : [];
     const { patched, value } = reading(n, probe);
-    const arp = ["arp", "steps", "chords", "chance"].includes(n.type) ? arpContext(p, n, modes) : undefined;
+    const arp = ["arp", "steps", "chords", "chance", "rules"].includes(n.type) ? arpContext(p, n, modes) : undefined;
     const result = m.write?.({
       scale: modes[arp?.key.mode ?? p.key.mode],
       arp: arp && { voices: arp.voices, size: modes[arp.key.mode].length },
@@ -173,6 +176,7 @@ export function compile(p: Patch, heading = ""): Compiled {
       key: p.key,
       rows: rows ?? (gone.length ? every.filter((i) => !gone.includes(i)) : undefined),
       beat,
+      sections: p.sections.map((s) => s.length),
       live: probe ? id : undefined,
       input,
       patched,

@@ -1,6 +1,8 @@
-import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
+import { MIXER, blank, channel, connected, copy, starting, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
+import { copper, presets, slack } from "./sound/presets";
+import { answering } from "./logic/rules";
 import { cell, coral, liquid, metal } from "./lab/starts";
 import { tide, lanterns, chrome, trampoline, urchin, division, eclipse, exposure, gravity, mycelium, second, softly, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
@@ -49,7 +51,93 @@ export function build(
 const o = 0;
 export type Example = { name: string; blurb: string; bpm: number; make: () => Patch };
 const off = (n: number) => Array(n).fill(0);
+/** How likely each step of a drum machine is, for the ones that do not always play. */
+const maybe = (row: number, steps: Record<number, number>) => Array.from({ length: 80 }, (_, i) => (Math.floor(i / 16) === row ? (steps[i % 16] ?? 1) : 1));
+/** A channel that is there to be tried, and silent until then. */
+const muted = (p: Patch, name: string): Patch => {
+  const id = p.nodes.find((n) => n.name === name)!.id;
+  return { ...p, channels: { ...p.channels, [id]: { ...channel(p, id), mute: true } } };
+};
 export const examples: Example[] = [
+  {
+    name: "Answering Machine",
+    blurb: "A bass that listens to the kick, answers in its gaps, and fills when it has been quiet",
+    bpm: 104,
+    make: () =>
+      muted(
+        build(
+          ["D", "dorian"],
+          {
+            drums: ["drums", {
+              swing: 0.08,
+              rows: [
+                [1, o, o, 0.8, o, o, 0.9, o, 1, o, o, 0.7, o, o, 0.8, o],
+                [o, o, o, o, 1, o, o, o, o, o, o, o, 1, o, o, 0.4],
+                off(16),
+                [0.6, o, 0.4, o, 0.6, o, 0.4, o, 0.6, o, 0.4, o, 0.6, o, 0.4, 0.3],
+                off(16),
+              ],
+              // The kick is busy in some bars and sparse in others.
+              chance: maybe(0, { 3: 0.35, 6: 0.55, 11: 0.35, 14: 0.4 }),
+            }],
+            chords: ["chords", { chords: [0, 3, 5, 4, ...off(4)], count: 4, voices: 4, bars: 2 }],
+            pad: ["tone", { voice: slack(), octave: 3, m_1: 0.2, m_2: 0.7, level: 0.32 }],
+            phrase: ["steps", { length: 16, bars: 1, notes: [0, null, 2, 4, null, 7, null, 4, 2, null, 4, null, 7, 6, null, 4], force: [1, 1, 0.7, 0.8, 1, 1, 1, 0.7, 0.8, 1, 0.9, 1, 1, 0.7, 1, 0.8] }, "Phrase"],
+            mind: ["rules", { rules: answering(), seed: 7 }, "Answering Machine"],
+            bass: ["tone", { voice: copper(), octave: 2, m_1: 0.18, m_2: 0.6, level: 0.62 }],
+            lift: ["while", { state: "fill", name: "Fill", low: 0.18, high: 0.95 }],
+            plain: ["synth", { wave: "sawtooth", octave: 1, attack: 0.005, decay: 0.2, sustain: 0.35, release: 0.1, level: 0.5 }, "Plain bass"],
+          },
+          ["drums > mixer", "chords > pad > mixer", "phrase > mind > bass > mixer", "drums > mind.heard", "chords > mind.chords", "mind > lift > bass.m_1", "mind > plain > mixer"],
+        ),
+        "Plain bass",
+      ),
+  },
+  {
+    name: "Copper Wire",
+    blurb: "An instrument from Sound Lab. The harder a note lands, the more it bites",
+    bpm: 112,
+    make: () =>
+      build(
+        ["A", "minor"],
+        {
+          chords: ["chords", { chords: [0, 5, 2, 6, ...off(4)], count: 4, voices: 4, bars: 1 }],
+          arp: ["arp", { direction: "Bounce", octaves: 2, length: 12, rate: 1, gate: 0.6, force: [1, 0.5, 0.65, 0.9, 0.45, 0.6, 1, 0.5, 0.7, 0.85, 0.4, 0.6, 1, 0.5, 0.65, 0.9, ...Array(16).fill(1)] }],
+          pluck: ["tone", { voice: copper(), octave: 3, m_1: 0.2, m_2: 0.5, level: 0.5 }],
+          hard: ["velocity", { low: 0, high: 0.75 }],
+          echo: ["delay", { time: 3 / 16, repeats: 0.4, amount: 0.28 }],
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, 0.7, 1, o, o, o, o, o, o, o],
+              [o, o, o, o, 1, o, o, o, o, o, o, o, 1, o, o, o],
+              off(16),
+              [0.5, o, 0.35, o, 0.5, o, 0.35, o, 0.5, o, 0.35, o, 0.5, o, 0.35, 0.3],
+              off(16),
+            ],
+          }],
+        },
+        ["chords > arp > pluck > echo > mixer", "arp > hard > pluck.m_1", "drums > mixer"],
+      ),
+  },
+  {
+    name: "Slack Water",
+    blurb: "A slow pad that opens and closes, and a reed drawn by hand above it",
+    bpm: 66,
+    make: () =>
+      build(
+        ["F", "lydian"],
+        {
+          chords: ["chords", { chords: [0, 4, 5, 1, ...off(4)], count: 4, voices: 4, bars: 2 }],
+          pad: ["tone", { voice: slack(), octave: 3, m_1: 0.25, m_2: 0.8, level: 0.5 }],
+          tide: ["lfo", { shape: "sine", bars: 16, low: 0.1, high: 0.7 }, "Tide"],
+          hall: ["space", { size: 9, amount: 0.45 }],
+          line: ["steps", { length: 8, bars: 4, notes: [4, null, 6, 7, null, 9, 8, 4, ...Array(8).fill(null)], holds: [0, 1, 0, 0, 1, 0, 0, 0, ...off(8)] }, "Line"],
+          reed: ["tone", { voice: presets.find((v) => v.name === "Paper Reed")!.make(), octave: 4, m_1: 0.3, m_2: 0.45, level: 0.3 }],
+          echo: ["delay", { time: 3 / 8, repeats: 0.5, amount: 0.35 }],
+        },
+        ["chords > pad > hall > mixer", "tide > pad.m_1", "line > reed > echo > mixer"],
+      ),
+  },
   {
     name: "Drum Faces",
     blurb: "Every drum has a picture of its own, in colours chosen by hand",

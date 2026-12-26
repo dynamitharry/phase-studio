@@ -215,7 +215,7 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 * Selected modules can be saved as a building block and used in other patches.
 * Select two or more modules and press **Instrument** (or G) to play them as one. Choose under **Knobs** which values stay on the outside. **Open**, or a double-click on the title, shows the modules again. The code is the same either way. Save an instrument as a building block to use it in every patch.
 
-**Patch examples**, in the project menu, brings back the examples at any time, sorted into Music, Pictures, Shader Lab and World. The patch you have goes on playing behind them, and an example opens as a project of its own.
+**Patch examples**, in the project menu, brings back the examples at any time, sorted into Music, Sound Lab, Logic Lab, Pictures, Shader Lab and World. The patch you have goes on playing behind them, and an example opens as a project of its own.
 
 **Values**, above a selected module, shows every value in it with its whole name, and they can be changed there too. When the song has more than one section, each value can go its own way through them: drag the middle of a section to move it, or one end to let it rise or fall. Turning the knob afterwards moves the whole journey. A value with a cable follows the cable instead. The lock beside a value keeps it from **Mutate**. The Picture can also have a scene of its own for each section.
 
@@ -433,6 +433,52 @@ In the source, `patch/world/world.ts` describes what a world can hold and `patch
 ### Film the picture
 
 **Film**, the camera above the picture, records what you see together with the sound, also in fullscreen. Press it again to finish and download the film beside it. It is an MP4 where the browser can make one and otherwise a WebM, 1280 × 720 or, from a large fullscreen, 1920 × 1080, and at most five minutes. Keep the tab in front while it records.
+
+### Sound Lab: an instrument of your own
+
+**Sound Lab**, among the Instruments in **Add**, is an instrument that you shape yourself. Press **Open Lab** on the module, or double-click it. Choose a **Synth** and press **Sound Lab** to begin from that one instead: it sounds the same, and keeps its cables. The music goes on while you work.
+
+* **Two waves.** Each has its own pitch in semitones and cents. **Blend** goes from one to the other. Choose **Drawn** and draw one cycle by hand.
+* **A filter and two envelopes.** Drag the corners of an envelope, and drag in the filter: sideways for the tone, up for the peak. White dots show where each note is on its way.
+* **A wave that sways** tone, pitch or level, in time with the music or in turns per second.
+* **Notes** can come as many as they like, a few at a time, or one at a time with a glide.
+* Drag any value, use the arrow keys, or tap it and type: `1.2 k`, `340 ms` and `50%` all work.
+
+**One knob for many things.** Press **New knob**, and then tap what it is to turn, or drag its round handle there. Every connection has a depth of its own, up or down, and says what it goes from and to. The coloured band on a value is how far it can be moved, and the bright line is where it is now. **Velocity** and **Wave** are connected in the same way. The knobs are on the module in Patch, where anything that moves can be patched into them. The module **Velocity**, under Movement, turns how hard a note lands into such a movement.
+
+**Play it by hand** on the keys, or on A to P. **Phrase** goes round by itself, **Chord** gives each key a chord, **Hold** keeps keys down and **Silence** stops everything at once.
+
+**Compare.** **As it was** plays the instrument from when you opened the lab, equally loud. The level is worked out, to within two or three decibels.
+
+**Library.** **Keep** puts the instrument in this browser, for other patches. A patch always has its own copy: what you change stays there until you press **Update**, and it goes on playing if the library is emptied. The lab comes with Copper, Slack Water, Rubber, Thin Ice and Paper Reed. Open the examples **Copper Wire** and **Slack Water** to hear them at work.
+
+Everything becomes standard Strudel, and sounds in strudel.cc without Phase. Good to know:
+
+* What a note begins with, such as attack and decay, is read when it begins. The wave can only reach what sounds on and on.
+* The lines for waves, envelopes and the filter are calculated. The grey behind the filter and the picture under **Out** are measured. FM is not in the calculated picture.
+* A key that is held by hand rests on the sustain of the filter, and fades by the release of the volume. In the patch the filter has its own release too.
+* The library is in this browser only. A project file carries the instruments that are in it.
+
+In the source, `patch/sound/voice.ts` describes an instrument and writes its code, `patch/sound/presets.ts` has the ready-made ones and the library, `patch/sound/preview.ts` plays by hand and `patch/sound/SoundLab.svelte` is the screen.
+
+### Logic Lab: a part that listens and answers
+
+**Logic Lab**, under Melody in **Add**, takes in a phrase, chords and something to listen to, and decides for every bar what to play. Open the example **Answering Machine**: when the kick has been busy the bass plays one low note, otherwise it answers in the gaps between the kicks, and after two answers it plays a fill.
+
+Press **Open Lab** to see it think. At the top is every bar: what was heard, what was chosen and what was played. Tap one, and it tells you why: *6 kicks last bar → Root*. The history is still there after Stop.
+
+* **Listen** counts what is struck. What sounds together counts once. A row in **Drums** is chosen by name. Nothing connected is not the same as silence, and the lab says which it is.
+* **Remember** chooses how long it counts: from the start of the song, within each section, or some bars at a time.
+* **Decide** has the rules. The first that fits is the one that counts. A rule can look at hits, silence, how often an answer has been played, what came before, where in a round it is, and the knob **control**. It can lead to several answers with odds of their own, rest for some bars afterwards, and go ahead **at once** of an answer that is to stay. The button with sliders makes the number a knob on the module.
+* **Play** has the answers: the phrase, the phrase between the hits, the lowest note of the chord, a fill, an earlier bar again, or nothing. **Only this** holds one so that you can hear it.
+
+**Pin this answer** keeps the notes of a bar and plays them every time that answer comes, moved to the chord there is. **Keep 8 bars** makes a **Kept phrase** beside the module: notes to move, stretch and take away, that play without the rules. What **While** and **Cue** did is not in it.
+
+**While**, under Movement, turns a knob for as long as one answer plays. **Cue**, under Rhythm, is a hit when it comes. In the example, **While** opens the **Bite** of the bass during a fill.
+
+The same start, the same parts and the same **dice** always give the same choices, also in strudel.cc: the rules go along as code. It only looks back, never ahead, and begins afresh every 512 bars at the latest. What a World plays live cannot be counted. Record a take in **Landings**, and the take can.
+
+In the source, `patch/logic/rules.ts` describes the rules, `patch/logic/engine.ts` has the deciding, as the same text that plays and is drawn, and `patch/logic/LogicLab.svelte` is the screen.
 
 ### Playing the expanded instruments
 

@@ -13,6 +13,12 @@ export async function registerLibrary() {
   // The names strudel.cc uses, so that a patch sounds the same there.
   await samples({ ...instrumentsMap, _base: source });
 }
+/** Where the library lies, and every recording one of its sounds may need. */
+export const libraryAt = source;
+export function recordings(name: string): string[] {
+  const found = (vcsl as Record<string, any>)[name] ?? (instrumentsMap as Record<string, any>)[name];
+  return found ? [...new Set((typeof found === "string" ? [found] : Object.values(found).flat()) as string[])] : [];
+}
 export function instruments() {
   return Object.entries<any>(soundMap.get())
     .filter(([k]) => !["_base", "bus", "bytebeat"].includes(k))

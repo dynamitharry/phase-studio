@@ -19,6 +19,17 @@ export const restoreModels = () =>
       } catch {}
     models.names = Object.keys(kept);
   })());
+/** Models that came along in a file. */
+export function giveModels(files: typeof kept) {
+  kept = files;
+  for (const name of Object.keys(kept))
+    try {
+      unpack(name);
+    } catch {}
+  models.names = Object.keys(kept);
+  return (restoring = Promise.resolve());
+}
+export const modelFile = (name: string) => kept[name];
 export const model = (name: string) => open.get(name);
 
 /** Take in a file, and answer with the name it is kept under. */

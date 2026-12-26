@@ -81,6 +81,8 @@ export type Patch = {
   sections: Section[];
   channels: Record<string, Channel>;
   groups?: Group[];
+  /** Values that are played by hand on a panel, as "module/value". The code leaves them open. */
+  played?: string[];
   /** The code this patch last wrote. If the project differs, someone edited it. */
   code: string;
 };
@@ -694,6 +696,9 @@ export function cleaned(raw: any): Patch | undefined {
       };
   const groups = instruments(next, raw.groups);
   if (groups.length) next.groups = groups;
+  // These become names in the code, so nothing but plain addresses is let through.
+  const played = (Array.isArray(raw.played) ? raw.played : []).filter((k: any) => typeof k === "string" && /^[\w-]+\/[\w-]+$/.test(k)).slice(0, 200);
+  if (played.length) next.played = played;
   next.code = typeof raw.code === "string" ? raw.code : "";
   return next;
 }

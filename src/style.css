@@ -1210,6 +1210,37 @@ footer a:last-child {
 .exports {
   width: 290px;
 }
+/* The panel and the room take the whole width. */
+.whole > :is(.code, .resize, .right) {
+  display: none;
+}
+/* A name, what it is now, and something to pull. */
+.fields label:not(.tick):has(output) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+.fields label output {
+  color: var(--ink);
+}
+.fields label:has(output) input {
+  grid-column: 1 / -1;
+}
+.pointing {
+  position: fixed;
+  z-index: 7;
+  left: 50%;
+  top: 118px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  color: #050506;
+  background: var(--accent);
+}
+.pointing button {
+  color: inherit;
+}
 .patching > .code,
 .patching > .resize,
 .patching > .right > .panel:not(.monitor) {
@@ -1436,5 +1467,19 @@ a {
 @media (max-width: 800px) {
   .monitor:not(.stage) .analyzer-head strong {
     display: none;
+  }
+}
+
+/* Five places to be need the room that two words had. The signs stay, and so do their names. */
+@media (max-width: 1240px) {
+  header .liblink {
+    font-size: 0;
+    gap: 0;
+    min-width: 40px;
+  }
+}
+@media (max-width: 820px) {
+  .workspaces button {
+    padding: 0 8px;
   }
 }

@@ -50,13 +50,13 @@
   } from "lucide-svelte";
   import { undo, redo } from "@codemirror/commands";
   import { editor, highlight } from "$lib/editor";
-  import { init, repl, reset, ctx } from "$lib/engine";
-  import { evaluate } from "$lib/evaluate";
-  import { clock, cycleNow, play, pause, stop, tick, wake } from "$lib/playback.svelte";
+  import { init, repl, ctx } from "$lib/engine";
+  import { session } from "$lib/session.svelte";
+  import { clock, cycleNow, stop, tick, wake } from "$lib/playback.svelte";
   import {setScore} from "$lib/score";
   import { events, type EventNote } from "$lib/events";
   import {fluid} from "$lib/fluid";
-  import { connect, lend, levels, mix, waterfall, wave, spectrumFrame } from "$lib/audio";
+  import { connect, mix, waterfall, wave, spectrumFrame } from "$lib/audio";
   import { draw } from "$lib/timeline";
   import {
     restore,
@@ -79,27 +79,20 @@
   import Intro from "$lib/Intro.svelte";
   import { examples as patches } from "$lib/patch/examples";
   import Glide from "$lib/Glide.svelte";
-  import { alike, between, effectsBetween, loudness, pairs, share, type Ends } from "$lib/glide";
   import Arrange from "$lib/Arrange.svelte";
-  import {arrangement,beginning,position,transportPattern,type Position,type Part} from "$lib/arrangement";
-  import { stage, type Dial } from "$lib/performance";
-  import { stack } from "@strudel/web";
   import PatchView from "$lib/patch/Patch.svelte";
-  import type { Patch } from "$lib/patch/graph";
   import { code2hash } from "@strudel/web";
-  import { midi, disconnect } from "$lib/midi.svelte";
-  import type { Scene } from "$lib/projects";
-  import { fader } from "$lib/engine";
+  import { midi, disconnect, panel as cable } from "$lib/midi.svelte";
+  import { hands } from "$lib/panel/hands";
+  import { link } from "$lib/panel/link";
+  import { panelist } from "$lib/panel/runtime.svelte";
+  import { spatial } from "$lib/space/engine";
   import { startCompletion } from "@codemirror/autocomplete";
   import { Circle } from "lucide-svelte";
   /** The examples for Patch lie in front of what is open. */
   let gallery = $state(false);
-  let view = $state("Code"),
-    dials = $state.raw<Dial[]>([]),
-    activeScene = $state(""),
-    queued = $state("");
-  let bank = 0;
-  let pending: { at: number; commit: () => void } | undefined;
+  let publishing = $state(false);
+  let view = $state("Code");
   let capture = $state.raw<Awaited<ReturnType<typeof record>>>(),
     writing = $state(false),
     take = $state(""),
@@ -135,7 +128,7 @@
     filmTime = $state(0);
   /** The canvas that is seen now. What fades out over it lies above. */
   const onScreen = () =>
-    [...monitor.querySelectorAll<HTMLCanvasElement>(".trace canvas:not(.veil)")].findLast((c) => c.width && c.style.opacity !== "0");
+    screen?.width ? screen : [...monitor.querySelectorAll<HTMLCanvasElement>(".trace canvas:not(.veil)")].findLast((c) => c.width && c.style.opacity !== "0");
   function shoot() {
     if (!reel) return;
     const fading = veil.getAnimations()[0]?.playState === "running";
@@ -168,273 +161,24 @@
   // Kept once opened, so undo and versions survive a visit to CODE or LIVE.
   let patchOpen = $state(false);
   function show(next: string) {
-    if (pending && next === "Code") return;
+    if (music.waiting && next === "Code") return;
     if (next === "Patch") patchOpen = true;
     view = next;
     if (view === "Code") requestAnimationFrame(() => ed?.requestMeasure());
   }
   async function addSlider(from: number, method: string) {
-    if (busy || pending || ed.state.doc.toString() !== p.code) return;
-    letGo();
+    if (busy || music.waiting || ed.state.doc.toString() !== p.code) return;
+    music.letGo();
     const insert = "." + method;
     const before = JSON.parse(JSON.stringify(p.controls));
     const previousDials = dials;
-    dials = [];
+    music.dials = [];
     shiftControls(p.controls, from, insert.length);
     ed.dispatch({ changes: { from, insert } });
     if (!(await apply())) {
       p.controls = before;
-      dials = previousDials;
+      music.dials = previousDials;
       ed.dispatch({ changes: { from, to: from + insert.length, insert: "" } });
-    }
-  }
-  let active = $state("");
-  let sourcePattern:any;
-  let move=$state.raw<Position>(beginning);
-  // A patch knows its own sections. Written code is read for arrange().
-  function partsOf(code:string, patch?:Patch):Part[]{
-    if(!patch || patch.code!==code)return arrangement(code);
-    if(patch.sections.length<2)return [];
-    let start=0;
-    return patch.sections.map(({name,length})=>{const part={name,length,start} as Part;start+=length;return part});
-  }
-  let parts=$derived.by(()=>partsOf(active,p.patch));
-  let total=$derived(parts.reduce((sum,part)=>sum+part.length,0));
-  const localCycle=(cycle:number)=>total?position(cycle,move)%total:cycle;
-
-  function navigate(part:Part, toggleLoop=false){
-    if(pending||busy||!sourcePattern)return;
-    letGo();
-    const running=clock.status!=="Stopped";
-    const at=running?Math.floor(repl.scheduler.lastEnd)+1:0;
-    const release=toggleLoop&&move.loop;
-    const next:Position={at,from:release&&running?position(at-1,move)+1:part.start,
-      loop:release?null:(toggleLoop||move.loop?part:null)};
-    const target=transportPattern(sourcePattern,next);
-    const commit=()=>{
-      move=next;
-      pattern=target;
-      repl.scheduler.pattern=target;
-      cache="";
-      queued="";
-      pending=undefined;
-    };
-    if(!running){commit();return;}
-    repl.scheduler.pattern=stage(pattern,target,at);
-    pending={at,commit};
-    queued=(release?"Release loop":(next.loop?"Loop ":"Jump ")+part.name)+" · next cycle";
-  }
-
-  /** The project becomes the scene that was launched, or glided to. */
-  function arrive(copy: Scene, next: Project, result: Awaited<ReturnType<typeof evaluate>>, other: number, ringing = false) {
-    for (const [control, key] of Object.entries(p.controls.bindings)) if (key === "glide") next.controls.bindings[control] = key;
-    bank = other;
-    p.code = copy.code;
-    p.mix = next.mix;
-    p.controls = next.controls;
-    p.patch = copy.patch;
-    move=beginning;
-    sourcePattern=result.pattern;
-    pattern = result.pattern;
-    tracks = result.tracks;
-    dials = result.dials;
-    repl.scheduler.pattern = pattern;
-    ed.dispatch({
-      changes: { from: 0, to: ed.state.doc.length, insert: p.code },
-    });
-    active = p.code;
-    cache = "";
-    activeScene = copy.name;
-    queued = "";
-    pending = undefined;
-    connect(tracks, ringing);
-    mix(p, tracks);
-  }
-
-  // --- glide ---------------------------------------------------------------
-  // Two ends, like a crossfader. The project is always the scene at one of
-  // them, its home. The other end can be exchanged for any scene.
-  let home = $state(0),
-    glideAt = $state(0),
-    farName = $state(""),
-    left = $state.raw<Scene>(),
-    auto = $state.raw<{ from: number; to: number; start: number; cycles: number }>();
-  type Trip = Ends & { far: Scene; next: Project; result: Awaited<ReturnType<typeof evaluate>>; other: number; tracks: Track[]; start: Scene; pairs: ReturnType<typeof pairs> };
-  let trip: Trip | undefined, preparing: Promise<void> | undefined;
-  const farScenes = $derived.by(() => [...p.scenes.filter((s) => s.name !== activeScene), ...(left && !p.scenes.some((s) => s.name === left!.name) ? [left] : [])]);
-  const away = $derived(farScenes.find((s) => s.name === farName) ?? farScenes[0]);
-  const glideNote = $derived.by(() => (dirty ? "Update your code first, then glide" : ""));
-  function glideTo(at: number) {
-    if (!away || !ready || dirty || pending || (busy && !preparing)) return;
-    glideAt = at;
-    if (trip) travel();
-    else if (Math.abs(at - home) > 0.002) preparing ??= prepare(away).finally(() => (preparing = undefined));
-  }
-  async function prepare(scene: Scene) {
-    if (working) await working;
-    if (busy) return;
-    const far = JSON.parse(JSON.stringify(scene)) as Scene,
-      start = snapshot(p, activeScene || "Before");
-    let next = $state<Project>({ ...p, ...far, name: p.name });
-    const id = p.id,
-      other = bank === 0 ? 1024 : 0,
-      cps = repl.scheduler.cps;
-    busy = true;
-    error = "";
-    try {
-      const result = await evaluate(next, other);
-      repl.scheduler.pattern = pattern;
-      repl.setCps(cps);
-      if (p.id !== id) return;
-      const same = alike(far.code, start.code);
-      const ends: Ends = { a: start, b: JSON.parse(JSON.stringify({ mix: next.mix, controls: next.controls })), from: dials, to: result.dials, same };
-      trip = { ...ends, far, start, next, result, other, tracks, pairs: pairs(ends) };
-      levels(result.tracks, () => 0);
-      lend(true);
-      // Different music plays side by side, on tracks of its own. Nothing is
-      // asked of the side that cannot be heard.
-      if (!same) {
-        const mine = trip;
-        repl.scheduler.pattern = stack(
-          pattern.filterHaps(() => trip !== mine || distance() < 0.998),
-          result.pattern.filterHaps(() => trip === mine && distance() > 0.002),
-        );
-      }
-      travel();
-    } catch (e) {
-      repl.scheduler.pattern = pattern;
-      repl.setCps(cps);
-      glideAt = home;
-      auto = undefined;
-      message(e);
-    } finally {
-      busy = false;
-    }
-    if (trip && !gripping && !auto) settle();
-  }
-  const distance = () => Math.abs(glideAt - home);
-  function travel() {
-    if (!trip) return;
-    const t = distance(),
-      { a, b, same, next, result } = trip;
-    for (const [d, e] of trip.pairs) {
-      const v = between(a.controls.values[d.key], b.controls.values[e.key], t, d);
-      p.controls.values[d.key] = v;
-      next.controls.values[e.key] = v;
-    }
-    for (const id of new Set([...Object.keys(a.controls.fx), ...Object.keys(b.controls.fx)]))
-      if (same || (a.mix[id] && b.mix[id] && trip.tracks.some((x) => x.id === id) && result.tracks.some((x) => x.id === id))) {
-        const f = effectsBetween(a.controls.fx[id], b.controls.fx[id], t);
-        p.controls.fx[id] = f;
-        next.controls.fx[id] = { ...f };
-      }
-    const [out, into] = share(t);
-    levels(trip.tracks, (x) => {
-      const from = loudness(a, trip!.tracks, x.id);
-      return same ? from + (loudness(b, result.tracks, x.id) - from) * t : from * out;
-    });
-    if (!same) levels(result.tracks, (x) => loudness(b, result.tracks, x.id) * into);
-  }
-  let gripping = false;
-  /** The hand is gone. At an end the glide is over, in between it stays. */
-  function settle() {
-    if (!trip) {
-      if (!preparing) glideAt = home;
-      return;
-    }
-    const t = distance();
-    if (t < 0.01) letGo();
-    else if (t > 0.99) {
-      const { far, next, result, other, start, pairs: matched } = trip;
-      glideAt = 1 - home;
-      travel();
-      trip = undefined;
-      lend(false);
-      left = start;
-      farName = start.name;
-      home = 1 - home;
-      // Exactly the scene, not a value that is very nearly there.
-      for (const d of result.dials) next.controls.values[d.key] = far.controls.values[d.key] ?? Number(d.key.split(":")[1]);
-      next.controls.fx = JSON.parse(JSON.stringify(far.controls.fx));
-      for (const [control, key] of Object.entries(p.controls.bindings)) next.controls.bindings[control] = matched.find(([d]) => d.key === key)?.[1].key ?? key;
-      arrive(far, next, result, other, true);
-    }
-  }
-  /** Back to where the glide began. */
-  function letGo() {
-    auto = undefined;
-    glideAt = home;
-    if (!trip) return;
-    travel();
-    levels(trip.result.tracks, () => 0);
-    // The sliders read this very object, so it is filled and not replaced.
-    Object.assign(p.controls.values, trip.start.controls.values);
-    p.controls.fx = JSON.parse(JSON.stringify(trip.start.controls.fx));
-    trip = undefined;
-    lend(false);
-    repl.scheduler.pattern = pattern;
-    mix(p, tracks);
-  }
-  function ride(cycles?: number) {
-    if (!cycles) return void (auto = undefined);
-    auto = { from: glideAt, to: 1 - home, start: clock.cycle, cycles };
-    glideTo(glideAt === home ? home + (home ? -0.003 : 0.003) : glideAt);
-  }
-  function carryOn() {
-    if (!auto || clock.status !== "Playing" || !trip) return;
-    const { from, to, start, cycles } = auto,
-      k = Math.min(1, Math.max(0, (clock.cycle - start) / cycles));
-    glideAt = from + (to - from) * k;
-    travel();
-    if (k === 1) {
-      auto = undefined;
-      gripping = false;
-      settle();
-    }
-  }
-
-  async function launch(scene: Scene) {
-    if (busy || pending) return;
-    if (dirty) {
-      if (!(await askSure("Launch " + scene.name + "?", "You have edits that are not playing yet. They are lost if the scene takes over.", "Launch"))) return;
-      if (busy || pending) return;
-    }
-    letGo();
-    const copy = JSON.parse(JSON.stringify(scene)) as Scene;
-    let next = $state<Project>({ ...p, ...copy, name: p.name });
-    const playing = clock.status !== "Stopped",
-      cps = repl.scheduler.cps;
-    const other = bank === 0 ? 1024 : 0;
-    busy = true;
-    error = "";
-    try {
-      const result = await evaluate(next, other);
-      const commit = () => {
-        arrive(copy, next, result, other);
-        if (!playing) {
-          p.bpm = next.bpm;
-          p.master = next.master;
-        }
-      };
-      if (playing) {
-        repl.setCps(cps);
-        const at = Math.floor(repl.scheduler.lastEnd) + 1;
-        const solo = result.tracks.some((t) => next.mix[t.id].solo);
-        for (const t of result.tracks) {
-          const m = next.mix[t.id];
-          fader(t.orbit).gain.value =
-            m.mute || (solo && !m.solo) ? 0 : m.volume / 100;
-        }
-        repl.scheduler.pattern = stage(pattern, result.pattern, at);
-        pending = { at, commit };
-        queued = scene.name + " · cycle " + (at + 1);
-      } else commit();
-    } catch (e) {
-      repl.scheduler.pattern = pattern;
-      repl.setCps(cps);
-      message(e);
-    } finally {
-      busy = false;
     }
   }
   // Move the existing view to preserve selections, history and live marks.
@@ -578,7 +322,7 @@
     chooseVisual(upNext);
   }
   function insert(value: string, append: boolean) {
-    if (pending) return;
+    if (music.waiting) return;
     menu = "";
     show("Code");
     const { from, to } = ed.state.selection.main;
@@ -603,18 +347,76 @@
     chooseVisual(visualModes.includes(last)?last:"ASCII");
   });
   $effect(()=>{
-    if(p.patch?.nodes.some(n=>n.type==="screen"))patchOpen=true;
+    // The panel and the room need the pictures and the values of the patch.
+    if(p.patch && (p.surface || p.space || p.patch.nodes.some(n=>n.type==="screen")))patchOpen=true;
   });
-  let ready = $state(false),
-    busy = $state(false),
-    error = $state(""),
-    saved = $state("Loading");
-  let tracks = $state.raw<Track[]>([]),
-    pattern: any,
-    notes: EventNote[] = [],
+  let saved = $state("Loading");
+  let silent = false;
+  /** The music, which goes on whatever is shown here. */
+  const music = session(() => p, {
+    wrote: (code) => {
+      if (!ed) return;
+      silent = true;
+      ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: code } });
+      silent = false;
+    },
+    halting: () => {
+      grip.panic();
+      // What hangs on something in a World is found where it was last.
+      for (const [id, at] of room.places()) {
+        const on = p.space?.sources.find((s) => s.id === id)?.on;
+        if (on) on.last = [...at];
+      }
+      if (capture) recording();
+      reel?.stop().catch(() => {});
+      cancelPreview();
+    },
+  });
+  /** Fingers on the panel, what they reach, and the room it is all heard in. */
+  const grip = hands(() => p, () => music.tracks),
+    desk = panelist(() => p, music, grip),
+    room = spatial({
+      space: music.room,
+      sounding: music.sounding,
+      song: music.localCycle,
+      keep: (id, at) => {
+        const on = p.space?.sources.find((s) => s.id === id)?.on;
+        if (on) on.last = [...at];
+      },
+    });
+  cable.wheel = desk.wheel;
+  cable.note = desk.note;
+  let screen = $state.raw<HTMLCanvasElement>(),
+    /** Somebody is on the way to the patch to show what a control should move. */
+    pointing = $state(false);
+  function point(found: (to: string) => void) {
+    pointing = true;
+    link.shown = (to) => {
+      unpoint();
+      found(to);
+    };
+    show("Patch");
+  }
+  function unpoint() {
+    pointing = false;
+    link.shown = undefined;
+    show("Panel");
+  }
+  const { apply, halt, toggle, tempo, launch, navigate, localCycle, message } = music;
+  const ready = $derived(music.ready),
+    busy = $derived(music.busy),
+    error = $derived(music.error),
+    dials = $derived(music.dials),
+    tracks = $derived(music.tracks),
+    dirty = $derived(music.dirty),
+    queued = $derived(music.queued),
+    activeScene = $derived(music.activeScene),
+    parts = $derived(music.parts),
+    move = $derived(music.move),
+    away = $derived(music.away);
+  let notes: EventNote[] = [],
     start = $state(0),
     cache = "";
-  let dirty = $derived(active !== p.code);
   let host: HTMLElement,
     ed: ReturnType<typeof editor>,
     scope: HTMLCanvasElement,
@@ -628,8 +430,6 @@
     previous = 75;
   const modes = ["Piano roll", "Steps", "Waveform"];
   const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
-  const message = (e: unknown) =>
-    (error = e instanceof Error ? e.message : String(e));
   let editingUntil=0,visualPaint=-Infinity;
   let frame = 0,
     lastPaint = -100,
@@ -648,10 +448,10 @@
   function animate(now: number) {
     frame = requestAnimationFrame(animate);
     // Art scenes run at display rate up to 60 fps. The studio keeps its own pace.
-    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>(view==="Patch" && !fullscreen && !expanded && !reel && !pressing() ? 30 : 12) &&
+    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>((view==="Patch" || (view==="Panel" && !p.surface?.backdrop)) && !fullscreen && !expanded && !reel && !pressing() ? 30 : 12) &&
       (clock.status==="Playing" || (clock.status==="Stopped" && restless()))) {
       lastArt=now;
-      waterfall(fft,analyzer,accent());
+      if(view!=="Space" && (view!=="Panel" || screen))waterfall(screen ?? fft,analyzer,accent());
       shoot();
     }
     if (
@@ -663,13 +463,13 @@
     const passed=now-lastPaint;
     lastPaint = now;
     tick();
-    carryOn();
+    music.pass();
     wander(passed);
     if (capture) duration = capture.seconds;
     if (reel) filmTime = reel.seconds;
-    if (pending && clock.cycle >= pending.at) pending.commit();
     start = move.at + Math.floor((clock.cycle-move.at) / p.zoom) * p.zoom;
-    const key = [start, p.zoom, repl.scheduler.cps].join("/");
+    const key = [start, p.zoom, repl.scheduler.cps, music.fresh].join("/"),
+      pattern = music.pattern;
     if (pattern && key !== cache) {
       cache = key;
       try {
@@ -682,7 +482,7 @@
     const solo=tracks.some(t=>p.mix[t.id]?.solo);
     setScore({
       voices:tracks.filter(t=>{const m=p.mix[t.id];return m&&!m.mute&&m.volume>0&&(!solo||m.solo)}),
-      notes,start,length:p.zoom,cps:repl.scheduler.cps,playing:clock.status==="Playing",code:active,cycle:cycleNow
+      notes,start,length:p.zoom,cps:repl.scheduler.cps,playing:clock.status==="Playing",code:music.active,cycle:cycleNow
     });
     const pos = clock.status === "Stopped" ? -1 : clock.cycle;
     if(now<editingUntil && now-visualPaint<95)return;
@@ -709,7 +509,7 @@
     const ink=accent();
     visualPaint=now;
     if(!fullscreen||analyzer==="Waveform")peak = wave(analyzer==="Waveform"?scope:null,ink);
-    if(lastArt!==now && !(cinematic(analyzer) && now-lastArt<30))waterfall(fft,unavailable?"Ink":analyzer,ink);
+    if(lastArt!==now && !(cinematic(analyzer) && now-lastArt<30) && view!=="Space" && (view!=="Panel" || screen))waterfall(screen ?? fft,unavailable?"Ink":analyzer,ink);
     if(analyzer==="Fluid"&&!unavailable)flow?.draw(spectrumFrame(),ctx.currentTime,ink,beatBoost);
     // The painted scenes were filmed as they were drawn.
     if(lastArt!==now)shoot();
@@ -733,148 +533,22 @@
       if (el.style.getPropertyValue("--hit") !== value) el.style.setProperty("--hit", value);
     });
   }
-  // A patch rewrites the code many times a second while a knob is turned.
-  // The transport keeps running and the buttons stay awake.
-  let silent = false, working: Promise<boolean> | undefined;
-  async function fromPatch(patch: Patch) {
-    if (busy || pending || working || !ready) return false;
-    const known = new Map(dials.map((d) => [d.key, d.label]));
-    const before = new Map(dials.map((d) => [d.label, { key: d.key, value: p.controls.values[d.key] }]));
-    p.patch = patch;
-    if (p.code === patch.code && active === p.code) return true;
-    silent = true;
-    p.code = patch.code;
-    ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: p.code } });
-    silent = false;
-    working = apply(true);
-    const fine = await working;
-    working = undefined;
-    if (!fine) return true;
-    // Knobs are found by name, so MIDI follows them through every rewrite.
-    for (const [control, key] of Object.entries(p.controls.bindings)) {
-      const now = dials.find((d) => d.label === known.get(key));
-      if (now) p.controls.bindings[control] = now.key;
-    }
-    // A knob turned while the code was being read keeps where it was turned to.
-    const now = dials.map((d) => {
-      const was = before.get(d.label),
-        value = was && p.controls.values[was.key];
-      return [d.key, was && value !== undefined && value !== was.value ? value : Number(d.key.split(":")[1])] as const;
-    });
-    for (const key of Object.keys(p.controls.values))
-      if (!dials.some((d) => d.key === key)) delete p.controls.values[key];
-    for (const [key, value] of now) p.controls.values[key] = value;
-    return true;
-  }
-  async function apply(quiet = false) {
-    if (busy || pending) return false;
-    if (!quiet && working) await working;
-    letGo();
-    busy = !quiet;
-    error = "";
-    const code = p.code;
-    try {
-      const result = await evaluate(p, bank);
-      dials = result.dials;
-      activeScene = "";
-      const updated=partsOf(code,p.patch);
-      if(p.patch?.code===code){
-        // Reshaping a patch never moves the music. Only a loop can lose its section.
-        const {loop}=move;
-        if(loop && !updated.some(part=>part.start===loop.start&&part.length===loop.length)){
-          const at=Math.floor(clock.cycle);
-          move={at,from:position(at,move),loop:null};
-        }
-      }else if(!updated.length || updated.length!==parts.length || updated.some((part,i)=>part.length!==parts[i].length))move=beginning;
-      sourcePattern=result.pattern;
-      pattern=transportPattern(sourcePattern,move);
-      repl.scheduler.pattern=pattern;
-      tracks = result.tracks;
-      active = code;
-      connect(tracks);
-      mix(p, tracks);
-      cache = "";
-      return true;
-    } catch (e) {
-      message(e);
-      return false;
-    } finally {
-      busy = false;
-    }
-  }
-  function halt() {
-    if (!repl) return;
-    if (capture) recording();
-    reel?.stop().catch(() => {});
-    letGo();
-    if (pending) {
-      pending = undefined;
-      queued = "";
-      repl.scheduler.pattern = pattern;
-    }
-    cancelPreview();
-    stop();
-    move=beginning;
-    if(sourcePattern)repl.scheduler.pattern=pattern=sourcePattern;
-    cache="";
-    connect([]);
-    reset();
-    connect(tracks);
-    mix(p, tracks);
-  }
-  async function toggle() {
-    if (!ready || busy) return;
-    if (working) await working;
-    try {
-      if (clock.status === "Playing") {
-        await pause();
-        return;
-      }
-      const resume = ctx.resume();
-      if ((dirty || !pattern) && !(await apply())) {
-        await resume;
-        return;
-      }
-      await resume;
-      await play();
-    } catch (e) {
-      message(e);
-    }
-  }
-  function tempo(n: number) {
-    p.bpm = Math.max(20, Math.min(400, n || 112));
-    repl.setCps(p.bpm / 240);
-  }
   async function open(next: Project) {
     gallery = false;
-    if (ready) halt();
-    left = undefined;
-    farName = "";
-    home = glideAt = 0;
-    bank = 0;
-    dials = [];
-    activeScene = "";
+    if (pointing) unpoint();
+    music.begin();
+    room.forget();
     midi.learn = "";
     menu = "";
     db.id = next.id;
-    sourcePattern=null;
-    pattern = null;
-    active = "";
-    tracks = [];
     notes = [];
-    error = "";
     ed?.destroy();
     ed = editor(host, p.code, (code) =>{
       if(silent)return;
       editingUntil=performance.now()+220;
       p.code=code;
     });
-    if (p.code.trim()) await apply();
-    else {
-      connect([]);
-      mix(p, []);
-    }
-    ready = true;
+    await music.opened();
   }
   // The editor measures its letters, so it has to look again once they arrive.
   onMount(() => void document.fonts?.ready.then(() => ed?.requestMeasure()));
@@ -886,6 +560,8 @@
     window.addEventListener("focus", wake);
     ctx.addEventListener("statechange", wake);
     let disposed = false;
+    desk.start();
+    room.start();
     (async () => {
       await init(message);
       await registerLibrary();
@@ -912,6 +588,8 @@
       clearTimeout(hideTimer);
       window.removeEventListener("keydown", keys, true);
       disposed = true;
+      desk.stop();
+      room.stop();
       cancelAnimationFrame(frame);
       disconnect();
       if (take) URL.revokeObjectURL(take);
@@ -970,6 +648,8 @@
   }
   function add(next: Project) {
     db.list.push(next);
+    // Something made to be played is met where it is played.
+    if (next.surface?.locked) show("Panel");
     open(next);
   }
   async function create() {
@@ -1050,6 +730,7 @@
     if (e.key === "Escape") {
       if (coloursMenu) {coloursMenu=false;coloursButton.focus()}
       else if (driftMenu) {driftMenu=false;driftButton.focus()}
+      else if (publishing) publishing=false;
       else if (menu) menu = "";
       else if(intro)enter();
       else if(fullscreen)exitStage();
@@ -1141,15 +822,17 @@
       </div>{/if}
   </div>
   <nav class="workspaces" aria-label="Workspace">
-    <button aria-pressed={view !== "Patch" && view !== "Perform"} disabled={!!queued} onclick={() => show("Code")}>Code</button>
+    <button aria-pressed={!["Patch", "Perform", "Panel", "Space"].includes(view)} disabled={!!queued} onclick={() => show("Code")}>Code</button>
     <button aria-pressed={view === "Patch"} disabled={!ready} onclick={() => show("Patch")}>Patch</button>
     <button aria-pressed={view === "Perform"} disabled={!ready} onclick={() => show("Perform")}>Live</button>
+    <button aria-pressed={view === "Panel"} disabled={!ready} onclick={() => show("Panel")}>Panel</button>
+    <button aria-pressed={view === "Space"} disabled={!ready} onclick={() => show("Space")}>Space</button>
   </nav>
   <div class="grow"></div>
-  <button class="liblink" disabled={!ready} onclick={() => popup("Reference")}>
+  <button class="liblink" title="Reference" disabled={!ready} onclick={() => popup("Reference")}>
     <BookOpen />Reference
   </button>
-  <button class="liblink" disabled={!ready} onclick={() => popup("Sounds")}>
+  <button class="liblink" title="Sounds" disabled={!ready} onclick={() => popup("Sounds")}>
     <AudioLines />Sounds
   </button>
   <span class="save flex items-center gap-2"><Check />{saved}</span>
@@ -1180,6 +863,7 @@
         <button class="told" onclick={() => download(true)}>Project (.json)<small>Everything, to open in Phase again</small></button>
         <button class="told" onclick={() => download(false)}>Strudel code (.js)<small>The music as text</small></button>
         <button class="told" onclick={() => download(false, ".strudel")}>Strudel file (.strudel)<small>The same text, for programs that know the name</small></button>
+        <button class="told" onclick={() => ((menu = ""), (publishing = true))}>Player (.zip)<small>A small site where others can play it</small></button>
         <a class="menulink told" href={strudelLink()} target="_blank" rel="noreferrer" onclick={() => (menu = "")}>Open in strudel.cc<small>The music in a new tab. The code goes along in the address</small></a>
       </div>{/if}
   </div>
@@ -1205,7 +889,7 @@
     <Square fill="currentColor" />
   </button>
   <button
-    hidden={view === "Patch"}
+    hidden={view === "Patch" || ((view === "Panel" || view === "Space") && !dirty)}
     class={["boxed", { changed: dirty }]}
     disabled={!ready || busy || !!queued}
     onclick={() => apply()}
@@ -1282,7 +966,7 @@
   </div>
 </section>
 <main
-  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch" }]}
+  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch", whole: view === "Panel" || view === "Space" }]}
   style:--split={(view === "Perform" ? 43 : split) + "%"}
 >
   {#if patchOpen && ready}
@@ -1295,7 +979,7 @@
       {queued}
       {error}
       locked={busy || !!queued}
-      send={fromPatch}
+      send={music.fromPatch}
       jump={(part, loop) => navigate(part, loop)}
       open={add}
       leave={() => show("Code")}
@@ -1306,6 +990,12 @@
       exported={() => ({ code: portable(), save: () => download(false, ".strudel"), link: strudelLink })}
     />
   {/if}
+  {#if view === "Panel" && ready}
+    {#await import("$lib/panel/PanelLab.svelte") then { default: PanelLab }}<PanelLab {p} {music} {desk} hands={grip} {room} screen={(el) => (screen = el)} {point} publish={() => (publishing = true)} />{/await}
+  {:else if view === "Space" && ready}
+    {#await import("$lib/space/SpaceLab.svelte") then { default: SpaceLab }}<SpaceLab {p} {music} {room} />{/await}
+  {/if}
+  {#if pointing}<div class="pointing" role="status">Turn the value that the control should move.<button class="bordered" onclick={unpoint}>Cancel</button></div>{/if}
   <section class="panel code">
     <div class="bar">
       {#if view === "Perform"}<strong>Live</strong>
@@ -1350,7 +1040,7 @@
           {queued}
           {activeScene}
           {glide}
-          glideTo={away ? (at) => (glideTo(at), settle()) : undefined}
+          glideTo={away ? music.nudge : undefined}
           {addSlider}
           locked={busy || !!queued}
         />
@@ -1631,25 +1321,22 @@
     AGPL-3.0+
   </a><a href={base + "/fluid-license.txt"} target="_blank">Fluid MIT</a><a href={base + "/font-license.txt"} target="_blank">Fonts OFL</a><a href={base + "/source.zip"} download>Source</a>
 </footer>
+{#if publishing && ready}
+  {#await import("$lib/player/Publish.svelte") then { default: Publish }}<Publish {p} visual={analyzer} still={!pulsing} close={() => (publishing = false)} quiet={halt} />{/await}
+{/if}
 {#if question()}{#key question()}<Ask q={question()!} />{/key}{/if}
 {#if intro}<Intro {ready} playing={clock.status === "Playing"} {begin} {enter} />{/if}
 {#snippet glide()}
   {#if away}
     <Glide
-      travel={{ home, at: glideAt, here: activeScene, away, scenes: farScenes, auto: !!auto }}
+      travel={{ home: music.home, at: music.glideAt, here: activeScene, away, scenes: music.farScenes, auto: music.auto }}
       locked={!ready || !!queued || dirty}
-      note={glideNote}
-      choose={(name) => (farName = name)}
-      move={glideTo}
-      grab={() => {
-        auto = undefined;
-        gripping = true;
-      }}
-      settle={() => {
-        gripping = false;
-        settle();
-      }}
-      {ride}
+      note={music.glideNote}
+      choose={music.choose}
+      move={music.glideTo}
+      grab={music.grab}
+      settle={music.settle}
+      ride={music.ride}
     />
   {/if}
 {/snippet}

@@ -373,11 +373,38 @@ export const lanterns = () =>
     ],
     [["Kick", "sea", "force", 0, 16], ["Shine", "sea", "glow", 0, 4], ["Swell", "sea", "swell"], ["Orbit", CAMERA, "orbit"]],
   );
+/** Three lights that float round each other. One knob sets how far apart, on every arm at once. */
+export function garden(): World {
+  let w = made(
+    "Night Garden",
+    { orbit: 0, tilt: 33, far: 8.6, lens: 42, aim: [0, 0.1, 0] },
+    { sky: "northern lights", above: "#28507a", below: "#160b22", strength: 0.45, back: "the sky", contact: 0.6 },
+    [
+      ["pond", "water", "Pond", { at: [0, -1.05, 0], size: 6.5, swell: 0.1, ruffle: 0.1, run: 1.2, drag: 0.5, force: 3, spread: 0.3, colour: "#03101a", clear: 0.3, glow: 1.5, colour2: "#7fd8ff" }],
+      ["turn", "group", "Slow turn", { spin: 0.045 }],
+      ["arm1", "group", "Arm of the bell", { turn: [0, -160, 0], group: "turn" }],
+      ["arm2", "group", "Arm of the bass", { turn: [0, 80, 0], group: "turn" }],
+      ["arm3", "group", "Arm of the dust", { turn: [0, -40, 0], group: "turn" }],
+      ["bell", "sphere", "Bell", { at: [0, 0.35, 0.95], size: 0.42, group: "arm1", material: "glow", colour: "#ffb02e", glow: 0.7, rim: 1.6, rimc: "#fff1c9", relief: "soft lumps", depth: 0.12, flow: 0.3 }],
+      ["bass", "sphere", "Bass", { at: [0, -0.15, 0.95], size: 0.62, group: "arm2", material: "metal", colour: "#57a0ff", rough: 0.16, glow: 0.5, rim: 1.4, rimc: "#9fd0ff", relief: "folds", depth: 0.22, flow: 0.2 }],
+      ["dust", "dust", "Dust", { at: [0, 0.25, 0.95], size: 0.75, group: "arm3", amount: "36 000", form: "ball", grain: 0.011, colour: "#ff5d8f", colour2: "#ffd0e0", spark: 2.2, hold: 0.32, drag: 1.2 }],
+      ["stir", "swirl", "Night air", { strength: 0.8, detail: 1.6, speed: 0.3 }],
+      ["moon", "light", "Moon", { at: [-4, 5, -4], colour: "#bcd4ff", strength: 2.6 }],
+      ["warm", "light", "Warm light", { at: [3, 3.5, 4], colour: "#ffd9a8", strength: 1.4 }],
+    ],
+    [["Daylight", AIR, "strength", 0.1, 3], ["Ring", "pond", "force", 0, 14], ["Bell glow", "bell", "glow", 0, 5], ["Bass glow", "bass", "glow", 0, 4]],
+  );
+  w = bound(w, "bell", "at.2")!;
+  const p = w.params.at(-1)!;
+  w = { ...w, params: [...w.params.slice(0, -1), { ...p, key: "spread", label: "Spread", min: 0.3, max: 4 }], things: w.things.map((t) => (t.id === "bell" ? { ...t, bound: { ...t.bound, "at.2": "spread" } } : t)) };
+  return bound(bound(w, "bass", "at.2", "spread")!, "dust", "at.2", "spread")!;
+}
 export type Start = { name: string; blurb: string; make: () => World };
 export const starts: Start[] = [
   { name: "Empty", blurb: "A camera, a sky and one light", make: empty },
   { name: "Gravity Keys", blurb: "Balls that fall between pegs. Patch what lands into an instrument, and move a peg to change the tune", make: gravity },
   { name: "Tide", blurb: "A sea at sunset. Things float in it, beads fall in it, and every ring is seen on the bottom", make: tide },
+  { name: "Night Garden", blurb: "Three lights over dark water, on arms that one knob makes longer", make: garden },
   { name: "Night Water", blurb: "Lanterns and a word on dark water that lights up where it is stirred, under northern lights", make: lanterns },
   { name: "Living Mycelium", blurb: "Threads that grow towards a light, branch and wither. Spores begin again elsewhere", make: mycelium },
   { name: "Cell Division", blurb: "One cell that becomes many, in a dish with a coat that lives", make: division },

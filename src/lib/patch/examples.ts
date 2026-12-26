@@ -2,9 +2,11 @@ import { MIXER, blank, channel, connected, copy, starting, find, tidy, uid, type
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { copper, presets, slack } from "./sound/presets";
+import type { Project, snapshot } from "../projects";
+import { nightGarden } from "../player/garden";
 import { answering } from "./logic/rules";
 import { cell, coral, liquid, metal } from "./lab/starts";
-import { tide, lanterns, chrome, trampoline, urchin, division, eclipse, exposure, gravity, mycelium, second, softly, title, collapse, magnetic, passage, resonant } from "./world/starts";
+import { garden, tide, lanterns, chrome, trampoline, urchin, division, eclipse, exposure, gravity, mycelium, second, softly, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -49,7 +51,7 @@ export function build(
   return tidy(p);
 }
 const o = 0;
-export type Example = { name: string; blurb: string; bpm: number; make: () => Patch };
+export type Example = { name: string; blurb: string; bpm: number; make: () => Patch; /** A panel, a room and scenes that come with it. */ finish?: (p: Project, keep: typeof snapshot) => void };
 const off = (n: number) => Array(n).fill(0);
 /** How likely each step of a drum machine is, for the ones that do not always play. */
 const maybe = (row: number, steps: Record<number, number>) => Array.from({ length: 80 }, (_, i) => (Math.floor(i / 16) === row ? (steps[i % 16] ?? 1) : 1));
@@ -59,6 +61,39 @@ const muted = (p: Patch, name: string): Patch => {
   return { ...p, channels: { ...p.channels, [id]: { ...channel(p, id), mute: true } } };
 };
 export const examples: Example[] = [
+  {
+    name: "Night Garden",
+    blurb: "An instrument to walk in: three lights to play, a field to cross, and a glide from dusk to dawn. Opens on its Panel",
+    bpm: 72,
+    finish: nightGarden,
+    make: () =>
+      build(
+        ["E", "lydian"],
+        {
+          drops: ["steps", { length: 16, bars: 4, notes: [7, null, null, 4, null, null, 9, null, null, 6, null, null, 4, null, null, null], force: [0.7, 1, 1, 0.5, 1, 1, 0.8, 1, 1, 0.55, 1, 1, 0.6, 1, 1, 1] }, "Drops"],
+          bell: ["tone", { voice: presets.find((v) => v.name === "Thin Ice")!.make(), octave: 4, m_1: 0.3, m_2: 0.4, level: 0.34 }, "Bell"],
+          echo: ["delay", { time: 3 / 8, repeats: 0.45, amount: 0.22 }, "Bell echo"],
+          deep: ["steps", { length: 8, bars: 4, notes: [0, null, null, null, 4, null, 2, null, ...Array(8).fill(null)], holds: [1, 1, 1, 0, 1, 0, 1, 0, ...off(8)] }, "Roots"],
+          bass: ["synth", { wave: "triangle", octave: 2, fm: 0.35, attack: 0.02, decay: 0.9, sustain: 0.55, release: 0.7, level: 0.55 }, "Bass"],
+          glints: ["arp", { direction: "Random", octaves: 2, length: 16, rate: 2, gate: 0.4, force: [0.5, 0, 0.3, 0, 0, 0.6, 0, 0.35, 0, 0.45, 0, 0, 0.7, 0, 0.3, 0, ...Array(16).fill(1)] }, "Glints"],
+          chords: ["chords", { chords: [0, 4, 1, 5, ...off(4)], count: 4, voices: 3, bars: 4 }],
+          dust: ["synth", { wave: "sine", octave: 5, fm: 1.4, attack: 0.004, decay: 0.22, sustain: 0.1, release: 0.5, level: 0.26 }, "Dust"],
+          haze: ["delay", { time: 1 / 4, repeats: 0.6, amount: 0.4 }, "Dust haze"],
+          garden: ["vWorld", { world: garden() }, "Garden"],
+          picture: ["screen"],
+        },
+        [
+          "drops > bell > echo > mixer",
+          "deep > bass > mixer",
+          "chords > glints > dust > haze > mixer",
+          "bell > garden.bellglow*strike*0.5*0.6",
+          "bass > garden.bassglow*strike*0.45*0.7",
+          "bass > garden.hit_pond",
+          "garden > picture.image",
+        ],
+        [{ name: "A", length: 16 }],
+      ),
+  },
   {
     name: "Answering Machine",
     blurb: "A bass that listens to the kick, answers in its gaps, and fills when it has been quiet",

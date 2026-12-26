@@ -27,6 +27,10 @@ export type Compiled = {
   /** Track label for each module that feeds the mixer. */
   labels: Record<string, string>;
   macros: Record<string, string>;
+  /** The constants of values that are played by hand, by "module/value". */
+  open: Record<string, string>;
+  /** What the mixer does to each channel, as code. */
+  tails: Record<string, string>;
   heard: Set<string>;
   /** The channels that something in a world plays, each as code that can ask what it does. */
   lives: Live[];
@@ -89,7 +93,9 @@ export function compile(p: Patch, heading = ""): Compiled {
     label = naming();
   const macros: Record<string, string> = {},
     labels: Record<string, string> = {},
-    probes: Record<string, string> = {};
+    probes: Record<string, string> = {},
+    open: Record<string, string> = {},
+    tails: Record<string, string> = {};
   const shared = new Map<string, { name: string; line: Line }>();
   const statements: string[] = [];
   for (const n of p.nodes)
@@ -129,10 +135,22 @@ export function compile(p: Patch, heading = ""): Compiled {
   function reading(n: Node, probe: boolean): Pick<Writer, "patched" | "value"> {
     const { params } = moduleOf(n),
       param = (key: string) => params.find((b) => b.key === key)!;
+    /** Turned on a panel: a slider in the code, over the whole range of the value. */
+    const hand = (key: string): Sweep | undefined => {
+      const a = param(key),
+        id = n.id + "/" + key;
+      if (!p.played?.includes(id) || !a?.mod || a.options) return;
+      if (!probe && !open[id]) {
+        open[id] = constant(title(n) + " " + (a.full ?? a.label));
+        statements.push(`const ${open[id]} = slider(${num(place(a, n.values[key]))})`);
+      }
+      const from = probe ? `signal(() => phaseMacro('${id}'))` : open[id];
+      return (low, high, log) => `${from}.${log ? "rangex" : "range"}(${num(low)}, ${num(high)})`;
+    };
     const cable = (key: string) => {
       const c = inputs(p, n.id, key)[0];
-      const move = c && sweep(c.from, probe);
-      if (!move || c.depth === undefined || c.depth === 1) return move;
+      const move = c ? sweep(c.from, probe) : hand(key);
+      if (!move || !c || c.depth === undefined || c.depth === 1) return move;
       const depth = c.depth;
       return (lo: number, hi: number, log?: boolean) => move(lo, log ? lo * (hi / lo) ** depth : lo + (hi - lo) * depth, log);
     };
@@ -228,6 +246,7 @@ export function compile(p: Patch, heading = ""): Compiled {
         : "";
     // Each channel keeps its own echo and room, here and anywhere else.
     const end = `.postgain(${num(m.level)}).orbit(${i + 1})${all}`;
+    tails[c.from] = `.postgain(${num(m.level)})` + masters.flatMap((n) => ruled(n, true)).join("");
     const quiet = m.mute || (solo && !m.solo);
     // A pump presses on the whole channel, with hits that make no sound.
     const pressed = (l: Line): Line => l.pumps?.length
@@ -276,6 +295,8 @@ export function compile(p: Patch, heading = ""): Compiled {
     probes,
     labels,
     macros,
+    open,
+    tails,
     heard: heard(p),
     lives,
   };

@@ -63,6 +63,9 @@
   import Readout from "./Readout.svelte";
   import Mixer from "./Mixer.svelte";
   import Palette from "./Palette.svelte";
+  import { played as playedHere } from "$lib/panel/panel";
+  import { link } from "$lib/panel/link";
+  import { EYE } from "$lib/world/engine";
 
   let {
     p,
@@ -81,6 +84,7 @@
     pictures,
     picture,
     artAccent,
+    headless = false,
     gallery = $bindable(false),
   }: {
     p: Project;
@@ -103,6 +107,8 @@
     picture: (name: string) => boolean;
     /** The colour the pictures are painted from. */
     artAccent: () => string;
+    /** Only the music and the pictures of it, with nothing to see or to turn. For Player. */
+    headless?: boolean;
     /** The examples lie in front of the patch. */
     gallery?: boolean;
   } = $props();
@@ -174,7 +180,16 @@
       sending = false;
     }
   }
+  /** The values that are played on the panel, which the code has to leave open. */
+  const byPanel = $derived(playedHere(p.surface).filter((to) => /^[\w-]+\/[\w-]+$/.test(to)).join(" "));
+  $effect(() => {
+    void byPanel;
+    untrack(() => {
+      if (p.patch && !detached && owner === p.id && (graph.played ?? []).join(" ") !== byPanel) show(graph);
+    });
+  });
   function show(next: Patch, tell = true) {
+    if ((next.played ?? []).join(" ") !== byPanel) next = { ...next, played: byPanel ? byPanel.split(" ") : undefined };
     // While two versions are compared, the other one is what plays. The patch stays as it is.
     if (hearing_ && next !== graph) hearing_ = undefined;
     next = kept(next);
@@ -184,6 +199,7 @@
     signals.keep(new Set(next.cables.filter((c) => c.how).map((c) => cableKey(c) + "/" + c.how)));
     awake = next.sections.map((_, i) => heard(next, i));
     for (const n of next.nodes) if (n.type === "macro") live.knob(n.id, n.values.value);
+    followHand();
     live.follow(made).then(() => {
       stale = true;
       for (const n of graph.nodes)
@@ -205,7 +221,8 @@
       seen = patch.code;
       const loaded = copy($state.snapshot(patch)) as Patch;
       for(const n of loaded.nodes) if(n.type === "arp") n.values = arpValues(n.values);
-      show(loaded, false);
+      // A panel that plays other values than the code leaves open: it is written anew.
+      show(loaded, (loaded.played ?? []).join(" ") !== byPanel);
       if (fresh) {
         detail="";
         lab = "";
@@ -259,6 +276,12 @@
     show(next);
   }
   const values = (id: string, change: Values) => {
+    // Turned here, so what was left from the panel no longer counts.
+    for (const k of Object.keys(change)) delete p.controls.values[`node/${id}/${k}`];
+    if (link.shown && !taken) {
+      const key = Object.keys(change).find((k) => typeof change[k] === "number");
+      if (key) link.shown(`node/${id}/${key}`);
+    }
     if ("octaves" in change) {
       const n = find(graph, id)!;
       if (n.type === "arp" && n.values.direction !== "Custom") {
@@ -279,7 +302,26 @@
         dialSeen.set(id, change.value);
       }
     }
+    for (const k of Object.keys(change)) {
+      const a = made.open[id + "/" + k] && moduleOf(find(graph, id)!).params.find((b) => b.key === k),
+        dial = a && dials.find((d) => d.label === made.open[id + "/" + k]);
+      if (a && dial) {
+        p.controls.values[dial.key] = +place(a, change[k]).toFixed(3);
+        dialSeen.set(id + "/" + k, p.controls.values[dial.key]);
+      }
+    }
   };
+  let taken = false;
+  /** What is turned on a panel is heard in the patterns that are drawn as well. */
+  function followHand() {
+    for (const [id, name] of Object.entries(made.open)) {
+      const [node, key] = id.split("/"),
+        n = find(graph, node),
+        a = n && moduleOf(n).params.find((b) => b.key === key),
+        dial = dials.find((d) => d.label === name);
+      if (n && a) live.knob(id, (dial && p.controls.values[dial.key]) ?? place(a, n.values[key]));
+    }
+  }
   // The same knobs exist on LIVE and on MIDI. Follow them when they are moved.
   const dialSeen = new Map<string, number>();
   function followDials() {
@@ -295,6 +337,28 @@
       dialSeen.set(n.id, v);
       if (v !== n.values.value && v !== known) values(n.id, { value: +v.toFixed(3) });
     }
+    taken = true;
+    // The same goes for what was played on a panel: the patch has it now.
+    for (const [id, name] of Object.entries(made.open)) {
+      const [node, key] = id.split("/"),
+        n = find(graph, node),
+        a = n && moduleOf(n).params.find((b) => b.key === key),
+        dial = dials.find((d) => d.label === name),
+        v = dial && p.controls.values[dial.key],
+        known = dialSeen.get(id);
+      if (!n || !a || v === undefined) continue;
+      dialSeen.set(id, v);
+      if (v !== known && Math.abs(v - place(a, n.values[key])) > 0.0006) values(node, { [key]: +placed(a, v).toFixed(5) });
+    }
+    for (const id of Object.keys(p.controls.values)) {
+      if (!id.startsWith("node/")) continue;
+      const [, node, key] = id.split("/"),
+        n = find(graph, node),
+        a = n && moduleOf(n).params.find((b) => b.key === key);
+      if (n && a) values(node, { [key]: +placed(a, p.controls.values[id]).toFixed(5) });
+      else delete p.controls.values[id];
+    }
+    taken = false;
   }
   // --- Shader Lab ----------------------------------------------------------
   const inLab = $derived(lab && !detached ? graph.nodes.find((n) => n.id === lab && labs.includes(n.type)) : undefined);
@@ -1251,6 +1315,11 @@
   /** A value as it is this moment: moved by a cable, or by the section. */
   /** Director says where a knob stands. Cables do to it what they do to any knob. */
   function current(n: Node, a: Param, cycle: number, song: number, led?: number) {
+    // A hand on a panel turns the same knob, and is seen before the patch has been told.
+    const open = made.open[n.id + "/" + a.key],
+      dial = open && dials.find((d) => d.label === open),
+      hand = dial ? p.controls.values[dial.key] : p.controls.values[`node/${n.id}/${a.key}`];
+    if (hand !== undefined && Number.isFinite(hand)) n = { ...n, values: { ...n.values, [a.key]: placed(a, hand) }, turns: undefined };
     const c = inputs(graph, n.id, a.key)[0],
       level = c && !c.how && !find(graph, c.from)?.off ? moving(c.from, cycle) : undefined,
       u = level === undefined ? undefined : level * (c.depth ?? 1);
@@ -1474,7 +1543,25 @@
     for (const name of carried.keys()) if (!names.has(name)) carried.delete(name);
   }
   /** What the modules after a world need to know of it. */
-  const watched = (id: string) => [...new Set(wired(id, "motion").flatMap((n) => [n.values.source, n.values.to]).filter(Boolean))] as string[];
+  const watched = (id: string) => [...new Set([...wired(id, "motion").flatMap((n) => [n.values.source, n.values.to]).filter(Boolean), ...link.things.filter((t) => t.world === id).map((t) => t.thing)])] as string[];
+  link.actual = (id, key) => {
+    const n = find(graph, id),
+      a = n && moduleOf(n).params.find((b) => b.key === key);
+    if (!n || detached) return;
+    if (n.type === "macro") return dials.find((d) => d.label === made.macros[id]) ? p.controls.values[dials.find((d) => d.label === made.macros[id])!.key] : n.values.value;
+    if (!a || a.options) return;
+    const stopped = clock.status === "Stopped",
+      cycle = stopped ? 0 : cycleNow(),
+      song = stopped ? 0 : position(cycle, move);
+    const v = Number(current(n, a, cycle, song, n.type === "vWorld" ? direct_(n, stopped, song)?.knobs[key] : undefined));
+    return Number.isFinite(v) ? place(a, v) : undefined;
+  };
+  link.pose = (world, thing) => {
+    const n = find(graph, world);
+    // A thing that has been taken out of its world is nowhere, whatever was seen of it before.
+    if (!n || n.off || n.type !== "vWorld" || (thing !== EYE && !(n.values.world as World).things.some((t) => t.id === thing.split("/")[0] && !t.off))) return;
+    return seenIn.get(world)?.get(thing);
+  };
 
   let plays = 0,
     was = "Stopped",
@@ -1608,7 +1695,7 @@
           going: inside ? !frozen && clock.status !== "Paused" : lively(),
           models: model,
           land: (l) => land(n.id, l),
-          plays: !n.off && (wired(n.id, "landings").length > 0 || wired(n.id, "motion").length > 0),
+          plays: !n.off && (wired(n.id, "landings").length > 0 || wired(n.id, "motion").length > 0 || link.things.some((k) => k.world === n.id)),
         };
         const ids = watched(n.id);
         if (ids.length) {
@@ -1643,6 +1730,7 @@
       { index } = placeIn(graph.sections, song);
     keepTime();
     followMotions();
+    if (visible || link.faces.length) followHand();
     if (threads.size || graph.nodes.some((k) => painters[k.type])) weave(stopped, cycle, song, index);
     if (!n || n.off) {
       struck = stopped ? -1e-3 : cycle;
@@ -1955,8 +2043,8 @@
         })
       : [],
   );
-  function start(make: () => Patch, name: string, bpm: number) {
-    open(patched(name, bpm, make()));
+  function start(make: () => Patch, name: string, bpm: number, finish?: Parameters<typeof patched>[3]) {
+    open(patched(name, bpm, make(), finish));
   }
   /** A picture of an example, drawn from its real modules and cables. */
   const portrait = (make: () => Patch) => (el: HTMLCanvasElement) => {
@@ -2021,7 +2109,9 @@
       // A world that plays goes on wherever you are in the studio.
       if (yours.playing && now - faced > 45) (faced = now), paintFaces(spectrumFrame(), true, artAccent());
       if (!visible) {
-        yours.faces = [];
+        // A panel may show some of the pictures, each in a window of its own.
+        yours.faces = detached ? [] : link.faces.filter((id) => graph.nodes.some((n) => n.id === id && painters[n.type]));
+        if (yours.faces.length && now - faced > 30) (faced = now), paintFaces(spectrumFrame(), clock.status === "Playing", artAccent());
         if (waiting && !detached) flush();
         return;
       }
@@ -2057,6 +2147,7 @@
       window.removeEventListener("keydown", keys);
       for (const k of ["pointermove", "pointerdown", "pointerup"] as const) window.removeEventListener(k, point, true);
       if (waiting && !detached) flush();
+      link.actual = link.pose = () => undefined;
     };
   });
   $effect(() => {
@@ -2127,7 +2218,7 @@
   </div>
   <div class="gallery">
     {#each examples.filter((_, i) => sort === "All" || sorted[i] === sort) as e (e.name)}
-      <button onclick={() => start(e.make, e.name, e.bpm)}>
+      <button onclick={() => start(e.make, e.name, e.bpm, e.finish)}>
         <div class="portrait"><canvas {@attach portrait(e.make)}></canvas></div>
         <strong>{e.name}</strong><em>{e.bpm} bpm</em>
         <span>{e.blurb}</span>
@@ -2135,7 +2226,9 @@
     {/each}
   </div>
 {/snippet}
-{#if !p.patch}
+{#if headless}
+  <!-- The patch works on, and is not shown. -->
+{:else if !p.patch}
   <section class="welcome" hidden={!visible}>{@render wall()}</section>
 {:else}
   <section class="patch" hidden={!visible} data-played={heardLandings}>

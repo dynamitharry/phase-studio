@@ -3,13 +3,13 @@
   // taken hold of, and the camera of the finished picture stays where it was put.
   import { askSure } from "../../question.svelte";
   import { onMount, untrack } from "svelte";
-  import { ArrowDown, ArrowLeft, ArrowUp, Camera, Clapperboard, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Lightbulb, Music, Pause, Play, Plus, Redo2, Rotate3d, RotateCcw, ScanEye, Trash2, Undo2, X, Zap } from "lucide-svelte";
+  import { ArrowDown, ArrowLeft, ArrowUp, Camera, Clapperboard, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Lightbulb, Move3d, Music, Pause, Play, Plus, Redo2, Rotate3d, RotateCcw, ScanEye, Trash2, Undo2, X, Zap } from "lucide-svelte";
   import { yours } from "$lib/weave";
   import type { Bench } from "$lib/world/engine";
   import { inverse, moved, type Eye as View, type Vec } from "$lib/world/maths";
   import Num from "../lab/Num.svelte";
   import { added, again, AIR, catches, chains, fieldsOf, modded, modFields, modOf, mods, MOST_MODS, unmodded, type Mod, bound, CAMERA, changed, circles, families, find, fresh, finished, isShape, lives, kindOf, kinds, loose, MOST_KNOBS, MOST_LETTERS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
-  import { along, grips, guides, handled, middle, spots, touched, type Grip } from "./hand";
+  import { along, grips, guides, handled, middle, spots, spun, touched, turnable, turnedBy, type Grip } from "./hand";
   import Director from "./Director.svelte";
   import { directed, fieldOf, laneOf, partOf, put as direct, recorded, thinned, withLane, within } from "./director";
   import { materials } from "./materials";
@@ -54,6 +54,8 @@
     adding = $state(false),
     gallery = $state(false),
     lines = $state(true),
+    /** The handles of the chosen thing turn it, instead of moving it. */
+    turns = $state(false),
     through = $state(false),
     over = $state(""),
     opened = $state(""),
@@ -202,10 +204,15 @@
   }
   async function choose(name: string, make: () => World) {
     if (world.things.length > 3 && !(await askSure(`Begin from ${name}?`, "It takes the place of the world you have, and cables to sockets it does not have go too. Undo brings everything back.", "Begin", false))) return;
-    once(make());
+    // Its knobs stand as it was made, also those that have the same names as before.
+    const next = make();
+    begin();
+    set(next);
+    turn(Object.fromEntries(next.params.map((p) => [p.key, p.value])));
+    end();
     gallery = false;
     picked = "";
-    eye = lensOf(make().things.find((t) => t.type === CAMERA)!.values);
+    eye = lensOf(next.things.find((t) => t.type === CAMERA)!.values);
     restart();
   }
 
@@ -253,7 +260,7 @@
         if (n > (counts[port] ?? 0)) struck.set(port.slice(4), t);
         counts[port] = n;
       }
-      if (bench.shot && lines && !lab) guides({ c, w: room.w, h: room.h, world, params: values, places: bench.places, shot: bench.shot, picked, over, hit: struck, now: t, eye: through });
+      if (bench.shot && lines && !lab) guides({ c, w: room.w, h: room.h, world, params: values, places: bench.places, shot: bench.shot, picked, over, hit: struck, now: t, eye: through, turning: turns });
       if (t - last > 200 && bench.report) (last = t), (report = { ...bench.report, struck: { ...bench.report.struck } });
     };
     frame = requestAnimationFrame(loop);
@@ -329,7 +336,7 @@
       { x, y } = local(e);
     if (!s || !lines || lab) return {};
     const m = thing && !thing.off && bench.places.get(thing.id),
-      grip = m && grips(thing!, now!, m, s, room.w, room.h).map((g) => ({ g, d: Math.hypot(g.x - x, g.y - y) })).filter((g) => g.d < reach(e)).sort((a, b) => a.d - b.d)[0]?.g;
+      grip = m && grips(thing!, now!, m, s, room.w, room.h, turns).map((g) => ({ g, d: Math.hypot(g.x - x, g.y - y) })).filter((g) => g.d < reach(e)).sort((a, b) => a.d - b.d)[0]?.g;
     if (grip) return { grip };
     return { id: touched(spots(world, values, bench.places, s, room.w, room.h), world, x, y, reach(e)) };
   }
@@ -344,7 +351,7 @@
       far = Math.max(0.1, (at[0] - s.eye[0]) * s.ahead[0] + (at[1] - s.eye[1]) * s.ahead[1] + (at[2] - s.eye[2]) * s.ahead[2]),
       k = (v0: number) => v0 / ((s.proj[5] * room.h) / 2) * (cam && (through ? standing(cam).sees : eye.flat ? "without perspective" : "") === "without perspective" ? looking().far : far),
       flat = (p: { x: number; y: number }) => [(p.x / room.w) * 2 - 1, 1 - (p.y / room.h) * 2] as const,
-      zero = grip && grip.kind !== "size" ? along(s, at, grip.way, ...flat(from)) : 0;
+      zero = grip && grip.kind !== "size" && !grip.turns ? along(s, at, grip.way, ...flat(from)) : 0;
     const by = (d: Vec) => {
       const own = back ? moved(back, d, 0) : d;
       put(find(world, t.id)!, { at: v.at.map((x: number, i: number) => x + own[i]) });
@@ -362,6 +369,10 @@
         const grown = Math.max(0.05, Math.hypot(p.x - c.x, p.y - c.y) / Math.max(8, Math.hypot(from.x - c.x, from.y - c.y))),
           fit = (x: number, a: Field) => +Math.max(a.min!, Math.min(a.max!, x)).toFixed(3);
         put(find(world, t.id)!, { [key]: fit(v[key] * grown, f), ...(key === "wide" ? { high: fit(v.high * grown, f) } : {}) });
+      } else if (grip?.turns) {
+        const c = spots(world, values, bench.places, s, room.w, room.h).find((o) => o.id === t.id)!,
+          a = spun(s, grip.way, c, from, p);
+        put(find(world, t.id)!, { turn: turnedBy(v.turn, back ? moved(back, grip.way, 0) : grip.way, q.shiftKey ? Math.round(a / 15) * 15 : a) });
       } else if (grip) by(grip.way.map((x) => x * (along(s, at, grip.way, ...flat(p)) - zero)) as Vec);
       else by([0, 1, 2].map((i) => s.right[i] * k(p.x - from.x) - s.up[i] * k(p.y - from.y)) as Vec);
     };
@@ -463,6 +474,7 @@
     else if (mod || e.altKey) return;
     else if (key === "a") (act(), (adding = !adding));
     else if (key === "r") (act(), restart());
+    else if (key === "e") (act(), (turns = !turns));
     else if (key === "c") (act(), view());
     else if (key === "m" && thing && finished(thing)) (act(), study());
     else if (key === "t") (act(), (director = !director));
@@ -565,6 +577,12 @@
           <button onclick={() => (lab = false)}><X />Back to the world</button>
         </div>
       {:else if through}<span class="tag">{cam.name}</span>{/if}
+      {#if !lab && lines && thing && !thing.off && turnable(thing)}
+        <div class="tools hold" role="group" aria-label="What the handles do" onpointerdown={(e) => e.stopPropagation()}>
+          <button aria-pressed={!turns} title="The handles move it (E)" onclick={() => (turns = false)}><Move3d />Move</button>
+          <button aria-pressed={turns} title="The handles turn it. With Shift, in steps of 15 degrees (E)" onclick={() => (turns = true)}><Rotate3d />Turn</button>
+        </div>
+      {/if}
       {#if says || notice}<p class="says" role="status">{notice || says}</p>{/if}
     </div>
     {#if adding}
@@ -725,7 +743,7 @@
   .swatches button { justify-content: flex-start; gap: 8px; padding: 5px 7px; font: 12px var(--ui); border: 1px solid var(--line); }
   .swatches i { width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; }
   .first { margin: 0 0 8px; }
-  .says { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(480px, 90%); padding: 9px 14px; background: var(--ink); color: var(--bg); line-height: 1.5; pointer-events: none; }
+  .says { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); max-width: min(480px, 90%); padding: 9px 14px; background: var(--ink); color: var(--bg); line-height: 1.5; pointer-events: none; }
   .picker { position: absolute; left: 10px; top: 10px; z-index: 5; width: 340px; max-height: calc(100% - 20px); overflow: auto; padding: 4px 0 10px; background: var(--panel); border: 2px solid var(--ink); touch-action: pan-y; }
   .worlds { left: auto; right: 10px; padding-top: 0; }
   .picker > button { width: 100%; display: grid; grid-template-columns: 7px 96px 1fr; align-items: baseline; justify-content: start; gap: 9px; padding: 7px 12px; text-align: left; white-space: normal; font: 12.5px var(--ui); color: var(--ink); }

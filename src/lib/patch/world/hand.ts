@@ -1,6 +1,6 @@
 // Lines on top of the picture while a world is edited: where things are, how
 // far forces reach and which way they push. And which thing is under a finger.
-import { add, moved, mul, ray, seen, shot as shotOf, sub, unit, type Eye, type Mat, type Shot, type Vec } from "$lib/world/maths";
+import { add, cross, dot, moved, mul, placed, RAD, ray, seen, shot as shotOf, sub, unit, type Eye, type Mat, type Shot, type Vec } from "$lib/world/maths";
 import { wordOf } from "$lib/world/letters";
 import { AIR, CAMERA, isShape, kindOf, valuesOf, type Thing, type World } from "./world";
 
@@ -43,10 +43,11 @@ export function touched(list: Spot[], w: World, x: number, y: number, room: numb
   }
   return best?.id;
 }
-export type Grip = { kind: "x" | "y" | "z" | "size"; x: number; y: number; way: Vec };
+export type Grip = { kind: "x" | "y" | "z" | "size"; x: number; y: number; way: Vec; /** It turns the thing around this way, and does not move it. */ turns?: boolean };
+export const turnable = (t: Thing) => handled(t) && Array.isArray(t.values.turn);
 const ways: [Grip["kind"], Vec, string][] = [["x", [1, 0, 0], "#ff5d6c"], ["y", [0, 1, 0], "#5fe08a"], ["z", [0, 0, 1], "#5b9dff"]];
 /** The handles of the chosen thing: one for each direction, and one for its size. */
-export function grips(t: Thing, v: Record<string, any>, m: Mat, shot: Shot, wide: number, high: number): Grip[] {
+export function grips(t: Thing, v: Record<string, any>, m: Mat, shot: Shot, wide: number, high: number, turning = false): Grip[] {
   if (!handled(t)) return [];
   const at = middle(m),
     p = seen(shot, at);
@@ -57,6 +58,14 @@ export function grips(t: Thing, v: Record<string, any>, m: Mat, shot: Shot, wide
   };
   const long = (p[2] * 74) / ((shot.proj[5] * high) / 2),
     out: Grip[] = [];
+  if (turning && turnable(t)) {
+    // A ring around each direction, held where it is easiest to see and apart from the others.
+    ways.forEach(([kind, way], i) => {
+      const s = point(add(at, mul(holdOf(shot, way, i), long * 1.25)));
+      if (s) out.push({ kind, ...s, way, turns: true });
+    });
+    return out;
+  }
   for (const [kind, way] of ways) {
     const s = point(add(at, mul(way, long)));
     if (s) out.push({ kind, ...s, way });
@@ -68,6 +77,39 @@ export function grips(t: Thing, v: Record<string, any>, m: Mat, shot: Shot, wide
   }
   return out;
 }
+/** Where on its ring a handle sits: on the side of the viewer, a third of the way round from the next. */
+function holdOf(shot: Shot, way: Vec, i: number): Vec {
+  const lean = add(mul(shot.right, [0.15, 1, -0.9][i]), add(mul(shot.up, [1, -0.25, 0.65][i]), mul(shot.ahead, -0.8)));
+  return unit(sub(lean, mul(way, dot(lean, way))));
+}
+/** How far a finger has turned a ring, in degrees, from where it took hold to where it is. All in points. */
+export function spun(shot: Shot, way: Vec, mid: { x: number; y: number }, from: { x: number; y: number }, to: { x: number; y: number }): number {
+  const faces = -dot(way, shot.ahead);
+  if (Math.abs(faces) > 0.35) {
+    const a = Math.atan2(to.y - mid.y, to.x - mid.x) - Math.atan2(from.y - mid.y, from.x - mid.x);
+    // On the screen down is more, so a turn to the left counts backwards.
+    return ((-Math.atan2(Math.sin(a), Math.cos(a)) * Math.sign(faces)) / RAD);
+  }
+  // Seen from the side a ring is a line. The front of it goes with the finger.
+  const go = cross(way, mul(shot.ahead, -1)),
+    [x, y] = [dot(go, shot.right), -dot(go, shot.up)],
+    l = Math.hypot(x, y) || 1;
+  return (((to.x - from.x) * x + (to.y - from.y) * y) / l / Math.max(30, Math.hypot(from.x - mid.x, from.y - mid.y))) / RAD;
+}
+/** The three angles of a thing that has been turned a little more, around a direction of its surroundings. */
+export function turnedBy(turn: Vec, way: Vec, by: number): Vec {
+  const m = placed([0, 0, 0], turn, [1, 1, 1]),
+    n = unit(way),
+    [c, s] = [Math.cos(by * RAD), Math.sin(by * RAD)],
+    about = (v: Vec): Vec => add(add(mul(v, c), mul(cross(n, v), s)), mul(n, dot(n, v) * (1 - c))),
+    [a, b, d] = [about([m[0], m[1], m[2]]), about([m[4], m[5], m[6]]), about([m[8], m[9], m[10]])],
+    x = Math.asin(Math.max(-1, Math.min(1, -d[1])));
+  // Straight up or down two of the angles do the same thing, and one of them is enough.
+  const flat = Math.abs(d[1]) > 0.9999,
+    y = flat ? Math.atan2(-a[2], a[0]) : Math.atan2(d[0], d[2]),
+    z = flat ? 0 : Math.atan2(a[1], b[1]);
+  return [x, y, z].map((v) => +(v / RAD).toFixed(1)) as Vec;
+}
 /** How far along a direction a finger has come. */
 export function along(shot: Shot, at: Vec, way: Vec, x: number, y: number): number {
   const r = ray(shot, x, y),
@@ -78,7 +120,7 @@ export function along(shot: Shot, at: Vec, way: Vec, x: number, y: number): numb
     k = 1 - b * b;
   return Math.abs(k) < 0.02 ? 0 : (b * f - d) / k;
 }
-export type Drawing = { c: CanvasRenderingContext2D; w: number; h: number; world: World; params: Record<string, any>; places: Map<string, Mat>; shot: Shot; picked: string; over?: string; hit: Map<string, number>; now: number; eye: boolean };
+export type Drawing = { c: CanvasRenderingContext2D; w: number; h: number; world: World; params: Record<string, any>; places: Map<string, Mat>; shot: Shot; picked: string; over?: string; hit: Map<string, number>; now: number; eye: boolean; /** The handles turn instead of moving. */ turning?: boolean };
 export function guides(d: Drawing) {
   const { c, w, h, world, params, places, shot, picked } = d;
   c.lineCap = c.lineJoin = "round";
@@ -158,6 +200,10 @@ export function guides(d: Drawing) {
       if (on || t.id === d.over) line([e(-1, -1), e(1, -1), e(1, 1), e(-1, 1)], on ? "#fff" : "#ffffff77", 1.5, true);
       const s = e(v.hitx, v.hity);
       if (on || flash) circle(s, v.spread, unit(moved(m, [1, 0, 0], 0)), unit(moved(m, [0, 1, 0], 0)), "#ff5d8f", 1.5 + flash * 4);
+    } else if (t.type === "water") {
+      const s = v.size;
+      if (on || t.id === d.over) line([add(at, [-s, 0, -s]), add(at, [s, 0, -s]), add(at, [s, 0, s]), add(at, [-s, 0, s])], on ? "#fff" : "#ffffff77", 1.5, true);
+      if (on || flash) circle(add(at, [v.hitx * s * 0.8, 0, -v.hitz * s * 0.8]), v.spread, [1, 0, 0], [0, 0, 1], "#ff5d8f", 1.5 + flash * 4);
     } else {
       // Forces and lamps have no body, so they get a mark of their own.
       c.beginPath();
@@ -223,10 +269,14 @@ export function guides(d: Drawing) {
   }
   const m = t && places.get(t.id);
   if (t && m && !t.off)
-    for (const g of grips(t, valuesOf(t, params), m, shot, w, h)) {
+    for (const g of grips(t, valuesOf(t, params), m, shot, w, h, d.turning)) {
       const p = to(middle(m))!,
         colour = ways.find(([k]) => k === g.kind)?.[2] ?? "#fff";
-      if (g.kind !== "size") (c.beginPath(), c.moveTo(...p), c.lineTo(g.x, g.y), (c.strokeStyle = colour), (c.lineWidth = 2.5), c.stroke());
+      if (g.turns) {
+        const long = (seen(shot, middle(m))![2] * 74 * 1.25) / ((shot.proj[5] * h) / 2),
+          a = holdOf(shot, g.way, ways.findIndex(([k]) => k === g.kind));
+        circle(middle(m), long, a, cross(g.way, a), colour, 2);
+      } else if (g.kind !== "size") (c.beginPath(), c.moveTo(...p), c.lineTo(g.x, g.y), (c.strokeStyle = colour), (c.lineWidth = 2.5), c.stroke());
       c.beginPath();
       if (g.kind === "size") c.rect(g.x - 6, g.y - 6, 12, 12);
       else c.arc(g.x, g.y, 7, 0, 7);

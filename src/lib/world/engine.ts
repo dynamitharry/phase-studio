@@ -1,7 +1,7 @@
 // Moves and paints the worlds in a patch. Every module has one world of its own,
 // with its own bodies and its own clock, however many places it is shown in.
 import type { Cues } from "../patch/world/director";
-import { valuesOf, fieldsOf, kindOf, reliefs, isShape as isKind, triggers, AIR, CAMERA, grains, skins, threads as strands, type Thing, type World } from "../patch/world/world";
+import { valuesOf, fieldsOf, heavens, kindOf, reliefs, isShape as isKind, triggers, AIR, CAMERA, grains, skins, threads as strands, type Thing, type World } from "../patch/world/world";
 import { add, chances, inverse, lightOf, look, moved, mul, ortho, placed, shot, times, unit, NEAR, type Eye, type Mat, type Shot, type Vec } from "./maths";
 import { MOST as MOST_FORCES, type Force, type Wave } from "./forces";
 import { chained, ears, hear, times as repeats, type Ears, type Step as Link } from "./chain";
@@ -11,6 +11,7 @@ import { WALLS, wallOf, type Wall } from "./walls";
 import { layout } from "./layout";
 import { ballNet, restart, sheetNet, spread, step as spring, strike as beat, type Net } from "./springs";
 import { flow, pour, sized, type Drops } from "./drops";
+import { dropsOf, fill, fly, lift as buoy, pageOf, press, SPAN, splash, upright, wash, type Bulk, type Water } from "./water";
 import { bodiesOf, branches, bud, culture, divide, grow, live, MOST_CELLS, MOST_PARTS, MOST_TIPS, release, seedling, sporesOf, type Birth, type Cells, type Growth, type Habit, type Life } from "./alive";
 import { wordOf } from "./letters";
 import { bodies, bodiesReady, failed, matOf, MOST_BODIES, quatOf, type Bodies, type Hit, type Quat, type Shape } from "./bodies";
@@ -126,6 +127,8 @@ type State = {
   nets: Map<string, { net: Net; key: string }>;
   trails: Map<string, Trail>;
   drops: Map<string, { d: Drops; key: string }>;
+  /** There is one sea at most. */
+  sea?: { id: string; w: Water; tex: WebGLTexture };
   upto?: Bench["upto"];
   ears: Ears;
   /** Sixtieths of a second that have not been heard yet. */
@@ -214,6 +217,7 @@ export function worlds(gl: GL, tools: Tools) {
     threads: () => program("world/threads", gls.threadVertex, gls.threadPaint),
     threadShade: () => program("world/threads/shade", gls.threadShade, gls.threadShadePaint),
     liquid: () => program("world/liquid", gls.quad, gls.liquidPaint),
+    water: () => program("world/water", gls.waterVertex, gls.waterPaint),
     pipes: () => program("world/pipes", gls.pipeVertex, gls.bodyPaint),
     pipeShade: () => program("world/pipes/shade", gls.pipeVertex, gls.bodyShade),
     pattern: () => program("world/pattern", gls.quad, gls.patternStep),
@@ -223,6 +227,7 @@ export function worlds(gl: GL, tools: Tools) {
     passage: () => program("world/passage", gls.quad, gls.passagePaint),
     sky: () => program("world/sky", gls.quad, gls.skyPaint),
     floor: () => program("world/floor", gls.floorVertex, gls.floorPaint),
+    contact: () => program("world/contact", gls.quad, gls.contactPaint),
     finish: () => program("world/finish", gls.quad, gls.finish),
   };
   /** Only what this world has in it is compiled. */
@@ -234,10 +239,12 @@ export function worlds(gl: GL, tools: Tools) {
     if (has("dust")) want.push("move", "dust", "dustShade");
     if (has("threads")) want.push("move", "keep", "threads", "threadShade");
     if (has("liquid")) want.push("liquid");
-    if (has("growth") || has("cells") || has("tie")) want.push("pipes", "pipeShade");
+    if (has("water")) want.push("water");
+    if (has("growth") || has("cells") || has("tie") || has("water")) want.push("pipes", "pipeShade");
     if (has("pattern")) want.push("pattern", "patternShow");
     const sky = w.things.find((t) => t.type === AIR)!;
     if (sky.values.beams > 0 || sky.bound.beams || led(AIR, "beams")) want.push("beams");
+    if (sky.values.contact > 0 || sky.bound.contact || led(AIR, "contact")) want.push("contact");
     if (has("sparks")) want.push("sparks");
     if (has("passage")) want.push("passage");
     return want.map((k) => list[k]()).every((p) => !!p);
@@ -253,6 +260,7 @@ export function worlds(gl: GL, tools: Tools) {
     for (const p of s.sparks.values()) (gl.deleteVertexArray(p.vao), gl.deleteBuffer(p.buffer));
     s.bodies?.free();
     dropPattern(s);
+    dropSea(s);
     states.delete(id);
   }
   const dropDust = (d: Dust) => {
@@ -263,6 +271,7 @@ export function worlds(gl: GL, tools: Tools) {
     for (const t of s.pattern ? [...s.pattern.pages, s.pattern.show] : []) (gl.deleteFramebuffer(t.fbo), gl.deleteTexture(t.tex));
     s.pattern = undefined;
   };
+  const dropSea = (s: State) => (s.sea && gl.deleteTexture(s.sea.tex), (s.sea = undefined));
   const dropTrail = (t: Trail) => (gl.deleteFramebuffer(t.fbo), gl.deleteTexture(t.tex));
   const dropDrawn = (d: Drawn) => {
     gl.deleteVertexArray(d.vao);
@@ -287,6 +296,7 @@ export function worlds(gl: GL, tools: Tools) {
     s.bursts = [];
     s.nets.clear();
     s.drops.clear();
+    if (s.sea) s.sea.w = fill(p.world.seed);
     s.flashes.clear();
     s.ties.clear();
     s.soft.clear();
@@ -744,6 +754,18 @@ export function worlds(gl: GL, tools: Tools) {
       else sized(had.d, v.size);
     }
 
+    const sea = things.find((n) => n.t.type === "water");
+    if (s.sea && s.sea.id !== sea?.t.id) dropSea(s);
+    if (sea && !s.sea) {
+      const tex = gl.createTexture()!;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG16F, SPAN, SPAN);
+      s.sea = { id: sea.t.id, tex, w: fill(p.world.seed) };
+    }
+
     for (const { t } of things) {
       if (t.type === "growth" && !s.growths.has(t.id)) s.growths.set(t.id, seedling(p.world.seed));
       if (t.type === "cells" && !s.cells.has(t.id)) s.cells.set(t.id, culture(p.world.seed));
@@ -819,6 +841,7 @@ export function worlds(gl: GL, tools: Tools) {
       } else if (t.type === "growth") bud(s.growths.get(t.id)!, habit(s, v), m, k.force);
       else if (t.type === "cells") divide(s.cells.get(t.id)!, v as Life, k.force);
       else if (t.type === "spores") for (const g of s.growths.values()) release(g, Math.max(1, Math.round(v.amount * k.force)), v.force * (0.5 + 0.5 * k.force), v.life);
+      else if (t.type === "water") press(s.sea!.w, v.size, v.hitx * v.size * 0.8, -v.hitz * v.size * 0.8, v.force * k.force * 0.35, v.spread);
       else if (t.type === "pattern") s.pattern!.seeds.push([s.pattern!.next(), s.pattern!.next()]);
       else {
         const net = s.nets.get(t.id)?.net;
@@ -870,6 +893,37 @@ export function worlds(gl: GL, tools: Tools) {
       for (const { t, v, m } of things) {
         const own = s.drops.get(t.id);
         if (own) flow(own.d, m, STEP, { hold: v.hold, drag: v.drag }, forces, s.waves, walls, ground);
+      }
+      if (sea && s.sea) {
+        const { v, m } = sea,
+          { w } = s.sea,
+          at: Vec = [m[12], m[13], m[14]],
+          t = s.sums.get(sea.t.id + ".pace") ?? 0,
+          of = { size: v.size, swell: v.swell, run: v.run, drag: v.drag },
+          // What stands still is in the way as well.
+          bulk: Bulk[] = walls.filter((o) => !o.body).map((o) => ({ at: o.at, half: upright(o.axes, o.half), round: o.kind !== 1 })),
+          pulled = forces.reduce((n, f) => n - (f.kind === 2 ? f.way[1] * f.strength : 0), 0);
+        for (let k = 0; k < (s.bodies?.size ?? 0); k++) {
+          const b = s.bodies!.stance(k);
+          if (!b.mass) continue;
+          const turned = matOf([0, 0, 0], b.turn, [1, 1, 1], new Float32Array(16)),
+            axes = [0, 4, 8].map((i) => [turned[i], turned[i + 1], turned[i + 2]] as Vec),
+            half = b.shape.size.map((x, i) => x * (b.shape.mesh?.half?.[i] ?? (b.shape.type === "torus" && i === 2 ? 0.26 : 1))) as Vec,
+            round = !["box", "plane", "letter", "mesh", "torus"].includes(b.shape.type);
+          bulk.push({ at: b.at, half: upright(axes, half), round: b.shape.type !== "box" && b.shape.type !== "plane" && b.shape.type !== "letter" });
+          const { under, pulls, top } = buoy(w, of, STEP, at, t, { at: b.at, axes, half, round, vel: b.vel, mass: b.mass, weight: b.shape.weight }, Math.max(0, pulled + (b.shape.mode === "falls" ? falls : 0)), v.carry);
+          if (!under) continue;
+          s.bodies!.float(k, pulls, 1 - Math.min(0.5, 2.2 * under * STEP));
+          const last = w.wet.get(k) ?? -1,
+            hard = -b.vel[1];
+          w.wet.set(k, s.clock);
+          // It lands when it comes, and not all the while it floats.
+          if (s.clock - last < 0.2 || hard < 0.45) continue;
+          if (hard > 1) splash(w, [b.at[0], top, b.at[2]], Math.min(half[0], half[2]), hard);
+          if (now.has(b.id)) landed({ id: b.id, index: b.index, force: hard, at: b.at, on: { id: sea.t.id, index: 0 } });
+        }
+        wash(w, of, STEP, at, bulk);
+        fly(w, of, STEP, at, t, pulled || 9.8);
       }
       const space = { forces, waves: s.waves, walls, ground };
       for (const { t, v, m } of things) {
@@ -927,6 +981,15 @@ export function worlds(gl: GL, tools: Tools) {
     for (const [id, c] of s.cells) {
       const mats = new Float32Array(16 * Math.min(MOST_CELLS + 4, c.list.length));
       solidly(s, id, capsule, mats, bodiesOf(c, mats));
+    }
+    if (sea && s.sea) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, s.sea.tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SPAN, SPAN, gl.RG, gl.FLOAT, pageOf(s.sea.w));
+      const mats = new Float32Array(16 * Math.max(1, s.sea.w.drops.length)),
+        d = drawnFor(s, sea.t.id + "~", capsule, false);
+      solid.get(capsule)!.used = tick;
+      upload(d, mats, dropsOf(s.sea.w, mats));
     }
     if (s.pattern) spreadPattern(s, things.find((n) => n.t.type === "pattern")!.v, steps);
     if (steps === 6) s.left = 0;
@@ -1029,7 +1092,7 @@ export function worlds(gl: GL, tools: Tools) {
     s.report.shot = id;
     return k < 1 ? between(was!, to, Math.max(0, k)) : to;
   }
-  type View = { shot: Shot; both: Mat; eye: Vec; clip: number; w: number; h: number; lens: number; flat: boolean };
+  type View = { shot: Shot; both: Mat; eye: Vec; clip: number; /** Glass above this is left for later. */ top?: number; w: number; h: number; lens: number; flat: boolean };
   /** Painted last, over a picture of all that is behind. */
   const late = (n: Now) => n.v.material === "glass" || n.v.clear > 0;
   const materials = ["metal", "matte", "glass", "glow", "wire"];
@@ -1039,6 +1102,7 @@ export function worlds(gl: GL, tools: Tools) {
       l = s.lights!;
     int("through", CUTOUTS.indexOf(s.lights!.through));
     num("sway", s.clock);
+    int("scape", heavens.indexOf(sky.sky));
     vec3("eye", view.eye);
     vec3("above", lightOf(sky.above));
     vec3("below", lightOf(sky.below));
@@ -1051,6 +1115,7 @@ export function worlds(gl: GL, tools: Tools) {
     gl.uniform2f(uniform("res"), view.w, view.h);
     mat("both", view.both);
     num("clip", view.clip);
+    num("top", view.top ?? 1e4);
     sampler("shade_", shade ?? (plainShade ??= shadeOf(16).tex), 6);
     num("shadeOn", shade ? 1 : 0);
     mat("shadeM", shadeM);
@@ -1116,17 +1181,18 @@ export function worlds(gl: GL, tools: Tools) {
     for (const [id, d] of s.drawn) {
       const n = s.now!.get(id.replace("~", ""));
       if (!n || !d.count || (d.mesh !== twig && d.mesh !== capsule) || (n.v.material === "glass") !== glass) continue;
+      const wet = n.t.type === "water";
       use(list.pipes()!);
       dress();
       vec3("right", view.shot.right);
       vec3("up", view.shot.up);
       sampler("behind_", behind ?? plain, 8);
       sampler("skin_", plain, 9);
-      int("kind", materials.indexOf(n.v.material));
+      int("kind", wet ? 0 : materials.indexOf(n.v.material));
       int("cells", d.mesh === capsule ? 1 : 0);
       vec3("colour", [1, 1, 1]);
-      vec3("inkA", lightOf(n.v.colour));
-      vec3("inkB", lightOf(n.v.colour2 ?? n.v.colour));
+      vec3("inkA", wet ? [1.5, 1.6, 1.7] : lightOf(n.v.colour));
+      vec3("inkB", wet ? [1.5, 1.6, 1.7] : lightOf(n.v.colour2 ?? n.v.colour));
       num("spark", n.v.spark ?? 0);
       num("rough", n.v.rough);
       num("glow", n.v.glow);
@@ -1342,6 +1408,19 @@ export function worlds(gl: GL, tools: Tools) {
     }
     return { tex: page.tex, m, size: tier.shade };
   }
+  /** How far away everything is that has been painted so far. */
+  function depthOf(room: number, from: WebGLFramebuffer, w: number, h: number): WebGLTexture {
+    const key = `${room}/${w}/${h}`;
+    let d = depths.get(key);
+    if (!d) {
+      for (const [k, v] of depths) if (k.startsWith(room + "/")) (gl.deleteTexture(v.tex), gl.deleteFramebuffer(v.fbo), depths.delete(k));
+      depths.set(key, (d = rooms[room].page(w, h, gl.DEPTH_COMPONENT24, gl.NEAREST, true)));
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, d.fbo);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    return d.tex;
+  }
   function picture(s: State, p: Play, e: Eye, to: Target, room: number, around: Around, shade: ReturnType<typeof shadows>, tier: (typeof tiers)[0]) {
     const now = s.now!,
       sky = now.get(AIR)!.v,
@@ -1350,13 +1429,16 @@ export function worlds(gl: GL, tools: Tools) {
     const lens = (one.proj[5] * to.h) / 2,
       view: View = { shot: one, both: one.both, eye: one.eye, clip: -1e4, w: to.w, h: to.h, lens, flat: !!e.flat };
     let under: WebGLTexture | undefined;
-    if (sky.floor === "polished" && tier.mirror && one.eye[1] > sky.level) {
+    // Water is a mirror too, and there is only one at a time.
+    const sea = s.sea && now.get(s.sea.id),
+      level = sea ? sea.m[13] : sky.level;
+    if ((sea || sky.floor === "polished") && tier.mirror && one.eye[1] > level) {
       // The world once more, upside down, for the floor to show.
       const w = Math.max(2, to.w >> 1),
         h = Math.max(2, to.h >> 1),
         film = screen(1, w, h),
-        flip = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 2 * sky.level, 0, 1]);
-      const low: View = { ...view, both: times(one.both, flip), eye: [one.eye[0], 2 * sky.level - one.eye[1], one.eye[2]], clip: sky.level, w, h, lens: lens / 2 };
+        flip = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 2 * level, 0, 1]);
+      const low: View = { ...view, both: times(one.both, flip), eye: [one.eye[0], 2 * level - one.eye[1], one.eye[2]], clip: level, w, h, lens: lens / 2 };
       gl.bindFramebuffer(gl.FRAMEBUFFER, film.many);
       gl.viewport(0, 0, w, h);
       gl.clearColor(0, 0, 0, 0);
@@ -1391,8 +1473,8 @@ export function worlds(gl: GL, tools: Tools) {
       dress();
       vec3("mid", e.aim);
       vec3("colour", lightOf(sky.ground));
-      num("shiny", under ? 1 : 0);
-      sampler("under_", under ?? plain, 8);
+      num("shiny", under && !sea ? 1 : 0);
+      sampler("under_", (!sea && under) || plain, 8);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -1404,11 +1486,50 @@ export function worlds(gl: GL, tools: Tools) {
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, film.one.fbo);
       gl.blitFramebuffer(0, 0, to.w, to.h, 0, 0, to.w, to.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     };
-    if ([...s.drawn.keys()].some((id) => now.has(id) && late(now.get(id)!))) {
+    const seeThrough = (v: View) => {
+      if (![...s.drawn.keys()].some((id) => now.has(id) && late(now.get(id)!))) return;
       develop();
       gl.bindFramebuffer(gl.FRAMEBUFFER, film.many);
       gl.enable(gl.DEPTH_TEST);
-      surfaces(s, view, true, p, dress, around, film.one.tex);
+      surfaces(s, v, true, p, () => lightUp(s, v, shade.tex, shade.m, shade.size, around), around, film.one.tex);
+    };
+    // Glass in water is painted twice: first what is under the surface, and the rest when the water is there to be seen through it.
+    seeThrough(sea ? { ...view, top: sea.m[13] + 0.12 } : view);
+    if (sea) {
+      develop();
+      const deep = depthOf(room, film.many, to.w, to.h),
+        { v, m } = sea;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, film.many);
+      gl.viewport(0, 0, to.w, to.h);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      use(list.water()!);
+      dress();
+      mat("back", one.back);
+      vec3("mid", [m[12], m[13], m[14]]);
+      vec3("right", one.right);
+      vec3("up", one.up);
+      vec3("ahead", one.ahead);
+      vec3("colour", lightOf(v.colour));
+      vec3("colour2", lightOf(v.colour2));
+      gl.uniform2f(uniform("near"), NEAR, e.flat ? 1 : 0);
+      num("size", v.size);
+      num("swell", v.swell);
+      num("pace", s.sums.get(sea.t.id + ".pace") ?? 0);
+      num("ruffle", v.ruffle);
+      num("clear", v.clear);
+      num("rough", v.rough);
+      num("glow", v.glow);
+      num("shiny", under ? 1 : 0);
+      int("squares", [96, 144, 200][s.quality]);
+      sampler("waves_", s.sea!.tex, 3);
+      sampler("depth_", deep, 4);
+      sampler("under_", under ?? plain, 5);
+      sampler("behind_", film.one.tex, 8);
+      gl.drawArrays(gl.TRIANGLES, 0, [96, 144, 200][s.quality] ** 2 * 6);
+      gl.disable(gl.BLEND);
+      seeThrough({ ...view, clip: m[13] });
     }
     gl.enable(gl.DEPTH_TEST);
     sparkle(s, view);
@@ -1416,21 +1537,29 @@ export function worlds(gl: GL, tools: Tools) {
     const blur = now.get(CAMERA)!.v.blur;
     const beams = s.lights!.at.length && sky.beams > 0 ? sky.beams : 0;
     let depth: WebGLTexture = plain,
-      haze: WebGLTexture | undefined;
-    if (blur > 0 || beams) {
-      const key = `${room}/${to.w}/${to.h}`;
-      let d = depths.get(key);
-      if (!d) {
-        for (const [k, v] of depths) if (k.startsWith(room + "/")) (gl.deleteTexture(v.tex), gl.deleteFramebuffer(v.fbo), depths.delete(k));
-        depths.set(key, (d = rooms[room].page(to.w, to.h, gl.DEPTH_COMPONENT24, gl.NEAREST, true)));
-      }
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, film.many);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, d.fbo);
-      gl.blitFramebuffer(0, 0, to.w, to.h, 0, 0, to.w, to.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-      depth = d.tex;
+      haze: WebGLTexture | undefined,
+      corners: WebGLTexture | undefined;
+    const contact = s.quality ? sky.contact : 0;
+    if (blur > 0 || beams || contact > 0) {
+      depth = depthOf(room, film.many, to.w, to.h);
     }
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
+    if (contact > 0) {
+      const [w, h] = [Math.max(2, to.w >> 1), Math.max(2, to.h >> 1)],
+        { one: small } = screen(3, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, small.fbo);
+      gl.viewport(0, 0, w, h);
+      use(list.contact()!);
+      mat("back", one.back);
+      vec3("eye", one.eye);
+      gl.uniform2f(uniform("res"), w, h);
+      gl.uniform2f(uniform("near"), NEAR, e.flat ? 1 : 0);
+      num("lens", one.proj[5] / 2);
+      sampler("depth_", depth, 4);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      corners = small.tex;
+    }
     if (beams) {
       const w = Math.max(2, to.w >> 1),
         h = Math.max(2, to.h >> 1),
@@ -1450,6 +1579,8 @@ export function worlds(gl: GL, tools: Tools) {
     use(list.finish()!);
     num("beamed", haze ? 1 : 0);
     sampler("beams_", haze ?? plain, 5);
+    num("contact", corners ? contact : 0);
+    sampler("contact_", corners ?? plain, 6);
     sampler("src", film.one.tex, 3);
     sampler("depth", depth, 4);
     gl.uniform2f(uniform("res"), to.w, to.h);

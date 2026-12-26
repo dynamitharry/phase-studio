@@ -119,6 +119,7 @@ export const CAMERA = "camera",
   AIR = "air";
 export const grains = ["4 000", "16 000", "36 000", "64 000", "120 000"];
 export const threads = ["500", "1 500", "4 000"];
+export const heavens = ["a studio", "sunset", "clouds", "stars", "northern lights"];
 export const kinds: Kind[] = [
   solid("sphere", "Sphere", "A ball"),
   solid("box", "Box", "A block with soft edges"),
@@ -204,6 +205,20 @@ export const kinds: Kind[] = [
       num("rough", "rough", 0.04, 0.02, 1, 0.01, { part: "Material", when: (v) => v.material !== "glow" }),
       num("oil", "oil film", 0, 0, 1, 0.01, { part: "Material", says: "The colours of oil on water, which change with the angle" }),
       num("glow", "glow", 0, 0, 6, 0.05, { part: "Material" }),
+    ],
+  },
+  {
+    type: "water", title: "Water", family: "Matter", blurb: "A sea that carries what falls in it. Things float, sink and leave rings, and every strike makes a ring of its own.", hue: "#ffb02e", strikes: "strike",
+    fields: [
+      at([0, -0.6, 0]), num("size", "ripples reach", 4, 1.5, 8, 0.05, { says: "How far from its middle there are rings. Beyond that there is only swell." }),
+      num("swell", "swell", 0.25, 0, 1, 0.01, { part: "Movement", says: "Long, slow waves" }), num("pace", "swell moves", 1, 0, 4, 0.01, { part: "Movement", rate: true }),
+      num("ruffle", "breeze", 0.3, 0, 1, 0.01, { part: "Movement", says: "Fine ripples from the wind. They are seen, and move nothing." }),
+      num("run", "rings run", 1.8, 0.3, 5, 0.01, { part: "Movement" }), num("drag", "settles", 0.5, 0, 4, 0.01, { part: "Movement", says: "How soon the rings die away" }),
+      num("hitx", "struck at", 0, -1, 1, 0.01, { part: "Strike" }), num("hitz", "and further in", 0, -1, 1, 0.01, { part: "Strike" }),
+      num("force", "force", 5, 0, 20, 0.1, { part: "Strike" }), num("spread", "spread", 0.25, 0.05, 1.5, 0.01, { part: "Strike" }),
+      num("carry", "carries bodies", 1, 0, 2, 0.01, { part: "Meets", says: "At 1 a body of weight 1 floats half out of the water, and one of weight 2 or more sinks. At 0 everything sinks." }),
+      col("colour", "colour", "#0d4a55", { part: "Material", says: "The colour it has where it is deep" }), num("clear", "clear", 0.6, 0, 1, 0.01, { part: "Material", says: "How far down you see" }),
+      num("rough", "rough", 0.04, 0.02, 1, 0.01, { part: "Material" }), num("glow", "ripples shine", 0, 0, 6, 0.05, { part: "Material", says: "Light where the water is stirred, as in a warm sea at night" }), col("colour2", "shines", "#5fe8ff", { part: "Material", when: (v) => v.glow > 0 }),
     ],
   },
   {
@@ -306,7 +321,8 @@ export const kinds: Kind[] = [
   {
     type: AIR, title: "Air", family: "Stage", blurb: "The sky that everything reflects, the fog and the floor", hue: "#d9dbe6", one: true,
     fields: [
-      col("above", "light above", "#8fa4ff"), col("below", "light below", "#1a0f24"), num("strength", "strength", 0.8, 0, 4, 0.01), pick("back", "behind", ["nothing", "the sky"], { says: "With nothing behind, another picture can show through" }), num("fog", "fog", 0, 0, 1), num("beams", "beams", 0, 0, 1, 0.01, { says: "Haze that shows the light of the first lamp on its way, and the shadows in it" }), pick("mirror", "reflects", ["the sky", ...skins.slice(1, 3)], { says: "What shiny things show. A picture from Patch can take the place of the sky." }),
+      pick("sky", "sky", heavens, { says: "What everything reflects. In all but the studio the sun, or the moon, stands where the first lamp is. Choose the sky behind to see it." }), col("above", "light above", "#8fa4ff"), col("below", "light below", "#1a0f24"), num("strength", "strength", 0.8, 0, 4, 0.01), pick("back", "behind", ["nothing", "the sky"], { says: "With nothing behind, another picture can show through" }), num("fog", "fog", 0, 0, 1), num("beams", "beams", 0, 0, 1, 0.01, { says: "Haze that shows the light of the first lamp on its way, and the shadows in it" }), pick("mirror", "reflects", ["the sky", ...skins.slice(1, 3)], { says: "What shiny things show. A picture from Patch can take the place of the sky." }),
+      num("contact", "soft shadows", 0, 0, 1, 0.01, { says: "Darkens corners, and where things meet" }),
       pick("floor", "floor", ["none", "soft", "polished"], { part: "Floor" }), num("level", "level", -1, -5, 3, 0.01, { part: "Floor", when: (v) => v.floor !== "none" }), col("ground", "colour", "#1b1c24", { part: "Floor", when: (v) => v.floor !== "none" }),
     ],
   },
@@ -355,8 +371,8 @@ export const families = ["Shapes", "Matter", "Forces", "Strikes", "Stage"] as co
 export const isShape = (t: { type: string }) => kindOf[t.type]?.family === "Shapes";
 /** Whether it has the layers of Material Lab. */
 export const finished = (t: { type: string }) => !!kindOf[t.type]?.fields.some((f) => f.key === "relief");
-/** Whether something can land on it, although it is made of springs. */
-export const catches = (t: { type: string; values: Record<string, any>; bound: Record<string, string> }) => (t.type === "skin" || t.type === "jelly") && (t.values.carry > 0 || !!t.bound.carry);
+/** Whether something can land on it, although it is soft. */
+export const catches = (t: { type: string; values: Record<string, any>; bound: Record<string, string> }) => (t.type === "skin" || t.type === "jelly" || t.type === "water") && (t.values.carry > 0 || !!t.bound.carry);
 /** Births in these can be played, as landings can. */
 export const lives = (t: { type: string }) => t.type === "growth" || t.type === "cells";
 export const MOST_THINGS = 40,
@@ -364,7 +380,7 @@ export const MOST_THINGS = 40,
   MOST_STRIKES = 8,
   MOST_LETTERS = 24;
 /** So many of each kind that the sums stay the same size on every computer. */
-export const limits: Record<string, number> = { dust: 3, light: 4, passage: 1, skin: 4, jelly: 4, sparks: 4, words: 3, liquid: 1, threads: 2, growth: 2, cells: 2, tie: 4, pattern: 1, shot: 6, cut: 2 };
+export const limits: Record<string, number> = { dust: 3, light: 4, passage: 1, skin: 4, jelly: 4, sparks: 4, words: 3, liquid: 1, water: 1, threads: 2, growth: 2, cells: 2, tie: 4, pattern: 1, shot: 6, cut: 2 };
 
 const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 let count = 0;
@@ -373,7 +389,7 @@ export function fresh(type: string, values: Record<string, any> = {}, name?: str
   const k = kindOf[type];
   return { id, type, name: name ?? k.title, values: { ...Object.fromEntries(k.fields.map((f) => [f.key, copy(f.value)])), ...copy(values) }, bound: {} };
 }
-export const empty = (): World => ({ name: "World", seed: 1, again: "when you press Play", quality: "auto", things: [fresh(CAMERA, {}, undefined, CAMERA), fresh(AIR, {}, undefined, AIR), fresh("light", {}, undefined, "lamp")], params: [] });
+export const empty = (): World => ({ name: "World", seed: 1, again: "when you press Play", quality: "auto", things: [fresh(CAMERA, {}, undefined, CAMERA), fresh(AIR, { contact: 0.5 }, undefined, AIR), fresh("light", {}, undefined, "lamp")], params: [] });
 export const again = ["when you press Play", "with every section"],
   qualities = ["auto", "low", "medium", "high"];
 export const find = (w: World, id: string) => w.things.find((t) => t.id === id);

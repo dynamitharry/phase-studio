@@ -1,6 +1,7 @@
 // The light, the matter and the air of a world, as programs for the graphics card.
 import { forceGl } from "./forces";
 import { wallGl } from "./walls";
+import { swellGl, SPAN } from "./water";
 
 const head = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DShadow;
@@ -19,6 +20,38 @@ float panel(vec3 d, vec3 l, vec2 size, float r){
   l=normalize(l); vec3 t=normalize(cross(vec3(0,1,.01),l)), b=cross(l,t); float f=dot(d,l); if(f<.05) return 0.;
   vec2 q=abs(vec2(dot(d,t),dot(d,b))/f); float e=.02+r*.8; vec2 k=smoothstep(size+e,max(size-e,0.),q); return k.x*k.y*(1.-r*.8);
 }
+uniform int scape; uniform float sway;
+float speck(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(vec3(i,7)),hash(vec3(i+vec2(1,0),7)),f.x),mix(hash(vec3(i+vec2(0,1),7)),hash(vec3(i+1.,7)),f.x),f.y); }
+float puffs(vec2 p){ return speck(p)*.5+speck(p*2.1+3.7)*.27+speck(p*4.3+1.3)*.15+speck(p*8.9)*.08; }
+/** Real skies, in the two colours of the air. The sun is where the first lamp is, and has its colour. */
+vec3 heaven(vec3 d, float r){
+  vec3 s=lamps>0?normalize(lampAt[0]):vec3(.5,.3,-.8), ink=lamps>0?lampInk[0]/max(max(lampInk[0].r,max(lampInk[0].g,lampInk[0].b)),.01):vec3(1);
+  float y=d.y, up_=max(y,0.), sun=max(dot(d,s),0.), wide=.03+r*.5; vec3 c;
+  vec2 p=d.xz/(up_+.16); float low=smoothstep(-.34-r*.3,-.01+r*.3,y);
+  if(scape==1){
+    float side=.5+.5*dot(normalize(d.xz+1e-5),normalize(s.xz+1e-5));
+    c=mix(below*1.1,above*.32,smoothstep(-.05,.75,y)); c+=ink*(.12+.85*side*side)*exp(-abs(y)*(5.5-2.*r))*.8; c+=ink*pow(sun,7.)*.4;
+    float k=smoothstep(.46,.78,puffs(vec2(p.x*.55,p.y*1.5)+sway*.006))*smoothstep(.02,.2,y)*(1.-r*.6); c=mix(c,mix(below*.55,ink*1.5,pow(sun,2.5)*.8+.12*side),k*.75);
+    c+=ink*(exp((sun-1.)/(.0005+r*.03))*10./(1.+r*34.)+pow(sun,90.)*1.1);
+  } else if(scape==2){
+    c=mix(above*.75+.06,above*.3,smoothstep(0.,.8,y)); float a=puffs(p*.75+sway*.012), b=puffs(p*.75+sway*.012+s.xz*.22);
+    float k=smoothstep(.36,.64,a)*smoothstep(0.,.24,y)*(1.-r*.45); vec3 cloud=mix(below*.55+above*.12,ink*.95+above*.12,clamp(.55+(a-b)*4.5,0.,1.)); c=mix(c,cloud,k); c+=ink*(pow(sun,60.)*.9*(1.-k*.6)+pow(sun,6.)*.16);
+  } else {
+    c=mix(below*.2,above*.012+below*.05,smoothstep(-.02,.5,y))+above*.045*exp(-up_*8.);
+    if(r<.3){
+      vec3 q=d*95., i=floor(q), f=fract(q)-.5; float h=hash(i); vec3 o=(vec3(hash(i+3.),hash(i+5.),hash(i+9.))-.5)*.6; float tw=.7+.3*sin(sway*(1.+h*3.)+h*90.);
+      c+=(1.-r/.3)*smoothstep(.972,1.,h)*exp(-dot(f-o,f-o)*46.)*mix(vec3(1,.86,.7),vec3(.75,.86,1),hash(i+1.))*3.2*tw*smoothstep(0.,.16,y);
+    }
+    if(scape==3){ float a=dot(d,normalize(vec3(.45,.5,.74))), m=exp(-a*a*14.); vec2 e=d.xy*3.2+d.z*1.7; c+=m*mix(above,vec3(1,.9,.85),.35)*(.05+.34*pow(puffs(e+7.),2.))*smoothstep(0.,.3,y); }
+    else {
+      vec3 sum=vec3(0); for(int i=0;i<4;i++){ float t=float(i), h=1.+t*.34; vec2 e=d.xz/(up_+.1)*h*.42; float w=e.y+.55*sin(e.x*1.15+sway*.09+t*1.9)+.32*(speck(e*1.3+vec2(sway*.05,t*4.))-.5)*2.; float x=(w+1.5-t*.8)*(1.-r*.5); float line=x>0.?exp(-x*x*22.):exp(x*(1.5+r)); float rays=.3+.5*speck(vec2(e.x*7.+sway*.16,t*7.))+.5*speck(vec2(e.x*21.-sway*.3,t*3.+sway*.12)); sum+=line*rays*mix(above,below*1.6,clamp(-x*.75+t*.08,0.,1.))*(1.-t*.2); }
+      c+=sum*.8*smoothstep(.01,.2,y)*smoothstep(1.05,.4,y);
+    }
+    c+=ink*(smoothstep(.9989,.9992,sun)*(r<.02?1.6:0.)+exp((sun-1.)/(.0006+r*.02))*2.6/(1.+r*34.)+pow(sun,160.)*.12);
+  }
+  // Under the horizon it is the ground, far away.
+  return mix(below*.3+c*.16,c,low);
+}
 vec3 sky(vec3 d, float r){
   float soft=mix(.05,.8,r);
   vec3 c=mix(below*1.6,above*.5,smoothstep(-.55-soft*.4,.6+soft*.3,d.y))*.34;
@@ -26,17 +59,17 @@ vec3 sky(vec3 d, float r){
   // A little light comes back from below, as from a pale floor far away.
   c+=mix(above,below,.65)*.16*smoothstep(-.15,-.9,d.y);
   // Long lights in a dark studio give metal its edges.
-  c+=mix(above,vec3(1),.35)*(panel(d,vec3(-.86,.22,.46),vec2(.13,.85),r)*1.5+panel(d,vec3(.52,.8,-.3),vec2(.75,.16),r)*1.9+panel(d,vec3(.93,.1,.35),vec2(.05,.6),r)*1.1);
+  if(scape>0) c=heaven(d,r); else c+=mix(above,vec3(1),.35)*(panel(d,vec3(-.86,.22,.46),vec2(.13,.85),r)*1.5+panel(d,vec3(.52,.8,-.3),vec2(.75,.16),r)*1.9+panel(d,vec3(.93,.1,.35),vec2(.05,.6),r)*1.1);
   if(mirrored>.5){ vec2 u=vec2(atan(d.x,d.z)/3.14159,d.y*.8); vec3 m=vec3(0); for(int i=0;i<4;i++) m+=texture(mirror_,(1.-abs(mod(u+.5+(vec2(i&1,i>>1)-.5)*(.02+r*.25),2.)-1.))).rgb; c=mix(c,m*.25*1.6,.85); }
   c*=skyK;
-  for(int i=0;i<lamps;i++){
+  // In a real sky the first lamp is the sun, and is there already.
+  for(int i=scape>0?1:0;i<lamps;i++){
     vec3 l=normalize(lampAt[i]), t=normalize(cross(l,vec3(.13,1,.07))), b=cross(t,l); float f=dot(d,l);
     if(f>.05){ vec2 q=vec2(dot(d,t),dot(d,b))/f; float e=.03+r*.9; vec2 k=smoothstep(vec2(.2,.32)+e,vec2(.2,.32)-min(e,.18),abs(q)); c+=lampInk[i]*k.x*k.y*1.6*sq(1.-r*.75); }
   }
   return c;
 }
-uniform int through; uniform float sway;
-float speck(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(vec3(i,7)),hash(vec3(i+vec2(1,0),7)),f.x),mix(hash(vec3(i+vec2(0,1),7)),hash(vec3(i+1.,7)),f.x),f.y); }
+uniform int through;
 /** What the first lamp shines through, seen from the lamp. */
 float cutout(vec2 p){
   if(through==1){ float y=abs(fract(p.y*1.7+.2)-.5); return smoothstep(.34,.26,y)*smoothstep(3.3,3.2,abs(p.x)); }
@@ -138,9 +171,9 @@ ${air}${reliefGl}
 uniform float clear, oil, holo, brush, wax, fuzz, rim, bump; uniform vec3 rimc;
 vec3 rainbow(float x){ return .5+.5*cos(6.28318*(x+vec3(0,.33,.67))); }
 in vec3 O; in vec3 P,N,B,T; in vec2 U; flat in float I; out vec4 o;
-uniform int kind; uniform vec3 colour; uniform float rough, glow, skinned, clip; uniform sampler2D skin_, behind_; uniform vec3 right, up;
+uniform int kind; uniform vec3 colour; uniform float rough, glow, skinned, clip, top; uniform sampler2D skin_, behind_; uniform vec3 right, up;
 void main(){
-  if(P.y<clip) discard;
+  if(P.y<clip||P.y>top) discard;
   vec3 v=normalize(eye-P), n=normalize(N); if(dot(n,v)<0.) n=-n;
   vec4 s=skinned>.5?texture(skin_,1.-abs(mod(U,2.)-1.)):vec4(0);
   if(relief>0||brush>0.){
@@ -387,10 +420,51 @@ void main(){
   vec4 k=both*vec4(p,1); gl_FragDepth=clamp(k.z/k.w*.5+.5,0.,1.);
 }`;
 
+// ------------------------------------------------------------------ water
+/** One net of squares: small ones where there are rings, and larger towards the horizon. */
+export const waterVertex = `${head}${swellGl}
+uniform mat4 both; uniform vec3 mid; uniform float size, swell, pace; uniform int squares; uniform sampler2D waves_; out vec3 P;
+float far(float u){ float a=abs(u), k=max(0.,(a-.8)/.2); return sign(u)*(min(a,.8)/.8*size+k*k*(38.-size)); }
+void main(){
+  int q=gl_VertexID/6, c=gl_VertexID%6; ivec2 e=ivec2(q%squares,q/squares)+ivec2(c==1||c==2||c==4,c==2||c==4||c==5);
+  vec2 u=vec2(e)/float(squares)*2.-1., p=vec2(far(u.x),far(u.y)); vec2 g=(p/size*.5+.5)*float(${SPAN - 1})+.5;
+  float h=all(lessThan(abs(p),vec2(size)))?textureLod(waves_,g/float(${SPAN}),0.).x:0.;
+  P=vec3(mid.x+p.x,0,mid.z+p.y); P.y=mid.y+h+swellAt(P.xz,pace,swell).x*smoothstep(38.,20.,length(p)); gl_Position=both*vec4(P,1);
+}`;
+export const waterPaint = `${head}#define HERE gl_FragCoord.xy
+${air}${swellGl}
+in vec3 P; out vec4 o; uniform vec3 mid, right, up, ahead, colour, colour2; uniform mat4 back; uniform vec2 near; uniform float size, swell, pace, ruffle, clear, rough, glow, shiny; uniform sampler2D waves_, depth_, under_, behind_;
+float away(float z){ z=z*2.-1.; return near.y>.5?z*80.:2.*near.x*80./(80.+near.x-z*(80.-near.x)); }
+vec2 water(vec2 p){ vec2 q=(p-mid.xz)/size; return max(abs(q.x),abs(q.y))<1.?texture(waves_,((q*.5+.5)*float(${SPAN - 1})+.5)/float(${SPAN})).xy:vec2(0); }
+vec2 breeze(vec2 p){ vec2 e=vec2(.05,0), a=p*5.+vec2(pace*.7,pace*.3), b=p*mat2(.8,.6,-.6,.8)*11.-vec2(pace*.9,-pace*.5); return vec2(speck(a+e.xy)-speck(a-e.xy),speck(a+e.yx)-speck(a-e.yx))*5.+vec2(speck(b+e.xy)-speck(b-e.xy),speck(b+e.yx)-speck(b-e.yx))*4.; }
+void main(){
+  float g=2.*size/float(${SPAN - 1}), far=length(P-eye); vec2 e=vec2(g,0), here=water(P.xz); vec4 w=vec4(water(P.xz+e.xy).x,water(P.xz-e.xy).x,water(P.xz+e.yx).x,water(P.xz-e.yx).x);
+  vec2 lean=vec2(w.x-w.y,w.z-w.w)/(2.*g)+swellAt(P.xz,pace,swell).yz*smoothstep(38.,20.,length(P.xz-mid.xz));
+  // Far away many small ripples share one point, and become a softer light instead.
+  float fine=1./(1.+far*far*.012); lean+=breeze(P.xz)*ruffle*.16*fine; float r=clamp(rough+ruffle*.1*(1.-fine),.02,1.);
+  vec3 n=normalize(vec3(-lean.x,1,-lean.y)), v=normalize(eye-P); if(dot(n,v)<0.) n=normalize(n-v*dot(n,v)*1.05);
+  float nv=max(dot(n,v),0.), f=.02+.98*pow(1.-nv,5.), dark=shadow(P,vec3(0,1,0)); vec2 u=gl_FragCoord.xy/res;
+  // What is under the surface, a little out of place. Nothing that stands in front of it is brought along.
+  float own=away(gl_FragCoord.z), deep=away(texture(depth_,u).r)-own; vec2 bend=vec2(dot(vec3(n.x,0,n.z),right),dot(vec3(n.x,0,n.z),up)-dot(vec3(n.x,0,n.z),ahead)*.3)*min(.09,deep*.06)*(3./(2.+far*.4)), q=clamp(u-bend,vec2(.002),vec2(.998));
+  float z=texture(depth_,q).r; if(away(z)<own+.01){ q=u; z=texture(depth_,u).r; } deep=max(0.,away(z)-own); vec4 b=texture(behind_,q); if(z>=1.) deep=60.;
+  vec4 hit=back*vec4(q*2.-1.,z*2.-1.,1); vec3 bed=hit.xyz/hit.w; vec3 ink=colour/max(max(colour.r,max(colour.g,colour.b)),.02);
+  // Rings and swell gather the light on what lies below.
+  if(z<1.&&deep<12.){ float under=max(0.,mid.y-bed.y), k=smoothstep(0.,.25,under); vec2 c=bed.xz; if(lamps>0) c+=(lampAt[0].xz-bed.xz)/max(.5,lampAt[0].y-bed.y)*under*.75; float lap=(water(c+e.xy).x+water(c-e.xy).x+water(c+e.yx).x+water(c-e.yx).x-4.*water(c).x)/(g*g); float s=speck(c*3.3+pace*.45)-speck(c*3.3*mat2(.8,.6,-.6,.8)-pace*.4+7.); float net=pow(1.-min(1.,abs(s)*2.4),5.); b.rgb*=1.+k*(clamp(-lap*.35*min(under,1.2),-.5,2.5)+net*.75*min(1.,swell*2.+ruffle)); }
+  float thick=mix(5.,.22,sqrt(clear)); vec3 pass=exp(-deep*thick*(1.12-ink)); 
+  vec3 light=mix(below,above,.75)*skyK*.5; for(int i=0;i<lamps;i++){ vec3 d=lampAt[i]-P; float qq=dot(d,d); light+=lampInk[i]*max(d.y,0.)/sqrt(qq)*(i==0?.35+.65*dark:1.)*1.6/(6.+qq*.3); }
+  vec3 body=colour*light*(1.+max(0.,here.x)*3.); vec3 c=mix(body,b.rgb,pass*b.a);
+  vec3 m=reflect(-v,n); m.y=abs(m.y); vec3 shine=sky(m,r);
+  if(shiny>.5){ vec2 k=vec2(dot(vec3(n.x,0,n.z),right),dot(vec3(n.x,0,n.z),ahead)); vec4 t=vec4(0); float a=hash(vec3(gl_FragCoord.xy,4.))*6.28; for(int i=0;i<4;i++){ float h=a+float(i)*2.4; t+=texture(under_,clamp(u+vec2(k.x*.14,-k.y*.2)+vec2(cos(h),sin(h)*2.)*sqrt(float(i))*(.001+r*.02),vec2(.002),vec2(.998))); } t*=.25; shine=shine*(1.-t.a)+t.rgb; }
+  c=c*(1.-f)+shine*f;
+  for(int i=0;i<lamps;i++){ vec3 d=lampAt[i]-P; float qq=dot(d,d); vec3 l=d/sqrt(qq), h=normalize(l+v); c+=lampInk[i]*max(dot(n,l),0.)*(i==0?dark:1.)*8./(6.+qq*.3)*.04*min(gloss(max(dot(n,h),0.),max(r,.07)),60.); }
+  if(glow>0.){ float s=smoothstep(.1,1.3,abs(here.y))+smoothstep(.12,.8,length(vec2(w.x-w.y,w.z-w.w))/(2.*g))*.7; float bits=speck(P.xz*34.+pace*.2)*speck(P.xz*13.-pace*.1); c+=colour2*glow*s*(.35+2.6*bits); }
+  o=misted(c,1.,P)*smoothstep(36.,14.,length(P.xz-mid.xz)); if(any(isnan(o))||any(isinf(o))) o=vec4(0); o=min(o,vec4(60,60,60,1));
+}`;
+
 // ------------------------------------------------------------------ the rest
 export const skyPaint = `${head}#define HERE gl_FragCoord.xy
 ${air} uniform mat4 back; out vec4 o;
-void main(){ vec2 u=gl_FragCoord.xy/res*2.-1.; vec4 a=back*vec4(u,-1,1), b=back*vec4(u,1,1); vec3 d=normalize(b.xyz/b.w-a.xyz/a.w); vec3 c=mix(below,above,smoothstep(-.35,.6,d.y))*.42+above*.18*exp(-abs(d.y)*5.); c+=(hash(vec3(gl_FragCoord.xy,3.))-.5)*.004; o=vec4(max(c*skyK,0.),1); }`;
+void main(){ vec2 u=gl_FragCoord.xy/res*2.-1.; vec4 a=back*vec4(u,-1,1), b=back*vec4(u,1,1); vec3 d=normalize(b.xyz/b.w-a.xyz/a.w); vec3 c=scape>0?heaven(d,0.):mix(below,above,smoothstep(-.35,.6,d.y))*.42+above*.18*exp(-abs(d.y)*5.); c+=(hash(vec3(gl_FragCoord.xy,3.))-.5)*.004; o=vec4(max(c*skyK,0.),1); }`;
 export const floorVertex = `${head} uniform mat4 both; uniform vec3 mid; uniform float level; out vec3 P;
 void main(){ vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; P=vec3(mid.x+c.x*40.,level,mid.z+c.y*40.); gl_Position=both*vec4(P,1); }`;
 export const floorPaint = `${head}#define HERE gl_FragCoord.xy
@@ -405,7 +479,17 @@ void main(){
   } else c=lit(P,n,v,colour,.85,0.,dark);
   o=misted(c,1.,P)*a;
 }`;
-export const finish = `${head} uniform sampler2D src, depth, beams_; uniform float beamed; uniform vec2 res, near; uniform float blur, focus; out vec4 o;
+/** How much of the sky every place can see, from nothing but how far away everything is. */
+export const contactPaint = `${head} uniform sampler2D depth_; uniform mat4 back; uniform vec2 res, near; uniform float lens; uniform vec3 eye; out vec4 o;
+vec3 at(vec2 u){ vec4 p=back*vec4(u*2.-1.,texture(depth_,u).r*2.-1.,1); return p.xyz/p.w; }
+void main(){
+  vec2 u=gl_FragCoord.xy/res, e=1./vec2(textureSize(depth_,0)); if(texture(depth_,u).r>=1.){ o=vec4(1); return; }
+  vec3 p=at(u), a=at(u+vec2(e.x,0))-p, b=p-at(u-vec2(e.x,0)), c=at(u+vec2(0,e.y))-p, d=p-at(u-vec2(0,e.y)); vec3 n=normalize(cross(dot(a,a)<dot(b,b)?a:b,dot(c,c)<dot(d,d)?c:d)); float away=length(p-eye); if(dot(n,eye-p)<0.) n=-n;
+  float turn=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.28318, sum=0., wide=.42, reach=clamp(wide*lens/(near.y>.5?1.:away),.008,.16);
+  for(int i=0;i<14;i++){ float k=(float(i)+.5)/14., t=turn+float(i)*2.39996; vec2 q=u+vec2(cos(t)*res.y/res.x,sin(t))*reach*k; if(any(lessThan(q,vec2(0)))||any(greaterThan(q,vec2(1)))) continue; vec3 w=at(q)-p; float l=length(w)+1e-4; sum+=max(0.,dot(w,n)/l-.09-.004*away)*smoothstep(wide,wide*.25,l); }
+  o=vec4(clamp(1.-sum/14.*3.4,0.,1.));
+}`;
+export const finish = `${head} uniform sampler2D src, depth, beams_, contact_; uniform float beamed, contact; uniform vec2 res, near; uniform float blur, focus; out vec4 o;
 float away(vec2 u){ float z=texture(depth,u).r*2.-1.; return near.y>.5?focus:2.*near.x*80./(80.+near.x-z*(80.-near.x)); }
 float ring(float d){ return clamp(abs(1./focus-1./d)*focus*blur*1.4,0.,1.)*.022; }
 void main(){
@@ -415,6 +499,7 @@ void main(){
     for(int i=1;i<32;i++){ float k=sqrt(float(i)/32.)*.022, a=t+float(i)*2.39996; vec2 q=u+vec2(cos(a)/asp,sin(a))*k; float d=away(q), w=ring(d); w=smoothstep(k-.002,k+.002,d>own?min(w,r+.001):w); c+=texture(src,q)*w; sum+=w; }
     c/=sum;
   }
+  if(contact>0.){ vec2 e=1./vec2(textureSize(contact_,0)); float k=0.; for(int i=0;i<16;i++) k+=texture(contact_,u+(vec2(i&3,i>>2)-1.5)*e).r; k=mix(1.,k*.0625,contact); c.rgb*=mix(k,1.,smoothstep(.8,3.,max(c.r,max(c.g,c.b)))); }
   if(beamed>.5){ vec2 e=1./vec2(textureSize(beams_,0)); vec3 l=vec3(0); for(int i=0;i<16;i++) l+=texture(beams_,u+(vec2(i&3,i>>2)-1.5)*e).rgb; c.rgb+=l*.0625; }
   o=clamp(c,vec4(0),vec4(60,60,60,1)); if(any(isnan(o))) o=vec4(0);
 }`;

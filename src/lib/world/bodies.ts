@@ -52,11 +52,12 @@ export function quatOf(m: Mat): Quat {
   const l = Math.hypot(...q) || 1;
   return q.map((v) => v / l) as Quat;
 }
-export function matOf(at: Vec, [x, y, z, w]: Quat, s: Vec, out: Float32Array, o = 0) {
+export function matOf(at: Vec, [x, y, z, w]: Quat, s: Vec, out: Float32Array, o = 0): Float32Array {
   out[o] = (1 - 2 * (y * y + z * z)) * s[0]; out[o + 1] = 2 * (x * y + z * w) * s[0]; out[o + 2] = 2 * (x * z - y * w) * s[0]; out[o + 3] = 0;
   out[o + 4] = 2 * (x * y - z * w) * s[1]; out[o + 5] = (1 - 2 * (x * x + z * z)) * s[1]; out[o + 6] = 2 * (y * z + x * w) * s[1]; out[o + 7] = 0;
   out[o + 8] = 2 * (x * z + y * w) * s[2]; out[o + 9] = 2 * (y * z - x * w) * s[2]; out[o + 10] = (1 - 2 * (x * x + y * y)) * s[2]; out[o + 11] = 0;
   out[o + 12] = at[0]; out[o + 13] = at[1]; out[o + 14] = at[2]; out[o + 15] = 1;
+  return out;
 }
 type Body = { b: R.RigidBody; /** Stands as if it were built into the ground, until something hits it. */ stands?: boolean; home: { at: Vec; turn: Quat }; shape: Shape; moves: boolean; from?: { at: Vec; turn: Quat }; index: number; quiet: number };
 /** Something hit something. Force is how much its speed changed. */
@@ -168,6 +169,20 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
       if (b.b.isSleeping() && hard < 0.12) return;
       b.b.applyImpulse({ x: by[0], y: by[1], z: by[2] }, true);
     },
+    /** How it lies in the world, for water that is to lift it. What is held in place has no mass. */
+    stance(key: number) {
+      const b = all[key],
+        v = b.b.linvel();
+      return { id: b.shape.id, index: b.index, at: at(b.b), turn: turn(b.b), vel: [v.x, v.y, v.z] as Vec, mass: b.moves && !b.stands && !b.from ? b.b.mass() : 0, shape: b.shape };
+    },
+    /** Pushes from water, each at a place of its own. The water also slows how it turns. */
+    float(key: number, pulls: { by: Vec; at: Vec }[], calm: number) {
+      const { b } = all[key],
+        w = b.angvel();
+      for (const { by: [x, y, z], at: [i, j, k] } of pulls) b.applyImpulseAtPoint({ x, y, z }, { x: i, y: j, z: k }, true);
+      b.setAngvel({ x: w.x * calm, y: w.y * calm, z: w.z * calm }, true);
+    },
+    size: all.length,
     /** `also` pulls and pushes after everything else, and before anything moves. */
     step(dt: number, forces: Force[], waves: Wave[], falls: number, everyone = false, also?: () => void) {
       world.timestep = dt;

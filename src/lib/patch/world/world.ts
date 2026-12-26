@@ -35,7 +35,8 @@ export type Kind = {
   one?: boolean;
   hue: string;
 };
-export type Thing = { id: string; type: string; name: string; off?: boolean; values: Record<string, any>; /** Which knob each value follows. */ bound: Record<string, string> };
+export type Thing = { id: string; type: string; name: string; off?: boolean; values: Record<string, any>; /** Which knob each value follows. */ bound: Record<string, string>; /** What is done to its copies, in order. The values stand among the others, as "id_key". */ chain?: Mod[] };
+export type Mod = { id: string; type: string; off?: boolean };
 export type World = { name: string; seed: number; again: string; quality: string; things: Thing[]; params: LabParam[]; /** What happens in it and when, section by section. */ director?: Director };
 
 const num = (key: string, label: string, value: number, min: number, max: number, step = 0.01, more: Partial<Field> = {}): Field => ({ key, label, type: "num", value, min, max, step, ...more });
@@ -77,6 +78,23 @@ const crowd: Field[] = [
   num("gap", "apart", 1.2, 0.1, 6, 0.01, { part: "Copies", when: (v) => v.copies > 1 }),
   thing("on", "on", { part: "Copies", when: (v) => v.copies > 1 && v.layout === "skin" }),
 ];
+const hears = (more: Partial<Field> = {}) => pick("hears", "hears", ["everything", "kick", "bass", "middle", "treble"], more),
+  scattered = (more: Partial<Field> = {}) => num("seed", "chance", 1, 1, 999, 1, { says: "Another number, another scattering. The same number is always the same.", ...more });
+/** The steps that a chain can have. */
+export const mods: { type: string; title: string; blurb: string; fields: Field[] }[] = [
+  { type: "scatter", title: "Scatter", blurb: "Moves, turns and sizes every copy by chance", fields: [num("far", "how far", 0.2, 0, 5, 0.01), num("turn", "turned", 0, 0, 180, 1, { unit: "°" }), num("size", "sizes", 0, 0, 1, 0.01), scattered()] },
+  { type: "drift", title: "Drift", blurb: "Slow waves that carry the copies, neighbours together", fields: [num("far", "how far", 0.25, 0, 3, 0.01), num("fine", "how fine", 1, 0.1, 6, 0.01), num("speed", "speed", 0.1, 0, 3, 0.01, { rate: true }), scattered()] },
+  {
+    type: "hear", title: "Hear the music", blurb: "Every copy moves with the sound, and may hear it a little later than the one before", fields: [
+      hears(), pick("what", "makes it", ["larger", "taller", "outwards", "upwards"]), num("amount", "how much", 1, -1, 6, 0.01), pick("order", "they hear", ["in turn", "from the middle", "by chance", "together"]), num("later", "the last one", 0.6, 0, 3, 0.01, { unit: " s later", when: (v) => v.order !== "together" }), scattered({ when: (v) => v.order === "by chance" }),
+    ],
+  },
+  { type: "twist", title: "Turn by place", blurb: "The further along, the more it is turned", fields: [pick("axis", "around", ["y", "x", "z"]), pick("along", "along", ["y", "x", "z"]), num("amount", "turns", 45, -360, 360, 1, { unit: "°", says: "Degrees for every unit along the way" }), num("speed", "and by itself", 0, -2, 2, 0.01, { rate: true })] },
+  { type: "taper", title: "Size by place", blurb: "Grows or shrinks along the row, or out from the middle", fields: [pick("order", "goes", ["in turn", "from the middle"]), num("first", "begins at", 1, 0, 3, 0.01), num("last", "ends at", 0.2, 0, 3, 0.01), num("reach", "reach", 2, 0.1, 10, 0.05, { when: (v) => v.order === "from the middle" })] },
+  { type: "repeat", title: "Repeat", blurb: "Every copy becomes many, for the eye only", fields: [num("times", "times", 12, 1, 60, 1), pick("form", "in a", ["ring", "ball", "spiral", "cloud"]), num("far", "how far", 0.4, 0, 5, 0.01), num("size", "size", 0.3, 0.01, 2, 0.01), num("speed", "goes round", 0, -2, 2, 0.01, { rate: true, when: (v) => v.form !== "cloud" }), scattered({ when: (v) => v.form === "cloud" })] },
+  { type: "tint", title: "Second colour", blurb: "Some copies have more of another colour", fields: [col("colour", "colour", "#ff7a4d"), pick("order", "goes", ["by chance", "in turn", "by height", "with the music"]), num("amount", "how much", 1, 0, 1, 0.01), hears({ when: (v) => v.order === "with the music" }), num("reach", "reach", 1, 0.1, 10, 0.05, { when: (v) => v.order === "by height" }), scattered({ when: (v) => v.order === "by chance" || v.order === "with the music" })] },
+];
+export const modOf = Object.fromEntries(mods.map((m) => [m.type, m]));
 const heard = (v: Record<string, any>) => v.moves !== "stands still" && v.sounds !== "nothing";
 const body: Field[] = [
   pick("moves", "it", ["stands still", "falls", "falls when struck", "floats"], { part: "Body", says: "Falling and floating bodies have weight, and hit each other" }),
@@ -274,6 +292,45 @@ export const kinds: Kind[] = [
   },
 ];
 export const kindOf: Record<string, Kind> = Object.fromEntries(kinds.map((k) => [k.type, k]));
+const linked = new WeakMap<Mod[], Field[]>();
+/** The fields of one step, with the names they have in the thing. */
+export function modFields(m: Mod): Field[] {
+  const own = (v: Record<string, any>) => Object.fromEntries(modOf[m.type].fields.map((f) => [f.key, v[m.id + "_" + f.key]]));
+  return modOf[m.type].fields.map((f) => ({ ...f, key: m.id + "_" + f.key, ...(f.when ? { when: (v: Record<string, any>) => f.when!(own(v)) } : {}) }));
+}
+/** Everything about a thing that can be changed: what its kind has, and what its chain has. */
+export function fieldsOf(t: { type: string; chain?: Mod[] }): Field[] {
+  if (!t.chain?.length) return kindOf[t.type]?.fields ?? [];
+  let list = linked.get(t.chain);
+  if (!list) linked.set(t.chain, (list = [...kindOf[t.type].fields, ...t.chain.flatMap(modFields)]));
+  return list;
+}
+export const MOST_MODS = 8;
+/** Whether its copies can go through a chain. */
+export const chains = (t: { type: string }) => isShape(t);
+export function modded(w: World, id: string, type: string): World | undefined {
+  const t = find(w, id)!;
+  if ((t.chain?.length ?? 0) >= MOST_MODS) return;
+  let n = 1;
+  while (t.chain?.some((m) => m.id === "m" + n)) n++;
+  const m = { id: "m" + n, type };
+  return { ...w, things: w.things.map((o) => (o === t ? { ...t, chain: [...(t.chain ?? []), m], values: { ...t.values, ...Object.fromEntries(modFields(m).map((f) => [f.key, copy(f.value)])) } } : o)) };
+}
+/** Without one step. Its knobs stay on the module, as when any value lets go of one. */
+export function unmodded(w: World, id: string, mod: string): World {
+  const own = (key: string) => key.startsWith(mod + "_"),
+    left = (o: Record<string, any>) => Object.fromEntries(Object.entries(o).filter(([k]) => !own(k)));
+  return {
+    ...w,
+    things: w.things.map((t) => {
+      if (t.id !== id) return t;
+      const { chain, ...rest } = t,
+        next = chain!.filter((m) => m.id !== mod);
+      return { ...rest, values: left(t.values), bound: left(t.bound), ...(next.length ? { chain: next } : {}) };
+    }),
+    ...(w.director ? { director: { ...w.director, parts: w.director.parts.map((p) => p && { ...p, lanes: p.lanes.filter((l) => l.thing !== id || !own(l.key)) }) } } : {}),
+  };
+}
 export const families = ["Shapes", "Matter", "Forces", "Strikes", "Stage"] as const;
 export const isShape = (t: { type: string }) => kindOf[t.type]?.family === "Shapes";
 /** Whether it has the layers of Material Lab. */
@@ -311,7 +368,7 @@ export function valuesOf(t: Thing, params: Record<string, any>, led?: Record<str
   for (const key of keys) {
     const x = params[t.bound[key]],
       [k, part] = key.split("."),
-      f = kindOf[t.type].fields.find((a) => a.key === k);
+      f = fieldsOf(t).find((a) => a.key === k);
     if (typeof x !== "number" || !f) continue;
     const y = Math.max(f.min!, Math.min(f.max!, f.step === 1 ? Math.round(x) : x));
     if (part === undefined) v[k] = y;
@@ -365,7 +422,7 @@ export function circles(w: World, id: string, on: string): boolean {
 export function bound(w: World, id: string, key: string, to?: string): World | undefined {
   const t = find(w, id)!,
     [k, part] = key.split("."),
-    f = kindOf[t.type].fields.find((a) => a.key === k)!;
+    f = fieldsOf(t).find((a) => a.key === k)!;
   let params = w.params,
     knob = to;
   if (!knob) {
@@ -410,7 +467,11 @@ export function cleanedWorld(raw: any): World {
     if (k.one && things.some((t) => t.type === k.type)) continue;
     ids.add(id);
     const values: Record<string, any> = {};
-    for (const f of k.fields) {
+    const chain: Mod[] = [];
+    if (chains(k))
+      for (const m of Array.isArray(r.chain) ? r.chain.slice(0, 50) : []) if (Object.hasOwn(modOf, String(m?.type)) && /^m\d{1,3}$/.test(m.id) && !chain.some((o) => o.id === m.id) && chain.length < MOST_MODS) chain.push({ id: m.id, type: m.type, ...(m.off ? { off: true } : {}) });
+    const fields = fieldsOf({ type: k.type, chain });
+    for (const f of fields) {
       const v = r.values?.[f.key];
       const fit = (x: any, or: number) => (typeof x === "number" && Number.isFinite(x) ? Math.max(f.min!, Math.min(f.max!, x)) : or);
       values[f.key] =
@@ -424,10 +485,10 @@ export function cleanedWorld(raw: any): World {
     const bound: Record<string, string> = {};
     for (const [key, knob] of Object.entries(r.bound ?? {})) {
       const [name, part] = key.split("."),
-        f = k.fields.find((a) => a.key === name);
+        f = fields.find((a) => a.key === name);
       if (f && (f.type === "num" ? part === undefined : f.type === "vec" && /^[012]$/.test(part ?? "")) && params.some((p) => p.key === knob)) bound[key] = knob as string;
     }
-    things.push({ id, type: k.type, name: String(r.name ?? k.title).slice(0, 32) || k.title, ...(r.off && !k.one ? { off: true } : {}), values, bound });
+    things.push({ id, type: k.type, name: String(r.name ?? k.title).slice(0, 32) || k.title, ...(r.off && !k.one ? { off: true } : {}), values, bound, ...(chain.length ? { chain } : {}) });
   }
   for (const t of base.things) if (kindOf[t.type].one && !things.some((o) => o.type === t.type)) things.unshift(t);
   const world: World = {

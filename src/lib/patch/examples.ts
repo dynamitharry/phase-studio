@@ -2,7 +2,7 @@ import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, t
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { cell, coral, liquid, metal } from "./lab/starts";
-import { chrome, division, eclipse, exposure, gravity, mycelium, second, title, collapse, magnetic, passage, resonant } from "./world/starts";
+import { chrome, urchin, division, eclipse, exposure, gravity, mycelium, second, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -385,6 +385,42 @@ export const examples: Example[] = [
           "world > births.world",
           "births > pluck > echo > mixer",
           "world > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Urchin",
+    blurb: "One ball becomes 3 600 needles, through a chain of steps. The kick drum makes them long, and each one hears the hats in its own time",
+    bpm: 112,
+    make: () =>
+      build(
+        ["G", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, 1, o, o, o, 1, o, o, o, 1, o, o, 0.5],
+              [o, o, o, o, 0.8, o, o, o, o, o, o, o, 0.8, o, o, o],
+              Array(16).fill(0),
+              [0.3, o, 0.7, 0.2, 0.3, o, 0.7, o, 0.3, 0.2, 0.7, o, 0.3, o, 0.7, 0.4],
+              Array(16).fill(0),
+            ],
+            level: 0.65,
+          }],
+          line: ["steps", { length: 16, notes: [0, null, 0, null, null, 0, null, null, 0, null, 3, null, null, 2, null, null] }, "Bass line"],
+          bass: ["synth", { wave: "sawtooth", octave: 1, decay: 0.25, sustain: 0.3, release: 0.12, level: 0.5 }, "Bass"],
+          tone: ["filter", { cutoff: 700 }],
+          pad: ["chords", {}, "Pad"],
+          air: ["synth", { wave: "sine", octave: 4, attack: 0.3, decay: 0.4, sustain: 0.6, release: 0.8, level: 0.24 }, "Air"],
+          hall: ["space", { size: 6, amount: 0.5 }],
+          urchin: ["vWorld", { world: urchin() }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > tone > mixer",
+          "pad > air > hall > mixer",
+          "urchin > picture.image",
         ],
         [{ name: "A", length: 8 }],
       ),

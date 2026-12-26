@@ -327,7 +327,7 @@ In the source, `lab/kinds.ts` describes the nodes, `lab/shader.ts` turns a graph
 
 #### World: a scene in space that the music strikes
 
-**World**, among the Pictures in **Add**, is a scene in three dimensions with weight and time in it. Double-click its picture, or press **Open World**, to step inside. The music goes on, and **← Patch** takes you back to where you were. **Gravity Keys**, **Living Mycelium**, **Cell Division**, **Second Skin**, **Eclipse**, **Magnetic Dust**, **Resonant Skin**, **Collapse**, **Chrome Passage**, **Liquid Chrome**, **Long Exposure** and **Title Sequence** are examples to take apart.
+**World**, among the Pictures in **Add**, is a scene in three dimensions with weight and time in it. Double-click its picture, or press **Open World**, to step inside. The music goes on, and **← Patch** takes you back to where you were. **Gravity Keys**, **Living Mycelium**, **Cell Division**, **Second Skin**, **Eclipse**, **Urchin**, **Magnetic Dust**, **Resonant Skin**, **Collapse**, **Chrome Passage**, **Liquid Chrome**, **Long Exposure** and **Title Sequence** are examples to take apart.
 
 **The scene is the workspace.** Press **A** to add something. Drag it to move it, pull a coloured arrow to follow one direction, and pull the round handle to change its size or its reach. Drag beside it to look around, scroll or pinch to come closer, and hold Shift to slide. Double-tap a thing to look straight at it. **⌘D** makes one more, **⌫** removes it and **⌘Z** takes back a step. Lines show the place and reach of everything while you work, and are never in the finished picture. **G** hides them.
 
@@ -355,6 +355,16 @@ In the source, `lab/kinds.ts` describes the nodes, `lab/shader.ts` turns a graph
 * Every value has a ◆, so a bass line can raise the surface. **Flash** is a strike that lights up the rim or the whole shape for a moment, or lets its surface rise. Give it a snare.
 * The outline itself moves on balls, blocks, rings, planes, membranes and elastic balls with at most six copies. On words, models and many copies, and in low quality, only the light changes. That is much cheaper, and looks the same except at the edges. Falling bodies always bump into the smooth shape.
 * Waxy is an approximation that does not know how thick the shape is. See-through shapes show solid things behind them, but not each other.
+
+**A chain for copies.** Every shape, and every word, has a **Chain** at the bottom of its panel. The copies go through its steps from the top down, and the order matters.
+
+* **Scatter** moves, turns and sizes them by chance. **Drift** carries them on slow waves. **Turn by place** and **Size by place** change them along the way. **Second colour** gives some of them another colour.
+* **Hear the music** lets every copy move with the kick, the bass, the middle, the treble or everything, and hear it a little later than the one before. It listens to the whole mix.
+* **Repeat** makes many of each: 400 copies times 9 is 3 600. They are only for the eye. **A chain never makes a body**, so a dense sculpture costs no physics.
+* Move steps with the arrows, go past one with the eye, or see the chain up to a step. That last one is only for you. ◆ and Director reach every value.
+* **Chance** is a number: the same number always gives the same scattering.
+* At most 6 000 copies of a shape are shown, 3 000 in medium and 1 500 in low quality, and fewer of a heavy model. The panel says so when some are left out.
+* Copies that fall are bodies, at most 240 in a world. A chain changes how they look, but they still bump into each other as they were. Shapes that stand still are met where the chain has put them, in the size they had before it, unless Repeat has made many of each.
 
 **Director.** Press **T**, or **Director** at the top. Below the picture there is now a timeline: one row for each thing that changes, and a mark for every time it does. Time is counted in cycles from where the section begins, and every section of the song has rows of its own, so what happens follows when sections are moved, and goes when they are removed.
 
@@ -393,7 +403,7 @@ A world cannot be struck by what it plays itself, not even by way of other modul
 
 The project file keeps the whole world. The Strudel export has the music only, as before.
 
-In the source, `patch/world/world.ts` describes what a world can hold and `patch/world/World.svelte` is the editor and `patch/world/materials.ts` the materials to begin from. `patch/world/director.ts` is the timeline: its marks, what they say about a moment, and recording. `patch/world/Director.svelte` shows it. `world/engine.ts` keeps time and paints, `world/springs.ts` moves membranes and `world/letters.ts` cuts letters out of the typefaces, `world/drops.ts` pours the liquid, `world/alive.ts` grows mycelium and cells, `world/chimes.ts` makes the sounds of landings, `patch/world/play.ts` decides what a landing plays and writes takes, `patch/world/perform.ts` plays them at once through their channel, and `world/bodies.ts` is the way to [Rapier](https://rapier.rs) (Apache-2.0), which is a file of its own of about 4 MB and is fetched only when a world has bodies that move. The pictures use the WebGL2 renderer that was already here. Three.js would have been a second renderer with a graphics context of its own, and pictures could not have gone between it and the rest without being copied. `node world-test.mjs` checks all of it, and `node world-test.mjs model motion letters take living files` needs no browser.
+In the source, `patch/world/world.ts` describes what a world can hold and `patch/world/World.svelte` is the editor and `patch/world/materials.ts` the materials to begin from. `world/chain.ts` is what is done to copies. `patch/world/director.ts` is the timeline: its marks, what they say about a moment, and recording. `patch/world/Director.svelte` shows it. `world/engine.ts` keeps time and paints, `world/springs.ts` moves membranes and `world/letters.ts` cuts letters out of the typefaces, `world/drops.ts` pours the liquid, `world/alive.ts` grows mycelium and cells, `world/chimes.ts` makes the sounds of landings, `patch/world/play.ts` decides what a landing plays and writes takes, `patch/world/perform.ts` plays them at once through their channel, and `world/bodies.ts` is the way to [Rapier](https://rapier.rs) (Apache-2.0), which is a file of its own of about 4 MB and is fetched only when a world has bodies that move. The pictures use the WebGL2 renderer that was already here. Three.js would have been a second renderer with a graphics context of its own, and pictures could not have gone between it and the rest without being copied. `node world-test.mjs` checks all of it, and `node world-test.mjs model motion letters take living files` needs no browser.
 
 ### Film the picture
 

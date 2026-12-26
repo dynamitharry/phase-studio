@@ -11,7 +11,7 @@ const made = await build({
       export {materials} from "./src/lib/patch/world/materials";export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,reformed,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
       export {pushAt} from "./src/lib/world/forces";export {bodies,bodiesReady} from "./src/lib/world/bodies";export {layout} from "./src/lib/world/layout";export {readGlb} from "./src/lib/world/meshes";
       export {sheetNet,ballNet,step,strike,restart} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";
-      export * as D from "./src/lib/patch/world/director";export {eclipse} from "./src/lib/patch/world/starts";export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";`,
+      export * as C from "./src/lib/world/chain";export {urchin} from "./src/lib/patch/world/starts";export * as D from "./src/lib/patch/world/director";export {eclipse} from "./src/lib/patch/world/starts";export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";`,
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -107,7 +107,7 @@ if (part("model")) {
     assert.equal(L.compile(other, e.name).code, code, "another world, the same music");
     assert.ok(!other.cables.some((c) => c.to === n.id && /^hit_/.test(c.port)), "cables to what is gone go too");
   }
-  assert.equal(seen, 12, "twelve examples with a world");
+  assert.equal(seen, 13, "thirteen examples with a world");
   assert.equal(new Set(L.examples.map((e) => e.name)).size, L.examples.length, "no two examples share a name");
   // A world saved before there were beams, blinds and sounds looks and sounds as it did.
   const old = again(L.starts.find((s) => s.name === "Collapse").make());
@@ -389,8 +389,8 @@ if (part("files")) {
   says(glb({ sides: [0, 1, 900] }), /./);
   says(glb({ more: { nodes: [{ mesh: 0, children: [0] }] } }), /./);
 }
-if (["model", "motion", "letters", "take", "living", "directs", "files"].some(part)) console.log("World without a browser: ok");
-if (only.length && only.every((o) => ["model", "motion", "letters", "take", "living", "directs", "files"].includes(o))) process.exit(0);
+if (["model", "motion", "letters", "take", "living", "directs", "chain", "files"].some(part)) console.log("World without a browser: ok");
+if (only.length && only.every((o) => ["model", "motion", "letters", "take", "living", "directs", "chain", "files"].includes(o))) process.exit(0);
 
 // --- in a real browser -----------------------------------------------------------------
 const { compile, cleaned } = L;
@@ -899,6 +899,71 @@ if (part("plays")) {
   await t.close();
 }
 
+/** A place in the world, as sixteen numbers. */
+const placedAt = (at, size = 1) => [size, 0, 0, 0, 0, size, 0, 0, 0, 0, size, 0, ...at, 1];
+// The chain that copies go through: always the same for the same numbers, and never more than there is room for.
+if (part("chain")) {
+  const { C } = L,
+    unit = placedAt([0, 0, 0]),
+    row = (n, room = n) => {
+      const m = new Float32Array(room * 16);
+      for (let i = 0; i < n; i++) m.set(placedAt([i - (n - 1) / 2, 0, 0], 0.5), i * 16);
+      return m;
+    },
+    plain = (type, more = {}) => ({ type, turned: 0, v: { ...Object.fromEntries(W.modOf[type].fields.map((f) => [f.key, f.value])), ...more } }),
+    e = C.ears(),
+    run = (steps, n = 9, room = n) => {
+      const m = row(n, room);
+      return { m, n: C.chained(m, n, room, steps, e, unit) };
+    };
+  for (const { type, fields } of W.mods) {
+    const once = run([plain(type)], 9, 200);
+    assert.deepEqual(once, run([plain(type)], 9, 200), type + " is the same every time");
+    assert.ok(once.m.every(Number.isFinite), type);
+    // The ends of every value, all at once, make no nonsense.
+    for (const end of ["min", "max"]) assert.ok(run([plain(type, Object.fromEntries(fields.filter((f) => f.type === "num").map((f) => [f.key, f[end]])))], 9, 700).m.every(Number.isFinite), type + " at its " + end);
+  }
+  assert.notDeepEqual(run([plain("scatter")]).m, run([plain("scatter", { seed: 2 })]).m, "another seed, another scattering");
+  // The order matters: sizes that are set before a repeat are kept by all of them.
+  assert.equal(run([plain("repeat", { times: 12 })], 9, 108).n, 108);
+  assert.equal(run([plain("repeat", { times: 60 })], 9, 100).n, 99, "never more than there is room for");
+  assert.equal(C.times([plain("repeat", { times: 12 }), plain("scatter"), plain("repeat", { times: 3 })]), 36);
+  assert.notDeepEqual(run([plain("scatter", { turn: 90 }), plain("repeat")], 9, 200).m, run([plain("repeat"), plain("scatter", { turn: 90 })], 9, 200).m);
+  // Each one hears it a little later than the one before.
+  const quiet = { loud: 0, kick: 0, bass: 0, mid: 0, air: 0 };
+  C.hear(e, quiet, 240);
+  C.hear(e, { ...quiet, bass: 1 }, 1);
+  C.hear(e, quiet, 29);
+  const wave = run([plain("hear", { hears: "bass", what: "larger", amount: 1, order: "in turn", later: 1 })], 61).m,
+    tall = [...Array(61)].map((_, i) => wave[i * 16]);
+  assert.equal(tall.indexOf(Math.max(...tall)), 29, "the one that hears it half a second later");
+  assert.equal(tall.filter((x) => x > 0.6).length, 1);
+  C.hear(e, { ...quiet, bass: NaN, kick: Infinity }, 3);
+  assert.ok(e.past.every(Number.isFinite));
+  // Letters of a word are one row.
+  const two = new Float32Array(16);
+  two.set(placedAt([1, 0, 0]));
+  C.chained(two, 1, 1, [plain("taper", { first: 1, last: 0.5 })], e, unit, 3, 4);
+  assert.ok(Math.abs(two[0] - 0.5) < 1e-6);
+  // In files, and with knobs.
+  let w = W.cleanedWorld(L.urchin());
+  assert.equal(JSON.stringify(W.cleanedWorld(JSON.parse(JSON.stringify(w)))), JSON.stringify(w));
+  const spines = W.find(w, "spines");
+  assert.equal(spines.chain.length, 6);
+  assert.equal(W.valuesOf(spines, { [spines.bound.m3_amount]: 2.5 }).m3_amount, 2.5, "a knob turns a value in the chain");
+  assert.equal(L.D.sortOf(w, { thing: "spines", key: "m6_colour" }), "col", "Director reaches it too");
+  w = L.D.put(w, 0, "spines", "m3_amount", 1, 2);
+  const less = W.unmodded(w, "spines", "m3");
+  assert.ok(!JSON.stringify(less.things).includes("m3_") && !JSON.stringify(less.director).includes("m3_"));
+  assert.ok(!("chain" in W.cleanedWorld(W.empty()).things[0]), "a world from before has none");
+  const odd = W.cleanedWorld({ things: [{ type: "sphere", id: "a", chain: [null, { id: "x y", type: "drift" }, { id: "m1", type: "constructor" }, { id: "m2", type: "drift" }, { id: "m2", type: "taper" }], values: { m2_far: 99 } }, { type: "light", id: "l", chain: [{ id: "m1", type: "drift" }] }] });
+  assert.deepEqual(W.find(odd, "a").chain, [{ id: "m2", type: "drift" }]);
+  assert.equal(W.find(odd, "a").values.m2_far, 3);
+  assert.ok(!W.find(odd, "l").chain);
+  for (let i = 0; i < 20; i++) w = W.modded(w, "spines", "drift") ?? w;
+  assert.equal(W.find(w, "spines").chain.length, W.MOST_MODS);
+}
+
 // Director: a time for everything, and nothing that happens twice.
 if (part("directs")) {
   const D = L.D,
@@ -1001,6 +1066,42 @@ if (part("material")) {
   // See-through shapes show what is behind them in the world.
   await page.keyboard.press("Escape");
   await lab.getByText("Being in Material Lab").waitFor({ state: "detached" });
+  await t.close();
+}
+
+// The chain in the browser: steps are added, moved, passed by and taken away, and cost no bodies.
+if (part("copies")) {
+  const t = await open("Urchin"),
+    { page, lab } = t,
+    undo = lab.getByTitle("Undo", { exact: true }),
+    says = async () => (await lab.locator(".count").textContent()) ?? "";
+  await t.enter();
+  const seen = async (n) => t.until(async () => (await says()).includes(n + " copies"), n + " copies: " + (await says()));
+  await lab.getByLabel("Quality").selectOption("high");
+  await seen("3,601");
+  assert.ok(!(await says()).includes("bodies"), "and not one body");
+  await lab.getByLabel("Quality").selectOption("low");
+  await t.until(async () => +(await says()).match(/([\d,]+) copies/)[1].replace(",", "") <= 1501, "fewer on a slow computer");
+  assert.match(await lab.getByRole("status").textContent(), /of 3,600 copies are shown/);
+  await undo.click();
+  await t.thing("Spines").click();
+  const whole = await t.large();
+  await lab.getByRole("button", { name: "See up to Scatter" }).click();
+  await page.waitForTimeout(400);
+  const first = await t.large();
+  assert.ok(apart(whole, first) > 1, "up to here is another picture: " + apart(whole, first));
+  await lab.getByRole("button", { name: "See up to Scatter" }).click();
+  await lab.getByRole("button", { name: "Go past Repeat" }).click();
+  await t.thing("Spines").click();
+  await seen("401");
+  await t.thing("Spines").click();
+  await lab.getByRole("button", { name: "Use Repeat" }).click();
+  await lab.getByRole("button", { name: "Move Repeat earlier" }).click();
+  await lab.locator(".step").first().getByText("1. Repeat").waitFor();
+  await lab.getByLabel("Add a step").selectOption({ label: "Turn by place" });
+  await lab.getByText("7. Turn by place").waitFor();
+  await lab.getByRole("button", { name: "Remove Turn by place" }).click();
+  assert.equal(await lab.locator(".step").count(), 6);
   await t.close();
 }
 

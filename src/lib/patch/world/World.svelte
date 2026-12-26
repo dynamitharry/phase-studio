@@ -2,12 +2,12 @@
   // The inside of a World. The picture is the workspace: everything in it can be
   // taken hold of, and the camera of the finished picture stays where it was put.
   import { onMount, untrack } from "svelte";
-  import { ArrowLeft, Camera, Clapperboard, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Lightbulb, Music, Pause, Play, Plus, Redo2, Rotate3d, RotateCcw, Trash2, Undo2, X, Zap } from "lucide-svelte";
+  import { ArrowDown, ArrowLeft, ArrowUp, Camera, Clapperboard, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Lightbulb, Music, Pause, Play, Plus, Redo2, Rotate3d, RotateCcw, ScanEye, Trash2, Undo2, X, Zap } from "lucide-svelte";
   import { yours } from "$lib/weave";
   import type { Bench } from "$lib/world/engine";
   import { inverse, moved, type Eye as View, type Vec } from "$lib/world/maths";
   import Num from "../lab/Num.svelte";
-  import { added, again, AIR, bound, CAMERA, changed, circles, families, find, fresh, finished, isShape, lives, kindOf, kinds, loose, MOST_KNOBS, MOST_LETTERS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
+  import { added, again, AIR, chains, fieldsOf, modded, modFields, modOf, mods, MOST_MODS, unmodded, type Mod, bound, CAMERA, changed, circles, families, find, fresh, finished, isShape, lives, kindOf, kinds, loose, MOST_KNOBS, MOST_LETTERS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
   import { along, grips, guides, handled, middle, spots, touched, type Grip } from "./hand";
   import Director from "./Director.svelte";
   import { directed, fieldOf, laneOf, partOf, put as direct, recorded, thinned, withLane, within } from "./director";
@@ -152,7 +152,7 @@
       if (Array.isArray(v)) {
         own[key] = [...(own[key] ?? t.values[key])];
         v.forEach((x, i) => {
-          const f = kindOf[t.type].fields.find((a) => a.key === key)!,
+          const f = fieldsOf(t).find((a) => a.key === key)!,
             y = +Math.max(f.min!, Math.min(f.max!, x)).toFixed(3),
             k = t.bound[key + "." + i];
           if (k) knobs[k] = y;
@@ -235,6 +235,7 @@
       if (resting) return void (yours.stage = undefined);
       bench.view = el;
       bench.directs = director;
+      bench.upto = upto && thing ? { id: thing.id, mod: upto } : undefined;
       bench.peek = director && !playing ? head : undefined;
       // The needle goes with every picture, and the numbers beside it a little calmer.
       const there = playing ? bench.where : undefined;
@@ -472,6 +473,18 @@
     through = !through;
     if (!through) eye = lensOf(standing(cam));
   }
+  // --- the chain -----------------------------------------------------------------------
+  /** The chain is only shown up to this step, here and now. */
+  let upto = $state("");
+  $effect(() => {
+    if (upto && !thing?.chain?.some((m) => m.id === upto)) upto = "";
+  });
+  const relinked = (t: Thing, chain: Mod[]): World => ({ ...world, things: world.things.map((o) => (o.id === t.id ? { ...o, chain } : o)) });
+  function shift(t: Thing, i: number, by: number) {
+    const next = [...t.chain!];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    once(relinked(t, next));
+  }
   /** What stands under which heading, for the chosen thing. */
   const parts = $derived.by(() => {
     if (!thing || !now) return [];
@@ -492,6 +505,28 @@
   const says = $derived(report?.note || (status === "Paused" ? "The music is paused, so the world holds still." : frozen ? "The world is held still." : ""));
 </script>
 
+{#snippet row(t: Thing, f: Field)}
+  {const now = $derived(standing(t))}
+              <div class={["field", f.type]} title={f.says}>
+                <span>{f.label}</span>
+                {#if director && fieldOf(t, f.key)}<button class={["time", { on: laneOf(world, head.index, t.id, f.key) }]} title={`Put ${f.label} on the timeline, at the time where it is now`} aria-label={`Put ${t.name} ${f.label} on the timeline`} onclick={() => mark(t, f)}>＋ time</button>{/if}
+                {#if f.type === "num"}{@render number(t, f, f.key, f.label, now[f.key])}
+                {:else if f.type === "vec"}<div class="three">{#each [0, 1, 2] as i}{@render number(t, f, f.key + "." + i, f.label + " " + "xyz"[i], now[f.key][i])}{/each}</div>
+                {:else if f.type === "text"}<input class="words" aria-label={f.label} maxlength={MOST_LETTERS} value={t.values[f.key]} onfocus={begin} onblur={(e) => { if (!e.currentTarget.value.trim()) e.currentTarget.value = t.values[f.key]; end(); }} oninput={(e) => e.currentTarget.value.trim() && set(changed(world, t.id, { [f.key]: e.currentTarget.value }))} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+                {:else if f.type === "col"}<input type="color" aria-label={f.label} value={now[f.key]} onfocus={begin} onblur={end} oninput={(e) => put(t, { [f.key]: e.currentTarget.value })} />
+                {:else if f.type === "pick"}<select aria-label={f.label} value={t.values[f.key]} onchange={(e) => once(changed(world, t.id, { [f.key]: e.currentTarget.value }))}>{#each f.options! as o}<option>{o}</option>{/each}</select>
+                {:else if f.type === "thing"}<select aria-label={f.label} value={t.values[f.key]} onchange={(e) => once(changed(world, t.id, { [f.key]: e.currentTarget.value }))}><option value="">{f.key === "group" ? "nothing" : fit(f).length ? "choose a shape" : "no shapes yet"}</option>{#each fit(f) as o}<option value={o.id}>{o.name}</option>{/each}</select>
+                {:else}
+                  <select aria-label={f.label} value={t.values[f.key]} onchange={(e) => once(changed(world, t.id, { [f.key]: e.currentTarget.value }))}>
+                    <option value="" disabled>{models.length ? "choose a model" : "no models yet"}</option>
+                    {#if t.values[f.key] && !models.includes(t.values[f.key])}<option value={t.values[f.key]}>{t.values[f.key]} (missing)</option>{/if}
+                    {#each models as m}<option>{m}</option>{/each}
+                  </select>
+                  <button class="file" title="Choose a .glb file. It stays in this browser" onclick={() => chooseModel((name) => once(changed(world, t.id, { [f.key]: name })))}><FolderOpen />File</button>
+                  {#if models.includes(t.values[f.key])}<button class="file" title="Remove this model from the browser" aria-label="Remove the model" onclick={() => dropModel(t.values[f.key])}><Trash2 /></button>{/if}
+                {/if}
+              </div>
+{/snippet}
 {#snippet number(t: Thing, f: Field, key: string, label: string, value: number)}
   <span class="cell">
     {#if key.includes(".")}<i class="axis">{"xyz"[+key.split(".")[1]]}</i>{/if}
@@ -582,28 +617,30 @@
               {:else}<button class="wide first" title="The shape by itself, under a lamp that you move (M)" onclick={study}><Lightbulb />Open in Material Lab</button>{/if}
             {/if}
             {#if part.name === "Relief" && now.relief !== "smooth"}<p class="blurb">{rises(t, now) ? "The surface itself rises and falls, and its shadow with it." : "Here only the light changes, not the outline. The surface itself moves on balls, blocks, rings, planes and membranes with at most six copies, in medium or high quality."} Bodies still bump into the smooth shape.</p>{/if}
-            {#each part.fields as f (f.key)}
-              <div class={["field", f.type]} title={f.says}>
-                <span>{f.label}</span>
-                {#if director && fieldOf(t, f.key)}<button class={["time", { on: laneOf(world, head.index, t.id, f.key) }]} title={`Put ${f.label} on the timeline, at the time where it is now`} aria-label={`Put ${t.name} ${f.label} on the timeline`} onclick={() => mark(t, f)}>＋ time</button>{/if}
-                {#if f.type === "num"}{@render number(t, f, f.key, f.label, now[f.key])}
-                {:else if f.type === "vec"}<div class="three">{#each [0, 1, 2] as i}{@render number(t, f, f.key + "." + i, f.label + " " + "xyz"[i], now[f.key][i])}{/each}</div>
-                {:else if f.type === "text"}<input class="words" aria-label={f.label} maxlength={MOST_LETTERS} value={t.values[f.key]} onfocus={begin} onblur={(e) => { if (!e.currentTarget.value.trim()) e.currentTarget.value = t.values[f.key]; end(); }} oninput={(e) => e.currentTarget.value.trim() && set(changed(world, t.id, { [f.key]: e.currentTarget.value }))} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
-                {:else if f.type === "col"}<input type="color" aria-label={f.label} value={now[f.key]} onfocus={begin} onblur={end} oninput={(e) => put(t, { [f.key]: e.currentTarget.value })} />
-                {:else if f.type === "pick"}<select aria-label={f.label} value={t.values[f.key]} onchange={(e) => once(changed(world, t.id, { [f.key]: e.currentTarget.value }))}>{#each f.options! as o}<option>{o}</option>{/each}</select>
-                {:else if f.type === "thing"}<select aria-label={f.label} value={t.values[f.key]} onchange={(e) => once(changed(world, t.id, { [f.key]: e.currentTarget.value }))}><option value="">{f.key === "group" ? "nothing" : fit(f).length ? "choose a shape" : "no shapes yet"}</option>{#each fit(f) as o}<option value={o.id}>{o.name}</option>{/each}</select>
-                {:else}
-                  <select aria-label={f.label} value={t.values[f.key]} onchange={(e) => once(changed(world, t.id, { [f.key]: e.currentTarget.value }))}>
-                    <option value="" disabled>{models.length ? "choose a model" : "no models yet"}</option>
-                    {#if t.values[f.key] && !models.includes(t.values[f.key])}<option value={t.values[f.key]}>{t.values[f.key]} (missing)</option>{/if}
-                    {#each models as m}<option>{m}</option>{/each}
-                  </select>
-                  <button class="file" title="Choose a .glb file. It stays in this browser" onclick={() => chooseModel((name) => once(changed(world, t.id, { [f.key]: name })))}><FolderOpen />File</button>
-                  {#if models.includes(t.values[f.key])}<button class="file" title="Remove this model from the browser" aria-label="Remove the model" onclick={() => dropModel(t.values[f.key])}><Trash2 /></button>{/if}
-                {/if}
+            {#each part.fields as f (f.key)}{@render row(t, f)}{/each}
+          {/each}
+          {#if chains(t)}
+            <h4>Chain</h4>
+            {#if !t.chain}<p class="blurb">Send the copies through steps, one after another: scatter them, let each one hear the music, make thousands of them.</p>
+            {:else if now.moves !== "stands still"}<p class="blurb">These are bodies. The chain changes how they look, and they still bump into each other as they were.</p>{/if}
+            {#each t.chain ?? [] as m, i (m.id)}
+              <div class={["step", { off: m.off, after: upto && t.chain!.findIndex((o) => o.id === upto) < i }]}>
+                <div class="line">
+                  <b title={modOf[m.type].blurb}>{i + 1}. {modOf[m.type].title}</b>
+                  <button title="Earlier" aria-label={`Move ${modOf[m.type].title} earlier`} disabled={!i} onclick={() => shift(t, i, -1)}><ArrowUp /></button>
+                  <button title="Later" aria-label={`Move ${modOf[m.type].title} later`} disabled={i === t.chain!.length - 1} onclick={() => shift(t, i, 1)}><ArrowDown /></button>
+                  <button title="See the chain up to here. Only in this view" aria-label={`See up to ${modOf[m.type].title}`} aria-pressed={upto === m.id} onclick={() => (upto = upto === m.id ? "" : m.id)}><ScanEye /></button>
+                  <button title={m.off ? "Put it back in the chain" : "Go past this step"} aria-label={(m.off ? "Use " : "Go past ") + modOf[m.type].title} onclick={() => once(relinked(t, t.chain!.map((o) => (o === m ? { ...o, off: !o.off || undefined } : o))))}>{#if m.off}<EyeOff />{:else}<Eye />{/if}</button>
+                  <button title="Remove the step" aria-label={`Remove ${modOf[m.type].title}`} onclick={() => ((upto = ""), once(unmodded(world, t.id, m.id)))}><X /></button>
+                </div>
+                {#if !m.off}{#each modFields(m) as f (f.key)}{#if !f.when || f.when(now)}{@render row(t, f)}{/if}{/each}{/if}
               </div>
             {/each}
-          {/each}
+            <select class="wide" aria-label="Add a step" value="" onchange={(e) => { const next = modded(world, t.id, e.currentTarget.value); e.currentTarget.value = ""; if (next) once(next); else tell(`A chain has room for ${MOST_MODS} steps.`); }}>
+              <option value="" disabled>Add a step…</option>
+              {#each mods as m}<option value={m.type} title={m.blurb}>{m.title}</option>{/each}
+            </select>
+          {/if}
           {#if isShape(t) || lives(t)}
             {const to = $derived(sentTo(t.id))}
             <h4>To Patch</h4>
@@ -631,7 +668,7 @@
                 <div class="set">
                   <label>lowest<Num label="Lowest" value={a.min} min={-200} max={200} {begin} {end} change={(min) => min < a.max && set({ ...world, params: world.params.map((p) => (p.key === a.key ? { ...p, min, value: Math.max(min, p.value) } : p)) })} /></label>
                   <label>highest<Num label="Highest" value={a.max} min={-200} max={200} {begin} {end} change={(max) => max > a.min && set({ ...world, params: world.params.map((p) => (p.key === a.key ? { ...p, max, value: Math.min(max, p.value) } : p)) })} /></label>
-                  <p>Turns {world.things.flatMap((o) => Object.entries(o.bound).filter(([, k]) => k === a.key).map(([k]) => `${o.name} ${kindOf[o.type].fields.find((f) => f.key === k.split(".")[0])!.label}`)).join(", ") || "nothing"}.</p>
+                  <p>Turns {world.things.flatMap((o) => Object.entries(o.bound).filter(([, k]) => k === a.key).map(([k]) => `${o.name} ${fieldsOf(o).find((f) => f.key === k.split(".")[0])!.label}`)).join(", ") || "nothing"}.</p>
                   <button class="wide" onclick={() => { if (!driven[a.key] || confirm(`${driven[a.key]} is connected to ${a.label} in Patch. Remove the knob and its cable?`)) once(withoutParam(world, a.key, values)); }}><Trash2 />Remove the knob</button>
                 </div>
               {/if}
@@ -641,7 +678,7 @@
           <div class="field"><span>begins again</span><select aria-label="Begins again" value={world.again} onchange={(e) => once({ ...world, again: e.currentTarget.value })}>{#each again as o}<option>{o}</option>{/each}</select></div>
           <div class="field" title="Fewer grains and softer light on a slow computer. Auto finds out by itself"><span>quality</span><select aria-label="Quality" value={world.quality} onchange={(e) => once({ ...world, quality: e.currentTarget.value })}>{#each qualities as o}<option>{o}</option>{/each}</select></div>
           <div class="field" title="Another number scatters everything another way"><span>chance</span><span class="cell"><Num label="Chance" value={world.seed} min={1} max={9999} step={1} {begin} {end} change={(seed) => set({ ...world, seed })} /></span></div>
-          {#if report}<p class="blurb count">{report.grains ? report.grains.toLocaleString("en") + " grains · " : ""}{report.bodies ? `${report.bodies} bodies, ${report.awake} moving · ` : ""}{["low", "medium", "high"][report.quality]} quality</p>{/if}
+          {#if report}<p class="blurb count">{report.grains ? report.grains.toLocaleString("en") + " grains · " : ""}{report.copies > 1 ? report.copies.toLocaleString("en") + " copies · " : ""}{report.bodies ? `${report.bodies} bodies, ${report.awake} moving · ` : ""}{["low", "medium", "high"][report.quality]} quality</p>{/if}
           <p class="blurb">Drag to look around, pinch or scroll to come closer, and hold shift to slide. Press something to take hold of it. <b>Only the camera decides what the finished picture shows.</b></p>
         {/if}
       </div>
@@ -716,6 +753,12 @@
   .field.vec .three { flex-basis: 100%; }
   .cell { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; --hue: #57a0ff; }
   .axis { position: absolute; left: 5px; width: auto; height: auto; background: none; z-index: 1; font: 11px/19px var(--mono); color: var(--sub); pointer-events: none; }
+  .step { margin: 0 -8px 6px; padding: 4px 8px 6px; border: 1px solid var(--line); }
+  .step b { flex: 1; min-width: 0; font: 700 12.5px var(--display); }
+  .step .line button { padding: 4px; color: var(--sub); }
+  .step .line :global(svg) { width: 14px; height: 14px; }
+  .step [aria-pressed="true"] { color: var(--bg); background: var(--ink); }
+  .step.off, .step.after { opacity: 0.45; }
   .time { flex-shrink: 0; padding: 3px 6px; font: 11px var(--ui); color: var(--sub); border: 1px solid var(--line); }
   .time.on { color: #ffb02e; border-color: #ffb02e; }
   .expose { padding: 4px; font-size: 9px; color: var(--faint); }

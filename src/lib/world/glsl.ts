@@ -90,15 +90,16 @@ float height(vec3 o, vec2 u){
 }`;
 export const bodyVertex = `${head}${reliefGl}
 layout(location=0) in vec3 at; layout(location=1) in vec3 way; layout(location=2) in vec2 uv; layout(location=3) in vec3 tint; layout(location=4) in mat4 put;
-uniform mat4 both; uniform float lift; uniform int net; uniform sampler2D tall_; out vec3 P,N,B,T,O; out vec2 U; flat out float I;
+uniform mat4 both; uniform float lift; uniform vec3 colour, tone; uniform int net; uniform sampler2D tall_; out vec3 P,N,B,T,O; out vec2 U; flat out float I;
 void main(){
-  vec4 p=put*vec4(at,1); mat3 m=mat3(put); vec3 big=vec3(length(m[0]),length(m[1]),length(m[2]));
+  // How much of the second colour a copy has travels in a corner of its matrix that is otherwise nothing.
+  float second=put[0].w; vec4 p=vec4((put*vec4(at,1)).xyz,1); mat3 m=mat3(put); vec3 big=vec3(length(m[0]),length(m[1]),length(m[2]));
   // Directions follow a stretched shape the other way round.
   N=m*(way/max(vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])),1e-8));
   // A shape that changes keeps its pattern where it was laid.
   O=net==1?vec3(uv*2.,0):at*big; U=uv;
   if(lift>0.){ float h=relief==7?dot(textureLod(tall_,1.-abs(mod(uv,2.)-1.),0.).rgb,vec3(.3,.5,.2)):height(O,uv); p.xyz+=normalize(N)*(min(h,1.5)-.5)*lift; }
-  P=p.xyz; T=tint; B=vec3(gl_VertexID%3==0,gl_VertexID%3==1,gl_VertexID%3==2); I=float(gl_InstanceID); gl_Position=both*p;
+  P=p.xyz; T=second>0.?mix(tint,tint*tone/max(colour,vec3(1e-3)),second):tint; B=vec3(gl_VertexID%3==0,gl_VertexID%3==1,gl_VertexID%3==2); I=float(gl_InstanceID); gl_Position=both*p;
 }`;
 /** Pipes and cells: two ends, how thick each is, which way it runs there, and how new it is. */
 export const pipeVertex = `${head}

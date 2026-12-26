@@ -986,6 +986,7 @@
       {pictures}
       {picture}
       artAccent={accent}
+      {grip}
       bind:gallery
       exported={() => ({ code: portable(), save: () => download(false, ".strudel"), link: strudelLink })}
     />

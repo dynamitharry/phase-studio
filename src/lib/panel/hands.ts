@@ -4,7 +4,7 @@
 import { getSampleBuffer, soundMap, superdough } from "@strudel/web";
 import { ctx, repl, tuned } from "../engine";
 import { effects } from "../performance";
-import type { Project } from "../projects";
+import { turned, type Project } from "../projects";
 import type { Track } from "../tracks";
 import { handed, playable, type Handed } from "../patch/hand";
 import { find, type Patch } from "../patch/graph";
@@ -27,15 +27,17 @@ export function hands(project: () => Project, tracks: () => Track[]) {
     turn = 0;
   const last = new Map<string, { note: number; at: number }>();
   const soft = (force: number) => Math.max(0.1, Math.round(force * 10) / 10);
-  /** The plain patch, as it is now. What was worked out for an older one is forgotten. */
+  /** The plain patch, as it is now and with its knobs where they stand. What was worked out for an older one is forgotten. */
   function fresh(): Patch | undefined {
-    const p = project().patch;
+    const { patch: p, code: written, controls } = project();
     if (!p) return;
-    const code = JSON.stringify([p.nodes.map((n) => [n.id, n.off, n.values]), p.cables, p.key, p.channels]);
+    const code = JSON.stringify([p.nodes.map((n) => [n.id, n.off, n.values]), p.cables, p.key, p.channels, p.played, written, controls?.values]);
     if (code !== stamp) {
       stamp = code;
-      from = JSON.parse(JSON.stringify(p)) as Patch;
+      from = controls ? turned(p, written, controls) : (JSON.parse(JSON.stringify(p)) as Patch);
       labels = compile(from).labels;
+      // Nothing is left open here: a note is as the knobs were when it began.
+      from.played = undefined;
       known = new Map();
     }
     return from;
@@ -56,6 +58,8 @@ export function hands(project: () => Project, tracks: () => Track[]) {
     let k = known.get(key);
     if (!k) {
       const made = handed(p, node, soft(force), row);
+      // Only Patch knows what a macro is while it plays, and a panel does without it.
+      if (made) made.code = made.code.replace(/phaseMacro\('([^']+)'\)/g, (_, id) => String(Number(find(p, id)?.values.value ?? 0)));
       known.set(key, (k = { made, pattern: made ? run(made.code).catch(() => undefined) : Promise.resolve(undefined) }));
     }
     return k;

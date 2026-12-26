@@ -12,6 +12,7 @@
   import { actual, lostName } from "./reach";
   import { marks } from "./paint";
   import { starter } from "./starter";
+  import { followed, reaches, voiceOf } from "$lib/portable/portable";
   import type { Hands } from "./hands";
   import type { Panelist } from "./runtime.svelte";
   import { MOST, TALL, WIDE, added, aligned, blank, colours, dest, doubled, kindOf, kinds, moved, sized, together, uid, type Control, type Dest, type Edge, type Surface, type Type } from "./panel";
@@ -85,6 +86,18 @@
     commit({ ...s, controls: s.controls.map((c) => (c.id === id ? { ...c, ...more } : c)) }, kind && kind + id);
   };
   const redest = (c: Control, i: number, more: Partial<Dest>, kind = "") => change(c.id, { dests: ($state.snapshot(c.dests) as Dest[]).map((d, k) => (k === i ? { ...d, ...more } : d)) }, kind + i);
+  /** The portables in the patch, and what a control has to know to be one of them. */
+  const cases = $derived((p.patch?.groups ?? []).filter((g) => g.look));
+  const being = (g?: (typeof cases)[number]): Partial<Control> => {
+    const patch = $state.snapshot(p.patch) as any;
+    return g ? { of: g.id, dests: reaches(patch, $state.snapshot(g) as any), play: { node: voiceOf(patch, g)?.id ?? "", steps: [0], row: 0, octave: 0, cols: 1, rows: 1, touch: true } } : {};
+  };
+  // It may have got other knobs in the patch since it was put here.
+  $effect(() => {
+    if (!p.surface || !p.patch) return;
+    const next = followed($state.snapshot(p.surface) as Surface, $state.snapshot(p.patch) as any);
+    if (next) p.surface = next;
+  });
   function add(type: Type) {
     if (surface.controls.length >= MOST) return;
     const more: Partial<Control> = {};
@@ -94,6 +107,10 @@
         used = surface.controls.map((c) => c.play?.node),
         n = all.find((n) => !used.includes(n.id)) ?? all[0];
       more.play = { node: n?.id ?? "", steps: [0], row: 0, octave: 0, cols: type === "keys" ? 1 : n?.type === "drums" ? 5 : 4, rows: type === "keys" || n?.type === "drums" ? 1 : 2, touch: true };
+    }
+    if (type === "portable") {
+      const used = surface.controls.map((c) => c.of);
+      Object.assign(more, being(cases.find((g) => !used.includes(g.id)) ?? cases[0]));
     }
     const made = added(plain(), type, more);
     commit(made.surface);
@@ -287,12 +304,19 @@
           {const c = $derived(one)}
           <div class="line top"><h3>{kindOf(c.type).title}</h3><button title="Duplicate" aria-label="Duplicate" onclick={copy}><Copy /></button><button title="Remove" aria-label="Remove" onclick={remove}><Trash2 /></button></div>
           <label>Name<input value={c.label} maxlength="40" placeholder={c.dests.map((d) => desk.targets.get(d.to)?.name).filter(Boolean).slice(0, 2).join(" × ")} oninput={(e) => change(c.id, { label: e.currentTarget.value }, "label")} /></label>
-          {#if c.type !== "text"}
+          {#if c.type !== "text" && c.type !== "portable"}
             <div class="swatches" role="group" aria-label="Colour">
               {#each colours as hue}<button aria-label={hue || "The colour of the theme"} aria-pressed={c.colour === hue} style:background={hue || "var(--accent)"} onclick={() => change(c.id, { colour: hue })}></button>{/each}
             </div>
           {/if}
-          {#if c.play}
+          {#if c.type === "portable"}
+            <label>Which one<select value={c.of ?? ""} onchange={(e) => change(c.id, being(cases.find((g) => g.id === e.currentTarget.value)))}>
+                {#if !cases.some((g) => g.id === c.of)}<option value={c.of ?? ""}>{c.of ? "Gone: choose another" : "None yet"}</option>{/if}
+                {#each cases as g}<option value={g.id}>{g.name}</option>{/each}
+              </select></label>
+            <small>{cases.length ? "Its case, knobs and steps are changed under Portables in Patch. A knob that cannot move while a note sounds is not shown here." : "There are none in this patch. Open Portables in Patch and put one there."}</small>
+            {#if c.play}{const play = $derived(c.play)}<label class="tick"><input type="checkbox" checked={!!play.midi} onchange={(e) => change(c.id, { play: { ...play, midi: e.currentTarget.checked || undefined } })} />Play it from a MIDI keyboard</label>{/if}
+          {:else if c.play}
             {const play = $derived(c.play)}
             {const n = $derived(p.patch && find(p.patch, play.node))}
             <label>Plays<select value={play.node} onchange={(e) => change(c.id, { play: { ...play, node: e.currentTarget.value } })}>
@@ -406,7 +430,7 @@
     scrollbar-width: none;
   }
   .kinds button {
-    padding: 8px 9px;
+    padding: 8px 7px;
     white-space: nowrap;
   }
   .kinds button::before {
@@ -417,7 +441,8 @@
     flex: 1;
   }
   .tools select {
-    width: auto;
+    width: 104px;
+    flex: none;
   }
   .play-it :global(svg) {
     color: inherit;
@@ -496,6 +521,9 @@
     margin: 0;
     font: 750 17px/1.2 var(--display);
     flex: 1;
+  }
+  aside > h3 {
+    flex: none;
   }
   h3:not(:first-child) {
     margin-top: 10px;

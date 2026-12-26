@@ -3,7 +3,7 @@
   import { onMount, untrack } from "svelte";
   import {
     Zap, Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
-    Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen,
+    Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen, KeyboardMusic,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
   import { position } from "$lib/arrangement";
@@ -65,6 +65,11 @@
   import Palette from "./Palette.svelte";
   import { played as playedHere } from "$lib/panel/panel";
   import { link } from "$lib/panel/link";
+  import type { Hands } from "$lib/panel/hands";
+  import { added, blank as emptyPanel, play as playsOn, type Surface } from "$lib/panel/panel";
+  import PortableView from "$lib/portable/PortableView.svelte";
+  import { bodyOf, critterOf } from "$lib/portable/look";
+  import { carries, encased, fromFile, handwritten, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
   import { EYE } from "$lib/world/engine";
 
   let {
@@ -85,6 +90,7 @@
     picture,
     artAccent,
     headless = false,
+    grip,
     gallery = $bindable(false),
   }: {
     p: Project;
@@ -109,6 +115,8 @@
     artAccent: () => string;
     /** Only the music and the pictures of it, with nothing to see or to turn. For Player. */
     headless?: boolean;
+    /** Fingers on the instruments of the patch. */
+    grip?: Hands;
     /** The examples lie in front of the patch. */
     gallery?: boolean;
   } = $props();
@@ -226,6 +234,7 @@
       if (fresh) {
         detail="";
         lab = "";
+        carrying = undefined;
         away = undefined;
         past = [];
         future = [];
@@ -361,6 +370,50 @@
     taken = false;
   }
   // --- Shader Lab ----------------------------------------------------------
+  // --- portables -------------------------------------------------------------
+  /** The shelf is open, or the portable with this id. */
+  let carrying = $state<{ id: string; incoming?: Portable }>();
+  const cased = $derived(!!carrying && !!grip && !detached && visible);
+  function carryOut(id = "", incoming?: Portable) {
+    detail = "";
+    lab = "";
+    tuning = choosing = false;
+    wire = undefined;
+    ask = undefined;
+    carrying = { id, incoming };
+  }
+  function putBack() {
+    const g = graph.groups?.find((k) => k.id === carrying?.id);
+    carrying = undefined;
+    picked = g?.members ?? [];
+    stale = true;
+    // The tools and the cables are measured anew.
+    view = { ...view };
+  }
+  /** The chosen modules get a case of their own. */
+  function encase() {
+    const last = chosen.find((n) => moduleOf(n).group === "Instruments") ?? chosen[0],
+      made = encased(graph, chosen.map((n) => n.id), played?.name ?? title(last));
+    if (!made) return;
+    edit(made.patch);
+    marking = false;
+    carryOut(made.id);
+  }
+  function setDown(it: Portable) {
+    const made = unpacked(graph, it);
+    edit(made.patch);
+    picked = made.ids;
+    fit(false);
+    carryOut(made.id);
+  }
+  function ontoPanel(id: string) {
+    const g = graph.groups?.find((k) => k.id === id);
+    if (!g) return;
+    const s = (p.surface ? $state.snapshot(p.surface) : emptyPanel()) as Surface;
+    if (s.controls.some((c) => c.type === "portable" && c.of === id)) return "It is on the panel already.";
+    p.surface = added(s, "portable", { of: id, dests: reaches(graph, g), play: playsOn(voiceOf(graph, g)?.id ?? "") }).surface;
+    return `${g.name} is on the panel. Open Panel to move it, or to play.`;
+  }
   const inLab = $derived(lab && !detached ? graph.nodes.find((n) => n.id === lab && labs.includes(n.type)) : undefined);
   const labs = ["vShader", "vWorld", "tone", "rules"];
   function openLab(id: string) {
@@ -1108,6 +1161,11 @@
     let at = q && world(q);
     for (const file of files) {
       try {
+        if (grip && /\.json$/i.test(file.name) && file.size < 2e6) {
+          const it = fromFile(await file.text());
+          if (!handwritten(it).length || (await askSure(`${it.name} has code of its own`, "It runs in this browser when you play it. Go on only if you trust whoever made it.", "Open it"))) carryOut("", it);
+          return;
+        }
         if (pictureFile(file) || clipFile(file)) {
           const image = await (pictureFile(file) ? adoptPhoto(file, clips.names) : adoptClip(file, photos.names)),
             onto = to && find(graph, to)?.type === "vPhoto" ? to : undefined;
@@ -1223,7 +1281,7 @@
       if (e.key === "Escape") gallery = false;
       return;
     }
-    if (inLab) return;
+    if (inLab || cased) return;
     if(detail&&e.key==="Escape"){detail="";return}
     if (!visible) return;
     const target = e.target as HTMLElement;
@@ -1779,7 +1837,7 @@
   function paint(now: number) {
     if (!stage || !p.patch) return;
     const playing = clock.status === "Playing";
-    if (inLab && (inLab.type === "tone" || inLab.type === "rules")) return void (yours.faces = []);
+    if (cased || (inLab && (inLab.type === "tone" || inLab.type === "rules"))) return void (yours.faces = []);
     if (inLab) {
       // The patch rests underneath, and only the shader and what feeds it are painted.
       yours.faces = [lab];
@@ -1869,7 +1927,7 @@
       if (x > room.w || y > room.h || x + o.w * view.z < 0 || y + o.h * view.z < 0) continue;
       const main = o.outs.find((id) => moduleOf(find(graph, id)!).out !== "mod") ?? o.outs[0];
       const on = !stopped && !!main && sounding.has(main);
-      passage(surface(el, o.w, o.face, res), o.w, o.face, on ? cycle : -1, on ? around(main) : [], solid(main ? kindOf(graph, main) : "sound"), css.getPropertyValue("--line").trim() || "#262730");
+      passage(surface(el, o.w, o.face, res), o.w, o.face, on ? cycle : -1, on ? around(main) : [], g.look ? bodyOf(g.look).ink : solid(main ? kindOf(graph, main) : "sound"), css.getPropertyValue("--line").trim() || "#262730");
     }
 
     // Cables: a note leaves early enough to arrive exactly when it is heard.
@@ -2233,8 +2291,9 @@
 {:else}
   <section class="patch" hidden={!visible} data-played={heardLandings}>
     {#if gallery}<section class="welcome front" aria-label="Examples">{@render wall()}</section>{/if}
-    <div class="tools" hidden={!!inLab}>
+    <div class="tools" hidden={!!inLab || cased}>
       <button class="add" onclick={() => add()}><Plus />Add</button>
+      {#if grip}<button title="Portables: small instruments of your own, for every patch" aria-label="Portables" onclick={() => carryOut(played?.look ? played.id : "")}><KeyboardMusic /><span class="roomy">Portables</span></button>{/if}
       <button title="Undo" disabled={!past.length} onclick={() => back("past")}><Undo2 /></button>
       <button title="Redo" disabled={!future.length} onclick={() => back("future")}><Redo2 /></button>
       <span class="gap"></span>
@@ -2276,6 +2335,7 @@
         role="application"
         aria-label="Patch"
         tabindex="0"
+        inert={cased}
         bind:this={stage}
         style:--z={view.z}
         style:background-position={`${view.x}px ${view.y}px`}
@@ -2558,25 +2618,33 @@
           {/snippet}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
-            class={["module", "instrument", { picked: g.members.every((id) => picked.includes(id)), off: g.members.every((id) => find(graph, id)?.off), silent: !awake.some((a) => g.members.some((id) => a.has(id))) }]}
+            class={["module", "instrument", { portable: !!g.look }, { picked: g.members.every((id) => picked.includes(id)), off: g.members.every((id) => find(graph, id)?.off), silent: !awake.some((a) => g.members.some((id) => a.has(id))) }]}
             data-module="instrument"
             style:left={g.x + "px"}
             style:top={g.y + "px"}
             style:width={k.w + "px"}
             style:height={k.h + "px"}
             style:--hue={hue}
+            style:--shell={g.look && bodyOf(g.look).shell[0]}
+            style:--shade={g.look && bodyOf(g.look).shell[1]}
+            style:--print={g.look && bodyOf(g.look).print}
+            style:--glass={g.look && bodyOf(g.look).glass}
+            style:--dot={g.look && bodyOf(g.look).ink}
             onpointerdown={(e) => carry(e, g, g.members)}
             ondblclick={(e) => {
               if (!(e.target as HTMLElement).closest(".title, .face")) return;
               e.stopPropagation();
+              if (g.look && grip) return carryOut(g.id);
               edit(opened(graph, g.id));
             }}
           >
-            <div class="title" title="An instrument of your own. Double-click to open it">
+            <div class="title" title={g.look ? "A portable. Double-click to play it" : "An instrument of your own. Double-click to open it"}>
               <span role="heading" aria-level="3">{g.name}</span>
               <small>{g.members.length} modules</small>
             </div>
-            <div class="face" style:height={o.face + "px"}><canvas {@attach face(g.id)}></canvas></div>
+            <div class="face" style:height={o.face + "px"}><canvas {@attach face(g.id)}></canvas>
+              {#if g.look}<svg class="beast" viewBox="0 0 14 10" aria-hidden="true">{#each critterOf(g.look).frames[0] as line, y}{#each [...line] as dot, x}{#if dot === "#"}<rect {x} {y} width="1.04" height="1.04" />{/if}{/each}{/each}</svg>{/if}
+            </div>
             {#if o.knobs.length}
               <div class="values" style:height={FOOT + "px"}>
                 {#each o.knobs as a (a.node + "/" + a.key)}
@@ -2624,11 +2692,15 @@
               {#if chosen.length === 1 && chosen[0].type === "tone"}<button title="Shape its sound" onclick={() => openLab(chosen[0].id)}><AudioWaveform />Open Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "synth"}<button title="Turn it into an instrument of your own that sounds the same, and shape it" onclick={() => openSynth(chosen[0])}><AudioWaveform />Sound Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "rules"}<button title="See and change what it decides" onclick={() => openLab(chosen[0].id)}><Split />Open Lab</button>{/if}
+              {#if grip && !played?.look && carries(graph, chosen.map((n) => n.id))}
+                <button title="Put it in a case with keys and knobs, to play and to keep" onclick={encase}><KeyboardMusic />Portable</button>
+              {/if}
               {#if mergeable}
                 <button title="Make one instrument of these" onclick={merge}><Boxes />Instrument</button>
               {/if}
               {#if played}
                 {const g = $derived(played)}
+                {#if grip && g.look}<button title="Play it" onclick={() => carryOut(g.id)}><KeyboardMusic />Play</button>{/if}
                 <button title="Choose knobs" aria-pressed={choosing} onclick={() => (choosing = !choosing)}><SlidersVertical />Knobs</button>
                 <button title="Open and work inside" onclick={() => edit(opened(graph, g.id))}><PackageOpen />Open</button>
                 <button title="Rename" onclick={() => renameGroup(g)}><Pencil /></button>
@@ -2754,7 +2826,35 @@
           <div class="banner" role="alert"><p>{error}</p></div>
         {/if}
       </div>
-      {#if inLab?.type === "vWorld"}
+      {#if cased && carrying && grip}
+        <PortableView
+          {graph}
+          id={carrying.id}
+          incoming={carrying.incoming}
+          {grip}
+          edit={(next) => (before ? show(next) : edit(next))}
+          turn={values}
+          {begin}
+          {end}
+          at={(d) => link.actual(d.node, d.key) ?? turnedTo(d)}
+          time={() => (clock.status === "Stopped" ? -1 : position(cycleNow(), move))}
+          loud={(id) => {
+            const g = graph.groups?.find((k) => k.id === id),
+              v = g && voiceOf(graph, g);
+            return v ? wave(null, "", track(v.id)) : 0;
+          }}
+          status={clock.status}
+          undoable={past.length > 0}
+          redoable={future.length > 0}
+          undo={() => back("past")}
+          redo={() => back("future")}
+          close={putBack}
+          go={(id) => (carrying = { id })}
+          put={setDown}
+          inside={(id) => (edit(opened(graph, id)), putBack(), fit())}
+          toPanel={ontoPanel}
+        />
+      {:else if inLab?.type === "vWorld"}
         {const n = $derived(inLab)}
         {#key n.id}
           <WorldView
@@ -3071,6 +3171,51 @@
   }
   .instrument .face {
     cursor: move;
+  }
+  /* A portable is in its own case here as well. */
+  .portable {
+    color: var(--print);
+    border-radius: 14px;
+    background: linear-gradient(170deg, var(--shell), var(--shade));
+    box-shadow: inset 0 2px 0 #ffffff70, 0 5px 0 color-mix(in srgb, var(--shade) 50%, black);
+  }
+  .portable.picked {
+    box-shadow: inset 0 2px 0 #ffffff70, 0 0 0 2px var(--bg), 0 0 0 5px var(--ink);
+  }
+  .portable .title,
+  .portable .title :is(span, small) {
+    color: var(--print);
+    background: none;
+    border: 0;
+  }
+  .portable .face {
+    background: none;
+    padding: 0;
+  }
+  .portable .face canvas {
+    border-radius: 7px;
+    background: var(--glass);
+    box-shadow: 0 0 0 3px #08080a;
+    left: 26px;
+    top: 5px;
+    width: calc(100% - 52px);
+    height: calc(100% - 12px);
+  }
+  .portable .beast {
+    position: absolute;
+    left: 38px;
+    bottom: 16px;
+    width: 46px;
+    fill: var(--dot);
+    pointer-events: none;
+  }
+  .portable .values {
+    border-color: color-mix(in srgb, var(--print) 25%, transparent);
+    background: none;
+    --ink: var(--print);
+    --sub: var(--print);
+    --soft: var(--print);
+    --line: color-mix(in srgb, var(--print) 25%, transparent);
   }
   .knobs {
     position: absolute;

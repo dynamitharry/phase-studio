@@ -18,6 +18,8 @@ const out = await build({
       export * as graph from "$lib/patch/graph";
       export { examples } from "$lib/patch/examples";
       export { starter } from "$lib/panel/starter";
+      export * as portable from "$lib/portable/portable";
+      export * as shelves from "$lib/portable/shelf";
     `,
     resolveDir: here("."),
     loader: "ts",
@@ -35,7 +37,7 @@ const out = await build({
     b.onLoad({ filter: /.*/, namespace: "none" }, () => ({ contents: "const f = () => {}; module.exports = new Proxy(f, { get: (_, k) => (k === '__esModule' ? true : k === 'then' ? undefined : f) });", loader: "js" }));
   } }],
 });
-const { room, reverb, routing, panel, hand, review, show, compile, graph, examples, starter } = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+const { room, reverb, routing, panel, hand, review, show, compile, graph, examples, starter, portable, shelves } = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
 const near = (a, b, d = 0.01, what = "") => assert.ok(Math.abs(a - b) <= d, `${what} ${a} is not near ${b}`);
 const ok = (name) => console.log("ok", name);
 
@@ -183,4 +185,58 @@ const make = (name) => { const e = examples.find((k) => k.name === name); return
   assert.match(review.without(r.own[1]), /silent/);
   assert.equal(show.cleanedShow({ cover: "javascript:alert(1)", volume: 900 }).cover, "");
   ok("the review names what is missing, unclear and written by hand");
+}
+
+// --- portables ------------------------------------------------------------------
+{
+  const code = (p) => compile(p).code.replace(/^.*\n/, "");
+  for (const { make } of shelves.factory) {
+    const it = make(), base = graph.blank(), one = portable.unpacked(base, it), two = portable.unpacked(one.patch, it), g = one.patch.groups[0];
+    assert.ok((code(one.patch).length > 40 || portable.hollow(one.patch, g)) && !/\((undefined|NaN)\)/.test(code(one.patch)), it.name + " writes code: " + code(one.patch));
+    assert.equal(portable.dialsOf(one.patch, g).length, 4, it.name + " has its four knobs");
+    assert.equal(new Set(two.patch.nodes.map((n) => n.id)).size, two.patch.nodes.length, "two copies share nothing");
+    assert.equal(two.patch.cables.filter((c) => c.to === "mixer").length, 2);
+    assert.ok(hand.handed(one.patch, portable.voiceOf(one.patch, g).id, 0.8), it.name + " can be played by hand");
+    // Out to a file and in again, and through a saved project.
+    const back = portable.fromFile(portable.toFile(portable.packed(two.patch, two.id)));
+    assert.equal(back.id, it.id, "it knows which one it is a copy of");
+    assert.equal(code(portable.unpacked(base, back).patch), code(one.patch), it.name + " comes back the same");
+    assert.deepEqual(graph.cleaned(JSON.parse(JSON.stringify(two.patch))).groups, two.patch.groups, "a project keeps the case");
+    // Every knob goes from end to end, and says something.
+    for (const d of portable.dialsOf(one.patch, g)) for (const u of [0, 0.5, 1]) {
+      const v = portable.valueOf(d, u);
+      near(portable.turnedTo(d, v), u, d.param.options ? 0.5 : 0.1, it.name + " " + d.label);
+      assert.ok(portable.says(d, v));
+    }
+  }
+  const lead = shelves.factory[0].make(), other = portable.unpacked({ ...graph.blank(), key: { root: "G", mode: "major" } }, lead).patch;
+  assert.match(code(other), /g\d?:major/i, "it takes the key of the patch");
+  // Steps, by hand.
+  const g = portable.groupOf(lead.patch), s = portable.stepsOf(lead.patch, g), v = portable.voiceOf(lead.patch, g);
+  assert.deepEqual([62, 64, 65, 69, 74].map((n) => portable.degreeOf(lead.patch, v, n)), [0, 1, 2, 4, 7], "keys become steps of the scale");
+  for (let n = 0; n < 128; n++) { const d = portable.degreeOf(lead.patch, v, n); assert.ok(Number.isInteger(d) && d >= 0 && d <= 12); }
+  assert.equal(portable.stepAt(s, 3.5), 8);
+  assert.equal(portable.stepAt(s, -1), -1);
+  assert.equal(portable.lamps({ ...s, values: { ...s.values, ...portable.written(s, 1, 5) } })[1].on, true);
+  assert.equal(portable.lamps({ ...s, values: { ...s.values, ...portable.written(s, 0, null) } })[0].on, false);
+  const pad = shelves.factory[3].make().patch, given = portable.withSteps(pad, portable.groupOf(pad));
+  assert.ok(portable.hollow(pad, portable.groupOf(pad)) && portable.stepsOf(given, portable.groupOf(given)), "one without steps can get them");
+  assert.equal(portable.hollow(given, portable.groupOf(given)), false);
+  // Nonsense stays out.
+  for (const bad of ["", "{}", "[1]", JSON.stringify({ kind: "phase-portable", version: 1 }), JSON.stringify({ kind: "phase-portable", version: 1, patch: { version: 1, nodes: [] } }), portable.toFile({ ...lead, patch: { ...lead.patch, groups: [] } })]) assert.throws(() => portable.fromFile(bad), /not a portable/);
+  const odd = JSON.parse(portable.toFile(lead));
+  odd.level = 99; odd.id = "<b>"; odd.patch.groups[0].look = { body: "constructor", critter: 5 }; odd.patch.groups[0].knobs.push({ node: "x", key: "y" });
+  const tame = portable.cleanedPortable(odd);
+  assert.deepEqual([tame.level, tame.patch.groups[0].look, tame.patch.groups[0].knobs.length, /^[\w-]+$/.test(tame.id)], [1.2, { body: "bone", critter: "moth" }, 4, true]);
+  // A picture has no sound to carry.
+  const night = examples.find((e) => e.name === "Night Garden").make();
+  assert.equal(portable.carries(night, night.nodes.filter((n) => n.type === "vWorld").map((n) => n.id)), false);
+  // On a panel, and after its knobs have changed.
+  const put = portable.unpacked(graph.blank(), lead), mine = put.patch.groups[0],
+    surface = panel.added(panel.blank(), "portable", { of: mine.id, dests: portable.reaches(put.patch, mine), play: panel.play(portable.voiceOf(put.patch, mine).id) }).surface;
+  assert.deepEqual(panel.cleanedSurface(JSON.parse(JSON.stringify(surface))), surface, "a project keeps it on the panel");
+  assert.equal(panel.played(surface).length, 4);
+  assert.equal(portable.followed(surface, put.patch), undefined);
+  assert.equal(portable.followed(surface, { ...put.patch, groups: [{ ...mine, knobs: mine.knobs.slice(1) }] }).controls[0].dests.length, 3);
+  ok("portables");
 }

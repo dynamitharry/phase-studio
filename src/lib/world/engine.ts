@@ -3,11 +3,12 @@
 import { valuesOf, kindOf, isShape as isKind, triggers, AIR, CAMERA, grains, skins, threads as strands, type Thing, type World } from "../patch/world/world";
 import { add, chances, inverse, lightOf, look, moved, mul, ortho, placed, shot, times, unit, NEAR, type Eye, type Mat, type Shot, type Vec } from "./maths";
 import { MOST as MOST_FORCES, type Force, type Wave } from "./forces";
-import { meshOf, skinOf, type Mesh } from "./meshes";
+import { capsule, meshOf, skinOf, twig, type Mesh } from "./meshes";
 import { WALLS, wallOf, type Wall } from "./walls";
 import { layout } from "./layout";
 import { ballNet, restart, sheetNet, spread, step as spring, strike as beat, type Net } from "./springs";
 import { flow, pour, sized, type Drops } from "./drops";
+import { bodiesOf, branches, bud, culture, divide, grow, live, MOST_CELLS, MOST_PARTS, MOST_TIPS, release, seedling, sporesOf, type Birth, type Cells, type Growth, type Habit, type Life } from "./alive";
 import { wordOf } from "./letters";
 import { bodies, bodiesReady, failed, matOf, MOST_BODIES, quatOf, type Bodies, type Quat, type Shape } from "./bodies";
 import type { Landing } from "./chimes";
@@ -53,6 +54,8 @@ export type Report = {
   shot: string;
   /** How many landings have been heard. */
   landed: number;
+  /** Pieces of what grows, and cells. */
+  alive: number;
 };
 export type Bench = {
   id: string;
@@ -83,6 +86,8 @@ type Dust = { side: number; now: Page2; old: Page2; home: WebGLTexture; key: str
 type Page2 = { fbo: WebGLFramebuffer; tex: [WebGLTexture, WebGLTexture] };
 /** The path of every thread, with the newest moment in row `first`. */
 type Trail = { tex: WebGLTexture; fbo: WebGLFramebuffer; wide: number; first: number; since: number; fresh: boolean };
+/** A skin that changes by itself. */
+type Pattern = { pages: Target[]; show: Target; now: number; due: number; fresh: boolean; seeds: [number, number][]; next: () => number; start: number };
 type Burst = { thing: string; age: number; seed: number; put: Mat; force: number };
 type State = {
   epoch: string;
@@ -97,6 +102,9 @@ type State = {
   nets: Map<string, { net: Net; key: string }>;
   trails: Map<string, Trail>;
   drops: Map<string, { d: Drops; key: string }>;
+  growths: Map<string, Growth>;
+  cells: Map<string, Cells>;
+  pattern?: Pattern;
   /** Which shot is on, and the one it comes from. */
   film: { at: number; was?: Eye; since: number; takes: number };
   drawn: Map<string, Drawn>;
@@ -173,6 +181,10 @@ export function worlds(gl: GL, tools: Tools) {
     threads: () => program("world/threads", gls.threadVertex, gls.threadPaint),
     threadShade: () => program("world/threads/shade", gls.threadShade, gls.threadShadePaint),
     liquid: () => program("world/liquid", gls.quad, gls.liquidPaint),
+    pipes: () => program("world/pipes", gls.pipeVertex, gls.bodyPaint),
+    pipeShade: () => program("world/pipes/shade", gls.pipeVertex, gls.bodyShade),
+    pattern: () => program("world/pattern", gls.quad, gls.patternStep),
+    patternShow: () => program("world/pattern/show", gls.quad, gls.patternPaint),
     beams: () => program("world/beams", gls.quad, gls.beamPaint),
     sparks: () => program("world/sparks", gls.sparkVertex, gls.sparkPaint),
     passage: () => program("world/passage", gls.quad, gls.passagePaint),
@@ -187,6 +199,8 @@ export function worlds(gl: GL, tools: Tools) {
     if (has("dust")) want.push("move", "dust", "dustShade");
     if (has("threads")) want.push("move", "keep", "threads", "threadShade");
     if (has("liquid")) want.push("liquid");
+    if (has("growth") || has("cells")) want.push("pipes", "pipeShade");
+    if (has("pattern")) want.push("pattern", "patternShow");
     const sky = w.things.find((t) => t.type === AIR)!;
     if (sky.values.beams > 0 || sky.bound.beams) want.push("beams");
     if (has("sparks")) want.push("sparks");
@@ -203,11 +217,16 @@ export function worlds(gl: GL, tools: Tools) {
     for (const d of s.drawn.values()) dropDrawn(d);
     for (const p of s.sparks.values()) (gl.deleteVertexArray(p.vao), gl.deleteBuffer(p.buffer));
     s.bodies?.free();
+    dropPattern(s);
     states.delete(id);
   }
   const dropDust = (d: Dust) => {
     for (const p of [d.now, d.old]) (gl.deleteFramebuffer(p.fbo), p.tex.forEach((t) => gl.deleteTexture(t)));
     gl.deleteTexture(d.home);
+  };
+  const dropPattern = (s: State) => {
+    for (const t of s.pattern ? [...s.pattern.pages, s.pattern.show] : []) (gl.deleteFramebuffer(t.fbo), gl.deleteTexture(t.tex));
+    s.pattern = undefined;
   };
   const dropTrail = (t: Trail) => (gl.deleteFramebuffer(t.fbo), gl.deleteTexture(t.tex));
   const dropDrawn = (d: Drawn) => {
@@ -222,9 +241,9 @@ export function worlds(gl: GL, tools: Tools) {
     for (const [m, b] of solid) if (tick - b.used > 600) (gl.deleteBuffer(b.buffer), b.tint && gl.deleteBuffer(b.tint), solid.delete(m));
   }
   const fresh = (): State => ({
-    epoch: "", place: "", wall: 0, left: 0, clock: 0, sums: new Map(), waves: [], bursts: [], dust: new Map(), nets: new Map(), trails: new Map(), drops: new Map(), film: { at: 0, since: 0, takes: 0 }, drawn: new Map(), sparks: new Map(), shapes: "", forms: new Map(), jolt: 0, pace: 16, strain: 0,
+    epoch: "", place: "", wall: 0, left: 0, clock: 0, sums: new Map(), waves: [], bursts: [], dust: new Map(), nets: new Map(), trails: new Map(), drops: new Map(), growths: new Map(), cells: new Map(), film: { at: 0, since: 0, takes: 0 }, drawn: new Map(), sparks: new Map(), shapes: "", forms: new Map(), jolt: 0, pace: 16, strain: 0,
     quality: typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? 1 : 2,
-    report: { struck: {}, begun: 0, grains: 0, bodies: 0, awake: 0, quality: 2, cost: 0, note: "", shot: CAMERA, landed: 0 },
+    report: { struck: {}, begun: 0, grains: 0, bodies: 0, awake: 0, quality: 2, cost: 0, note: "", shot: CAMERA, landed: 0, alive: 0 },
   });
   function begin(s: State, p: Play) {
     s.clock = s.left = s.jolt = 0;
@@ -233,6 +252,9 @@ export function worlds(gl: GL, tools: Tools) {
     s.bursts = [];
     s.nets.clear();
     s.drops.clear();
+    s.growths.clear();
+    s.cells.clear();
+    if (s.pattern) Object.assign(s.pattern, { fresh: true, due: 0, seeds: [], next: chances(p.world.seed + 71), start: p.world.seed % 997 });
     s.film = { at: 0, since: 0, takes: 0 };
     s.bodies?.free();
     s.bodies = undefined;
@@ -336,6 +358,7 @@ export function worlds(gl: GL, tools: Tools) {
   function upload(d: Drawn, mats: Float32Array, count: number) {
     d.count = count;
     d.mats = mats;
+    if (!count) return;
     gl.bindBuffer(gl.ARRAY_BUFFER, d.put);
     if (d.room < count) (gl.bufferData(gl.ARRAY_BUFFER, count * 64, gl.DYNAMIC_DRAW), (d.room = count));
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, mats, 0, count * 16);
@@ -486,6 +509,57 @@ export function worlds(gl: GL, tools: Tools) {
     return { rows, every: long / (rows - 2) };
   };
 
+  // ------------------------------------------------------------ what lives
+  const habit = (s: State, v: Record<string, any>): Habit => {
+    const to = v.to ? s.forms.get(v.to) : undefined,
+      body = to && s.bodies?.pose(to.t.id);
+    return { speed: v.speed, branch: v.branch, wander: v.wander, thick: v.thick, rough: v.knotty, lives: v.lives, stems: v.stems, size: v.size, flat: v.flat, want: v.want, aim: to && (body?.at ?? [to.m[12], to.m[13], to.m[14]]) };
+  };
+  function solidly(s: State, id: string, mesh: Mesh, mats: Float32Array, many: number) {
+    const d = drawnFor(s, id, mesh, false);
+    solid.get(mesh)!.used = tick;
+    upload(d, mats, many);
+    s.report.alive += many;
+  }
+  function patternFor(seed: number): Pattern {
+    const page = (kind: number): Target => {
+      const t = rooms[0].page(256, 256, kind, gl.LINEAR);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) (gl.bindTexture(gl.TEXTURE_2D, t.tex), gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT));
+      return { ...t, w: 256, h: 256 };
+    };
+    return { pages: [page(gl.RGBA16F), page(gl.RGBA16F)], show: page(gl.RGBA16F), now: 0, due: 0, fresh: true, seeds: [], next: chances(seed + 71), start: seed % 997 };
+  }
+  const feeds: Record<string, [number, number]> = { spots: [0.035, 0.065], coral: [0.0545, 0.062], "a maze": [0.029, 0.057], worms: [0.058, 0.065], restless: [0.018, 0.051] };
+  function spreadPattern(s: State, v: Record<string, any>, steps: number) {
+    const p = s.pattern!;
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.viewport(0, 0, 256, 256);
+    use(list.pattern()!);
+    gl.uniform2fv(uniform("feed"), feeds[v.form]);
+    p.due = Math.min(40, p.due + steps * v.speed * 4);
+    const first = p.fresh;
+    // It has already lived for a while when it is first seen.
+    for (let left = first ? 600 : Math.floor(p.due); left > 0; left--) {
+      const seed = p.fresh ? undefined : p.seeds.shift();
+      num("fresh", p.fresh ? 1 : 0);
+      vec3("seed_", [seed?.[0] ?? -1, seed?.[1] ?? 0, p.start]);
+      sampler("was_", p.pages[p.now].tex, 3);
+      p.now = 1 - p.now;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, p.pages[p.now].fbo);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      p.fresh = false;
+      if (!first) p.due--;
+    }
+    use(list.patternShow()!);
+    vec3("inkA", lightOf(v.colour));
+    vec3("inkB", lightOf(v.colour2));
+    sampler("was_", p.pages[p.now].tex, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, p.show.fbo);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  const skinTex = (s: State, skin: string, around: Around) => (skin === "living pattern" ? s.pattern?.show.tex : around.skins[skins.indexOf(skin) - 1]);
+
   // ------------------------------------------------------------ time
   /** Let a moment pass. Answers with the time that did. */
   function advance(s: State, p: Play) {
@@ -584,6 +658,13 @@ export function worlds(gl: GL, tools: Tools) {
       else sized(had.d, v.size);
     }
 
+    for (const { t } of things) {
+      if (t.type === "growth" && !s.growths.has(t.id)) s.growths.set(t.id, seedling(p.world.seed));
+      if (t.type === "cells" && !s.cells.has(t.id)) s.cells.set(t.id, culture(p.world.seed));
+      if (t.type === "pattern" && !s.pattern) s.pattern = patternFor(p.world.seed);
+    }
+    if (s.pattern && !things.some((n) => n.t.type === "pattern")) dropPattern(s);
+
     // Strikes. Each one is taken out of the queue, so it can never land twice.
     const strokes = p.strokes.splice(0).filter((k) => p.going && wall - k.at < 500);
     const shots = things.filter((n) => n.t.type === "shot").length + 1,
@@ -604,6 +685,10 @@ export function worlds(gl: GL, tools: Tools) {
         if (s.bursts.length > 16) s.bursts.shift();
       } else if (t.type === "rebuild") lift(v.time);
       else if (t.type === "cut") next(v.time);
+      else if (t.type === "growth") bud(s.growths.get(t.id)!, habit(s, v), m, k.force);
+      else if (t.type === "cells") divide(s.cells.get(t.id)!, v as Life, k.force);
+      else if (t.type === "spores") for (const g of s.growths.values()) release(g, Math.max(1, Math.round(v.amount * k.force)), v.force * (0.5 + 0.5 * k.force), v.life);
+      else if (t.type === "pattern") s.pattern!.seeds.push([s.pattern!.next(), s.pattern!.next()]);
       else {
         const net = s.nets.get(t.id)?.net;
         if (!net) continue;
@@ -615,6 +700,10 @@ export function worlds(gl: GL, tools: Tools) {
     if (turned) for (const n of things) if (n.t.type === "cut" && n.v.also === "with every section") next(n.v.time);
     if (turned) for (const n of things) if (n.t.type === "rebuild" && n.v.also === "with every section") lift(n.v.time);
 
+    /** What is born is told of as if it had landed. It has no sound of its own. */
+    const born = (id: string, list: Birth[]) => {
+      for (const b of list.splice(0)) p.land?.({ sounds: "nothing", index: b.index, size: 0.1, force: b.force, loud: 0, beat: false, who: { id, index: b.index, at: b.at, ago: s.left } });
+    };
     // Short steps of the same length on every computer. If it falls behind, time goes slower.
     s.left += dt;
     let steps = 0;
@@ -631,6 +720,13 @@ export function worlds(gl: GL, tools: Tools) {
       for (const { t, v, m } of things) {
         const own = s.drops.get(t.id);
         if (own) flow(own.d, m, STEP, { hold: v.hold, drag: v.drag }, forces, s.waves, walls, ground);
+      }
+      const space = { forces, waves: s.waves, walls, ground };
+      for (const { t, v, m } of things) {
+        const g = s.growths.get(t.id),
+          c = s.cells.get(t.id);
+        if (g) (grow(g, m, STEP, habit(s, v), space), born(t.id, g.births));
+        if (c) (live(c, m, STEP, v as Life, space), born(t.id, c.births));
       }
       for (const h of s.bodies?.step(STEP, forces, s.waves, falls, p.plays) ?? []) {
         const n = now.get(h.id);
@@ -649,6 +745,21 @@ export function worlds(gl: GL, tools: Tools) {
       for (let i = 0; i < drops.many; i++) matOf([drops.pos[i * 3], drops.pos[i * 3 + 1], drops.pos[i * 3 + 2]], [0, 0, 0, 1], [drops.r[i] * 1.06, drops.r[i] * 1.06, drops.r[i] * 1.06], mats, i * 16);
       upload(d, mats, drops.many);
     }
+    for (const id of s.growths.keys()) if (!now.has(id)) s.growths.delete(id);
+    for (const id of s.cells.keys()) if (!now.has(id)) s.cells.delete(id);
+    s.report.alive = 0;
+    for (const [id, g] of s.growths) {
+      const mats = new Float32Array(16 * Math.min(MOST_PARTS + MOST_TIPS + 4, g.parts.length + g.tips.length)),
+        many = branches(g, habit(s, now.get(id)!.v), mats);
+      solidly(s, id, twig, mats, many);
+      const loose = new Float32Array(16 * Math.max(1, g.spores.length));
+      solidly(s, id + "~", capsule, loose, sporesOf(g, habit(s, now.get(id)!.v), loose));
+    }
+    for (const [id, c] of s.cells) {
+      const mats = new Float32Array(16 * Math.min(MOST_CELLS + 4, c.list.length));
+      solidly(s, id, capsule, mats, bodiesOf(c, mats));
+    }
+    if (s.pattern) spreadPattern(s, things.find((n) => n.t.type === "pattern")!.v, steps);
     if (steps === 6) s.left = 0;
     const passed = steps * STEP;
     s.jolt *= Math.exp(-passed * 7);
@@ -776,15 +887,35 @@ export function worlds(gl: GL, tools: Tools) {
     sampler("behind_", behind ?? plain, 8);
     for (const [id, d] of s.drawn) {
       const n = s.now!.get(id);
-      if (!n || !d.count || (n.v.material === "glass") !== glass) continue;
+      if (!n || !d.count || d.mesh === twig || d.mesh === capsule || (n.v.material === "glass") !== glass) continue;
       const missing = n.t.type === "mesh" && !p.models(n.v.model),
-        skin = around.skins[skins.indexOf(n.v.skin) - 1];
+        skin = skinTex(s, n.v.skin, around);
       int("kind", missing ? 4 : materials.indexOf(n.v.material));
       vec3("colour", lightOf(n.v.colour));
       num("rough", n.v.rough);
       num("glow", n.v.glow);
       num("skinned", skin ? 1 : 0);
       sampler("skin_", skin ?? plain, 9);
+      drawShape(d);
+    }
+    for (const [id, d] of s.drawn) {
+      const n = s.now!.get(id.replace("~", ""));
+      if (!n || !d.count || (d.mesh !== twig && d.mesh !== capsule) || (n.v.material === "glass") !== glass) continue;
+      use(list.pipes()!);
+      dress();
+      vec3("right", view.shot.right);
+      vec3("up", view.shot.up);
+      sampler("behind_", behind ?? plain, 8);
+      sampler("skin_", plain, 9);
+      int("kind", materials.indexOf(n.v.material));
+      int("cells", d.mesh === capsule ? 1 : 0);
+      vec3("colour", [1, 1, 1]);
+      vec3("inkA", lightOf(n.v.colour));
+      vec3("inkB", lightOf(n.v.colour2));
+      num("spark", n.v.spark);
+      num("rough", n.v.rough);
+      num("glow", n.v.glow);
+      num("skinned", 0);
       drawShape(d);
     }
   }
@@ -820,7 +951,7 @@ export function worlds(gl: GL, tools: Tools) {
     for (const n of s.now!.values()) {
       if (n.t.type !== "passage") continue;
       const { v } = n,
-        skin = around.skins[skins.indexOf(v.skin) - 1];
+        skin = skinTex(s, v.skin, around);
       use(list.passage()!);
       dress();
       mat("back", inverse(view.both));
@@ -967,7 +1098,11 @@ export function worlds(gl: GL, tools: Tools) {
     mat("both", m);
     for (const [id, d] of s.drawn) {
       const n = s.now!.get(id.replace("~", ""));
-      if (!n || ["glass", "glow"].includes(n.v.material)) continue;
+      if (!n || !d.count || ["glass", "glow"].includes(n.v.material)) continue;
+      const piped = d.mesh === twig || d.mesh === capsule;
+      use(list[piped ? "pipeShade" : "bodyShade"]()!);
+      mat("both", m);
+      if (piped) int("cells", d.mesh === capsule ? 1 : 0);
       int("kind", materials.indexOf(n.v.material));
       drawShape(d);
     }

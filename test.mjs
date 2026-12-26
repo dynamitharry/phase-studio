@@ -1,4 +1,5 @@
 import { chromium, webkit } from "playwright";
+import { agree } from "./answer.mjs";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 const wk = process.argv.includes("--webkit");
@@ -151,9 +152,9 @@ try {
   await page.locator(".project").click();
   await page.locator(".menu").getByText("Duplicate").click();
   await page.getByText("Glass Garden copy", { exact: true }).waitFor();
-  page.once("dialog", (d) => d.accept());
   await page.locator(".project").click();
   await page.locator(".menu").getByText("Delete").click();
+  await agree(page);
   await page.locator(".project").getByText("Midnight Drift").waitFor();
   assert.deepEqual(failures, []);
   console.log("timeline, waveform and project checks passed");

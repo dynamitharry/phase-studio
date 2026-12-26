@@ -54,7 +54,7 @@
       ondblclick={() => reset?.()}
     />
   </div>
-  <button title="Reset" disabled={!reset} onclick={() => reset?.()}>
+  <button title={reset ? "Press to go back" : undefined} disabled={!reset} onclick={() => reset?.()}>
     {display ?? Number(value.toFixed(3))}
   </button>
 </div>
@@ -123,7 +123,10 @@
   button {
     color: var(--ink);
     font: 13px var(--mono);
-    padding: 3px 6px;
+    padding: 3px 0;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
   }
   button:disabled {
     opacity: 1;

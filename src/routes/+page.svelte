@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Ask from "$lib/Ask.svelte";
+  import { askName, askSure, question } from "$lib/question.svelte";
   import {shiftControls} from "../lib/slider";
   import {art,palettes,pickPalette,type Palette} from "$lib/artPalette";
   import {mine,named,restorePalettes} from "$lib/palettes.svelte";
@@ -393,9 +395,11 @@
 
   async function launch(scene: Scene) {
     if (busy || pending) return;
+    if (dirty) {
+      if (!(await askSure("Launch " + scene.name + "?", "You have edits that are not playing yet. They are lost if the scene takes over.", "Launch"))) return;
+      if (busy || pending) return;
+    }
     letGo();
-    if (dirty && !confirm("Discard unapplied edits and launch this scene?"))
-      return;
     const copy = JSON.parse(JSON.stringify(scene)) as Scene;
     let next = $state<Project>({ ...p, ...copy, name: p.name });
     const playing = clock.status !== "Stopped",
@@ -968,13 +972,21 @@
     db.list.push(next);
     open(next);
   }
-  function create() {
-    const name = prompt("Project name", "Untitled");
-    if (name?.trim()) add(project(name.trim()));
+  async function create() {
+    menu = "";
+    const name = await askName("New project", "Untitled", { yes: "Create" });
+    if (name) add(project(name));
   }
-  function remove() {
-    if (!confirm("Delete " + p.name + "?")) return;
+  async function renameProject() {
+    menu = "";
+    const it = p;
+    const name = await askName("Rename the project", it.name, { yes: "Rename" });
+    if (name) it.name = name;
+  }
+  async function remove() {
+    menu = "";
     const id = p.id;
+    if (!(await askSure("Delete " + p.name + "?", "The project is removed from this browser and cannot be brought back. Export it first if you may want it again.", "Delete")) || p.id !== id) return;
     const next = db.list.find((x) => x.id !== id) ?? project("Untitled");
     if (db.list.length === 1) db.list.push(next);
     open(next);
@@ -1003,9 +1015,12 @@
     file.value = "";
     if (
       !f ||
-      !confirm(
-        "Projects run JavaScript with access to local data. Only import trusted files. Run this project?",
-      )
+      !(await askSure(
+        "Open " + f.name + "?",
+        "A project is a program. It can reach everything Phase keeps in this browser, so open only files from people you trust.",
+        "Open",
+        false,
+      ))
     )
       return;
     try {
@@ -1030,6 +1045,8 @@
       startCompletion(ed);
       return;
     }
+    // A question that is open takes its own keys.
+    if (question()) return;
     if (e.key === "Escape") {
       if (coloursMenu) {coloursMenu=false;coloursButton.focus()}
       else if (driftMenu) {driftMenu=false;driftButton.focus()}
@@ -1113,11 +1130,7 @@
         <button onclick={create}><Plus />New project</button>
         <button onclick={() => ((menu = ""), (gallery = true), show("Patch"))}><LayoutGrid />Patch examples</button>
         <button
-          onclick={() => {
-            const name = prompt("Rename project", p.name);
-            if (name?.trim()) p.name = name.trim();
-            menu = "";
-          }}
+          onclick={renameProject}
         >
           <Pencil />Rename
         </button>
@@ -1163,16 +1176,11 @@
     <button class="bordered" onclick={() => popup("export")}>
       <Download />Export<ChevronDown />
     </button>
-    {#if menu === "export"}<div class="menu right-0">
-        <button onclick={() => download(true)}>Project (.json)</button><button
-          onclick={() => download(false)}
-        >
-          Strudel code (.js)
-        </button><button onclick={() => download(false, ".strudel")}>
-          Strudel file (.strudel)
-        </button><a class="menulink" href={strudelLink()} target="_blank" rel="noreferrer" onclick={() => (menu = "")}>
-          Open in strudel.cc
-        </a>
+    {#if menu === "export"}<div class="menu right-0 exports">
+        <button class="told" onclick={() => download(true)}>Project (.json)<small>Everything, to open in Phase again</small></button>
+        <button class="told" onclick={() => download(false)}>Strudel code (.js)<small>The music as text</small></button>
+        <button class="told" onclick={() => download(false, ".strudel")}>Strudel file (.strudel)<small>The same text, for programs that know the name</small></button>
+        <a class="menulink told" href={strudelLink()} target="_blank" rel="noreferrer" onclick={() => (menu = "")}>Open in strudel.cc<small>The music in a new tab. The code goes along in the address</small></a>
       </div>{/if}
   </div>
 </header>
@@ -1360,7 +1368,7 @@
               : "Initializing…"}
       <div class="grow"></div>
       {queued ||
-        (view === "Code" ? mac ? "⌘ Enter to update" : "Ctrl + Enter to update" : activeScene || "Phase")}
+        (view !== "Perform" ? mac ? "⌘ Enter to update" : "Ctrl + Enter to update" : activeScene || "Phase")}
     </div>
   </section>
   <button
@@ -1405,7 +1413,7 @@
           onclick={() => (p.zoom *= 2)}
         >
           <Minus />
-        </button><span class="zoom">{p.zoom} cyc</span><button
+        </button><span class="zoom" title="How many cycles are seen at a time">{p.zoom} cyc</span><button
           disabled={p.zoom === 1}
           title="Zoom in"
           onclick={() => (p.zoom /= 2)}
@@ -1623,6 +1631,7 @@
     AGPL-3.0+
   </a><a href={base + "/fluid-license.txt"} target="_blank">Fluid MIT</a><a href={base + "/font-license.txt"} target="_blank">Fonts OFL</a><a href={base + "/source.zip"} download>Source</a>
 </footer>
+{#if question()}{#key question()}<Ask q={question()!} />{/key}{/if}
 {#if intro}<Intro {ready} playing={clock.status === "Playing"} {begin} {enter} />{/if}
 {#snippet glide()}
   {#if away}
@@ -1651,7 +1660,7 @@
     <div class="bar">
       <Keyboard />Keyboard shortcuts
       <div class="grow"></div>
-      <button onclick={() => (menu = "")}><X /></button>
+      <button title="Close" onclick={() => (menu = "")}><X /></button>
     </div>
     <p>Play / pause {@render keycaps("Ctrl Space")}</p>
     <p>Stop {@render keycaps("Ctrl Shift Space")}</p>

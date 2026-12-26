@@ -1,5 +1,6 @@
 // The patch workspace from an empty canvas to exported code, in a real browser.
 import { chromium, webkit } from "playwright";
+import { agree } from "./answer.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 const wk = process.argv.includes("--webkit");
@@ -250,7 +251,6 @@ async function knobs() {
 async function instrument() {
   const t = await open(),
     { page } = t;
-  page.on("dialog", (d) => d.accept("Dust"));
   await page.locator(".gallery button", { hasText: "First Light" }).click();
   await page.locator(".tools button", { hasText: "Code" }).click();
   await t.module("chords").waitFor();
@@ -261,6 +261,7 @@ async function instrument() {
   for (const type of ["chords", "synth", "filter"]) await t.module(type).locator(".title").click({ position: { x: 20, y: 6 } });
   assert.equal(await page.locator(".module.picked").count(), 3);
   await page.getByTitle("Make one instrument of these").click();
+  await agree(page, "Dust");
   assert.equal(await t.count(), count - 2);
   assert.equal(await t.code(), before, "the code is the same");
   const panel = page.locator(".knobs");
@@ -286,6 +287,7 @@ async function instrument() {
   assert.equal(await t.count(), count - 2);
   // It is kept as a building block, and comes back whole.
   await page.getByTitle("Keep as a building block").click();
+  await agree(page, "Dust");
   await page.locator(".tools .add").click();
   await page.locator(".own button", { hasText: "Dust" }).first().click();
   assert.equal(await page.locator(".instrument").count(), 2);

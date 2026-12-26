@@ -108,7 +108,7 @@
       </button>
     {/each}
     <div class="grow"></div>
-    <button aria-label="Close library" onclick={close}><X /></button>
+    <button title="Close" aria-label="Close library" onclick={close}><X /></button>
   </div>
   <label>
     <Search /><input

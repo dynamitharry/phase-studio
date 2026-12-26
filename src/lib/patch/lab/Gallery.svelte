@@ -4,18 +4,19 @@
   import { Trash2, X } from "lucide-svelte";
   import type { Lab } from "./shader";
   import { starts } from "./starts";
+  import { askSure, question } from "../../question.svelte";
   import { drop, shelf } from "./shelf";
   let { close, choose }: { close: () => void; choose: (name: string, lab: Lab) => void } = $props();
   let mine = $state.raw(shelf());
   const shot = (name: string) => `${base}/shaders/${name.toLowerCase().replace(/ /g, "-")}.jpg`;
-  function remove(name: string) {
-    if (!confirm(`Remove ${name} from the gallery?\n\nProjects that use it keep theirs.`)) return;
+  async function remove(name: string) {
+    if (!(await askSure(`Remove ${name} from the gallery?`, "Projects that use it keep theirs.", "Remove"))) return;
     drop(name);
     mine = shelf();
   }
 </script>
 
-<svelte:window onkeydowncapture={(e) => e.key === "Escape" && (e.stopPropagation(), close())} />
+<svelte:window onkeydowncapture={(e) => e.key === "Escape" && !question() && (e.stopPropagation(), close())} />
 <section class="shaders" aria-label="Shader gallery">
   <div class="top"><h3>Begin from a shader</h3><button title="Close the gallery" onclick={close}><X /></button></div>
   <div class="cards">

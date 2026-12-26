@@ -1,6 +1,7 @@
 <script lang="ts">
   // Shader Lab: the inside of a Shader module. A graph on the left, or its
   // GLSL, and the picture it makes on the right, for as long as you work.
+  import { askSure } from "../../question.svelte";
   import { onMount } from "svelte";
   import { ArrowLeft, BookmarkPlus, Braces, CopyPlus, Dices, Download, Eraser, Eye, LayoutGrid, Maximize, Maximize2, Plus, Redo2, Trash2, Undo2, WandSparkles, Workflow, X } from "lucide-svelte";
   import { yours } from "$lib/weave";
@@ -429,14 +430,14 @@
     once(made.lab);
     opened = made.key;
   }
-  function removeParam(a: LabParam) {
+  async function removeParam(a: LabParam) {
     const inside = lab.nodes.filter((n) => n.type === PARAM && n.values.param === a.key && lab.cables.some((c) => c.from === n.id)).length;
     const loss = [
       driven[a.key] && `${driven[a.key]} is connected to it in Patch, and that cable goes with it.`,
       inside && `The graph uses it. What it fed keeps its own value.`,
       mentions(lab.code, a.key) && `Your GLSL mentions ${a.key}, and stops working without it.`,
     ].filter(Boolean);
-    if (loss.length && !confirm(`Remove ${a.label}?\n\n${loss.join("\n")}\n\nUndo brings everything back.`)) return;
+    if (loss.length && !(await askSure(`Remove ${a.label}?`, `${loss.join("\n")}\nUndo brings everything back.`, "Remove"))) return;
     once(withoutParam(lab, a.key));
   }
 
@@ -456,9 +457,9 @@
     typed({ ...lab, code: text, good });
   }
   let gallery = $state(false);
-  function begins(name: string, next: Lab) {
+  async function begins(name: string, next: Lab) {
     const lost = Object.entries(driven).filter(([key]) => !next.params.some((a) => a.key === key)).map(([, by]) => by);
-    if (lost.length && !confirm(`${name} has other knobs, so the cables from ${[...new Set(lost)].join(", ")} go. Undo brings them back.`)) return;
+    if (lost.length && !(await askSure(`Begin from ${name}?`, `It has other knobs, so the cables from ${[...new Set(lost)].join(", ")} go. Undo brings them back.`, "Begin", false))) return;
     gallery = false;
     // Text by hand is kept beside the new graph.
     once({ ...next, ...(next.code === undefined && lab.code !== undefined ? { shelf: lab.code } : next.code !== undefined && lab.code !== undefined && lab.code !== firstCode ? { shelf: lab.code } : {}) });
@@ -628,11 +629,11 @@
     <span class="grow"></span>
     {#if tab === "graph"}
       <button title="Try other values. Press again for more, and undo to go back" onclick={() => once(varied(lab))}><Dices />Vary</button>
-      <button title="Tidy up the graph" onclick={() => (once(tidied(lab)), requestAnimationFrame(() => fit()))}><WandSparkles /></button>
-      <button title="See the whole graph" onclick={() => fit()}><Maximize /></button>
+      <button title="Tidy up the graph" onclick={() => (once(tidied(lab)), requestAnimationFrame(() => fit()))}><WandSparkles /><span class="word">Tidy</span></button>
+      <button title="See the whole graph" onclick={() => fit()}><Maximize /><span class="word">Fit</span></button>
     {/if}
     <button title="Ready-made shaders, and those you keep" aria-expanded={gallery} onclick={() => (gallery = !gallery)}><LayoutGrid />Gallery</button>
-    <button title="Keep this shader in the gallery" aria-label="Keep in the gallery" onclick={keepIt}><BookmarkPlus /></button>
+    <button title="Keep this shader in the gallery" aria-label="Keep in the gallery" onclick={keepIt}><BookmarkPlus /><span class="word">Keep</span></button>
     <button title="Save as a GLSL file" onclick={save}><Download />.frag</button>
   </header>
 
@@ -904,7 +905,7 @@
   .lab { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--bg); font: 12px var(--ui); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   header { height: 42px; flex-shrink: 0; gap: 2px; padding-right: 6px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
   header > * { flex-shrink: 0; }
-  header button { font: 12px var(--ui); }
+  header button { gap: 5px; font: 12px var(--ui); }
   .back { height: 100%; padding: 0 18px 0 14px; color: var(--ink); font-weight: 600; border-right: 1px solid var(--line); }
   .back:hover { color: var(--bg); background: var(--ink); }
   .title { width: 190px; margin: 0 8px; padding: 6px 8px; font: 750 16px var(--display); color: var(--ink); background: transparent; border: 1px solid transparent; outline: none; }
@@ -1039,5 +1040,13 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .playing .flow { animation: none; opacity: 0; }
+  }
+  .word {
+    display: none;
+  }
+  @media (min-width: 1240px) {
+    .word {
+      display: inline;
+    }
   }
 </style>

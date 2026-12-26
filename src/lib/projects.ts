@@ -9,10 +9,15 @@ export type Scene = {
   mix: Record<string, Mix>;
   controls: Controls;
   patch?: Patch;
+  space?: Space;
 };
 import { get, set } from "idb-keyval";
-import { cleaned, held, type Patch } from "./patch/graph";
+import { cleaned, held, placed, type Patch } from "./patch/graph";
+import { moduleOf } from "./patch/modules";
 import { compile } from "./patch/compile";
+import { cleanedSurface, played, type Surface } from "./panel/panel";
+import { cleanedSpace, type Space } from "./space/room";
+import { cleanedShow, type Show } from "./player/show";
 export type Mix = {
   mute: boolean;
   solo: boolean;
@@ -33,6 +38,12 @@ export function project(name: string, code = "", bpm = 112) {
     mix: {} as Record<string, Mix>,
     /** The visual patch that writes this project's code, if it has one. */
     patch: undefined as Patch | undefined,
+    /** The panel it is played on. */
+    surface: undefined as Surface | undefined,
+    /** The room it is heard in. Without one everything is as it was mixed. */
+    space: undefined as Space | undefined,
+    /** How it is shown to somebody else, in Player. */
+    show: undefined as Show | undefined,
   };
 }
 export type Project = ReturnType<typeof project>;
@@ -136,10 +147,12 @@ export async function restore(): Promise<Library> {
   return db;
 }
 /** A project whose code is written by a patch. */
-export function patched(name: string, bpm: number, patch: Patch) {
+export function patched(name: string, bpm: number, patch: Patch, finish?: (p: Project, keep: typeof snapshot) => void) {
   const next = project(name, "", bpm);
   next.patch = { ...patch, code: compile(patch, name + " · patched in Phase").code };
   next.code = next.patch.code;
+  finish?.(next, snapshot);
+  if (next.surface) ready(next);
   return next;
 }
 export const save = (data: Library) => set("phase-v1", data);
@@ -172,6 +185,9 @@ export function imported(raw: any) {
       };
   p.controls = clean(raw.controls);
   p.patch = cleaned(raw.patch);
+  p.surface = cleanedSurface(raw.surface);
+  p.space = cleanedSpace(raw.space);
+  p.show = cleanedShow(raw.show);
   if (Array.isArray(raw.scenes))
     p.scenes = raw.scenes.map((item: any) =>
       snapshot(imported({ ...item, scenes: undefined }), String(item.name)),
@@ -186,10 +202,44 @@ export function visiting(p: Project): Project {
 }
 
 export function snapshot(p: Project, name: string): Scene {
-  const { code, bpm, master, mix, controls, patch } = p;
+  const { code, bpm, master, mix, controls, patch, space } = p;
   return JSON.parse(
-    JSON.stringify({ name, code, bpm, master, mix, controls, patch }),
+    JSON.stringify({ name, code, bpm, master, mix, controls, patch, space }),
   );
+}
+
+/** Every slider that has a name, and what it is called while it is played. */
+export function named(code: string) {
+  const out: Record<string, { key: string; value: number }> = {};
+  for (const m of code.matchAll(/^const (\w+) = slider\((-?[\d.]+)\)$/gm)) out[m[1]] = { key: `slider_${m.index + m[0].indexOf("(") + 1}:${+m[2]}`, value: +m[2] };
+  return out;
+}
+/** Written from the start with the values that its panel plays left open, so that nothing has to be written again. */
+export function ready(p: Project) {
+  const open = played(p.surface);
+  Object.assign(p, fitted(snapshot(p, p.name), open, p.name));
+  p.scenes = p.scenes.map((s) => fitted(s, open, p.name));
+}
+/** A scene that leaves the same values open as the panel plays, so that they can be played in it too. */
+export function fitted(scene: Scene, played: string[] | undefined, name: string): Scene {
+  const { patch } = scene;
+  if (!patch || patch.code !== scene.code || (patch.played ?? []).join(" ") === (played ?? []).join(" ")) return scene;
+  const next: Patch = JSON.parse(JSON.stringify(patch)),
+    made = compile(next),
+    knobs = named(scene.code),
+    turnedTo = (constant: string) => knobs[constant] && scene.controls.values[knobs[constant].key];
+  for (const n of next.nodes) {
+    const v = made.macros[n.id] && n.type === "macro" ? turnedTo(made.macros[n.id]) : undefined;
+    if (v !== undefined) n.values.value = v;
+    for (const a of moduleOf(n).params) {
+      const u = made.open[n.id + "/" + a.key] && turnedTo(made.open[n.id + "/" + a.key]);
+      if (typeof u === "number") n.values[a.key] = placed(a, u);
+    }
+  }
+  next.played = played?.length ? played : undefined;
+  next.code = compile(next, name + " · patched in Phase").code;
+  const values = Object.fromEntries(Object.entries(scene.controls.values).filter(([k]) => k.startsWith("node/")));
+  return { ...scene, code: next.code, patch: next, controls: { ...scene.controls, values } };
 }
 
 export function performanceDemo() {

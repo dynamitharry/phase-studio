@@ -1,0 +1,15 @@
+// Where a panel and a room meet the patch. The patch fills this in while it is
+// open, and it says what they want to know of it.
+import type { Pose } from "../world/engine";
+export const link = {
+  /** Where a value stands this moment, 0 to 1, whoever moves it. */
+  actual: (_node: string, _key: string): number | undefined => undefined,
+  /** Where a thing in a World is. */
+  pose: (_world: string, _thing: string): Pose | undefined => undefined,
+  /** The picture modules that somebody looks at, though the patch is out of sight. */
+  faces: [] as string[],
+  /** The things in Worlds that somebody follows. */
+  things: [] as { world: string; thing: string }[],
+  /** Somebody waits to be shown a value. The next one that is turned is the one. */
+  shown: undefined as ((to: string) => void) | undefined,
+};

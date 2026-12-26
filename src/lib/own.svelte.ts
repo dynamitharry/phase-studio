@@ -19,6 +19,8 @@ export async function restoreOwn() {
   for (const name of Object.keys(kept)) await register(name);
   own.names = Object.keys(kept);
 }
+/** The file itself, for whoever takes it along. */
+export const soundFile = (name: string): { type: string; data: ArrayBuffer } | undefined => kept[name];
 /** Take in a file, and answer with the name it can be played by. */
 export async function adopt(file: File): Promise<string> {
   if (file.size > LIMIT) throw Error(`${file.name} is larger than 25 MB`);

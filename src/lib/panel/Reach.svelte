@@ -1,0 +1,119 @@
+<script lang="ts">
+  // Find what a control should move: by its name, or by turning it where it is.
+  import { onMount } from "svelte";
+  import { MousePointerClick, X } from "lucide-svelte";
+  import type { Target } from "./reach";
+  let { targets, choose, close, point }: { targets: Target[]; choose: (to: string) => void; close: () => void; point?: () => void } = $props();
+  let words = $state(""),
+    box: HTMLInputElement,
+    at = $state(0);
+  const found = $derived.by(() => {
+    const w = words.toLowerCase().split(/\s+/).filter(Boolean);
+    return targets.filter((t) => w.every((k) => (t.of + " " + t.name + " " + t.group).toLowerCase().includes(k)));
+  });
+  const groups = $derived([...new Set(found.map((t) => t.group))].map((g) => ({ g, list: found.filter((t) => t.group === g) })));
+  const flat = $derived(groups.flatMap((g) => g.list));
+  onMount(() => {
+    const was = document.activeElement as HTMLElement | null;
+    box.focus();
+    return () => was?.focus?.({ preventScroll: true });
+  });
+  function keys(e: KeyboardEvent) {
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowDown") at = Math.min(flat.length - 1, at + 1);
+    else if (e.key === "ArrowUp") at = Math.max(0, at - 1);
+    else if (e.key === "Enter" && flat[at] && e.target === box) choose(flat[at].to);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  const near = (el: HTMLElement) => {
+    $effect(() => {
+      if (el.dataset.at === String(at)) el.scrollIntoView({ block: "nearest" });
+    });
+  };
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="shade" onclick={close}></div>
+<!-- svelte-ignore a11y_interactive_supports_focus -->
+<div class="reach" role="dialog" aria-label="What it moves" onkeydown={keys}>
+  <div class="top"><h3>What should it move?</h3><button aria-label="Close" onclick={close}><X /></button></div>
+  {#if point}<button class="bordered point" onclick={point}><MousePointerClick />Turn it in the patch instead</button>{/if}
+  <input bind:this={box} bind:value={words} oninput={() => (at = 0)} placeholder="Search: cutoff, light, bell…" aria-label="Search for a value" />
+  <div class="list">
+    {#each groups as { g, list }}
+      <small>{g}</small>
+      {#each list as t (t.to)}
+        <button class={{ at: flat[at] === t }} data-at={flat.indexOf(t)} {@attach near} onclick={() => choose(t.to)}><b>{t.name}</b><span>{t.of}{t.moved ? " · " + t.moved : ""}</span></button>
+      {/each}
+    {:else}<p>Nothing is called that.</p>{/each}
+  </div>
+</div>
+
+<style>
+  .shade {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    background: #0008;
+  }
+  .reach {
+    position: absolute;
+    z-index: 6;
+    left: 50%;
+    top: 8%;
+    transform: translateX(-50%);
+    width: min(460px, 92%);
+    max-height: 84%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    background: var(--raised);
+    border: 1px solid var(--edge);
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  h3 {
+    font: 750 19px/1.1 var(--display);
+  }
+  .point {
+    justify-content: center;
+  }
+  input {
+    padding: 10px;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    font: inherit;
+  }
+  .list {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .list small {
+    padding: 10px 6px 4px;
+    color: var(--sub);
+  }
+  .list button {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 6px;
+    text-align: left;
+  }
+  .list span {
+    color: var(--sub);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .list .at {
+    background: var(--tint);
+  }
+</style>

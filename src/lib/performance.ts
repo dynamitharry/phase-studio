@@ -29,7 +29,7 @@ export function clean(raw: any) {
       v.fx[id] = settings;
     }
   for (const [id, n] of Object.entries<any>(raw?.values ?? {}))
-    if (id.startsWith("slider_") && Number.isFinite(n)) v.values[id] = n;
+    if ((id.startsWith("slider_") || /^node\/[\w-]+\/[\w-]+$/.test(id)) && Number.isFinite(n)) v.values[id] = n;
   for (const [id, n] of Object.entries(raw?.bindings ?? {}))
     if (/^\d+:\d+$/.test(id) && typeof n === "string") v.bindings[id] = n;
   return v;
@@ -90,15 +90,17 @@ export function stage(old: any, next: any, boundary: number) {
 }
 export function targets(p: Project, tracks: Track[], dials: Dial[], glide?: (at: number) => void) {
   return [
-    ...(glide ? [{ key: "glide", label: "Glide between scenes", set: glide }] : []),
+    ...(glide ? [{ key: "glide", label: "Glide between scenes", get: () => undefined as number | undefined, set: glide }] : []),
     {
       key: "master",
       label: "Master",
+      get: (): number | undefined => p.master / 100,
       set: (v: number) => (p.master = Math.round(v * 100)),
     },
     ...dials.map((d) => ({
       key: d.key,
       label: d.label,
+      get: (): number | undefined => (p.controls.values[d.key] - d.min) / (d.max - d.min),
       set: (v: number) =>
         (p.controls.values[d.key] = Math.min(
           d.max,
@@ -109,11 +111,14 @@ export function targets(p: Project, tracks: Track[], dials: Dial[], glide?: (at:
       {
         key: t.id,
         label: t.name + " volume",
+        get: (): number | undefined => (p.mix[t.id]?.volume ?? 0) / 100,
         set: (v: number) => (p.mix[t.id].volume = Math.round(v * 100)),
       },
       ...fxNames.map((k) => ({
         key: t.id + "/" + k,
         label: t.name + " " + k,
+        // Until it is turned the code decides, and nobody knows where that is.
+        get: () => p.controls.fx[t.id]?.[k],
         set: (v: number) => {
           p.controls.fx[t.id] ??= {};
           p.controls.fx[t.id][k] = v;

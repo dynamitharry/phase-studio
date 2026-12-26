@@ -509,6 +509,47 @@ Filters use separate Strudel FX stages. Acoustic Ring multiplies the incoming ga
 
 A shared melody displays the first instrument branch's scale. Arp uses the largest chord in a progression for its grid, so shorter chords can wrap voice indices. Custom and extended voicings use chromatic degrees, where a one-degree shift moves one semitone. Voice leading is a local choice between adjacent chords. The waveform playheads estimate position from event timing and playback rate.
 
+## Panel: the instrument you want to play
+
+Open a project and choose **Panel**. **Make one from this patch** lays out pads, a keyboard, an XY pad, scenes and a picture from what is there. Or begin with one knob.
+
+* Drag a control to move it and pull its corner to size it. Shift or a drawn square chooses several, to align, group, copy or remove together. Every step can be undone. The menu beside **Perform** shows the panel at the size of another screen.
+* **Choose what it moves** takes you to Phase: press the knob that you want in Patch, or find it by name. A control can move up to twelve things, and each has its own range, direction, curve and glide. A line on the control shows where the value really is, whoever moved it.
+* Pads and keys play an instrument in the patch with its effects, on its own track. **Perform** locks the layout, and every touch plays. Hold **Hold to edit** to change it again. **Panic** silences everything and is always there.
+* Scenes start on the next cycle. The one that waits says *next bar*. A glide moves between the scene that plays and the one before it.
+* **MIDI → Learn** ties a control to a MIDI wheel. The wheel does nothing until it passes the value it is to turn, so that nothing jumps. The same now holds for wheels in the MIDI tab.
+* If a module is removed, only the controls that used it are marked with an exclamation mark. Its name says what is gone. Choose something else, or undo.
+
+A value that is on the panel is left open in the code as a slider, so moving it does not rewrite the music. Without a panel the code is exactly as before.
+
+## Space: walk among the sounds
+
+Choose **Space** and **Turn the room on**. Until then nothing in the sound is touched. Each track gets a place. Drag it on the plan, or use the arrow keys. The view from the side sets the height. Circles show where it is heard in full and where it has become half as strong.
+
+* **Headphones** gives each sound a direction all the way round (HRTF). **Speakers** goes from left to right only. **As mixed** is the mix without the room, about as loud, so that you can compare.
+* Sounds that share a way to the mixer move as one. **Give each its own** parts them and copies the effects they shared.
+* A sound can go in a circle, along a line you draw, or hang on a thing in a World. If the thing is removed the sound stays where it was. The listener can go with the camera of a World, or stay at home whatever moves.
+* The room is worked out and not measured: four first echoes and a tail that fit its size and its walls. A wall takes away strength and treble. Sound that bends round its edge is not worked out.
+* 16 sounds are placed in full, and 8 on a tablet or phone. The rest go from left to right only, and the list says so.
+
+Mute, solo, volume and the recording work as before. A Strudel export has no room in it. Player keeps it.
+
+## Player: let others play it
+
+Choose **Export → Player (.zip)**. You see the piece as others will meet it, on a phone, a tablet and a desktop. Nothing is sent anywhere: you get a folder to put on GitHub Pages, Cloudflare Pages or any other web server, also in a folder deep down in a site. Its README.txt says how. When you have an address, the dialog writes the line that puts it in another page.
+
+Everything that leaves the browser is named first. Your own sounds, pictures, films and models need a yes to whether they may be handed on. A file that is missing says which module needs it. Leave a file out, and it says what will be silent or empty. Code written by hand, and every address found in it, is shown and has to be read. An address that code puts together while it runs cannot be found this way.
+
+The folder holds only this piece, never your other projects or your history. Phase and Strudel are AGPL-3.0-or-later, so the licence and the complete source go along. What may be done with the *music* is yours to say, in a field of its own.
+
+Whoever opens it can play, stop, set the volume, begin again, choose headphones or speakers, stay put, make the picture calmer or lighter, and read about it. It keeps nothing in their browser.
+
+`npm run build` builds Player first, into `static/player-kit/`. `node stage-lab-test.mjs` tests the sums without a browser. `node panel-test.mjs [hold keep clock room out] [--webkit]` tests all three in one.
+
+### Night Garden
+
+The first example in Patch. Three lights on black water, a panel, a room and two hours of the night. Hold a light and drag across the garden, and glide from Dusk to Dawn.
+
 ## Glide
 
 Scenes in **Live** can be glided between as well as launched. Choose a scene at the free end and drag the handle toward it. Let go anywhere and the music stays there, for as long as you like. At the far end the scene has taken over, and the end you left keeps what you came from, so you can go back. **Glide** makes the journey by itself over the number of cycles you choose. The handle can be mapped to a MIDI controller as *Glide between scenes*.

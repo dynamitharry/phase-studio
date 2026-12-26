@@ -4,8 +4,9 @@
   "description": "Local-first Strudel music workstation",
   "scripts": {
     "test": "node test.mjs",
-    "dev": "node source.mjs && vite dev --host 0.0.0.0",
-    "build": "node source.mjs && vite build",
+    "dev": "node source.mjs && npm run build:player && vite dev --host 0.0.0.0",
+    "build": "node source.mjs && npm run build:player && vite build",
+    "build:player": "vite build --config vite.player.config.ts",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "test:live": "node live-test.mjs"

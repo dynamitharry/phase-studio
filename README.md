@@ -62,6 +62,16 @@ Choose **Patch** in the header to build music by connecting modules instead of w
 
 ![A patch with chords, chimes and a bass running through effects into the mixer](docs/patch.png)
 
+## Panel, Space and Player
+
+Open **Night Garden** from the patch examples, hold a light and drag across the garden.
+
+* **Panel** is an instrument that you lay out yourself: pads, keys, knobs, an XY pad, scenes and pictures, for several fingers at once.
+* **Space** puts each track in a room, near or far, and lets you walk among them in headphones.
+* **Export → Player** makes a small site with the piece in it, for others to play. It tells you what leaves your browser first.
+
+See [the studio guide](GUIDE.md#panel-the-instrument-you-want-to-play).
+
 ## At the keyboard
 
 | Action | Shortcut |

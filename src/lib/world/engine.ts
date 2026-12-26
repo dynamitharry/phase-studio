@@ -45,6 +45,8 @@ export type Play = {
   /** What is heard now. */
   ear?: { loud: number; kick: number; bass: number; mid: number; air: number };
 };
+/** Stands for the camera among the things that are followed. */
+export const EYE = "@eye";
 export type Pose = { at: Vec; /** How far it has turned, 0 to 1. */ turn: number; speed: number };
 export type Report = {
   /** How many strikes each socket has had since the world began. */
@@ -1035,6 +1037,14 @@ export function worlds(gl: GL, tools: Tools) {
   /** Tell where the things that somebody follows are. */
   function look_(s: State, p: Play, passed: number) {
     for (const id of p.watch?.ids ?? []) {
+      if (id === EYE) {
+        // Where it is filmed from, and which way that looks, for somebody who listens from there.
+        const e = eyeOf(s, s.now!, p),
+          o = (e.orbit * Math.PI) / 180,
+          t = (e.tilt * Math.PI) / 180;
+        p.watch!.seen.set(EYE, { at: [e.aim[0] + e.far * Math.sin(o) * Math.cos(t), e.aim[1] + e.far * Math.sin(t), e.aim[2] + e.far * Math.cos(o) * Math.cos(t)], turn: (((e.orbit / 360) % 1) + 1) % 1, speed: 0 });
+        continue;
+      }
       const n = s.now!.get(id) ?? s.now!.get(id + "/0"),
         had = p.watch!.seen.get(id);
       if (!n) continue;

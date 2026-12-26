@@ -32,6 +32,13 @@ const seen = (el: HTMLVideoElement) =>
 let restoring: Promise<void> | undefined;
 export const restoreClips = () => (restoring ??= (async () => void (clips.names = (await get<string[]>(KEY)) ?? []))());
 
+/** Films that came along, by their address. */
+export function giveClips(files: Record<string, string>) {
+  for (const [name, url] of Object.entries(files)) open.set(name, player(url));
+  clips.names = Object.keys(files);
+  return (restoring = Promise.resolve());
+}
+export const clipBytes = (name: string) => get<{ type: string; data: Uint8Array<ArrayBuffer> }>(at(name));
 /** The film by this name. It is fetched the first time somebody asks. */
 export function clip(name: string): HTMLVideoElement | undefined {
   const el = open.get(name);

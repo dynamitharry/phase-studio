@@ -19,6 +19,16 @@ export const restorePhotos = () =>
     for (const name of Object.keys(kept)) await unpack(name).catch(() => {});
     photos.names = Object.keys(kept);
   })());
+/** Pictures that came along in a file. Nothing is read from this browser, and nothing is kept in it. */
+export function givePhotos(files: typeof kept) {
+  kept = files;
+  return (restoring = (async () => {
+    for (const name of Object.keys(kept)) await unpack(name).catch(() => {});
+    photos.names = Object.keys(kept);
+  })());
+}
+/** The file itself, for whoever takes it along. */
+export const photoFile = (name: string) => kept[name];
 export const photo = (name: string) => open.get(name);
 export const pictureFile = (file: File) => file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(file.name);
 

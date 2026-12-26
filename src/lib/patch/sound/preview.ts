@@ -7,14 +7,24 @@ import { voiceCode, type Voice } from "./voice";
 import type { Values } from "../graph";
 
 /** Far from the channels of any mixer. */
-const ORBIT = 61,
+export const ORBIT = 61,
   LONGEST = 60,
   PREFIX = "phase_hand_";
-type Handle = { gate: GainNode; stop: (t: number) => void; release: number };
+export type Handle = { gate: GainNode; stop: (t: number) => void; release: number };
 /** Everything by hand that can still be heard, also what has been let go and fades. */
 const ringing = new Set<Handle>();
+/** Close one gate over some seconds, from wherever it is now. */
+export function fade({ gate, stop }: Handle, long: number) {
+  const now = ctx.currentTime;
+  gate.gain.cancelScheduledValues(now);
+  gate.gain.setValueAtTime(gate.gain.value, now);
+  gate.gain.linearRampToValueAtTime(0, now + long);
+  try {
+    stop(now + long + 0.01);
+  } catch {}
+}
 /** The same sound, with a gate of its own behind it, so that a key can be let go at any time. */
-function byHand(s: string): string {
+export function byHand(s: string): string {
   const name = PREFIX + s,
     all = soundMap as any;
   if (!all.get()[name] && all.get()[s])
@@ -62,15 +72,6 @@ export function player() {
     h.gone = true;
     for (const one of h.handles) fade(one, quick || Math.max(0.01, one.release));
     h.handles = [];
-  }
-  function fade({ gate, stop }: Handle, long: number) {
-    const now = ctx.currentTime;
-    gate.gain.cancelScheduledValues(now);
-    gate.gain.setValueAtTime(gate.gain.value, now);
-    gate.gain.linearRampToValueAtTime(0, now + long);
-    try {
-      stop(now + long + 0.01);
-    } catch {}
   }
   /** Press a key. A note without a length sounds until it is let go. */
   async function press(id: string, note: number, force = 0.8, long?: number) {

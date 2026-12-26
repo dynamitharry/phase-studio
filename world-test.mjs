@@ -12,7 +12,7 @@ const made = await build({
       export {materials} from "./src/lib/patch/world/materials";export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,reformed,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
       export {pushAt} from "./src/lib/world/forces";export {bodies,bodiesReady} from "./src/lib/world/bodies";export {layout} from "./src/lib/world/layout";export {readGlb} from "./src/lib/world/meshes";
       export {sheetNet,ballNet,step,strike,restart} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";
-      export * as T from "./src/lib/world/ties";export {wallOf} from "./src/lib/world/walls";export * as C from "./src/lib/world/chain";export {urchin} from "./src/lib/patch/world/starts";export * as D from "./src/lib/patch/world/director";export {eclipse} from "./src/lib/patch/world/starts";export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";`,
+      export * as T from "./src/lib/world/ties";export {wallOf} from "./src/lib/world/walls";export * as C from "./src/lib/world/chain";export {urchin} from "./src/lib/patch/world/starts";export * as D from "./src/lib/patch/world/director";export {eclipse} from "./src/lib/patch/world/starts";export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";export * as Sea from "./src/lib/world/water";export {turnedBy,spun} from "./src/lib/patch/world/hand";export {shot} from "./src/lib/world/maths";`,
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -108,7 +108,7 @@ if (part("model")) {
     assert.equal(L.compile(other, e.name).code, code, "another world, the same music");
     assert.ok(!other.cables.some((c) => c.to === n.id && /^hit_/.test(c.port)), "cables to what is gone go too");
   }
-  assert.equal(seen, 14, "fourteen examples with a world");
+  assert.equal(seen, 16, "sixteen examples with a world");
   assert.equal(new Set(L.examples.map((e) => e.name)).size, L.examples.length, "no two examples share a name");
   // A world saved before there were beams, blinds and sounds looks and sounds as it did.
   const old = again(L.starts.find((s) => s.name === "Collapse").make());
@@ -375,6 +375,100 @@ if (part("living")) {
   assert.equal(c.births.length, 12);
   assert.ok(c.list.every((k) => k.at.every(Number.isFinite)));
   for (let i = 0; i < 11; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(...c.list[i].at.map((v, k) => v - c.list[j].at[k])) > (c.list[i].r + c.list[j].r) * 0.5, "they keep apart");
+}
+
+// Water: what floats, what sinks, and rings that run out and die away.
+if (part("water")) {
+  const S = L.Sea,
+    of = { size: 4, swell: 0, run: 1.8, drag: 0.5 },
+    at = [0, 0, 0],
+    STEP = 1 / 120,
+    axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  /** Let something fall in from a little above, and follow it for some seconds. */
+  const drop = (weight, { half = [0.3, 0.3, 0.3], round = true, carry = 1, seconds = 12 } = {}) => {
+    const w = S.fill(1);
+    let y = 1,
+      v = 0;
+    for (let i = 0; i < seconds * 120; i++) {
+      const b = { at: [0, y, 0], axes, half, round, vel: [0, v, 0], mass: 0.4, weight };
+      v += S.lift(w, of, STEP, at, 0, b, 9.8, carry).pulls.reduce((n, p) => n + p.by[1], 0) / b.mass - 9.8 * STEP;
+      y += v * STEP;
+      S.wash(w, of, STEP, at, [{ at: [0, y, 0], half, round }]);
+      assert.ok(w.h.every((h) => Math.abs(h) <= 0.45), "the water stays in its place");
+    }
+    return { y, v, w };
+  };
+  for (const more of [{}, { round: false }]) {
+    const one = drop(1, more);
+    assert.ok(Math.abs(one.y) < 0.12 && Math.abs(one.v) < 0.1, "weight 1 floats with half of itself above: " + one.y);
+    assert.ok(drop(0.5, more).y > one.y + 0.08, "what is lighter floats higher");
+    assert.ok(drop(1.6, more).y < one.y - 0.05 && drop(1.6, more).y > -0.4, "what is heavier lies deeper");
+    assert.ok(drop(3, more).y < -3, "and what is very heavy sinks");
+  }
+  assert.ok(drop(0.5, { carry: 0, seconds: 3 }).y < -5, "at nothing everything sinks");
+  // A box that lies askew is turned upright: the deeper side is pushed up more.
+  const [c, n] = [Math.cos(0.5), Math.sin(0.5)],
+    { pulls } = S.lift(S.fill(1), of, STEP, at, 0, { at: [0, 0, 0], axes: [[c, n, 0], [-n, c, 0], [0, 0, 1]], half: [0.6, 0.1, 0.3], round: false, vel: [0, 0, 0], mass: 1, weight: 1 }, 9.8, 1);
+  assert.ok(pulls.reduce((s, p) => s + p.at[0] * p.by[1], 0) < 0, "it rights itself");
+  // A strike makes a ring that travels, is alike on every side, and is gone in the end.
+  const w = S.fill(1),
+    M = S.SPAN,
+    row = () => Array.from({ length: M / 2 }, (_, i) => Math.abs(w.h[(M / 2) * M + M / 2 + i])),
+    front = () => row().findLastIndex((h) => h > 0.004),
+    fronts = [];
+  S.press(w, 4, 0, 0, 2, 0.25);
+  for (let i = 0; i < 180; i++) (S.wash(w, of, STEP, at, []), i % 60 === 59 && fronts.push(front()));
+  assert.ok(fronts[0] > 3 && fronts[1] > fronts[0] + 5 && fronts[2] > fronts[1] + 5, "the ring runs outwards: " + fronts);
+  for (const [i, j] of [[20, 7], [31, 2]]) assert.ok(Math.abs(w.h[(M / 2 + i) * M + M / 2 + j] - w.h[(M / 2 + j) * M + M / 2 + i]) < 1e-4, "it is as round one way as the other");
+  for (let i = 0; i < 120 * 20; i++) S.wash(w, of, STEP, at, []);
+  assert.ok(Math.max(...w.h.map(Math.abs)) < 0.002, "and in the end the water is still");
+  // What is there from the start makes no splash, and what is thrown up comes down again.
+  const calm = S.fill(1);
+  S.wash(calm, of, STEP, at, [{ at: [0, 0, 0], half: [1, 1, 1], round: true }]);
+  assert.ok(calm.h.every((h) => !h));
+  for (let i = 0; i < 100; i++) S.splash(calm, [0, 0, 0], 0.4, 6);
+  assert.equal(calm.drops.length, S.MOST_DROPS, "there is a limit to the drops");
+  for (let i = 0; i < 120 * 4; i++) S.fly(calm, of, STEP, at, 0, 9.8);
+  assert.equal(calm.drops.length, 0);
+  assert.ok(calm.v.some((v) => v), "each of them made a ring");
+  // The same sum in the program for the graphics card, and here.
+  const glsl = (x, z, t, high) => {
+    let o = 0;
+    for (const m of S.swellGl.matchAll(/q=([\d.]+)\*dot\(vec2\((-?[\d.]+),(-?[\d.]+)\),p\)\+([\d.]+)\*t\+([\d.e-]+);.*?vec3\(sin\(q\)\*([\d.]+)/g)) o += Math.sin(m[1] * (m[2] * x + m[3] * z) + m[4] * t + +m[5]) * m[6];
+    return o * high * 0.2;
+  };
+  for (const [x, z, t] of [[0, 0, 0], [1.3, -2, 4], [-7, 3, 91]]) assert.ok(Math.abs(glsl(x, z, t, 0.6) - S.swellAt(x, z, t, 0.6)[0]) < 1e-9);
+  // Old worlds look as they did.
+  const old = W.cleanedWorld({ things: [{ type: "air", id: "air", values: { above: "#ffffff" } }] }).things.find((t) => t.type === "air").values;
+  assert.deepEqual([old.sky, old.contact], ["a studio", 0]);
+  assert.equal(P.sources({ ...W.empty(), things: [W.fresh("water")] }).length, 1, "what lands on water can be played");
+  console.log("Water: ok");
+}
+
+// Turned by hand: the angles say the same as the turn they came from.
+if (part("turns")) {
+  const same = (a, b) => assert.ok([...a].every((v, i) => Math.abs(v - b[i]) < 0.004), [a, b].join(" | "));
+  const about = (way, by) => {
+    const [x, y, z] = way,
+      [c, s] = [Math.cos((by * Math.PI) / 180), Math.sin((by * Math.PI) / 180)],
+      k = 1 - c;
+    return new Float32Array([c + x * x * k, y * x * k + z * s, z * x * k - y * s, 0, x * y * k - z * s, c + y * y * k, z * y * k + x * s, 0, x * z * k + y * s, y * z * k - x * s, c + z * z * k, 0, 0, 0, 0, 1]);
+  };
+  const times = (a, b) => Float32Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((n, k) => n + a[k * 4 + (i % 4)] * b[(i >> 2) * 4 + k], 0));
+  for (const turn of [[0, 0, 0], [20, -130, 45], [90, 0, 30], [-90, 40, 0], [170, 5, -100]])
+    for (const way of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.6, 0, 0.8]])
+      for (const by of [0, 15, -80, 179]) {
+        const next = L.turnedBy(turn, way, by);
+        assert.ok(next.every((v) => Math.abs(v) <= 180));
+        same(L.placed([0, 0, 0], next, [1, 1, 1]), times(about(way, by), L.placed([0, 0, 0], turn, [1, 1, 1])));
+      }
+  // From in front, a quarter of a circle to the left is a quarter of a turn. From the side the front goes with the finger.
+  const front = L.shot({ orbit: 0, tilt: 0, far: 5, aim: [0, 0, 0], lens: 40 }, 1),
+    mid = { x: 100, y: 100 };
+  assert.ok(Math.abs(L.spun(front, [0, 0, 1], mid, { x: 200, y: 100 }, { x: 100, y: 0 }) - 90) < 1e-6);
+  assert.ok(L.spun(front, [0, 1, 0], mid, { x: 160, y: 100 }, { x: 180, y: 100 }) > 5);
+  assert.ok(L.spun(front, [1, 0, 0], mid, { x: 100, y: 40 }, { x: 100, y: 60 }) > 5);
+  console.log("Turning: ok");
 }
 
 if (part("files")) {
@@ -1399,6 +1493,129 @@ if (part("touch") && !wk) {
   await page.waitForTimeout(900);
   assert.equal(await saved(), before, "nothing in the world has moved");
   assert.ok(apart(seen, pinched) > 0.5, "but the view came closer");
+  await t.close();
+}
+
+// Water in the browser: rings from the kick drum, notes from what falls in, and skies.
+if (part("sea")) {
+  const t = await open("A sea at sunset, in World"),
+    { page, lab } = t;
+  await t.enter();
+  assert.equal(await t.struck("sea"), 0);
+  await t.play();
+  await t.until(async () => (await t.struck("sea")) >= 2 && +(await lab.getAttribute("data-landed")) > 12, "the kick makes rings, and beads land in the water");
+  assert.ok((await t.moves()) > 0.3, "the water moves");
+  assert.equal(await lab.locator(".says").count(), 0, "and nothing is wrong");
+  // Every sky is another picture.
+  await t.thing("Air").click();
+  await lab.getByRole("button", { name: "Hold" }).click();
+  await page.waitForTimeout(300);
+  let was = await t.large();
+  for (const sky of ["clouds", "stars", "northern lights", "a studio"]) {
+    await lab.locator(".side").getByLabel("sky", { exact: true }).selectOption(sky);
+    await t.until(async () => apart(was, await t.large()) > 2, sky);
+    was = await t.large();
+  }
+  // Glass in water, and water without a mirror.
+  await t.thing("Chrome").click();
+  await lab.locator(".side").getByLabel("material", { exact: true }).selectOption("glass");
+  await page.waitForTimeout(300);
+  await lab.getByLabel("quality", { exact: true }).selectOption("low").catch(() => {});
+  await page.waitForTimeout(300);
+  assert.ok((await t.large()).light > 5);
+  // Another world stands as it was made, also when its knobs have the same names.
+  await page.keyboard.press("Escape");
+  await lab.getByRole("button", { name: "Worlds" }).click();
+  await lab.locator(".worlds button", { has: page.locator("b", { hasText: "Night Water" }) }).click();
+  await agree(page);
+  await t.thing("Camera").click();
+  assert.equal(+(await t.value("around").getAttribute("aria-valuenow")), -18, "the camera is where this world has it");
+  await page.keyboard.press("ControlOrMeta+z");
+  await t.until(async () => +(await t.value("around").getAttribute("aria-valuenow")) === 14, "and Undo brings back the one before, with its knobs");
+  await t.close();
+}
+
+// Soft shadows are dark where a block meets the floor, and leave the open floor alone. And the block is turned by hand.
+if (part("corners")) {
+  const p = again(L.examples.find((e) => e.name === "Tide").make()),
+    w = W.empty(),
+    set = (type, values) => Object.assign(w.things.find((o) => o.type === type).values, values);
+  set("camera", { orbit: 0, tilt: 24, far: 5, aim: [0, -0.4, 0] });
+  set("air", { floor: "soft", level: -1, ground: "#b8b8b8", contact: 0 });
+  set("light", { at: [0, 6, 3] });
+  w.things.push(W.fresh("box", { at: [0, -0.4, 0], size: 0.6, material: "matte", colour: "#cccccc" }, "Block", "block"));
+  p.nodes.find((n) => n.type === "vWorld").values.world = w;
+  p.cables = p.cables.filter((c) => !/hit_|world/.test(c.port ?? ""));
+  const kept = cleaned(p),
+    code = compile(kept).code,
+    t = await open("Gravity Keys"),
+    { page, lab } = t;
+  await t.file({ version: 1, title: "Corners", code, bpm: 100, patch: { ...kept, code } });
+  await t.enter();
+  await page.keyboard.press("g");
+  // How light the floor is just in front of the block, and far to the side of it.
+  const floor = () =>
+    lab.locator("canvas[data-large]").evaluate((c) => {
+      const s = document.createElement("canvas");
+      [s.width, s.height] = [220, 140];
+      const x = s.getContext("2d", { willReadFrequently: true });
+      x.drawImage(c, 0, 0, 220, 140);
+      const mean = (...at) => x.getImageData(...at).data.reduce((a, v, i) => a + (i % 4 < 3 ? v : 0), 0) / (at[2] * at[3] * 3);
+      let edge = 0;
+      // The foot of the block is where the light changes most, on the way up through the middle.
+      for (let y = 130, most = 0; y > 60; y--) {
+        const d = Math.abs(mean(108, y, 4, 1) - mean(108, y - 1, 4, 1));
+        if (d > most) (most = d), (edge = y);
+      }
+      return { edge, near: mean(100, edge + 1, 20, 3), far: mean(14, edge + 1, 20, 3) };
+    });
+  await page.waitForTimeout(500);
+  const off = await floor();
+  await t.thing("Air").click();
+  await t.value("soft shadows").focus();
+  for (let i = 0; i < 12; i++) await page.keyboard.press("Shift+ArrowUp");
+  await page.waitForTimeout(500);
+  const on = await floor();
+  assert.ok(on.near < off.near * 0.93, `darker where they meet: ${JSON.stringify({ off, on })}`);
+  assert.ok(on.far > off.far * 0.97, `but not beside: ${JSON.stringify({ off, on })}`);
+  // Turned with the ring that faces the viewer, a quarter of the way.
+  await page.keyboard.press("g");
+  await t.thing("Block").click();
+  await lab.getByRole("button", { name: "Turn", exact: true }).click();
+  const angles = async () => Promise.all(["x", "y", "z"].map(async (k) => +(await t.value("turned " + k).getAttribute("aria-valuenow"))));
+  assert.deepEqual(await angles(), [0, 0, 0]);
+  await page.waitForTimeout(200);
+  // The blue handle, found by its colour.
+  const spot = await lab.locator("canvas.over").evaluate((c) => {
+    const { width: w, height: h } = c,
+      d = c.getContext("2d").getImageData(0, 0, w, h).data,
+      k = w / c.clientWidth;
+    let best = { n: 0 };
+    for (let y = 8; y < h - 8; y += 2)
+      for (let x = 8; x < w - 8; x += 2) {
+        let n = 0;
+        for (let b = -5; b <= 5; b += 2) for (let a = -5; a <= 5; a += 2) { const i = ((y + b) * w + x + a) * 4; if (d[i] === 91 && d[i + 1] === 157 && d[i + 2] === 255) n++; }
+        if (n > best.n) best = { n, x: x / k, y: y / k };
+      }
+    return best;
+  });
+  const box = await lab.locator(".scene").boundingBox(),
+    mid = { x: box.width / 2, y: box.height / 2 },
+    r = [spot.x - mid.x, spot.y - mid.y];
+  await page.mouse.move(box.x + spot.x, box.y + spot.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) {
+    const a = (-i * 40 * Math.PI) / 180 / 8;
+    await page.mouse.move(box.x + mid.x + r[0] * Math.cos(a) - r[1] * Math.sin(a), box.y + mid.y + r[0] * Math.sin(a) + r[1] * Math.cos(a));
+  }
+  await page.mouse.up();
+  const [x, y, z] = await angles();
+  assert.ok(Math.abs(z - 40) < 3 && Math.abs(x) + Math.abs(y) < 1, "it has turned as far as the hand: " + [x, y, z]);
+  await page.keyboard.press("ControlOrMeta+z");
+  assert.deepEqual(await angles(), [0, 0, 0], "in one step back");
+  // The same key goes back to moving it.
+  await page.keyboard.press("e");
+  assert.equal(await lab.getByRole("button", { name: "Move", exact: true }).getAttribute("aria-pressed"), "true");
   await t.close();
 }
 

@@ -318,10 +318,50 @@ export const trampoline = () =>
     ],
     [["Throw", "sheet", "force", 0, 12], ["Tight", "sheet", "tight"], ["Gravity", "fall", "strength", 0.5, 14], ["Orbit", CAMERA, "orbit"]],
   );
+/** A sea at sunset. What falls in it floats, and every ring is seen on the bottom as well. */
+export const tide = () =>
+  made(
+    "Tide",
+    { orbit: 14, tilt: 9, far: 6.6, lens: 40, aim: [0, 0.1, 0] },
+    { sky: "sunset", above: "#5a78d8", below: "#5a2347", strength: 0.95, back: "the sky", contact: 0.5, floor: "soft", level: -2.4, ground: "#c9a27c" },
+    [
+      ["sea", "water", "Sea", { at: [0, -0.7, 0], size: 4.5, swell: 0.3, ruffle: 0.3, run: 1.9, drag: 0.45, hitx: 0, hitz: -0.15, force: 6, spread: 0.32, colour: "#0c4a5c", clear: 0.62 }],
+      ["moon", "sphere", "Chrome", { at: [0.1, 0.35, -0.2], size: 0.62, moves: "falls", weight: 1.05, bounce: 0.2, material: "metal", colour: "#f1edf0", rough: 0.03 }],
+      ["ring", "torus", "Ring", { at: [-1.75, 0.5, -0.5], turn: [70, 0, 12], size: 0.6, moves: "falls", weight: 0.8, bounce: 0.2, material: "matte", colour: "#ff6a3d", rough: 0.28 }],
+      ["crates", "box", "Blocks", { at: [1.75, 0.5, -0.3], turn: [12, 24, 8], size: 0.24, copies: 3, layout: "cloud", gap: 2.6, moves: "falls", weight: 0.75, bounce: 0.15, material: "matte", colour: "#f2dcc0", rough: 0.45 }],
+      ["rain", "sphere", "Beads", { at: [0, 2.7, 0.3], size: 0.085, copies: 12, layout: "cloud", gap: 5.4, moves: "falls", falls: "starts over", deep: 4.6, weight: 3.2, bounce: 0.2, grip: 0.1, material: "metal", colour: "#ffd9a8", rough: 0.08 }],
+      ["fall", "gravity", "Gravity", { strength: 5 }],
+      ["home", "pull", "Keeps them there", { at: [0, -0.7, 0], strength: 0.9, reach: 4 }],
+      ["key", "light", "Sun", { at: [-3.6, 0.75, -7.5], colour: "#ffa45e", strength: 9 }],
+      ["fill", "light", "Soft light", { at: [3.4, 3.4, 4], colour: "#b9c8ff", strength: 2.6 }],
+    ],
+    [["Kick", "sea", "force", 0, 16], ["Swell", "sea", "swell"], ["Clear", "sea", "clear"], ["Orbit", CAMERA, "orbit"]],
+  );
+/** Lanterns on dark water that lights up where it is stirred, under northern lights. */
+export const lanterns = () =>
+  made(
+    "Night Water",
+    { orbit: -18, tilt: 11, far: 6.4, lens: 46, aim: [0, 0.35, 0] },
+    { sky: "northern lights", above: "#3dffb0", below: "#6a48ff", strength: 0.9, back: "the sky", contact: 0.4 },
+    [
+      ["sea", "water", "Sea", { at: [0, -0.6, 0], size: 4.5, swell: 0.18, ruffle: 0.14, run: 1.5, drag: 0.4, force: 6, spread: 0.3, colour: "#04141d", clear: 0.35, glow: 1.4, colour2: "#38e8ff" }],
+      ["lanterns", "box", "Lanterns", { at: [0, 0.1, -0.2], size: 0.17, stretch: [1, 1.25, 1], copies: 11, layout: "cloud", gap: 6, moves: "falls", weight: 0.7, bounce: 0.1, material: "glow", colour: "#ff7420", glow: 0.25 }],
+      ["name", "words", "Word", { text: "DRIFT", at: [0, 0.2, -1.5], size: 0.5, apart: 0.16, moves: "falls", weight: 0.62, bounce: 0.1, material: "metal", colour: "#e8f0ff", rough: 0.08 }],
+      ["fall", "gravity", "Gravity", { strength: 5 }],
+      ["home", "pull", "Keeps them there", { at: [0, -0.6, -0.4], strength: 0.22, reach: 5 }],
+      ["apart", "pull", "Keeps them apart", { at: [0, -0.6, -0.2], strength: -0.9, reach: 1.2 }],
+      ["round", "vortex", "Slow current", { at: [0, -0.6, -0.4], strength: 0.3, reach: 4 }],
+      ["key", "light", "Moon", { at: [4, 4.2, -6], colour: "#cfe0ff", strength: 4 }],
+      ["warm", "light", "Lantern light", { at: [0, 0.4, 0.4], colour: "#ff8a3d", strength: 2.4 }],
+    ],
+    [["Kick", "sea", "force", 0, 16], ["Shine", "sea", "glow", 0, 4], ["Swell", "sea", "swell"], ["Orbit", CAMERA, "orbit"]],
+  );
 export type Start = { name: string; blurb: string; make: () => World };
 export const starts: Start[] = [
   { name: "Empty", blurb: "A camera, a sky and one light", make: empty },
   { name: "Gravity Keys", blurb: "Balls that fall between pegs. Patch what lands into an instrument, and move a peg to change the tune", make: gravity },
+  { name: "Tide", blurb: "A sea at sunset. Things float in it, beads fall in it, and every ring is seen on the bottom", make: tide },
+  { name: "Night Water", blurb: "Lanterns and a word on dark water that lights up where it is stirred, under northern lights", make: lanterns },
   { name: "Living Mycelium", blurb: "Threads that grow towards a light, branch and wither. Spores begin again elsewhere", make: mycelium },
   { name: "Cell Division", blurb: "One cell that becomes many, in a dish with a coat that lives", make: division },
   { name: "Second Skin", blurb: "A being whose skin rises with the bass, and whose rim lights up when it is struck", make: second },

@@ -2,7 +2,7 @@ import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, t
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { cell, coral, liquid, metal } from "./lab/starts";
-import { chrome, trampoline, urchin, division, eclipse, exposure, gravity, mycelium, second, title, collapse, magnetic, passage, resonant } from "./world/starts";
+import { tide, lanterns, chrome, trampoline, urchin, division, eclipse, exposure, gravity, mycelium, second, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -385,6 +385,81 @@ export const examples: Example[] = [
           "world > births.world",
           "births > pluck > echo > mixer",
           "world > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Tide",
+    blurb: "A sea at sunset, in World. The kick drum makes rings, and every bead that falls in the water plays a note",
+    bpm: 88,
+    make: () =>
+      build(
+        ["D", "major pentatonic"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, o, 0.8, o, o, o, o, o, o, o],
+              [o, o, o, o, 0.5, o, o, o, o, o, o, o, 0.5, o, o, o],
+              Array(16).fill(0),
+              [0.25, o, 0.4, o, 0.25, o, 0.4, o, 0.25, o, 0.4, o, 0.25, o, 0.4, 0.2],
+              Array(16).fill(0),
+            ],
+            level: 0.5,
+          }],
+          sea: ["vWorld", { world: tide() }],
+          land: ["landings", { source: "rain", gives: "across", grid: "1/16", low: -2.6, high: 2.6, steps: 9, wide: 0.9, least: 0.1, rest: 0.05 }, "Landings"],
+          bell: ["sampler", { sound: "vibraphone", octave: 4, ring: 3, level: 0.5 }],
+          echo: ["delay", { time: 3 / 16, repeats: 0.45, amount: 0.3 }],
+          hall: ["space", { size: 8, amount: 0.5 }],
+          pad: ["chords", {}, "Pad"],
+          air: ["synth", { wave: "sine", octave: 3, attack: 0.6, decay: 0.4, sustain: 0.7, release: 1.2, level: 0.26 }, "Air"],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "pad > air > hall > mixer",
+          "drums:kick > sea.hit_sea",
+          "sea > land.world",
+          "land > bell > echo > hall",
+          "sea > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Night Water",
+    blurb: "Lanterns and a word on dark water that lights up where it is stirred. Northern lights above, and the bass moves the swell",
+    bpm: 76,
+    make: () =>
+      build(
+        ["A", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, 0.5, o, o, 0.8, o, o, o, o, o],
+              [o, o, o, o, 0.6, o, o, o, o, o, o, o, 0.6, o, o, o],
+              Array(16).fill(0),
+              [0.2, o, 0.3, 0.2, 0.2, o, 0.3, o, 0.2, 0.2, 0.3, o, 0.2, o, 0.3, o],
+              Array(16).fill(0),
+            ],
+            level: 0.55,
+          }],
+          line: ["steps", { length: 16, bars: 2, notes: [0, null, null, null, null, null, 0, null, null, null, 2, null, null, null, null, null] }, "Bass line"],
+          bass: ["synth", { wave: "triangle", octave: 2, fm: 0.4, decay: 0.6, sustain: 0.4, release: 0.4, level: 0.5 }, "Bass"],
+          pad: ["chords", {}, "Pad"],
+          air: ["synth", { wave: "sawtooth", octave: 3, attack: 0.8, decay: 0.4, sustain: 0.6, release: 1.4, level: 0.16 }, "Air"],
+          tone: ["filter", { cutoff: 900 }],
+          hall: ["space", { size: 9, amount: 0.55 }],
+          water: ["vWorld", { world: lanterns() }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > mixer",
+          "pad > air > tone > hall > mixer",
+          "drums:kick > water.hit_sea",
+          "water > picture.image",
         ],
         [{ name: "A", length: 8 }],
       ),

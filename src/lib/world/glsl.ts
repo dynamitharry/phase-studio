@@ -106,45 +106,54 @@ vec4 misted(vec3 c, float a, vec3 p){ float f=1.-exp(-sq(fog*length(p-eye)*.22))
 // ------------------------------------------------------------------ surfaces
 /** Hills and valleys: how high the surface is at a place on the shape. The same sum moves the corners and turns the light. */
 const reliefGl = `
-uniform int relief; uniform float deep, fine, flow;
+uniform int relief; uniform float deep, fine, flow, soft, mid;
 float rnd(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
-float vnoise(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+float vnoise(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.);
   return mix(mix(mix(rnd(i),rnd(i+vec3(1,0,0)),f.x),mix(rnd(i+vec3(0,1,0)),rnd(i+vec3(1,1,0)),f.x),f.y),mix(mix(rnd(i+vec3(0,0,1)),rnd(i+vec3(1,0,1)),f.x),mix(rnd(i+vec3(0,1,1)),rnd(i+1.),f.x),f.y),f.z); }
 float nearest(vec3 p){ vec3 i=floor(p-.5); float d=1.; for(int k=0;k<8;k++){ vec3 c=i+vec3(k&1,(k>>1)&1,k>>2), q=c+.5+(vec3(rnd(c),rnd(c+7.),rnd(c+13.))-.5)*.6-p; d=min(d,dot(q,q)); } return d; }
+/** The same places as round drops that melt together, without an edge between them. */
+float melted(vec3 p){ vec3 i=floor(p); float s=0.; for(int k=0;k<27;k++){ vec3 c=i+vec3(k%3,(k/3)%3,k/9)-1., q=c+.5+(vec3(rnd(c),rnd(c+7.),rnd(c+13.))-.5)*.6-p; float w=max(0.,1.-dot(q,q)/1.44); s+=w*w*w; } return .5+.5*tanh((s-1.1)*1.7); }
 float height(vec3 o, vec2 u){
   vec3 p=o*fine*4.; float t=flow*1.6;
   if(relief==1) return .5+.25*(sin(p.x*1.3+t+sin(p.z*1.1+t*.6))+sin(p.y*1.7-t*.8+cos(p.x*.9)));
   if(relief==2) return .5+.5*sin((p.y+p.x*.12)*4.5+t*2.);
-  if(relief==3) return smoothstep(0.,.75,sqrt(nearest(p*1.5+vec3(0,t*.4,0))));
-  if(relief==4){ float d=nearest(p*1.25+vec3(0,t*.4,0)); return 1.-smoothstep(.0,.5,d); }
-  if(relief==5) return vnoise(p*1.4+t*.3)*.6+vnoise(p*3.1-t*.2)*.28+vnoise(p*6.7)*.12;
+  if(relief==3){ vec3 q=p*1.5+vec3(0,t*.4,0); return mix(soft<1.?smoothstep(0.,.75,sqrt(nearest(q))):0.,soft>0.?1.-melted(q):0.,soft); }
+  if(relief==4){ vec3 q=p*1.25+vec3(0,t*.4,0); return mix(soft<1.?1.-smoothstep(.0,.5,nearest(q)):0.,soft>0.?melted(q):0.,soft); }
+  if(relief==5) return mix(vnoise(p*1.4+t*.3)*.6+vnoise(p*3.1-t*.2)*.28+vnoise(p*6.7)*.12,vnoise(p*1.4+t*.3),soft);
+  // Large and slow, and without one edge: waves that bend each other.
+  if(relief==8){ vec3 q=p*.86+1.7; q+=.55*sin(q.yzx*1.2+vec3(t,t*.7,-t*.5)); return .5+.5*tanh(.85*dot(sin(q),cos(q.zxy))); }
+  if(relief==9){ vec3 q=p*.42; q+=.8*sin(q.yzx*1.3+vec3(t*.6,1.+t*.4,2.)); q+=.4*sin(q.zxy*1.9+vec3(3.,-t*.5,1.)); float a=.5+.5*sin(q.x*2.4+q.y*1.5+q.z*.8); return a*a*(3.-2.*a); }
+  if(relief==10){ vec3 q=vec3(p.x,p.y*.32+t*.5,p.z)*.62; q.xz+=.22*sin(q.y*2.+q.zx*1.4); return smoothstep(.08,.92,vnoise(q+4.)); }
   if(relief==6){ vec2 w=u*fine*vec2(28,14), c=floor(w), f=fract(w)-.5; float over=mod(c.x+c.y,2.); vec2 k=cos(f*3.14159); return over>.5?k.x*(.55+.45*k.y):k.y*(.55+.45*k.x); }
   return .5;
 }`;
 export const bodyVertex = `${head}${reliefGl}
 layout(location=0) in vec3 at; layout(location=1) in vec3 way; layout(location=2) in vec2 uv; layout(location=3) in vec3 tint; layout(location=4) in mat4 put;
-uniform mat4 both; uniform float lift; uniform vec3 colour, tone; uniform int net; uniform sampler2D tall_; out vec3 P,N,B,T,O; out vec2 U; flat out float I;
+uniform mat4 both; uniform float lift; uniform vec3 colour, tone; uniform int net; uniform float round, ball; uniform sampler2D tall_; out vec3 P,Q,N,B,T,O; out vec2 U; flat out float I;
 void main(){
   // How much of the second colour a copy has travels in a corner of its matrix that is otherwise nothing.
-  float second=put[0].w; vec4 p=vec4((put*vec4(at,1)).xyz,1); mat3 m=mat3(put); vec3 big=vec3(length(m[0]),length(m[1]),length(m[2]));
+  float second=put[0].w; vec3 a=round>0.?(at-way*.06)/.94*(1.-round)+way*round:at; vec4 p=vec4((put*vec4(a,1)).xyz,1); mat3 m=mat3(put); vec3 big=vec3(length(m[0]),length(m[1]),length(m[2]));
   // Directions follow a stretched shape the other way round.
   N=m*(way/max(vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])),1e-8));
   // A shape that changes keeps its pattern where it was laid.
-  O=net==1?vec3(uv*2.,0):at*big; U=uv;
-  if(lift>0.){ float h=relief==7?dot(textureLod(tall_,1.-abs(mod(uv,2.)-1.),0.).rgb,vec3(.3,.5,.2)):height(O,uv); p.xyz+=normalize(N)*(min(h,1.5)-.5)*lift; }
+  O=net==1?vec3(uv*2.,0):a*big; U=uv;
+  // An elastic ball is a ball all the way round, so its pattern has no seam and no poles.
+  if(net==2){ float x=(uv.x-.5)*6.283185, y=(uv.y-.5)*3.141593; O=vec3(sin(x)*cos(y),sin(y),cos(x)*cos(y))*ball; }
+  Q=p.xyz;
+  if(lift>0.){ float h=relief==7?dot(textureLod(tall_,1.-abs(mod(uv,2.)-1.),0.).rgb,vec3(.3,.5,.2)):height(O,uv); p.xyz+=normalize(N)*(min(h,1.5)-mid)*lift; }
   P=p.xyz; T=second>0.?mix(tint,tint*tone/max(colour,vec3(1e-3)),second):tint; B=vec3(gl_VertexID%3==0,gl_VertexID%3==1,gl_VertexID%3==2); I=float(gl_InstanceID); gl_Position=both*p;
 }`;
 /** Pipes and cells: two ends, how thick each is, which way it runs there, and how new it is. */
 export const pipeVertex = `${head}
 layout(location=0) in vec3 at; layout(location=1) in vec3 way; layout(location=2) in vec2 uv; layout(location=4) in mat4 put;
-uniform mat4 both; uniform vec3 inkA, inkB; uniform float spark; uniform int cells; out vec3 P,N,B,T,O; out vec2 U; flat out float I;
+uniform mat4 both; uniform vec3 inkA, inkB; uniform float spark; uniform int cells; out vec3 P,Q,N,B,T,O; out vec2 U; flat out float I;
 void main(){
   float t=at.z, w=put[3].w, hue=floor(w*.5), pinch=cells==1?w-hue*2.:0.; vec3 a=put[0].xyz, b=put[1].xyz, d=normalize(mix(put[2].xyz,put[3].xyz,t)+1e-6);
   vec3 s=normalize(cross(d,abs(d.y)<.93?vec3(0,1,0):vec3(1,0,0))), q=cross(d,s), e=s*at.x+q*at.y;
   float r=mix(put[0].w,put[1].w,t), k=way.x==0.?1.-pinch*4.*t*(1.-t):1.;
   P=mix(a,b,t)+e*way.y*r*k+d*way.x*r;
   float slope=way.x==0.?pinch*4.*(1.-2.*t)*r/max(length(b-a),r*.4):0.;
-  N=normalize(e*way.y+d*(way.x+slope)); U=vec2(uv.x*2.,t); B=vec3(1); O=P;
+  N=normalize(e*way.y+d*(way.x+slope)); U=vec2(uv.x*2.,t); B=vec3(1); O=P; Q=P;
   T=cells==1?mix(inkA,inkB,hue/98.)*(1.+put[2].w*spark*1.6):mix(inkA,inkB,put[2].w)*(1.+put[2].w*put[2].w*spark*2.);
   I=float(gl_InstanceID); gl_Position=both*vec4(P,1);
 }`;
@@ -168,9 +177,9 @@ in vec3 P,N,B,T; in vec2 U; flat in float I; uniform int kind; out vec4 o;
 void main(){ if(kind==4&&min(B.x,min(B.y,B.z))>.06) discard; o=vec4(1); }`;
 export const bodyPaint = `${head}#define HERE gl_FragCoord.xy
 ${air}${reliefGl}
-uniform float clear, oil, holo, brush, wax, fuzz, rim, bump; uniform vec3 rimc;
+uniform float clear, oil, holo, brush, wax, fuzz, rim, bump, lift, bend; uniform vec3 rimc;
 vec3 rainbow(float x){ return .5+.5*cos(6.28318*(x+vec3(0,.33,.67))); }
-in vec3 O; in vec3 P,N,B,T; in vec2 U; flat in float I; out vec4 o;
+in vec3 O; in vec3 P,Q,N,B,T; in vec2 U; flat in float I; out vec4 o;
 uniform int kind; uniform vec3 colour; uniform float rough, glow, skinned, clip, top; uniform sampler2D skin_, behind_; uniform vec3 right, up;
 void main(){
   if(P.y<clip||P.y>top) discard;
@@ -178,14 +187,22 @@ void main(){
   vec4 s=skinned>.5?texture(skin_,1.-abs(mod(U,2.)-1.)):vec4(0);
   if(relief>0||brush>0.){
     // The light follows every hill, also those that are too small to move the shape itself.
-    vec3 dx=dFdx(P), dy=dFdy(P), ox=dFdx(O), oy=dFdy(O); vec2 ux=dFdx(U), uy=dFdy(U), e=vec2(0);
-    if(relief==7){ vec3 k=vec3(.3,.5,.2); float h=dot(s.rgb,k); e=vec2(dot(texture(skin_,1.-abs(mod(U+ux,2.)-1.)).rgb,k),dot(texture(skin_,1.-abs(mod(U+uy,2.)-1.)).rgb,k))-h; e=clamp(e,-.5,.5)*bump; }
-    else if(relief>0){ float h=height(O,U); e=(vec2(height(O+ox,U+ux),height(O+oy,U+uy))-h)*bump; }
-    if(brush>0.){ float w=fwidth(U.y)*420., k=brush*.0016*smoothstep(1.4,.3,w); vec2 q=vec2(U.x*5.,U.y*420.); float h=vnoise(vec3(q,1)); e+=(vec2(vnoise(vec3(q+ux*vec2(5,420),1)),vnoise(vec3(q+uy*vec2(5,420),1)))-h)*k; }
+    // It is counted from the smooth shape and not from the pieces it is painted with, or their edges would show.
+    vec3 dx=dFdx(Q), dy=dFdy(Q), kx=dFdx(n), ky=dFdy(n), ox=dFdx(O), oy=dFdy(O); vec2 ux=dFdx(U), uy=dFdy(U), e=vec2(0); float h=.5;
+    if(relief==7){ vec3 k=vec3(.3,.5,.2); h=dot(s.rgb,k); e=vec2(dot(texture(skin_,1.-abs(mod(U+ux,2.)-1.)).rgb,k),dot(texture(skin_,1.-abs(mod(U+uy,2.)-1.)).rgb,k))-h; e=clamp(e,-.5,.5)*bump; }
+    else if(relief>0){
+      // A short step in each direction: on a steep side the next point of the picture is far away on the shape.
+      vec2 k=min(vec2(1),.03/max(fine,1.)/max(vec2(length(ox),length(oy)),1e-6)); h=height(O,U); e=(vec2(height(O+ox*k.x,U+ux*k.x),height(O+oy*k.y,U+uy*k.y))-h)/k*bump;
+    }
+    if(brush>0.){ float w=fwidth(U.y)*420., k=brush*.0016*smoothstep(1.4,.3,w); vec2 q=vec2(U.x*5.,U.y*420.); float g=vnoise(vec3(q,1)); e+=(vec2(vnoise(vec3(q+ux*vec2(5,420),1)),vnoise(vec3(q+uy*vec2(5,420),1)))-g)*k; }
+    // Where the surface has risen it is also wider, so the same hill is less steep there.
+    float up=(min(h,1.5)-mid)*lift; dx-=n*dot(n,dx); dy-=n*dot(n,dy); kx-=n*dot(n,kx); ky-=n*dot(n,ky);
+    // A ball bends as much everywhere, which is known better than it can be measured.
+    dx+=(bend>0.?dx*bend:kx)*up; dy+=(bend>0.?dy*bend:ky)*up;
     vec3 a=cross(dy,n), b=cross(n,dx); float det=dot(dx,a); vec3 m=abs(det)*n-sign(det)*(e.x*a+e.y*b); if(dot(m,m)>0.) n=normalize(m); if(dot(n,v)<0.) n=normalize(n-v*dot(n,v)*1.02);
   }
   vec3 base=colour*T; float nv=max(dot(n,v),0.);
-  if(oil>0.){ float thick=1.5+.5*sin(O.x*2.3+sin(O.y*2.9+sway*.5)*1.3)+.35*n.y; vec3 film=.5+.5*cos(6.28318*thick*sqrt(1.-(1.-nv*nv)*.52)*vec3(1.,1.24,1.55)); base=mix(base,film*film*1.25+.04,oil*.9); } float dark=shadow(P,n), a=1.; vec3 c;
+  if(oil>0.){ float thick=1.5+.5*sin(O.x*2.3+sin(O.y*2.9+sway*.5)*1.3)+.35*n.y; vec3 film=.5+.5*cos(6.28318*thick*sqrt(1.-(1.-nv*nv)*.52)*vec3(1.,1.24,1.55)); base=mix(base,film*film*1.25+.04,oil*.9); } float dark=shadow(P+n*lift*.08,n), a=1.; vec3 c;
   if(kind==4){ vec3 e=B/max(fwidth(B),vec3(1e-6)); float w=1.-smoothstep(.6,1.7,min(e.x,min(e.y,e.z))); if(w<.03) discard; c=(base+s.rgb)*(1.2+glow)*w; a=w; }
   else if(kind==3){ c=(skinned>.5?s.rgb*mix(vec3(1),base,.3):base)*(1.+glow)*(.75+.5*pow(max(dot(n,v),0.),2.)); }
   else if(kind==2){

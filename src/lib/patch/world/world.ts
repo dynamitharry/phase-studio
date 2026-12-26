@@ -56,7 +56,7 @@ const matter = (material = "metal", colour = "#c9ccda", rough = 0.25): Field[] =
   num("glow", "glow", 0, 0, 6, 0.05, { part: "Material" }),
   pick("skin", "skin", skins, { part: "Material", says: "A picture from Patch, such as a Shader, laid over the surface. Itself is what this world showed a moment ago. A living pattern needs a Living pattern in the world." }),
 ];
-export const reliefs = ["smooth", "waves", "ridges", "hammered", "scales", "stone", "woven", "the skin"];
+export const reliefs = ["smooth", "waves", "ridges", "hammered", "scales", "stone", "woven", "the skin", "soft lumps", "folds", "melting"];
 /** Layers over a material, and the shape of its surface. Everything begins at nothing. */
 const finish: Field[] = [
   num("clear", "see-through", 0, 0, 1, 0.01, { part: "Finish", when: (v) => v.material !== "glass" && v.material !== "wire", says: "Shows what is solid behind it, but not other see-through things" }),
@@ -67,9 +67,10 @@ const finish: Field[] = [
   num("fuzz", "velvet", 0, 0, 1, 0.01, { part: "Finish", says: "A soft light along the edges, as from fine hairs" }),
   num("rim", "shining rim", 0, 0, 6, 0.05, { part: "Finish" }),
   col("rimc", "rim colour", "#ffffff", { part: "Finish" }),
-  pick("relief", "surface", reliefs, { part: "Relief", says: "Hills and valleys in the surface itself, which light and shadow follow. The skin raises what is light in the picture on it." }),
+  pick("relief", "surface", reliefs, { part: "Relief", says: "Hills and valleys in the surface itself, which light and shadow follow. Soft lumps, folds and melting change the whole shape. The skin raises what is light in the picture on it." }),
   num("depth", "how deep", 0.3, 0, 1, 0.01, { part: "Relief", when: (v) => v.relief !== "smooth" }),
   num("fine", "how fine", 1, 0.2, 6, 0.01, { part: "Relief", when: (v) => v.relief !== "smooth" && v.relief !== "the skin" }),
+  num("soft", "softened", 0, 0, 1, 0.01, { part: "Relief", when: (v) => ["hammered", "scales", "stone"].includes(v.relief), says: "Rounds off every edge, until what stood by itself melts together" }),
   num("flow", "moves", 0, -3, 3, 0.01, { part: "Relief", rate: true, when: (v) => !["smooth", "the skin", "woven"].includes(v.relief) }),
 ];
 const crowd: Field[] = [
@@ -112,7 +113,7 @@ const body: Field[] = [
 ];
 const size = (value = 0.5) => num("size", "size", value, 0.02, 6, 0.01);
 const stretch = vec("stretch", "stretched", [1, 1, 1], 6, { min: 0.05, value: [1, 1, 1] });
-const solid = (type: string, title: string, blurb: string, first: Field[] = []): Kind => ({ type, title, family: "Shapes", blurb, hue: "#57a0ff", fields: [...first, at(), turn, size(), stretch, group, ...matter(), ...finish, ...crowd, ...body] });
+const solid = (type: string, title: string, blurb: string, first: Field[] = [], more: Field[] = []): Kind => ({ type, title, family: "Shapes", blurb, hue: "#57a0ff", fields: [...first, at(), turn, size(), stretch, ...more, group, ...matter(), ...finish, ...crowd, ...body] });
 const force = (type: string, title: string, blurb: string, fields: Field[]): Kind => ({ type, title, family: "Forces", blurb, hue: "#2fe0b5", fields });
 
 export const CAMERA = "camera",
@@ -122,7 +123,7 @@ export const threads = ["500", "1 500", "4 000"];
 export const heavens = ["a studio", "sunset", "clouds", "stars", "northern lights"];
 export const kinds: Kind[] = [
   solid("sphere", "Sphere", "A ball"),
-  solid("box", "Box", "A block with soft edges"),
+  solid("box", "Box", "A block with soft edges", [], [num("round", "rounded", 0, 0, 1, 0.01, { says: "At 1 there is no block left, only a ball" })]),
   solid("torus", "Ring", "A ring, thick as a doughnut"),
   solid("plane", "Plane", "A flat sheet, for walls and screens"),
   {

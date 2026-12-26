@@ -2,7 +2,7 @@ import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, t
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { cell, coral, liquid, metal } from "./lab/starts";
-import { tide, lanterns, chrome, trampoline, urchin, division, eclipse, exposure, gravity, mycelium, second, title, collapse, magnetic, passage, resonant } from "./world/starts";
+import { tide, lanterns, chrome, trampoline, urchin, division, eclipse, exposure, gravity, mycelium, second, softly, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -572,6 +572,45 @@ export const examples: Example[] = [
           "film > picture.image",
         ],
         [{ name: "Night", length: 16 }, { name: "Day", length: 8 }],
+      ),
+  },
+  {
+    name: "Soft Body",
+    blurb: "A body without one edge. The bass shapes it, the kick makes it swell and round pebbles fall around it",
+    bpm: 84,
+    make: () =>
+      build(
+        ["F#", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, 0.5, o, o, 0.8, o, o, o, o, o],
+              [o, o, o, o, 0.6, o, o, o, o, o, o, o, 0.6, o, o, o],
+              Array(16).fill(0),
+              [0.3, o, 0.4, o, 0.3, o, 0.4, 0.2, 0.3, o, 0.4, o, 0.3, o, 0.4, 0.2],
+              Array(16).fill(0),
+            ],
+            level: 0.5,
+          }],
+          line: ["steps", { length: 16, bars: 2, notes: [0, null, null, 0, null, null, 2, null, 4, null, null, 2, null, null, 0, null] }, "Bass line"],
+          bass: ["synth", { wave: "triangle", octave: 1, attack: 0.03, decay: 0.5, sustain: 0.5, release: 0.4, level: 0.75 }, "Bass"],
+          pad: ["chords", { chords: [0, 5, 2, 4, 0, 5, 3, 4], count: 4, voices: 4, bars: 2 }, "Pad"],
+          air: ["synth", { wave: "sine", octave: 4, attack: 0.6, decay: 0.6, sustain: 0.7, release: 1.6, level: 0.24 }, "Air"],
+          hall: ["space", { size: 8, amount: 0.55 }],
+          ear: ["listen", { to: "volume", reach: 1, calm: 0.6 }, "Hear the bass"],
+          body: ["vWorld", { world: softly() }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > mixer",
+          "pad > air > hall > mixer",
+          "bass > ear.sound",
+          "ear > body.shape",
+          "drums:kick > body.hit_swell",
+          "body > picture.image",
+        ],
+        [{ name: "A", length: 8 }],
       ),
   },
   {

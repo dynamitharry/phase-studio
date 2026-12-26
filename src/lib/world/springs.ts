@@ -21,11 +21,15 @@ export type Net = {
   rest: Float32Array;
   held: Uint8Array;
   mesh: Mesh;
+  /** What is painted: the same surface in smaller pieces, each point a mix of those around it. */
+  finer?: Finer[];
   gap: number;
   mid: Vec;
   volume: number;
   ball: boolean;
 };
+/** Point i is a mix of the points from[starts[i]] and on, each with a weight. */
+type Finer = { starts: Int32Array; from: Int32Array; much: Float32Array; pos: Float32Array; normal: Float32Array; corners: Uint32Array };
 export type Settings = { tight: number; drag: number; weight: number; air?: number; free?: boolean; /** How well it carries bodies. At nothing they only push it aside. */ carry?: number };
 function net(home: number[], uv: number[], near: number[], ways: number, corners: number[], ball: boolean, gap: number, held: (i: number) => boolean, pairs: number[] = []): Net {
   const many = home.length / 3;
@@ -91,7 +95,83 @@ export function ballNet(size: number, fine: number): Net {
   for (let i = 0; i < faces.length; i++) around[faces[i]].add(faces[i - (i % 3) + ((i + 1) % 3)]).add(faces[i - (i % 3) + ((i + 2) % 3)]);
   const n = net(points.flatMap((p) => p.map((v) => v * size)), points.flatMap((p) => [Math.atan2(p[0], p[2]) / Math.PI / 2 + 0.5, Math.asin(p[1]) / Math.PI + 0.5]), around.flatMap((a) => [...a, -1].slice(0, 6)), 6, faces, true, (size * 2.2) / Math.sqrt(points.length / 3), () => false);
   n.volume = volumeOf(n);
+  // Few points swing, and many are painted.
+  n.finer = [];
+  for (let k = 0, many = points.length, c: ArrayLike<number> = faces; k < (fine < 1 ? 1 : 2); k++) {
+    const f = finer(many, c);
+    n.finer.push(f);
+    (many = f.pos.length / 3), (c = f.corners);
+  }
+  const last = n.finer.at(-1)!,
+    way = refined(n, n.home);
+  n.mesh = { data: new Float32Array(last.corners.length * 8), count: last.corners.length };
+  n.uv = new Float32Array(last.corners.length * 2);
+  for (let i = 0; i < last.corners.length; i += 3) {
+    const us = [0, 1, 2].map((k) => {
+      const x = last.corners[i + k] * 3;
+      return Math.hypot(way[x], way[x + 2]) < size * 1e-4 ? NaN : Math.atan2(way[x], way[x + 2]) / Math.PI / 2 + 0.5;
+    });
+    // A piece that lies across the back would otherwise hold the whole picture.
+    const known = us.filter((u) => !Number.isNaN(u)),
+      over = Math.max(...known) - Math.min(...known) > 0.5,
+      whole = us.map((u) => u + (over && u < 0.5 ? 1 : 0));
+    // Right above and below, every way round is the same, so that corner goes by the other two.
+    const pole = whole.findIndex(Number.isNaN);
+    if (pole >= 0) whole[pole] = (whole[(pole + 1) % 3] + whole[(pole + 2) % 3]) / 2;
+    for (let k = 0; k < 3; k++) {
+      const x = last.corners[i + k] * 3;
+      n.uv[(i + k) * 2] = whole[k];
+      n.uv[(i + k) * 2 + 1] = Math.asin(Math.max(-1, Math.min(1, way[x + 1] / Math.hypot(way[x], way[x + 1], way[x + 2])))) / Math.PI + 0.5;
+    }
+  }
   return n;
+}
+/** Every piece becomes four, and what was a corner is rounded off by its neighbours. (Loop's way of doing it.) */
+function finer(many: number, faces: ArrayLike<number>): Finer {
+  const mids = new Map<number, { i: number; a: number; b: number; far: number[] }>(),
+    around = Array.from({ length: many }, () => new Set<number>()),
+    corners: number[] = [];
+  let next = many;
+  const mid = (a: number, b: number, far: number) => {
+    const key = Math.min(a, b) * many + Math.max(a, b);
+    let m = mids.get(key);
+    if (!m) mids.set(key, (m = { i: next++, a, b, far: [] }));
+    m.far.push(far);
+    around[a].add(b);
+    around[b].add(a);
+    return m.i;
+  };
+  for (let i = 0; i < faces.length; i += 3) {
+    const [a, b, c] = [faces[i], faces[i + 1], faces[i + 2]],
+      [x, y, z] = [mid(a, b, c), mid(b, c, a), mid(c, a, b)];
+    corners.push(a, x, z, b, y, x, c, z, y, x, y, z);
+  }
+  const starts = [0],
+    from: number[] = [],
+    much: number[] = [];
+  const put = (...mix: [number, number][]) => (mix.forEach(([i, k]) => (from.push(i), much.push(k))), starts.push(from.length));
+  around.forEach((by, i) => {
+    const k = by.size,
+      each = (0.625 - (0.375 + 0.25 * Math.cos((2 * Math.PI) / k)) ** 2) / k;
+    put([i, 1 - k * each], ...[...by].map((o): [number, number] => [o, each]));
+  });
+  for (const { a, b, far } of mids.values()) put([a, 0.375], [b, 0.375], ...far.map((o): [number, number] => [o, 0.25 / far.length]));
+  return { starts: new Int32Array(starts), from: new Int32Array(from), much: new Float32Array(much), pos: new Float32Array(next * 3), normal: new Float32Array(next * 3), corners: new Uint32Array(corners) };
+}
+function refined(n: Net, p: Float32Array): Float32Array {
+  for (const f of n.finer!) {
+    for (let i = 0; i + 1 < f.starts.length; i++) {
+      let [x, y, z] = [0, 0, 0];
+      for (let q = f.starts[i]; q < f.starts[i + 1]; q++) {
+        const o = f.from[q] * 3,
+          k = f.much[q];
+        (x += p[o] * k), (y += p[o + 1] * k), (z += p[o + 2] * k);
+      }
+      (f.pos[i * 3] = x), (f.pos[i * 3 + 1] = y), (f.pos[i * 3 + 2] = z);
+    }
+    p = f.pos;
+  }
+  return p;
 }
 function volumeOf(n: Net) {
   let v = 0;
@@ -278,8 +358,7 @@ function bear(n: Net, m: Mat, w: Wall, goal: Float32Array, dt: number, s: Settin
     by = Math.max(0, firm * deep - (v[0] * way[0] + v[1] * way[1] + v[2] * way[2]) * 0.14 * (0.3 + s.drag) * Math.sqrt(firm * mass)) * dt;
   for (let c = 0; c < 3; c++) felt[c] += way[c] * by;
 }
-function facing(n: Net) {
-  const { pos: p, normal: o, corners: c } = n;
+function facing({ pos: p, normal: o, corners: c }: { pos: Float32Array; normal: Float32Array; corners: Uint32Array }) {
   o.fill(0);
   for (let i = 0; i < c.length; i += 3) {
     const [a, b, d] = [c[i] * 3, c[i + 1] * 3, c[i + 2] * 3],
@@ -294,12 +373,17 @@ function facing(n: Net) {
 }
 /** Every corner of every triangle, ready for the graphics card. */
 export function spread(n: Net): Mesh {
-  facing(n);
-  const d = n.mesh.data;
-  for (let k = 0, o = 0; k < n.corners.length; k++, o += 8) {
-    const i = n.corners[k];
-    for (let c = 0; c < 3; c++) (d[o + c] = n.pos[i * 3 + c]), (d[o + 3 + c] = n.normal[i * 3 + c]);
-    (d[o + 6] = n.uv[i * 2]), (d[o + 7] = n.uv[i * 2 + 1]);
+  const d = n.mesh.data,
+    fine = n.finer?.at(-1),
+    { pos, normal, corners } = fine ?? n;
+  if (fine) refined(n, n.pos);
+  facing(fine ?? n);
+  for (let k = 0, o = 0; k < corners.length; k++, o += 8) {
+    const i = corners[k] * 3,
+      u = (fine ? k : corners[k]) * 2;
+    (d[o] = pos[i]), (d[o + 1] = pos[i + 1]), (d[o + 2] = pos[i + 2]);
+    (d[o + 3] = normal[i]), (d[o + 4] = normal[i + 1]), (d[o + 5] = normal[i + 2]);
+    (d[o + 6] = n.uv[u]), (d[o + 7] = n.uv[u + 1]);
   }
   return n.mesh;
 }

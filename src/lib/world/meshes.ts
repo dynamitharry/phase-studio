@@ -50,14 +50,14 @@ export const twig = pipe(7, 1, 1),
   capsule = pipe(22, 6, 8);
 const sheet = (across = 1) => grid(across, across, (u, v) => [[u * 2 - 1, v * 2 - 1, 0], [0, 0, 1]]);
 /** A cube with soft edges that catch the light. */
-function box(more = 0): Mesh {
+function box(more = 0, rows = [0, 0.12, 0.45, 1], r = 0.06): Mesh {
   const faces: Mesh[] = [],
-    r = 0.06,
-    n = 8 + more;
+    last = rows.length - 1,
+    n = 2 * last + 2 + more;
   // Most of the lines are kept for the edges.
   const line = (t: number) => {
     const i = Math.round(t * n);
-    return i <= 3 ? -1 + r * [0, 0.12, 0.45, 1][i] : i >= n - 3 ? 1 - r * [0, 0.12, 0.45, 1][n - i] : more ? -1 + r + ((i - 3) / (n - 6)) * 2 * (1 - r) : 0;
+    return i <= last ? -1 + r * rows[i] : i >= n - last ? 1 - r * rows[n - i] : more ? -1 + r + ((i - last) / (n - 2 * last)) * 2 * (1 - r) : 0;
   };
   for (const [a, b, c] of [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]], [[0, 0, 1], [0, 1, 0], [-1, 0, 0]], [[1, 0, 0], [0, 0, -1], [0, 1, 0]], [[1, 0, 0], [0, 0, 1], [0, -1, 0]]] as Vec[][])
     faces.push(grid(n, n, (u, v) => {
@@ -72,16 +72,28 @@ function box(more = 0): Mesh {
   for (const f of faces) data.set(f.data, at), (at += f.data.length);
   return { data, count: data.length / STRIDE };
 }
+/** Rows that lie evenly around an edge, for corners that can be made as large as you like. */
+const evenly = (many: number) => Array.from({ length: many + 1 }, (_, i) => 1 - Math.tan(((many - i) / many) * (Math.PI / 4)));
 const made: Record<string, Mesh> = {};
-const makers: Record<string, () => Mesh> = { sphere: ball, torus: ring, plane: sheet, box };
+const makers: Record<string, () => Mesh> = { sphere: ball, torus: ring, plane: sheet, box, round: () => box(0, evenly(8)) };
 export const meshOf = (type: string): Mesh | undefined => made[type] ?? (makers[type] && (made[type] = makers[type]()));
 
-const finer: Record<string, () => Mesh> = { sphere: () => ball(144), torus: () => ring(160), plane: () => sheet(100), box: () => box(40) };
+const finer: Record<string, () => Mesh> = { sphere: () => ball(192), torus: () => ring(160), plane: () => sheet(100), box: () => box(26, evenly(14)) };
 /** The same shape in smaller pieces, for a surface that really rises and falls. */
 export const fineOf = (type: string): Mesh | undefined => made[type + "+"] ?? (finer[type] && (made[type + "+"] = finer[type]()));
 const coarser: Record<string, () => Mesh> = { sphere: () => ball(16), torus: () => ring(24), box: () => box(-4) };
 /** The same shape in fewer pieces, for when there are hundreds of it. */
 export const coarseOf = (type: string): Mesh | undefined => made[type + "-"] ?? (coarser[type] && (made[type + "-"] = coarser[type]()));
+const rounded = new Map<number, Mesh>();
+/** A block with corners this round, as it is seen. For places on its skin: the graphics card rounds the picture by itself. */
+export function roundOf(by: number): Mesh {
+  const key = Math.round(by * 50) / 50;
+  if (!rounded.has(key)) {
+    if (rounded.size > 12) rounded.clear();
+    rounded.set(key, box(0, evenly(8), Math.min(0.999, 0.06 + key * 0.94)));
+  }
+  return rounded.get(key)!;
+}
 export type Spot = { at: Vec; way: Vec };
 /** Places spread evenly over the skin of a mesh. */
 export function skinOf(mesh: Mesh, many: number, seed: number, m?: Mat): Spot[] {

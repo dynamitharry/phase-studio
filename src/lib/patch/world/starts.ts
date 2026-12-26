@@ -209,6 +209,23 @@ export const second = () =>
     ],
     [["Surface", "being", "depth"], ["Fineness", "being", "fine", 0.4, 3], ["Oil", "being", "oil"], ["Rim", "being", "rim", 0, 3], ["Orbit", CAMERA, "orbit"]],
   );
+export const softly = () =>
+  made(
+    "Soft Body",
+    { orbit: 18, tilt: 9, far: 5.6, lens: 36, aim: [0, -0.05, 0] },
+    { above: "#ffd2dc", below: "#3b1a4a", strength: 0.75, floor: "polished", level: -1.35, ground: "#1a0f1c", sky: "clouds", contact: 0.6 },
+    [
+      ["body", "sphere", "Body", { size: 1, spin: 0.05, material: "matte", colour: "#ff8f9e", rough: 0.2, wax: 0.55, fuzz: 0.15, rim: 0.1, rimc: "#ffd9a8", relief: "soft lumps", depth: 0.45, fine: 0.9, flow: 0.16 }],
+      ["stones", "box", "Pebbles", { at: [0, 3.1, 0], size: 0.17, stretch: [1.25, 0.8, 1], round: 0.95, copies: 14, layout: "ring", gap: 0.62, material: "metal", colour: "#e9d9ff", rough: 0.12, moves: "falls", bounce: 0.35, grip: 0.4, falls: "starts over", deep: 5, sounds: "wood", loud: 0.3 }],
+      ["weight", "gravity", "Gravity", { strength: 5 }],
+      ["near", "pull", "Keeps them near", { at: [0, -1.2, 0], strength: 1.2, reach: 4 }],
+      ["swell", "flash", "Swell", { on: "body", what: "its surface", force: 0.7, time: 0.6 }],
+      ["key", "light", "Key light", { at: [2.4, 4, 2.6], colour: "#fff0dc", strength: 5.5 }],
+      ["rim", "light", "Rim light", { at: [-3.2, 1.2, -3], colour: "#8f7bff", strength: 9 }],
+      ["warm", "light", "Warm light", { at: [3.4, -0.4, -2.4], colour: "#ff9a5c", strength: 6 }],
+    ],
+    [["Shape", "body", "depth"], ["Fineness", "body", "fine", 0.4, 2.5], ["Round", "stones", "round", 0, 1], ["Orbit", CAMERA, "orbit"]],
+  );
 /** A short film in two scenes, for a song of sixteen cycles and eight. */
 export const eclipse = () => {
   const w = made(
@@ -364,6 +381,7 @@ export const starts: Start[] = [
   { name: "Night Water", blurb: "Lanterns and a word on dark water that lights up where it is stirred, under northern lights", make: lanterns },
   { name: "Living Mycelium", blurb: "Threads that grow towards a light, branch and wither. Spores begin again elsewhere", make: mycelium },
   { name: "Cell Division", blurb: "One cell that becomes many, in a dish with a coat that lives", make: division },
+  { name: "Soft Body", blurb: "A body without one edge, shaped by the bass, with round pebbles falling around it", make: softly },
   { name: "Second Skin", blurb: "A being whose skin rises with the bass, and whose rim lights up when it is struck", make: second },
   { name: "Eclipse", blurb: "A short film: a dark moon, a burst, a ring. Open Director to see what happens when", make: eclipse },
   { name: "Urchin", blurb: "One ball that a chain of steps makes into thousands. Every one hears the music", make: urchin },

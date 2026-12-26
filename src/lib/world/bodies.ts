@@ -26,7 +26,7 @@ export function bodiesReady(): boolean {
     );
   return !!engine;
 }
-export type Shape = { id: string; type: string; size: Vec; places: { at: Vec; turn: Quat }[]; mode: string; weight: number; bounce: number; grip: number; chain: boolean; /** Stacked, so it may rest until something hits it. */ still: boolean; mesh?: Mesh; /** Someone listens for when it lands. */ heard?: boolean; /** So far it may fall before it starts over from where it began. */ fall?: number };
+export type Shape = { id: string; type: string; size: Vec; round?: number; places: { at: Vec; turn: Quat }[]; mode: string; weight: number; bounce: number; grip: number; chain: boolean; /** Stacked, so it may rest until something hits it. */ still: boolean; mesh?: Mesh; /** Someone listens for when it lands. */ heard?: boolean; /** So far it may fall before it starts over from where it began. */ fall?: number };
 export type Quat = [number, number, number, number];
 export function quatOf(m: Mat): Quat {
   const c = [0, 1, 2].map((i) => {
@@ -85,7 +85,7 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
         body = world.createRigidBody(desc.setTranslation(...home.at).setRotation({ x: home.turn[0], y: home.turn[1], z: home.turn[2], w: home.turn[3] }).setLinearDamping(s.mode === "floats" ? 0.6 : 0.05).setAngularDamping(s.mode === "floats" ? 0.6 : 0.15));
       const parts: R.ColliderDesc[] =
         s.type === "torus" ? Array.from({ length: 12 }, (_, k) => r.ColliderDesc.ball(0.26 * Math.min(a, b, c)).setTranslation(Math.cos((k * Math.PI) / 6) * 0.74 * a, Math.sin((k * Math.PI) / 6) * 0.74 * b, 0))
-        : s.type === "box" ? [r.ColliderDesc.cuboid(a * 0.995, b * 0.998, c * 0.995)]
+        : s.type === "box" ? [s.round ? r.ColliderDesc.roundCuboid(...([a * 0.995, b * 0.998, c * 0.995].map((x) => Math.max(1e-3, x - s.round! * 0.99 * Math.min(a, b, c))) as Vec), s.round * 0.99 * Math.min(a, b, c)) : r.ColliderDesc.cuboid(a * 0.995, b * 0.998, c * 0.995)]
         : s.type === "plane" ? [r.ColliderDesc.cuboid(a, b, 0.03)]
         : [(hull && r.ColliderDesc.convexHull(hull)) || r.ColliderDesc.ball(Math.min(a, b, c))];
       for (const p of parts) world.createCollider(p.setDensity(s.weight / Math.max(1e-4, 8 * a * b * c) / parts.length).setRestitution(s.bounce).setFriction(s.grip), body);

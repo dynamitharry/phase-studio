@@ -5,7 +5,7 @@ import { valuesOf, fieldsOf, heavens, kindOf, reliefs, isShape as isKind, trigge
 import { add, chances, inverse, lightOf, look, moved, mul, ortho, placed, shot, times, unit, NEAR, type Eye, type Mat, type Shot, type Vec } from "./maths";
 import { MOST as MOST_FORCES, type Force, type Wave } from "./forces";
 import { chained, ears, hear, times as repeats, type Ears, type Step as Link } from "./chain";
-import { capsule, coarseOf, fineOf, meshOf, skinOf, twig, type Mesh } from "./meshes";
+import { capsule, coarseOf, fineOf, meshOf, roundOf, skinOf, twig, type Mesh } from "./meshes";
 import { cut, haul, MOST_TIES, PIECES, strung, type Ends, type Snap, type Tie } from "./ties";
 import { WALLS, wallOf, type Wall } from "./walls";
 import { layout } from "./layout";
@@ -351,7 +351,7 @@ export function worlds(gl: GL, tools: Tools) {
     }
     return now;
   }
-  const meshFor = (n: Now, p: Play): Mesh | undefined => (n.t.type === "mesh" ? p.models(n.v.model) : n.t.type === "words" ? wordOf(n.v.text, n.v.font, n.v.apart).whole : n.t.type === "letter" ? wordOf(n.v.text, n.v.font, n.v.apart).letters[n.v.nth]?.mesh : meshOf(n.t.type));
+  const meshFor = (n: Now, p: Play): Mesh | undefined => (n.t.type === "mesh" ? p.models(n.v.model) : n.t.type === "words" ? wordOf(n.v.text, n.v.font, n.v.apart).whole : n.t.type === "letter" ? wordOf(n.v.text, n.v.font, n.v.apart).letters[n.v.nth]?.mesh : n.v.round > 0 ? roundOf(n.v.round) : meshOf(n.t.type));
   const sizeOf = (v: Record<string, any>): Vec => [v.size * v.stretch[0], v.size * v.stretch[1], v.size * v.stretch[2]];
   /** Copies of one shape, each as a place and a direction in the world. */
   function copies(s: State, n: Now, p: Play): { at: Vec; turn: Quat }[] {
@@ -520,7 +520,7 @@ export function worlds(gl: GL, tools: Tools) {
     int("walls", walls.length);
     if (walls.length) {
       gl.uniform4fv(uniform("wat"), pack(walls.length, (i) => [...walls[i].at, walls[i].kind], 4));
-      gl.uniform4fv(uniform("whalf"), pack(walls.length, (i) => [...walls[i].half, 0], 4));
+      gl.uniform4fv(uniform("whalf"), pack(walls.length, (i) => [...walls[i].half, walls[i].round], 4));
       ["wx", "wy", "wz"].forEach((k, a) => gl.uniform3fv(uniform(k), pack(walls.length, (i) => walls[i].axes[a], 3)));
     }
     num("ground", ground);
@@ -663,7 +663,7 @@ export function worlds(gl: GL, tools: Tools) {
     if (heavy && !bodiesReady()) s.report.note = failed || "Getting the physics ready…";
     const placedNow = new Map<string, { at: Vec; turn: Quat }[]>();
     if (heavy && bodiesReady()) {
-      const key = JSON.stringify([ground, p.world.seed, shapes.map((n) => [n.t.id, n.t.type, n.v.model, n.v.text, n.v.font, n.v.apart, n.v.size, n.v.stretch, n.v.copies, n.v.layout, n.v.gap, n.v.on, n.v.moves, n.v.weight, n.v.bounce, n.v.grip, n.v.sounds === "nothing", n.v.falls, n.v.deep, n.v.moves === "stands still" ? 0 : [...n.m].map((x) => +x.toFixed(3)), !!meshFor(n, p)])]);
+      const key = JSON.stringify([ground, p.world.seed, shapes.map((n) => [n.t.id, n.t.type, n.v.model, n.v.text, n.v.font, n.v.apart, n.v.size, n.v.stretch, n.v.round, n.v.copies, n.v.layout, n.v.gap, n.v.on, n.v.moves, n.v.weight, n.v.bounce, n.v.grip, n.v.sounds === "nothing", n.v.falls, n.v.deep, n.v.moves === "stands still" ? 0 : [...n.m].map((x) => +x.toFixed(3)), !!meshFor(n, p)])]);
       if (key !== s.shapes) {
         s.bodies?.free();
         let left = MOST_BODIES;
@@ -672,7 +672,7 @@ export function worlds(gl: GL, tools: Tools) {
             const moves = n.v.moves !== "stands still",
               all = copies(s, n, p).slice(0, moves ? left : 200);
             if (moves) left -= all.length;
-            return { id: n.t.id, type: n.t.type, size: sizeOf(n.v), places: all, mode: n.v.moves === WAITS ? "falls" : n.v.moves, weight: n.v.weight, bounce: n.v.bounce, grip: n.v.grip, chain: n.v.layout === "chain" && n.v.copies > 1, still: n.v.moves === WAITS || (n.v.layout === "tower" && n.v.copies > 1), heard: !!n.v.sounds && n.v.sounds !== "nothing", fall: n.v.falls === "starts over" ? n.v.deep : 0, mesh: meshFor(n, p) };
+            return { id: n.t.id, type: n.t.type, size: sizeOf(n.v), round: n.v.round, places: all, mode: n.v.moves === WAITS ? "falls" : n.v.moves, weight: n.v.weight, bounce: n.v.bounce, grip: n.v.grip, chain: n.v.layout === "chain" && n.v.copies > 1, still: n.v.moves === WAITS || (n.v.layout === "tower" && n.v.copies > 1), heard: !!n.v.sounds && n.v.sounds !== "nothing", fall: n.v.falls === "starts over" ? n.v.deep : 0, mesh: meshFor(n, p) };
           }),
           ground > -900 ? ground : undefined,
         );
@@ -688,7 +688,7 @@ export function worlds(gl: GL, tools: Tools) {
       const links = linksOf(s, n),
         each = links.length ? repeats(links) : 1,
         crowd = n.v.copies * each,
-        mesh = (n.v.relief !== "smooth" && crowd <= 6 && s.quality ? fineOf(n.t.type) : crowd > 500 ? coarseOf(n.t.type) : undefined) ?? meshFor(n, p) ?? meshOf("sphere")!,
+        mesh = (n.v.relief !== "smooth" && crowd <= 6 && s.quality ? fineOf(n.t.type) : crowd > 500 && !n.v.round ? coarseOf(n.t.type) : undefined) ?? (n.v.round > 0 ? meshOf("round") : meshFor(n, p)) ?? meshOf("sphere")!,
         d = drawnFor(s, n.t.id, mesh, false),
         flying = s.bodies && n.v.moves !== "stands still";
       solid.get(mesh)!.used = tick;
@@ -716,7 +716,7 @@ export function worlds(gl: GL, tools: Tools) {
       shown += count;
       upload(d, mats, count);
       for (let i = 0; i < count && walls.length < WALLS; i++) {
-        const w = wallOf(n.t.type, mats.subarray(i * 16, i * 16 + 16), mesh.half)!;
+        const w = wallOf(n.t.type, mats.subarray(i * 16, i * 16 + 16), mesh.half, n.v.round)!;
         if (flying && each === 1) w.body = { id: n.t.id, index: i, vel: [0, 0, 0], mass: 0, felt: [0, 0, 0], met: 0 };
         walls.push(w);
       }
@@ -1142,14 +1142,22 @@ export function worlds(gl: GL, tools: Tools) {
       }
     const size = v ? (Array.isArray(v.stretch) ? Math.min(...sizeOf(v)) : (v.size ?? Math.min(v.wide, v.high) / 2)) : 1,
       kind = v?.relief ? reliefs.indexOf(v.relief) : 0,
+      // Those that change the whole shape, and not only its skin.
+      large = kind > 7,
       tint = n?.t.chain?.findLast((m) => m.type === "tint" && !m.off),
       // How far it rises, in the world. Depth never turns a shape inside out.
-      deep = kind > 0 && !(kind === 7 && !skin) ? Math.min(0.45, v!.depth * 0.24 * (1 + flash.deep)) * size : 0;
+      deep = kind > 0 && !(kind === 7 && !skin) ? Math.min(large ? 1 : 0.45, v!.depth * (large ? 0.6 : 0.24) * (1 + flash.deep)) * size * (large && n!.t.type === "torus" ? 0.45 : 1) : 0;
     int("relief", deep ? kind : 0);
     num("fine", (v?.fine ?? 1) / Math.max(0.2, size) ** 0.5);
     num("flow", n ? (s.sums.get(id + ".flow") ?? 0) : 0);
     num("lift", deep && (d.mesh === fineOf(n!.t.type) || (d.own && s.quality)) ? deep : 0);
-    int("net", d.own ? 1 : 0);
+    num("soft", v?.soft ?? 0);
+    // A block has corners that would fold if they were pulled in, so there the hills only go outwards.
+    num("mid", large && n!.t.type === "box" ? 0 : 0.5);
+    num("round", v?.round ? 0.06 + v.round * 0.94 : 0);
+    int("net", !d.own ? 0 : n?.t.type === "jelly" ? 2 : 1);
+    num("bend", n?.t.type === "sphere" && v!.stretch.every((x: number) => x === v!.stretch[0]) ? 1 / Math.max(1e-3, size * Math.hypot(n.m[0], n.m[1], n.m[2])) : 0);
+    num("ball", n?.t.type === "jelly" ? v!.size : 1);
     vec3("tone", tint ? lightOf(v![tint.id + "_colour"]) : [1, 1, 1]);
     sampler("tall_", skin ?? plain, 9);
     return { deep, flash };
@@ -1198,7 +1206,7 @@ export function worlds(gl: GL, tools: Tools) {
       num("glow", n.v.glow);
       num("skinned", 0);
       int("relief", 0);
-      for (const k of ["clear", "oil", "holo", "brush", "wax", "fuzz", "rim", "bump"]) num(k, 0);
+      for (const k of ["clear", "oil", "holo", "brush", "wax", "fuzz", "rim", "bump", "lift"]) num(k, 0);
       drawShape(d);
     }
   }

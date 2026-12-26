@@ -1,5 +1,6 @@
 // World: what is in it, what strikes it, and how it moves. First without a browser, then with one.
 import { chromium, webkit } from "playwright";
+import { agree } from "./answer.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { build } from "esbuild";
@@ -457,8 +458,8 @@ async function open(example, context = {}) {
       }
     },
     async file(project) {
-      page.once("dialog", (d) => d.accept());
       await page.locator('input[type="file"]').first().setInputFiles({ name: "p.json", mimeType: "application/json", buffer: Buffer.from(typeof project === "string" ? project : JSON.stringify(project)) });
+      await agree(page);
       await page.waitForTimeout(600);
     },
     /** Another picture of the same thing, a moment later: how much has it moved? */
@@ -495,9 +496,9 @@ if (part("hands")) {
   await page.keyboard.press("Enter");
   await t.module.waitFor();
   await t.enter();
-  page.once("dialog", (d) => d.accept());
   await lab.getByRole("button", { name: "Worlds" }).click();
   await lab.locator(".worlds button", { has: page.locator("b", { hasText: "Empty" }) }).click();
+  await agree(page);
   assert.equal(await lab.locator(".thing").count(), 3, "a camera, the air and a light");
   const add = async (name) => {
     await lab.getByRole("button", { name: "Add", exact: true }).click();
@@ -723,8 +724,8 @@ if (part("models")) {
   await t.thing("Model").click();
   assert.equal(await which.inputValue(), "crystal", "still there after a reload");
   assert.equal(await lab.getByText("is not in this browser").count(), 0);
-  page.once("dialog", (d) => d.accept());
   await lab.getByRole("button", { name: "Remove the model" }).click();
+  await agree(page);
   await lab.getByText("is not in this browser").waitFor();
   await give("crystal.glb", glb());
   await t.until(async () => (await lab.getByText("is not in this browser").count()) === 0, "the same file mends it");

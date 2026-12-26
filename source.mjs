@@ -54,6 +54,7 @@ for (const f of [
   "tablet-scroll-test.mjs",
   "arp-pattern-test.mjs",
   "drift-test.mjs",
+  "answer.mjs",
   "first-test.mjs",
   "static/favicon.svg",
   "static/shaders",

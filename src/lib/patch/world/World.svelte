@@ -1,6 +1,7 @@
 <script lang="ts">
   // The inside of a World. The picture is the workspace: everything in it can be
   // taken hold of, and the camera of the finished picture stays where it was put.
+  import { askSure } from "../../question.svelte";
   import { onMount, untrack } from "svelte";
   import { ArrowDown, ArrowLeft, ArrowUp, Camera, Clapperboard, Video, CopyPlus, Eye, EyeOff, FolderOpen, Grid3x3, LayoutGrid, Lightbulb, Music, Pause, Play, Plus, Redo2, Rotate3d, RotateCcw, ScanEye, Trash2, Undo2, X, Zap } from "lucide-svelte";
   import { yours } from "$lib/weave";
@@ -199,8 +200,8 @@
     once(next.world);
     picked = next.id;
   }
-  function choose(make: () => World) {
-    if (world.things.length > 3 && !confirm("Leave this world for another one?\n\nCables to sockets that are not in the new one go too. Undo brings everything back.")) return;
+  async function choose(name: string, make: () => World) {
+    if (world.things.length > 3 && !(await askSure(`Begin from ${name}?`, "It takes the place of the world you have, and cables to sockets it does not have go too. Undo brings everything back.", "Begin", false))) return;
     once(make());
     gallery = false;
     picked = "";
@@ -546,7 +547,7 @@
     <span class="grow"></span>
     <button title="Everything back to where it began (R)" onclick={restart}><RotateCcw />Restart</button>
     <button title={frozen ? "Let time pass again" : "Hold everything still"} aria-pressed={frozen} onclick={freeze}>{#if frozen}<Play />Go on{:else}<Pause />Hold{/if}</button>
-    <button title="Lines that show places, reach and direction. They are never in the finished picture (G)" aria-label="Guides" aria-pressed={lines} onclick={() => (lines = !lines)}><Grid3x3 /></button>
+    <button title="Lines that show places, reach and direction. They are never in the finished picture (G)" aria-label="Guides" aria-pressed={lines} onclick={() => (lines = !lines)}><Grid3x3 /><span class="word">Guides</span></button>
     <button title="Look through the camera of the finished picture, and move it by dragging (C)" aria-pressed={through} onclick={view}><Camera />Camera</button>
     <button title="What happens in the world, and when (T)" aria-pressed={director} onclick={() => (director = !director)}><Clapperboard />Director</button>
     <button title="Ready-made worlds to take apart" aria-expanded={gallery} onclick={() => (gallery = !gallery)}><LayoutGrid />Worlds</button>
@@ -579,7 +580,7 @@
     {#if gallery}
       <div class="picker worlds" role="dialog" aria-label="Worlds">
         <div class="top"><h3>Begin from a world</h3><button title="Close" onclick={() => (gallery = false)}><X /></button></div>
-        {#each starts as s}<button onclick={() => choose(s.make)}><b>{s.name}</b><small>{s.blurb}</small></button>{/each}
+        {#each starts as s}<button onclick={() => choose(s.name, s.make)}><b>{s.name}</b><small>{s.blurb}</small></button>{/each}
       </div>
     {/if}
     <aside>
@@ -677,13 +678,13 @@
                   <label>lowest<Num label="Lowest" value={a.min} min={-200} max={200} {begin} {end} change={(min) => min < a.max && set({ ...world, params: world.params.map((p) => (p.key === a.key ? { ...p, min, value: Math.max(min, p.value) } : p)) })} /></label>
                   <label>highest<Num label="Highest" value={a.max} min={-200} max={200} {begin} {end} change={(max) => max > a.min && set({ ...world, params: world.params.map((p) => (p.key === a.key ? { ...p, max, value: Math.min(max, p.value) } : p)) })} /></label>
                   <p>Turns {world.things.flatMap((o) => Object.entries(o.bound).filter(([, k]) => k === a.key).map(([k]) => `${o.name} ${fieldsOf(o).find((f) => f.key === k.split(".")[0])!.label}`)).join(", ") || "nothing"}.</p>
-                  <button class="wide" onclick={() => { if (!driven[a.key] || confirm(`${driven[a.key]} is connected to ${a.label} in Patch. Remove the knob and its cable?`)) once(withoutParam(world, a.key, values)); }}><Trash2 />Remove the knob</button>
+                  <button class="wide" onclick={async () => { if (!driven[a.key] || (await askSure(`Remove ${a.label}?`, `${driven[a.key]} is connected to it in Patch, and that cable goes with it. Undo brings both back.`, "Remove"))) once(withoutParam(world, a.key, values)); }}><Trash2 />Remove the knob</button>
                 </div>
               {/if}
             </div>
           {/each}
           <h4>The whole world</h4>
-          <div class="field"><span>begins again</span><select aria-label="Begins again" value={world.again} onchange={(e) => once({ ...world, again: e.currentTarget.value })}>{#each again as o}<option>{o}</option>{/each}</select></div>
+          <div class="field" title="When everything goes back to where it began"><span>restarts</span><select aria-label="Begins again" value={world.again} onchange={(e) => once({ ...world, again: e.currentTarget.value })}>{#each again as o}<option>{o}</option>{/each}</select></div>
           <div class="field" title="Fewer grains and softer light on a slow computer. Auto finds out by itself"><span>quality</span><select aria-label="Quality" value={world.quality} onchange={(e) => once({ ...world, quality: e.currentTarget.value })}>{#each qualities as o}<option>{o}</option>{/each}</select></div>
           <div class="field" title="Another number scatters everything another way"><span>chance</span><span class="cell"><Num label="Chance" value={world.seed} min={1} max={9999} step={1} {begin} {end} change={(seed) => set({ ...world, seed })} /></span></div>
           {#if report}<p class="blurb count">{report.grains ? report.grains.toLocaleString("en") + " grains · " : ""}{report.copies > 1 ? report.copies.toLocaleString("en") + " copies · " : ""}{report.bodies ? `${report.bodies} bodies, ${report.awake} moving · ` : ""}{["low", "medium", "high"][report.quality]} quality</p>{/if}
@@ -701,7 +702,7 @@
   .inside { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--bg); font: 12px var(--ui); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   header { height: 42px; flex-shrink: 0; gap: 2px; padding-right: 6px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   header > * { flex-shrink: 0; }
-  header button { font: 12px var(--ui); }
+  header button { gap: 5px; font: 12px var(--ui); }
   header [aria-pressed="true"], .strong { color: var(--bg); background: var(--ink); }
   .back { height: 100%; padding: 0 18px 0 14px; color: var(--ink); font-weight: 600; border-right: 1px solid var(--line); }
   .back:hover { color: var(--bg); background: var(--ink); }
@@ -802,5 +803,13 @@
     .expose { padding: 8px 6px; }
     .field { min-height: 34px; }
     .picker > button { padding-block: 11px; }
+  }
+  .word { display: none; }
+  @media (min-width: 1240px) { .word { display: inline; } }
+  /* Everything in the row fits on the smallest tablet. */
+  @media (max-width: 900px) {
+    header .title { width: 72px; margin: 0; padding-inline: 4px; }
+    header .back { padding: 0 8px; }
+    header button { padding-inline: 6px; }
   }
 </style>

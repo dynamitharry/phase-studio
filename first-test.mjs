@@ -1,5 +1,6 @@
 // The first minute, gliding between scenes, and a tablet under the fingers.
 import { chromium, webkit } from "playwright";
+import { agree } from "./answer.mjs";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 const wk = process.argv.includes("--webkit");
@@ -93,10 +94,9 @@ async function glide() {
       el.value = v;
       el.dispatchEvent(new Event("input", { bubbles: true }));
     }, v);
-  let name = "Dark";
-  page.on("dialog", (d) => d.accept(name));
   await turn("100");
   await page.getByRole("button", { name: "Snapshot" }).click();
+  await agree(page, "Dark");
   await turn("3000");
   await page.getByLabel("Glide to").selectOption("Dark");
   await drag(0, 0.5);
@@ -116,7 +116,6 @@ async function glide() {
 async function tablet() {
   const page = await open({ viewport: { width: 744, height: 1133 }, hasTouch: true, isMobile: true });
   await page.locator(".lane").nth(3).waitFor({ timeout: 30000 });
-  page.on("dialog", (d) => d.accept("Dust"));
   const fits = async (where) => {
     const [wide, room] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     assert.ok(wide <= room, where + " is " + wide + " wide in " + room);
@@ -133,6 +132,7 @@ async function tablet() {
     await page.waitForTimeout(200);
   }
   await page.getByTitle("Make one instrument of these").tap();
+  await agree(page, "Dust");
   await page.locator(".instrument").waitFor();
   assert.equal(await page.locator(".module.off").count(), 0, "tools that appear are not pressed");
   await page.locator(".workspaces button", { hasText: "Live" }).tap();
@@ -141,8 +141,105 @@ async function tablet() {
   return "tablet";
 }
 
+/** Naming and deleting are asked about in the page itself, and the music goes on meanwhile. */
+async function asks() {
+  const page = await open({ viewport: { width: 1440, height: 900 } });
+  await page.locator(".lane").nth(3).waitFor({ timeout: 30000 });
+  page.on("dialog", (d) => (failures.push("the browser asked: " + d.message()), d.dismiss()));
+  const ask = page.locator("dialog[open]"),
+    yes = ask.locator(".yes"),
+    scenes = page.locator(".launch"),
+    snapshot = page.getByRole("button", { name: "Snapshot" }),
+    time = async () => {
+      const [m, s] = (await page.locator(".time").innerText()).split(":");
+      return +m * 60 + parseFloat(s.replace(/\s/g, ""));
+    };
+  await page.locator(".workspaces button", { hasText: "Live" }).click();
+  await page.getByTitle("Play", { exact: true }).click();
+  await page.waitForTimeout(800);
+  await snapshot.click();
+  const from = await time();
+  assert.ok((await loudest(page)) > -50, "it plays while it asks");
+  assert.ok((await time()) > from + 0.5, "and the time goes on");
+  assert.equal(await ask.locator("input").inputValue(), "Intro");
+  // The name can be typed at once. Space and Escape belong to the question.
+  await page.keyboard.type("My part");
+  await page.keyboard.press("Enter");
+  assert.deepEqual(await scenes.locator("visible=true").evaluateAll((all) => all.map((e) => e.lastChild.textContent.trim())), ["My part"]);
+  await snapshot.click();
+  await ask.locator("input").fill("My part");
+  assert.equal(await yes.innerText(), "Replace My part");
+  await ask.locator("input").fill("  ");
+  assert.ok(await yes.isDisabled(), "a scene needs a name");
+  await page.keyboard.press("Escape");
+  assert.equal(await ask.count(), 0);
+  assert.equal(await scenes.count(), 1);
+  // Two scenes cannot share a name, and deleting can be called off.
+  await snapshot.click();
+  await agree(page, "Other");
+  await page.locator(".workspaces button", { hasText: "Code" }).click();
+  await page.getByRole("button", { name: "Scenes", exact: true }).click();
+  await page.getByTitle("Rename scene").nth(1).click();
+  await ask.locator("input").fill("My part");
+  assert.ok(await yes.isDisabled());
+  assert.match(await ask.innerText(), /Another scene has that name/);
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await page.getByTitle("Delete scene").first().click();
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(await scenes.count(), 2);
+  await page.getByTitle("Delete scene").first().click();
+  await agree(page);
+  assert.deepEqual(await scenes.evaluateAll((all) => all.map((e) => e.lastChild.textContent.trim())), ["Other"]);
+  // Projects.
+  const project = page.locator(".project");
+  await project.click();
+  await page.getByRole("button", { name: "Rename", exact: true }).click();
+  await agree(page, "Renamed");
+  assert.equal(await project.innerText(), "Renamed");
+  await page.context().close();
+  return "questions in the page";
+}
+
+/** On a tablet every button is inside the screen, in every row and every view. */
+async function reach() {
+  for (const [width, height] of [[744, 1133], [820, 1180], [1180, 820]]) {
+    const page = await open({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    await page.locator(".lane").first().waitFor({ state: "attached", timeout: 30000 });
+    const look = async (where) => {
+      await page.waitForTimeout(300);
+      const lost = await page.evaluate(() =>
+        [...document.querySelectorAll("header button, header select, .transport button, .bar button, .analyzer-head button, .tools button, .actions button")]
+          .map((e) => [e, e.getBoundingClientRect()])
+          .filter(([, r]) => r.width && r.right > innerWidth + 1)
+          .map(([e]) => e.title || e.textContent.trim()),
+      );
+      assert.deepEqual(lost, [], `outside the screen in ${where}, ${width} wide`);
+    };
+    await look("Code");
+    const tempo = await page.getByTitle("Increase BPM").boundingBox();
+    assert.ok(tempo.width >= 36 && tempo.height >= 34, "the tempo can be hit with a finger");
+    await page.locator(".workspaces button", { hasText: "Live" }).tap();
+    await look("Live");
+    await page.locator(".workspaces button", { hasText: "Patch" }).tap();
+    await page.locator(".gallery button", { hasText: "Eclipse" }).tap();
+    const world = page.locator("[data-module=vWorld]");
+    await world.waitFor();
+    await page.waitForTimeout(700);
+    await look("Patch");
+    // From far away a tap says what the sockets are, and shows the way in.
+    await world.locator(".title").tap({ force: true });
+    assert.ok((await world.locator(".port-label:visible").count()) > 0, "names of the sockets");
+    await look("the actions");
+    await page.locator(".actions").getByText("Open World").tap();
+    await page.locator(".lab.inside").waitFor();
+    await look("World");
+    await page.context().close();
+  }
+  return "everything within reach";
+}
+
 try {
-  for (const name of await Promise.all([first(), glide(), tablet()])) console.log("ok", name);
+  for (const name of await Promise.all([first(), glide(), tablet(), asks(), reach()])) console.log("ok", name);
   assert.deepEqual(failures, []);
 } finally {
   await b.close();

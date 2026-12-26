@@ -77,6 +77,7 @@
         <button
           class={["cell", { rest: m.rests.includes(i), here: i === here }]}
           style:flex-grow={s.length}
+          title={`${name} in ${s.name} · press to turn on or off`}
           aria-label={name + " in " + s.name}
           aria-pressed={!m.rests.includes(i)}
           onclick={() => {

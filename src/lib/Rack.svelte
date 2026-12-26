@@ -6,6 +6,7 @@
   import type { Track } from "./tracks";
   import { midi, disconnect, enable } from "./midi.svelte";
   import { clock } from "./playback.svelte";
+  import { askName, askSure } from "./question.svelte";
   import Knob from "./Knob.svelte";
   import type { Snippet } from "svelte";
   import { Plus, Trash2, Pencil, RotateCcw } from "lucide-svelte";
@@ -44,20 +45,35 @@
     track = $derived(tracks.find((t) => t.id === selected) ?? tracks[0]);
   let choices = $derived(targets(p, tracks, dials, glideTo)),
     target = $state("master");
-  function capture() {
-    const name = prompt(
-      "Snapshot / scene name",
-      ["Intro", "Verse", "Chorus", "Breakdown"][p.scenes.length] ??
-        "Scene " + (p.scenes.length + 1),
-    )?.trim();
+  async function capture() {
+    const home = p,
+      taken = (name: string) => home.scenes.findIndex((s) => s.name === name);
+    // What is heard when the button is pressed, however long the name takes.
+    const scene = snapshot(home, "");
+    let count = home.scenes.length + 1,
+      free = ["Intro", "Verse", "Chorus", "Breakdown"][count - 1];
+    while (!free || taken(free) >= 0) free = "Scene " + count++;
+    const name = await askName("Keep this as a scene", free, {
+      text: "It holds the sound, the mix and every knob as they were when you pressed.",
+      yes: "Keep",
+      says: (name) => (taken(name) >= 0 ? "Replace " + name : undefined),
+    });
     if (!name) return;
-    const i = p.scenes.findIndex((s) => s.name === name);
-    if (i >= 0 && !confirm("Replace " + name + "?")) return;
-    p.scenes[i < 0 ? p.scenes.length : i] = snapshot(p, name);
+    const i = taken(name);
+    home.scenes[i < 0 ? home.scenes.length : i] = { ...scene, name };
   }
-  function rename(scene: Scene) {
-    const name = prompt("Rename scene", scene.name)?.trim();
-    if (name && !p.scenes.some((s) => s.name === name)) scene.name = name;
+  async function rename(scene: Scene) {
+    const { scenes } = p;
+    const name = await askName("Rename the scene", scene.name, {
+      yes: "Rename",
+      wrong: (name) => (scenes.some((s) => s !== scene && s.name === name) ? "Another scene has that name." : undefined),
+    });
+    if (name) scene.name = name;
+  }
+  async function discard(scene: Scene) {
+    const home = p;
+    if (await askSure("Delete " + scene.name + "?", "The scene cannot be brought back.", "Delete"))
+      home.scenes = home.scenes.filter((s) => s !== scene);
   }
   function fx(id: string, k: keyof FX, n: number) {
     p.controls.fx[id] ??= {};
@@ -77,8 +93,8 @@
     </div>
     {#if queued}<p>Queued · {queued}</p>{:else if !performance}
       <p>
-        Save code, mix and controls. Launch on the next available cycle during
-        playback, or restore immediately while stopped. Save your edits first.
+        A scene keeps the code, the mix and every knob. While the music plays it
+        comes in with the next cycle. Update your edits before you change scene.
       </p>{/if}
     <div class="pads">
       {#each p.scenes as scene, i}
@@ -102,16 +118,15 @@
               <button
                 title="Delete scene"
                 disabled={locked}
-                onclick={() => {
-                  if (confirm("Delete " + scene.name + "?"))
-                    p.scenes.splice(i, 1);
-                }}
+                onclick={() => discard(scene)}
               >
                 <Trash2 />
               </button>
             </div>{/if}
         </div>
-      {:else}<p>Capture your first snapshot to create a scene.</p>{/each}
+      {:else}<p>{performance
+          ? "A scene keeps how everything sounds right now. Press Snapshot, change something, and press again. Then move between them here, in time with the music."
+          : "There are no scenes yet. Press Snapshot to keep how everything sounds right now."}</p>{/each}
     </div>
     {#if performance && p.scenes.length}
       <div class="title"><strong>Glide</strong></div>
@@ -149,7 +164,16 @@
       </div>
     {/if}
     {#if !dials.length && !picking}<p>
-        Try <code>.lpf(slider(800, 100, 5000, 10))</code> on a track and press Update.
+        {#if p.patch}
+          Knobs of your own appear here. Add a <b>Macro</b> in Patch and connect
+          it to the values it should turn.
+        {:else if performance}
+          Knobs of your own appear here. Open <b>Knobs</b> beside the code and
+          press Slider to choose what one should turn.
+        {:else}
+          Press Slider and choose what it should turn, or write
+          <code>.lpf(slider(800, 100, 5000, 10))</code> on a track and press Update.
+        {/if}
       </p>{:else}
       <div class="knobs">
         {#each dials as d, i}
@@ -170,6 +194,8 @@
     <div class="title">
       <strong>Track FX</strong>{#if track}<button
           onclick={() => (p.controls.fx[track!.id] = {})}
+          title={"Let " + track.name + " sound as it is written again"}
+          disabled={!Object.keys(p.controls.fx[track.id] ?? {}).length}
         >
           <RotateCcw />Reset
         </button>{/if}
@@ -190,15 +216,16 @@
         {/each}
       </div>
       {#if !performance}<p>
-          Drag vertically to change a dial. Tap its value to restore the coded
-          effect. Changes apply to new notes.
+          Drag a knob up or down. <b>as written</b> means that the {p.patch ? "patch" : "code"} decides.
+          Press the value under a knob to go back to that. A change is heard from the next note.
         </p>{/if}
-    {:else}<p>Evaluate a pattern to add effects.</p>{/if}
+    {:else}<p>Write a pattern and press Update, and its tracks appear here.</p>{/if}
   {/if}
   {#if view === "MIDI"}
     <div class="title">
       <strong>MIDI input</strong>
       <button
+        class={{ learn: !midi.enabled }}
         disabled={clock.status === "Paused"}
         onclick={() =>
           midi.enabled
@@ -220,11 +247,11 @@
       </select>
     </label>
     <p>
-      Velocity-sensitive one-shot notes. Web MIDI requires a compatible browser
-      and input permission.
+      Play a keyboard and hear this sound, as hard as you strike. The browser asks
+      for permission first. Safari has no MIDI.
     </p>
     <label>
-      Controller target<select bind:value={target}>
+      Knob or fader turns<select bind:value={target}>
         {#each choices as item}<option value={item.key}>
             {item.label}
           </option>{/each}
@@ -235,8 +262,13 @@
       disabled={!midi.enabled}
       onclick={() => (midi.learn = midi.learn ? "" : target)}
     >
-      {midi.learn ? "Move a controller · Cancel" : "Learn MIDI CC"}
+      {midi.learn ? "Move it now · Cancel" : "Connect a knob"}
     </button>
+    <p>
+      {midi.enabled
+        ? "Choose what to turn, press Connect a knob, and move a knob or fader on your controller."
+        : "Press Connect MIDI first. Then a knob or fader on your controller can turn anything in the list."}
+    </p>
     {#each Object.entries(p.controls.bindings) as [id, key]}<div class="title">
         Ch {Number(id.split(":")[0]) + 1} · CC {id.split(":")[1]} → {choices.find(
           (t) => t.key === key,
@@ -254,7 +286,7 @@
     label={key}
     value={value ?? (key === "Cutoff" ? 1 : 0)}
     display={value === undefined
-      ? "Code"
+      ? "as written"
       : key === "Cutoff"
         ? Math.round(60 * 333 ** value) + " Hz"
         : Math.round(100 * value) + "%"}
@@ -369,5 +401,9 @@
     color: var(--ink);
     border-radius: var(--nook);
     padding: 9px 26px 9px 10px;
+  }
+  p b {
+    color: var(--ink);
+    font-weight: 600;
   }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { askName, askSure } from "../question.svelte";
   import { onMount, untrack } from "svelte";
   import {
     Zap, Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, Orbit, Pencil, Plus, Power,
@@ -310,7 +311,7 @@
     input.click();
   }
   async function dropModel(name: string) {
-    if (!confirm(`Remove ${name} from this browser? Every world that shows it goes without it there.`)) return;
+    if (!(await askSure(`Remove ${name} from this browser?`, "Every world that shows it goes without it here.", "Remove"))) return;
     await forgetModel(name).catch(() => tell("The model could not be removed"));
   }
   function typedIn(next: Lab | undefined) {
@@ -879,11 +880,11 @@
     tuning = $state(false);
   /** Beside the module, on whichever side has room. */
   const sheetX = (x: number, w: number) => (x + w + 14 + 372 < room.w ? x + w + 14 : x - 386 > 0 ? x - 386 : Math.max(12, room.w - 384));
-  function merge() {
+  async function merge() {
     const last = chosen.find((n) => moduleOf(n).group === "Instruments") ?? chosen[0];
-    const name = prompt("Name this instrument", title(last))?.trim().slice(0, 40);
-    if (!name) return;
     const ids = picked;
+    const name = (await askName("Make one instrument", title(last), { yes: "Make it" }))?.slice(0, 40);
+    if (!name) return;
     edit(grouped(graph, ids, name));
     marking = false;
     choosing = true;
@@ -1006,7 +1007,7 @@
     }
   }
   async function discardPhoto(name: string) {
-    if (!confirm(`Remove ${name} from this browser? Every patch that shows it goes without it there.`)) return;
+    if (!(await askSure(`Remove ${name} from this browser?`, "Every patch that shows it goes without it here.", "Remove"))) return;
     await (clips.names.includes(name) ? forgetClip(name) : forgetPhoto(name)).catch(() => tell("The picture could not be removed"));
     stale = true;
   }
@@ -1018,7 +1019,7 @@
     input.click();
   }
   async function discard(name: string) {
-    if (!confirm(`Remove ${name.replace(/^own_/, "")} from this browser? Every patch that uses it goes silent there.`)) return;
+    if (!(await askSure(`Remove ${name.replace(/^own_/, "")} from this browser?`, "Every patch that plays it goes silent here.", "Remove"))) return;
     await forget(name).catch(() => tell("The sound could not be removed"));
     renewed(name);
     stale = true;
@@ -1032,18 +1033,22 @@
       localStorage.setItem("phase-blocks", JSON.stringify(list));
     } catch {}
   }
-  function store() {
+  async function store() {
     const part = inside(picked);
-    const name = prompt("Name this building block", played ? played.name : chosen.length === 1 ? title(chosen[0]) : "My block")?.trim();
+    const name = await askName("Keep as a building block", played ? played.name : chosen.length === 1 ? title(chosen[0]) : "My block", {
+      text: "It is found at the end of Add, in every patch in this browser.",
+      yes: "Keep",
+      says: (name) => (blocks.some((b) => b.name === name) ? "Replace " + name : undefined),
+    });
     if (name && part.nodes.length) keep([...blocks.filter((b) => b.name !== name), { name, ...copy(part) }]);
   }
-  function renameGroup(g: Group) {
-    const name = prompt("Name", g.name)?.trim();
+  async function renameGroup(g: Group) {
+    const name = await askName("Rename the instrument", g.name, { yes: "Rename" });
     if (name) regroup(g, { name: name.slice(0, 40) });
   }
-  function rename(n: Node) {
-    const name = prompt("Name", title(n));
-    if (name !== null) tweak([n.id], () => ({ name: name.trim().slice(0, 40) || undefined }));
+  async function rename(n: Node) {
+    const name = await askName("Rename " + title(n), title(n), { yes: "Rename" });
+    if (name) tweak([n.id], () => ({ name: name === moduleOf(n).title ? undefined : name.slice(0, 40) }));
   }
 
   // --- versions to compare -------------------------------------------------
@@ -2092,7 +2097,7 @@
         </select>
       </label>
       <span class="gap"></span>
-      <button title={chosen.length ? "Mutate the selection" : "Mutate everything that is not locked"} onclick={() => mutate(chosen.length ? picked : undefined)}><Dices />Mutate</button>
+      <button title={chosen.length ? "Mutate the selection" : "Mutate everything that is not locked"} onclick={() => mutate(chosen.length ? picked : undefined)}><Dices /><span class="roomy">Mutate</span></button>
       <input type="range" class="amount" aria-label="How much mutation changes" min="0.1" max="1" step="0.05" bind:value={amount} style:--v={((amount - 0.1) / 0.9) * 100 + "%"} />
       <button title="Surprise me with a new patch" onclick={roll}><Shuffle /><span class="word">Surprise</span></button>
       <small class="word versions">version</small>
@@ -2111,7 +2116,7 @@
       <button title="Select by dragging" aria-pressed={marking} class={{ chosen: marking }} onclick={() => (marking = !marking)}><SquareDashedMousePointer /><span class="word">Select</span></button>
       <button title="Tidy up the layout" onclick={() => (edit(tidy(graph)), fit())}><WandSparkles /><span class="word">Tidy</span></button>
       <button title="See everything (F)" onclick={() => fit()}><Maximize /><span class="word">Fit</span></button>
-      <button aria-pressed={drawer} class={{ chosen: drawer }} onclick={() => (drawer = !drawer)}><Braces />Code</button>
+      <button title="The code this patch writes" aria-pressed={drawer} class={{ chosen: drawer }} onclick={() => (drawer = !drawer)}><Braces /><span class="roomy">Code</span></button>
     </div>
     <div class="desk">
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -2450,8 +2455,8 @@
               <button title="Put a module in this cable" onclick={() => wire && splice(wire)}><Plus />Insert</button>
               <button title="Pull out this cable" onclick={remove}><Scissors /></button>
             {:else}
-              {#if chosen.length === 1 && chosen[0].type === "vShader"}<button title="Open Shader Lab" onclick={() => openLab(chosen[0].id)}><FlaskConical />Lab</button>{/if}
-              {#if chosen.length === 1 && chosen[0].type === "vWorld"}<button title="Step inside" onclick={() => openLab(chosen[0].id)}><Orbit />World</button>{/if}
+              {#if chosen.length === 1 && chosen[0].type === "vShader"}<button title="Open Shader Lab" onclick={() => openLab(chosen[0].id)}><FlaskConical />Open Lab</button>{/if}
+              {#if chosen.length === 1 && chosen[0].type === "vWorld"}<button title="Step inside" onclick={() => openLab(chosen[0].id)}><Orbit />Open World</button>{/if}
               {#if mergeable}
                 <button title="Make one instrument of these" onclick={merge}><Boxes />Instrument</button>
               {/if}
@@ -3110,6 +3115,10 @@
   .far .port-label {
     display: none;
   }
+  /* A finger cannot point, so what is chosen says what its sockets are. */
+  .far .module.picked .port-label {
+    display: flex;
+  }
   /* What happens if the cable is let go of here. */
   .landing {
     position: absolute;
@@ -3512,6 +3521,12 @@
     }
   }
   @media (max-width: 900px) {
+    .roomy {
+      display: none;
+    }
+    .slots button {
+      min-width: 34px;
+    }
     .tools label small {
       display: none;
     }
@@ -3537,6 +3552,16 @@
     }
     .drawer {
       width: 320px;
+    }
+  }
+  @media (max-width: 800px) {
+    .tools button {
+      min-width: 38px;
+      padding-inline: 8px;
+    }
+    .slots button {
+      min-width: 28px;
+      padding-inline: 4px;
     }
   }
 </style>

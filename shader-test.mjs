@@ -1,5 +1,6 @@
 // Shader Lab in a real browser: from the patch, through graph and code, and back.
 import { chromium, webkit } from "playwright";
+import { agree } from "./answer.mjs";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { build } from "esbuild";
@@ -85,8 +86,8 @@ async function open(example, { shots, ...context } = {}) {
       }, text);
     },
     async file(project) {
-      page.once("dialog", (d) => d.accept());
       await page.locator('input[type="file"]').first().setInputFiles({ name: "p.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });
+      await agree(page);
       await page.waitForTimeout(600);
     },
     async add(name) {
@@ -96,13 +97,12 @@ async function open(example, { shots, ...context } = {}) {
       await page.getByLabel("Search nodes").press("Enter");
     },
     async start(name) {
-      const yes = (d) => d.accept();
-      // Some parts answer for themselves.
-      if (!page.listenerCount("dialog")) page.on("dialog", yes);
       await page.getByRole("button", { name: "Gallery", exact: true }).click();
       await page.locator(".shaders .card", { hasText: name }).first().click();
+      // It asks first only when cables would be lost.
+      await page.waitForTimeout(150);
+      if (await page.locator("dialog[open]").count()) await agree(page);
       await page.locator(".shaders").waitFor({ state: "detached" });
-      page.off("dialog", yes);
     },
   };
   return t;
@@ -161,7 +161,6 @@ if (part("cell")) {
 if (part("graph")) {
   const t = await open("Living Cell");
   await t.enter();
-  t.page.once("dialog", (d) => d.accept());
   await t.start("Empty graph");
   await t.until(async () => (await t.lab.locator(".node").count()) === 1, "only Output is left");
   await t.add("Circle");
@@ -480,8 +479,8 @@ if (part("gallery")) {
   await t.until(async () => (await t.node("render").count()) === 1, "it came back");
   await t.page.getByRole("button", { name: "Gallery", exact: true }).click();
   for (const img of await t.page.locator(".shaders img").all()) await t.until(() => img.evaluate((i) => i.complete && i.naturalWidth > 0), "every card has its picture");
-  t.page.once("dialog", (d) => d.accept());
   await t.page.getByLabel("Remove My metal").click();
+  await agree(t.page);
   assert.equal(await t.page.locator(".shaders .own").count(), 0);
   await t.page.context().close();
 }

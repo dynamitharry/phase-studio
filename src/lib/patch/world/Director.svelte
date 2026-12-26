@@ -223,7 +223,7 @@
           {/each}
           {#each l.keys as k, i (i)}
             {#if k.at <= long}
-              <button class={["key", s, { on: chosen?.thing === l.thing && chosen.key === l.key && chosen.at === k.at, past: part.loop && k.at >= part.loop }]} style:left={x(k.at) + "%"} aria-label={`${whose(l)}, cycle ${time(k.at)}`} onpointerdown={(e) => carry(e, l, k)} onfocus={() => (chosen = { thing: l.thing, key: l.key, at: k.at })} ondblclick={(e) => e.stopPropagation()}><i></i></button>
+              <button class={["key", s, { on: chosen?.thing === l.thing && chosen.key === l.key && chosen.at === k.at, past: part.loop && k.at >= part.loop }]} style:left={x(k.at) + "%"} title={`${whose(l)}, cycle ${time(k.at)}`} aria-label={`${whose(l)}, cycle ${time(k.at)}`} onpointerdown={(e) => carry(e, l, k)} onfocus={() => (chosen = { thing: l.thing, key: l.key, at: k.at })} ondblclick={(e) => e.stopPropagation()}><i></i></button>
             {/if}
           {/each}
         </div>

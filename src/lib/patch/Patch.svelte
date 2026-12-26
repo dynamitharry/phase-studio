@@ -7,7 +7,8 @@
   import type { Part, Position } from "$lib/arrangement";
   import { position } from "$lib/arrangement";
   import { clock, cycleNow } from "$lib/playback.svelte";
-  import { repl } from "$lib/engine";
+  import { ctx, output, repl } from "$lib/engine";
+  import { chimes, type Landing } from "$lib/world/chimes";
   import { wave } from "$lib/audio";
   import { patched, type Project } from "$lib/projects";
   import type { Dial } from "$lib/performance";
@@ -1194,6 +1195,18 @@
     while (list.length && at - list[0].at > 500) list.shift();
     list.push({ port, force, at });
   }
+  /** What lands in a world is heard in the key of the patch, and in time with it. */
+  const struckBars = chimes(ctx, () => output.output.destinationGain);
+  function land(l: Landing) {
+    const cps = repl.scheduler.cps || 0.5;
+    struckBars.land(l, roots.indexOf(graph.key.root), modes[graph.key.mode], () => {
+      if (clock.status !== "Playing") return;
+      const at = cycleNow() * 16,
+        late = (at - Math.floor(at)) / 16 / cps;
+      // Just after a sixteenth is still in time. Otherwise it waits for the next one.
+      return ctx.currentTime + (late < 0.012 ? 0 : (Math.ceil(at) - at) / 16 / cps);
+    });
+  }
   let plays = 0,
     was = "Stopped",
     stirred = performance.now(),
@@ -1323,6 +1336,7 @@
           place: place || places.get(n.id) || "",
           going: inside ? !frozen && clock.status !== "Paused" : lively(),
           models: model,
+          land,
         };
         if (place) places.set(n.id, place);
         t.values = {};

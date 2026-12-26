@@ -26,7 +26,7 @@ export function bodiesReady(): boolean {
     );
   return !!engine;
 }
-export type Shape = { id: string; type: string; size: Vec; places: { at: Vec; turn: Quat }[]; mode: string; weight: number; bounce: number; grip: number; chain: boolean; /** Stacked, so it may rest until something hits it. */ still: boolean; mesh?: Mesh };
+export type Shape = { id: string; type: string; size: Vec; places: { at: Vec; turn: Quat }[]; mode: string; weight: number; bounce: number; grip: number; chain: boolean; /** Stacked, so it may rest until something hits it. */ still: boolean; mesh?: Mesh; /** Someone listens for when it lands. */ heard?: boolean };
 export type Quat = [number, number, number, number];
 export function quatOf(m: Mat): Quat {
   const c = [0, 1, 2].map((i) => {
@@ -58,7 +58,9 @@ export function matOf(at: Vec, [x, y, z, w]: Quat, s: Vec, out: Float32Array, o 
   out[o + 8] = 2 * (x * z + y * w) * s[2]; out[o + 9] = 2 * (y * z - x * w) * s[2]; out[o + 10] = (1 - 2 * (x * x + y * y)) * s[2]; out[o + 11] = 0;
   out[o + 12] = at[0]; out[o + 13] = at[1]; out[o + 14] = at[2]; out[o + 15] = 1;
 }
-type Body = { b: R.RigidBody; /** Stands as if it were built into the ground, until something hits it. */ stands?: boolean; home: { at: Vec; turn: Quat }; shape: Shape; moves: boolean; from?: { at: Vec; turn: Quat } };
+type Body = { b: R.RigidBody; /** Stands as if it were built into the ground, until something hits it. */ stands?: boolean; home: { at: Vec; turn: Quat }; shape: Shape; moves: boolean; from?: { at: Vec; turn: Quat }; index: number; quiet: number };
+/** Something hit something. Force is how much its speed changed. */
+export type Hit = { id: string; index: number; force: number };
 export type Bodies = ReturnType<typeof bodies>;
 export function bodies(shapes: Shape[], ground: number | undefined) {
   const r = engine!,
@@ -73,7 +75,7 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
   for (const s of shapes) {
     const [a, b, c] = s.size,
       list: Body[] = [],
-      hull = s.type === "mesh" && s.mesh ? new Float32Array(skinOf(s.mesh, 160, 3).flatMap(({ at }) => at.map((v, i) => v * s.size[i]))) : undefined;
+      hull = (s.type === "mesh" || s.type === "letter") && s.mesh ? new Float32Array(skinOf(s.mesh, 160, 3).flatMap(({ at }) => at.map((v, i) => v * s.size[i]))) : undefined;
     s.places.forEach((home, i) => {
       const stands = s.still && s.mode === "falls";
       const moves = s.mode !== "stands still" && !(s.chain && i === 0),
@@ -85,7 +87,7 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
         : s.type === "plane" ? [r.ColliderDesc.cuboid(a, b, 0.03)]
         : [(hull && r.ColliderDesc.convexHull(hull)) || r.ColliderDesc.ball(Math.min(a, b, c))];
       for (const p of parts) world.createCollider(p.setDensity(s.weight / Math.max(1e-4, 8 * a * b * c) / parts.length).setRestitution(s.bounce).setFriction(s.grip), body);
-      const one: Body = { b: body, home, shape: s, moves, stands };
+      const one: Body = { b: body, home, shape: s, moves, stands, index: i, quiet: 0 };
       if (s.chain && i) {
         const before = list[i - 1],
           half = (before.home.at[1] - home.at[1]) / 2;
@@ -191,7 +193,20 @@ export function bodies(shapes: Shape[], ground: number | undefined) {
             b.b.setLinvel({ x: 0, y: 0, z: 0 }, true);
           }
         });
+      const listen = lifting < 0 ? all.filter((b) => b.shape.heard && b.moves && !b.stands && !b.b.isSleeping()) : [],
+        before = listen.map((b) => b.b.linvel()),
+        hits: Hit[] = [];
       world.step();
+      // Only a collision changes the speed inside a step, since every push was given before it.
+      listen.forEach((b, i) => {
+        b.quiet = Math.max(0, b.quiet - dt);
+        const v = b.b.linvel(),
+          force = Math.hypot(v.x - before[i].x, v.y - before[i].y, v.z - before[i].z);
+        if (force < 0.45 || b.quiet) return;
+        b.quiet = 0.12;
+        hits.push({ id: b.shape.id, index: b.index, force });
+      });
+      return hits;
     },
     write(id: string, out: Float32Array) {
       const list = of.get(id);

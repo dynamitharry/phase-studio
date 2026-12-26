@@ -2,7 +2,7 @@
 import { chances, cross, moved, sub, times, unit, type Mat, type Vec } from "./maths";
 
 /** Place, direction and place in a picture for every corner, three corners for each triangle. */
-export type Mesh = { data: Float32Array; count: number; tint?: Float32Array };
+export type Mesh = { data: Float32Array; count: number; tint?: Float32Array; /** Half its width, height and depth, when it is best thought of as a block. */ half?: Vec };
 const STRIDE = 8;
 function grid(across: number, up: number, at: (u: number, v: number) => [Vec, Vec]): Mesh {
   const out: number[] = [];

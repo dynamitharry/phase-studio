@@ -8,7 +8,8 @@ const made = await build({
     contents: `export * as W from "./src/lib/patch/world/world";export {starts} from "./src/lib/patch/world/starts";
       export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
       export {pushAt} from "./src/lib/world/forces";export {bodies,bodiesReady} from "./src/lib/world/bodies";export {layout} from "./src/lib/world/layout";export {readGlb} from "./src/lib/world/meshes";
-      export {sheetNet,ballNet,step,strike,restart} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";`,
+      export {sheetNet,ballNet,step,strike,restart} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";
+      export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";`,
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -104,7 +105,20 @@ if (part("model")) {
     assert.equal(L.compile(other, e.name).code, code, "another world, the same music");
     assert.ok(!other.cables.some((c) => c.to === n.id && /^hit_/.test(c.port)), "cables to what is gone go too");
   }
-  assert.equal(seen, 4, "four examples with a world");
+  assert.equal(seen, 7, "seven examples with a world");
+  assert.equal(new Set(L.examples.map((e) => e.name)).size, L.examples.length, "no two examples share a name");
+  // A world saved before there were beams, blinds and sounds looks and sounds as it did.
+  const old = again(L.starts.find((s) => s.name === "Collapse").make());
+  for (const t of old.things) for (const k of ["beams", "through", "sounds", "loud", "beat"]) delete t.values[k];
+  for (const t of W.cleanedWorld(old).things) {
+    if (t.type === "air") assert.equal(t.values.beams, 0);
+    if (t.type === "light") assert.equal(t.values.through, "nothing");
+    if (t.type === "box") assert.equal(t.values.sounds, "nothing");
+  }
+  // Words are words, however much somebody pastes.
+  const says = (text) => W.cleanedWorld({ things: [{ type: "words", id: "a", values: { text } }] }).things.find((t) => t.type === "words").values.text;
+  assert.ok([...says("Å".repeat(900))].length <= W.MOST_LETTERS);
+  for (const bad of [7, null, {}, ["x"]]) assert.equal(typeof says(bad), "string");
 }
 
 if (part("motion")) {
@@ -182,6 +196,54 @@ if (part("motion")) {
   assert.deepEqual(fall(), fall(), "the same hits make the same ruin");
 }
 
+if (part("letters")) {
+  // An O with a hole in it: the front has the area of the ring, and the hole is not covered.
+  const n = 80,
+    ring = (x, y) => Math.max(0, Math.min(1, 30.5 - Math.hypot(x - 40, y - 40))) * Math.max(0, Math.min(1, Math.hypot(x - 40, y - 40) - 14.5)),
+    // Up is up in a letter, and down on the canvas it is painted on.
+    loops = L.outlines(ring, n, n).map((l) => l.map(([x, y]) => [x, n - y]));
+  assert.equal(loops.length, 2, "one line outside and one inside");
+  const size = (l) => Math.abs(l.reduce((s, [x, y], i) => { const [u, v] = l[(i + 1) % l.length]; return s + x * v - u * y; }, 0) / 2),
+    [outer, hole] = [...loops].sort((a, b) => size(b) - size(a)),
+    corners = L.filled(outer, [hole]);
+  let area = 0;
+  for (let i = 0; i < corners.length; i += 3) {
+    const [a, b, c] = corners.slice(i, i + 3);
+    const own = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    area += own;
+    if (own > 0.2) assert.ok(Math.hypot((a[0] + b[0] + c[0]) / 3 - 40, (a[1] + b[1] + c[1]) / 3 - 40) > 13, "nothing over the hole");
+  }
+  assert.ok(Math.abs(area / (size(outer) - size(hole)) - 1) < 0.01, "all of it is covered once: " + area);
+  const g = L.solid(loops.map((l) => l.map(([x, y]) => [(x - 40) / 30, (y - 40) / 30])), 0.05);
+  assert.ok(g.data.length % 24 === 0 && [...g.data].every(Number.isFinite), "whole triangles");
+  for (let i = 0; i < g.data.length; i += 8) assert.ok(Math.abs(Math.hypot(...g.data.slice(i + 3, i + 6)) - 1) < 0.02, "every side faces somewhere");
+
+  // Drops gather, are torn apart by a wave, gather again, and are never lost.
+  const at = L.placed([0, 0, 0], [0, 0, 0], [1, 1, 1]),
+    d = L.pour(14, 0.9, 1, at),
+    wide = () => Math.max(...Array.from({ length: 14 }, (_, i) => Math.hypot(d.pos[i * 3], d.pos[i * 3 + 1], d.pos[i * 3 + 2]))),
+    go = (steps, waves = []) => { for (let i = 0; i < steps; i++) { for (const w of waves) w.r += w.speed / 120; L.flow(d, at, 1 / 120, { hold: 0.8, drag: 1 }, [], waves, [], -5); } };
+  go(480);
+  const calm = wide();
+  go(30, [{ at: [0, 0, 0], r: 0, force: 7, speed: 9, reach: 1.6, wide: 0.35 }]);
+  go(20);
+  const torn = wide();
+  go(600);
+  assert.ok(torn > calm * 1.3, `torn apart: ${torn} from ${calm}`);
+  assert.ok(wide() < calm * 1.2, `and together again: ${wide()}`);
+  for (let k = 0; k < 40; k++) go(6, [{ at: [0, 0, 0], r: 0, force: 20, speed: 9, reach: 6, wide: 0.5 }]);
+  assert.ok([...d.pos].every((x) => Number.isFinite(x) && Math.abs(x) < 60), "a roll of the hardest hits loses none");
+
+  // Whatever lands is in the key, and large things sound deeper than small ones.
+  for (const scale of [[0, 2, 3, 5, 7, 8, 10], [0, 2, 4, 5, 7, 9, 11], [0, 3, 5, 7, 10]])
+    for (const sounds of ["glass", "wood", "metal", "a drum"])
+      for (let index = 0; index < 60; index++) {
+        const tone = (size) => L.toneOf({ sounds, index, size, force: 1, loud: 1, beat: true }, 5, scale);
+        assert.ok(scale.includes((((tone(0.1) - 5) % 12) + 12) % 12), `${sounds} ${index} in the key`);
+        assert.ok(tone(1) <= tone(0.05));
+      }
+}
+
 if (part("files")) {
   const m = L.readGlb(buffer(glb()));
   assert.equal(m.count, 12, "four sides of three corners");
@@ -195,8 +257,8 @@ if (part("files")) {
   says(glb({ sides: [0, 1, 900] }), /./);
   says(glb({ more: { nodes: [{ mesh: 0, children: [0] }] } }), /./);
 }
-if (["model", "motion", "files"].some(part)) console.log("World without a browser: ok");
-if (only.length && only.every((o) => ["model", "motion", "files"].includes(o))) process.exit(0);
+if (["model", "motion", "letters", "files"].some(part)) console.log("World without a browser: ok");
+if (only.length && only.every((o) => ["model", "motion", "letters", "files"].includes(o))) process.exit(0);
 
 // --- in a real browser -----------------------------------------------------------------
 const { compile, cleaned } = L;
@@ -556,6 +618,79 @@ if (part("often")) {
   assert.ok(await page.getByTitle("Pause", { exact: true }).isVisible(), "and the music never stopped");
   await t.close();
 }
+
+// A title: words of one's own, cameras that change with the music, and letters that are heard when they land.
+if (part("title")) {
+  const t = await open("Title Sequence"),
+    { page, lab } = t;
+  await page.evaluate(() => {
+    // Only what lands is made this way. The instruments ask the audio context for their tones.
+    window.tones = [];
+    const Own = window.OscillatorNode;
+    window.OscillatorNode = class extends Own {
+      constructor(ctx, o) {
+        super(ctx, o);
+        window.tones.push(o.frequency);
+      }
+    };
+  });
+  await t.enter();
+  await t.thing("Name").click();
+  const says = lab.getByLabel("says", { exact: true });
+  assert.equal(await says.inputValue(), "PHASE");
+  const before = await t.large();
+  await says.fill("Åh & 8");
+  await t.until(async () => apart(before, await t.large()) > 0.5, "other letters stand there");
+  for (const face of ["serif", "mono"]) {
+    const had = await t.large();
+    await lab.getByLabel("set in", { exact: true }).selectOption(face);
+    await t.until(async () => apart(had, await t.large()) > 0.2, face + " looks like itself");
+  }
+  await says.fill("");
+  await page.waitForTimeout(300);
+  await says.fill("HEJ");
+  await page.waitForTimeout(300);
+  // By hand: every Next shot goes one further, and after the last one comes the camera again.
+  const shot = () => lab.getAttribute("data-shot"),
+    seen = [await shot()];
+  for (let i = 0; i < 4; i++) {
+    await lab.getByRole("button", { name: "Strike Next shot" }).click();
+    await t.until(async () => (await shot()) !== seen.at(-1), "another shot");
+    seen.push(await shot());
+  }
+  assert.equal(new Set(seen).size, 4, "a camera and three shots");
+  assert.equal(seen[4], seen[0], "and round again");
+  assert.equal(+(await lab.getAttribute("data-landed")), 0, "nothing has fallen yet");
+  await page.evaluate(() => (window.tones = []));
+  await lab.getByRole("button", { name: "Strike Let go" }).click();
+  await t.until(async () => +(await lab.getAttribute("data-landed")) > 5, "the beads land");
+  await t.play();
+  await t.until(async () => (await t.struck("blast")) >= 1 && (await shot()) !== "camera", "the music strikes and cuts", 25000);
+  await t.until(async () => (await page.evaluate(() => window.tones.length)) > 20, "and it is heard");
+  // Saved, and the same words when it is opened again.
+  await t.stop();
+  await page.waitForTimeout(1200);
+  await page.reload();
+  await page.locator(".lane").nth(3).waitFor({ timeout: 30000 });
+  if (!(await t.module.locator(".face").first().isVisible())) await page.getByRole("button", { name: "Patch", exact: true }).click();
+  await t.module.locator(".face").first().dblclick();
+  await lab.waitFor();
+  await t.thing("Name").click();
+  assert.equal(await says.inputValue(), "HEJ");
+  await t.close();
+}
+
+// The new matter moves and stays in the picture.
+if (part("matter"))
+  for (const name of ["Liquid Chrome", "Long Exposure"]) {
+    const t = await open(name);
+    await t.enter();
+    await t.play();
+    await t.until(async () => (await t.moves()) > 0.3, name + " moves");
+    await t.page.waitForTimeout(6000);
+    assert.ok((await t.large()).light > 1, name + " is still there");
+    await t.close();
+  }
 
 // Fingers: two of them move the view, and never the thing that one of them landed on.
 if (part("touch") && !wk) {

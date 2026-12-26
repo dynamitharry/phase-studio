@@ -5,12 +5,13 @@ import type { Mat, Vec } from "./maths";
 export const WALLS = 16;
 /** Kind 0 is a ball, 1 a box and 2 a ring. The three axes are of length one. */
 export type Wall = { kind: number; at: Vec; axes: [Vec, Vec, Vec]; half: Vec };
-export function wallOf(type: string, m: Mat): Wall | undefined {
+export function wallOf(type: string, m: Mat, block?: Vec): Wall | undefined {
   const axis = (i: number): Vec => [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]],
     half = [0, 1, 2].map((i) => Math.max(1e-3, Math.hypot(...axis(i)))) as Vec,
     axes = [0, 1, 2].map((i) => axis(i).map((v) => v / half[i])) as [Vec, Vec, Vec];
   if (type === "plane") half[2] = 0.03;
-  return { kind: type === "box" || type === "plane" ? 1 : type === "torus" ? 2 : 0, at: [m[12], m[13], m[14]], axes, half };
+  if (block) block.forEach((v, i) => (half[i] *= v));
+  return { kind: block || type === "box" || type === "plane" ? 1 : type === "torus" ? 2 : 0, at: [m[12], m[13], m[14]], axes, half };
 }
 /** How far outside, and which way is out. */
 export function outside(w: Wall, p: Vec): { d: number; n: Vec } {

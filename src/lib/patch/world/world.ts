@@ -7,7 +7,7 @@ import type { Vec } from "$lib/world/maths";
 export type Field = {
   key: string;
   label: string;
-  type: "num" | "vec" | "pick" | "col" | "thing" | "model";
+  type: "num" | "vec" | "pick" | "col" | "thing" | "model" | "text";
   value: any;
   min?: number;
   max?: number;
@@ -60,12 +60,16 @@ const crowd: Field[] = [
   num("gap", "apart", 1.2, 0.1, 6, 0.01, { part: "Copies", when: (v) => v.copies > 1 }),
   thing("on", "on", { part: "Copies", when: (v) => v.copies > 1 && v.layout === "skin" }),
 ];
+const heard = (v: Record<string, any>) => v.moves !== "stands still" && v.sounds !== "nothing";
 const body: Field[] = [
-  pick("moves", "it", ["stands still", "falls", "floats"], { part: "Body", says: "Falling and floating bodies have weight, and hit each other" }),
+  pick("moves", "it", ["stands still", "falls", "falls when struck", "floats"], { part: "Body", says: "Falling and floating bodies have weight, and hit each other" }),
   num("spin", "spins", 0, -4, 4, 0.05, { part: "Body", rate: true, when: (v) => v.moves === "stands still" }),
   num("weight", "weight", 1, 0.1, 10, 0.1, { part: "Body", when: (v) => v.moves !== "stands still" }),
   num("bounce", "bounce", 0.2, 0, 1, 0.01, { part: "Body", when: (v) => v.moves !== "stands still" }),
   num("grip", "grip", 0.6, 0, 1.5, 0.01, { part: "Body", when: (v) => v.moves !== "stands still" }),
+  pick("sounds", "lands like", ["nothing", "glass", "wood", "metal", "a drum"], { part: "Sound", when: (v) => v.moves !== "stands still", says: "It is heard when it hits something, in the key of the patch. Large ones are deep, and hard hits are loud." }),
+  num("loud", "loudness", 0.5, 0, 1, 0.01, { part: "Sound", when: heard }),
+  pick("beat", "heard", ["on the next sixteenth", "at once"], { part: "Sound", when: heard }),
 ];
 const size = (value = 0.5) => num("size", "size", value, 0.02, 6, 0.01);
 const stretch = vec("stretch", "stretched", [1, 1, 1], 6, { min: 0.05, value: [1, 1, 1] });
@@ -75,11 +79,16 @@ const force = (type: string, title: string, blurb: string, fields: Field[]): Kin
 export const CAMERA = "camera",
   AIR = "air";
 export const grains = ["4 000", "16 000", "36 000", "64 000", "120 000"];
+export const threads = ["500", "1 500", "4 000"];
 export const kinds: Kind[] = [
   solid("sphere", "Sphere", "A ball"),
   solid("box", "Box", "A block with soft edges"),
   solid("torus", "Ring", "A ring, thick as a doughnut"),
   solid("plane", "Plane", "A flat sheet, for walls and screens"),
+  {
+    type: "words", title: "Words", family: "Shapes", blurb: "Your own words in solid letters. Each letter is a body, so they can fall.", hue: "#57a0ff",
+    fields: [{ key: "text", label: "says", type: "text", value: "PHASE" }, pick("font", "set in", ["wide", "mono", "serif"]), num("apart", "letters apart", 0.06, -0.2, 1.5, 0.01), at(), turn, size(), stretch, group, ...matter("metal", "#d8dae6", 0.16), ...body],
+  },
   solid("mesh", "Model", "A shape of your own from a .glb file", [{ key: "model", label: "file", type: "model", value: "" }]),
   {
     type: "dust", title: "Dust", family: "Matter", blurb: "A cloud of grains with weight. Forces and strikes move every one of them.", hue: "#ffb02e",
@@ -126,6 +135,38 @@ export const kinds: Kind[] = [
       ...matter("glass", "#ff9ec4", 0.08),
     ],
   },
+  {
+    type: "liquid", title: "Liquid", family: "Matter", blurb: "Heavy drops that melt together when they meet. A shockwave tears them apart.", hue: "#ffb02e",
+    fields: [
+      at(), size(1), group,
+      num("drops", "drops", 12, 2, 20, 1), num("melt", "melts together", 0.45, 0, 1),
+      num("hold", "gathers", 0.4, 0, 1, 0.01, { part: "Movement", says: "How hard the drops are drawn back to each other" }),
+      num("drag", "settles", 0.6, 0, 4, 0.01, { part: "Movement", says: "How soon it comes to rest" }),
+      pick("material", "material", ["metal", "matte", "glow"], { part: "Material" }),
+      col("colour", "colour", "#d5d8e4", { part: "Material" }),
+      num("rough", "rough", 0.04, 0.02, 1, 0.01, { part: "Material", when: (v) => v.material !== "glow" }),
+      num("oil", "oil film", 0, 0, 1, 0.01, { part: "Material", says: "The colours of oil on water, which change with the angle" }),
+      num("glow", "glow", 0, 0, 6, 0.05, { part: "Material" }),
+    ],
+  },
+  {
+    type: "threads", title: "Threads", family: "Matter", blurb: "Fine threads drawn through the air by grains that fly, like light in a long exposure", hue: "#ffb02e",
+    fields: [
+      at(), size(1.3), group,
+      pick("many", "threads", threads, { value: "1 500" }),
+      pick("form", "start as a", ["ball", "shell", "ring", "sheet", "cube", "skin"], { says: "Skin lets them grow from another shape" }),
+      thing("on", "of", { when: (v) => v.form === "skin" }),
+      num("long", "length", 1.2, 0.3, 6, 0.05, { unit: "s", part: "Threads", says: "How long ago the other end was drawn" }),
+      num("fine", "thickness", 0.006, 0.001, 0.05, 0.001, { part: "Threads" }),
+      col("colour", "colour", "#ffd9b8", { part: "Threads" }),
+      col("colour2", "and", "#7f6bff", { part: "Threads" }),
+      num("rough", "rough", 0.3, 0.02, 1, 0.01, { part: "Threads" }),
+      num("glow", "glow", 0.3, 0, 6, 0.05, { part: "Threads" }),
+      num("spark", "lights up", 1, 0, 6, 0.05, { part: "Threads", says: "How much a thread glows when it is struck" }),
+      num("hold", "holds its form", 0.15, 0, 1, 0.01, { part: "Movement" }),
+      num("drag", "settles", 0.8, 0, 4, 0.01, { part: "Movement", says: "How soon it comes to rest" }),
+    ],
+  },
   force("pull", "Pull", "Draws everything towards a point. Below zero it pushes away.", [at(), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group]),
   force("vortex", "Vortex", "Carries everything around an axis", [at(), vec("axis", "axis", [0, 1, 0], 1), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group]),
   force("wind", "Wind", "Blows the same way everywhere, in gusts if you like", [vec("way", "towards", [1, 0, 0], 1), num("strength", "strength", 2, 0, 20, 0.1), num("gusts", "gusts", 0.3, 0, 1)]),
@@ -144,8 +185,12 @@ export const kinds: Kind[] = [
   },
   { type: "rebuild", title: "Rebuild", family: "Strikes", blurb: "Every strike lifts falling and floating bodies back to where they began", hue: "#ff5d8f", strikes: "strike", fields: [num("time", "takes", 0.8, 0.1, 4, 0.05, { unit: "s" }), pick("also", "and", ["only when struck", "with every section"])] },
   {
+    type: "cut", title: "Next shot", family: "Strikes", blurb: "Every strike goes on to the next Shot, and after the last one back to the camera", hue: "#ff5d8f", strikes: "strike",
+    fields: [num("time", "glides for", 0, 0, 8, 0.05, { unit: "s", says: "At 0 it cuts" }), pick("also", "and", ["only when struck", "with every section"])],
+  },
+  {
     type: "light", title: "Light", family: "Stage", blurb: "A lamp. The first one casts shadows.", hue: "#d9dbe6",
-    fields: [at([3, 4, 3]), col("colour", "colour", "#ffffff"), num("strength", "strength", 2.5, 0, 12, 0.05), group],
+    fields: [at([3, 4, 3]), col("colour", "colour", "#ffffff"), num("strength", "strength", 2.5, 0, 12, 0.05), pick("through", "shines through", ["nothing", "blinds", "a window", "leaves"], { says: "What the light passes on its way. For the first lamp only, since it is the one with shadows." }), group],
   },
   { type: "group", title: "Group", family: "Stage", blurb: "Something to hang other things on, so that they move as one", hue: "#d9dbe6", fields: [at(), turn, num("size", "size", 1, 0.05, 6), num("spin", "spins", 0, -4, 4, 0.05, { rate: true }), group] },
   {
@@ -164,9 +209,13 @@ export const kinds: Kind[] = [
     ],
   },
   {
+    type: "shot", title: "Shot", family: "Stage", blurb: "Another place to film from. A Next shot goes there.", hue: "#d9dbe6",
+    fields: [num("orbit", "around", -40, -180, 180, 0.5, { unit: "°" }), num("tilt", "up", 5, -89, 89, 0.5, { unit: "°" }), num("far", "away", 3, 0.3, 30, 0.05), vec("aim", "looks at", [0, 0, 0]), num("lens", "lens", 40, 10, 120, 1, { unit: "°" }), num("spin", "travels around", 0, -2, 2, 0.01, { rate: true, part: "Opt in" })],
+  },
+  {
     type: AIR, title: "Air", family: "Stage", blurb: "The sky that everything reflects, the fog and the floor", hue: "#d9dbe6", one: true,
     fields: [
-      col("above", "light above", "#8fa4ff"), col("below", "light below", "#1a0f24"), num("strength", "strength", 0.8, 0, 4, 0.01), pick("back", "behind", ["nothing", "the sky"], { says: "With nothing behind, another picture can show through" }), num("fog", "fog", 0, 0, 1), pick("mirror", "reflects", ["the sky", ...skins.slice(1, 3)], { says: "What shiny things show. A picture from Patch can take the place of the sky." }),
+      col("above", "light above", "#8fa4ff"), col("below", "light below", "#1a0f24"), num("strength", "strength", 0.8, 0, 4, 0.01), pick("back", "behind", ["nothing", "the sky"], { says: "With nothing behind, another picture can show through" }), num("fog", "fog", 0, 0, 1), num("beams", "beams", 0, 0, 1, 0.01, { says: "Haze that shows the light of the first lamp on its way, and the shadows in it" }), pick("mirror", "reflects", ["the sky", ...skins.slice(1, 3)], { says: "What shiny things show. A picture from Patch can take the place of the sky." }),
       pick("floor", "floor", ["none", "soft", "polished"], { part: "Floor" }), num("level", "level", -1, -5, 3, 0.01, { part: "Floor", when: (v) => v.floor !== "none" }), col("ground", "colour", "#1b1c24", { part: "Floor", when: (v) => v.floor !== "none" }),
     ],
   },
@@ -176,9 +225,10 @@ export const families = ["Shapes", "Matter", "Forces", "Strikes", "Stage"] as co
 export const isShape = (t: { type: string }) => kindOf[t.type]?.family === "Shapes";
 export const MOST_THINGS = 40,
   MOST_KNOBS = 12,
-  MOST_STRIKES = 8;
+  MOST_STRIKES = 8,
+  MOST_LETTERS = 24;
 /** So many of each kind that the sums stay the same size on every computer. */
-export const limits: Record<string, number> = { dust: 3, light: 4, passage: 1, skin: 4, jelly: 4, sparks: 4 };
+export const limits: Record<string, number> = { dust: 3, light: 4, passage: 1, skin: 4, jelly: 4, sparks: 4, words: 3, liquid: 1, threads: 2, shot: 6, cut: 2 };
 
 const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 let count = 0;
@@ -309,6 +359,7 @@ export function cleanedWorld(raw: any): World {
         : f.type === "vec" ? [0, 1, 2].map((i) => fit(v?.[i], f.value[i]))
         : f.type === "pick" ? (f.options!.includes(v) ? v : f.value)
         : f.type === "col" ? (/^#[0-9a-f]{6}$/i.test(v) ? v : f.value)
+        : f.type === "text" ? (typeof v === "string" && v.trim() ? [...v.replace(/\s+/g, " ")].slice(0, MOST_LETTERS).join("") : f.value)
         : typeof v === "string" ? v.slice(0, 200) : "";
     }
     const bound: Record<string, string> = {};

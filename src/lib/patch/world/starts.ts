@@ -1,4 +1,5 @@
 // Worlds to begin with. There is nothing in them that cannot be made by hand.
+import { SHOT, SHOWN, STRIKE } from "./director";
 import { AIR, bound, CAMERA, empty, find, fresh, type World } from "./world";
 
 type Put = [id: string, type: string, name: string, values?: Record<string, any>];
@@ -208,6 +209,58 @@ export const second = () =>
     ],
     [["Surface", "being", "depth"], ["Fineness", "being", "fine", 0.4, 3], ["Oil", "being", "oil"], ["Rim", "being", "rim", 0, 3], ["Orbit", CAMERA, "orbit"]],
   );
+/** A short film in two scenes, for a song of sixteen cycles and eight. */
+export const eclipse = () => {
+  const w = made(
+    "Eclipse",
+    { orbit: 28, tilt: 9, far: 9, lens: 34, aim: [0, 0, 0] },
+    { above: "#5c6fc4", below: "#0a0710", strength: 0.12, floor: "polished", level: -1.7, ground: "#07070a", beams: 0.25 },
+    [
+      ["moon", "sphere", "Moon", { size: 0.82, spin: 0.04, material: "matte", colour: "#8c8a92", rough: 0.55, relief: "stone", depth: 0.2, fine: 1.4, rimc: "#ffd9b0" }],
+      ["ash", "dust", "Ash", { size: 1.5, form: "sheet", amount: "36 000", grain: 0.011, colour: "#d9d3cc", colour2: "#ff9c5a", spark: 2.4, hold: 0.06, drag: 0.7 }],
+      ["ring", "torus", "Ring", { size: 1.9, turn: [82, 0, 8], stretch: [1, 1, 0.08], material: "metal", colour: "#efe6da", rough: 0.16, brush: 0.7 }],
+      ["weight", "gravity", "Gravity", { strength: 2.5 }],
+      ["core", "pull", "Pull", { strength: 6, reach: 3 }],
+      ["whirl", "vortex", "Whirl", { strength: 0, reach: 3.5 }],
+      ["blast", "burst", "Blast", { force: 9, reach: 5, speed: 6 }],
+      ["sun", "light", "Sun", { at: [-2.5, 2.2, -4], colour: "#ff7a3c", strength: 1.5 }],
+      ["near", "shot", "Close", { orbit: -34, tilt: 4, far: 2.7, lens: 38, aim: [0, 0.1, 0] }],
+      ["low", "shot", "From below", { orbit: 64, tilt: -7, far: 5.4, lens: 46, aim: [0, 0.35, 0] }],
+    ],
+    [["Pull", "core", "strength", -8, 16], ["Rim", "moon", "rim", 0, 4], ["Orbit", CAMERA, "orbit"]],
+  );
+  const lane = (thing: string, key: string, ...keys: [number, any, string?][]) => ({ thing, key, keys: keys.map(([at, v, ease = "soft"]) => ({ at, v, ease })) });
+  w.director = {
+    parts: [
+      {
+        loop: 0,
+        lanes: [
+          lane(CAMERA, SHOT, [0, CAMERA], [3, CAMERA], [5, "near"], [8, "low", "jump"], [12, "low"], [14, CAMERA]),
+          lane(AIR, "strength", [0, 0.06], [4, 0.12], [8, 0.5], [12, 0.7], [15.5, 1.5, "slow start"]),
+          lane("weight", "strength", [0, 2.5], [4, 2.5], [5, -0.6], [12, -0.6], [12.5, 7]),
+          lane("core", "strength", [0, 6], [4, 6], [8, 3], [12, 9]),
+          lane("whirl", "strength", [0, 0], [8, 0], [8.5, 7, "slow end"], [12, 5], [13, 0]),
+          lane("blast", STRIKE, [8, 1.4], [12, 0.8]),
+          lane("sun", "colour", [0, "#ff5a28"], [8, "#ff9a5c"], [12, "#ffffff"]),
+          lane("sun", "strength", [0, 1.2], [4, 3], [8, 9, "slow end"], [12, 11]),
+          lane("ring", SHOWN, [0, 0, "jump"], [8, 1, "jump"]),
+        ],
+      },
+      {
+        loop: 4,
+        lanes: [
+          lane(CAMERA, SHOT, [0, "low"], [2, "near", "jump"]),
+          lane(AIR, "strength", [0, 1.5], [1, 0.9]),
+          lane("sun", "colour", [0, "#ffffff"]),
+          lane("sun", "strength", [0, 12], [3.9, 6]),
+          lane("whirl", "strength", [0, 3]),
+          lane("blast", STRIKE, [0, 1], [2, 0.6]),
+        ],
+      },
+    ],
+  };
+  return w;
+};
 export type Start = { name: string; blurb: string; make: () => World };
 export const starts: Start[] = [
   { name: "Empty", blurb: "A camera, a sky and one light", make: empty },
@@ -215,6 +268,7 @@ export const starts: Start[] = [
   { name: "Living Mycelium", blurb: "Threads that grow towards a light, branch and wither. Spores begin again elsewhere", make: mycelium },
   { name: "Cell Division", blurb: "One cell that becomes many, in a dish with a coat that lives", make: division },
   { name: "Second Skin", blurb: "A being whose skin rises with the bass, and whose rim lights up when it is struck", make: second },
+  { name: "Eclipse", blurb: "A short film: a dark moon, a burst, a ring. Open Director to see what happens when", make: eclipse },
   { name: "Magnetic Dust", blurb: "A metal cloud held by an invisible pull. Strikes send waves through it.", make: () => magnetic() },
   { name: "Resonant Skin", blurb: "A sheet of copper that rings like a drumhead, and a bubble that wobbles", make: resonant },
   { name: "Collapse", blurb: "A tower that falls when it is struck, and builds itself again", make: collapse },

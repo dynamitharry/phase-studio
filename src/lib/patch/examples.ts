@@ -2,7 +2,7 @@ import { MIXER, blank, connected, copy, starting, find, tidy, uid, type Cable, t
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { cell, coral, liquid, metal } from "./lab/starts";
-import { chrome, division, exposure, gravity, mycelium, second, title, collapse, magnetic, passage, resonant } from "./world/starts";
+import { chrome, division, eclipse, exposure, gravity, mycelium, second, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
@@ -387,6 +387,41 @@ export const examples: Example[] = [
           "world > picture.image",
         ],
         [{ name: "A", length: 8 }],
+      ),
+  },
+  {
+    name: "Eclipse",
+    blurb: "A short film in two scenes, led by Director: a dark moon, weight that lets go, a burst and a ring of light. It moves with the sections of the song",
+    bpm: 92,
+    make: () =>
+      build(
+        ["D", "minor"],
+        {
+          drums: ["drums", {
+            rows: [
+              [1, o, o, o, o, o, o, o, o, o, 0.8, o, o, o, o, o],
+              [o, o, o, o, o, o, o, o, 0.9, o, o, o, o, o, o, o],
+              Array(16).fill(0),
+              [0.3, o, 0.2, o, 0.3, o, 0.2, 0.2, 0.3, o, 0.2, o, 0.3, o, 0.2, o],
+              Array(16).fill(0),
+            ],
+            level: 0.55,
+          }],
+          line: ["steps", { length: 16, bars: 2, notes: [0, null, null, null, null, null, 0, null, null, null, 2, null, null, null, 4, null] }, "Bass line"],
+          bass: ["synth", { wave: "sine", octave: 1, fm: 1.2, decay: 0.5, sustain: 0.5, release: 0.4, level: 0.6 }, "Bass"],
+          pad: ["chords", {}, "Pad"],
+          air: ["synth", { wave: "triangle", octave: 4, attack: 0.6, decay: 0.5, sustain: 0.6, release: 1.2, level: 0.24 }, "Air"],
+          hall: ["space", { size: 9, amount: 0.6 }],
+          film: ["vWorld", { world: eclipse() }],
+          picture: ["screen"],
+        },
+        [
+          "drums > mixer",
+          "line > bass > mixer",
+          "pad > air > hall > mixer",
+          "film > picture.image",
+        ],
+        [{ name: "Night", length: 16 }, { name: "Day", length: 8 }],
       ),
   },
   {

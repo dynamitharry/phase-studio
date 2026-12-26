@@ -2,6 +2,7 @@
 // brings out to Patch. The engine that moves and paints it is in lib/world/.
 import type { LabParam } from "../lab/shader";
 import { cleanedLab, nameable, named } from "../lab/shader";
+import { cleanedDirector, undirected, type Director } from "./director";
 import type { Vec } from "$lib/world/maths";
 
 export type Field = {
@@ -35,7 +36,7 @@ export type Kind = {
   hue: string;
 };
 export type Thing = { id: string; type: string; name: string; off?: boolean; values: Record<string, any>; /** Which knob each value follows. */ bound: Record<string, string> };
-export type World = { name: string; seed: number; again: string; quality: string; things: Thing[]; params: LabParam[] };
+export type World = { name: string; seed: number; again: string; quality: string; things: Thing[]; params: LabParam[]; /** What happens in it and when, section by section. */ director?: Director };
 
 const num = (key: string, label: string, value: number, min: number, max: number, step = 0.01, more: Partial<Field> = {}): Field => ({ key, label, type: "num", value, min, max, step, ...more });
 const pick = (key: string, label: string, options: string[], more: Partial<Field> = {}): Field => ({ key, label, type: "pick", value: options[0], options, ...more });
@@ -302,10 +303,11 @@ export const find = (w: World, id: string) => w.things.find((t) => t.id === id);
 /** The sockets for strikes, each with a name that never changes. */
 export const triggers = (w: World) => w.things.filter((t) => kindOf[t.type].strikes).map((t) => ({ port: "hit_" + t.id, label: t.name.toLowerCase(), thing: t.id }));
 /** A value of a thing right now, moved by its knob if it has one. "at.1" is the second part of a place. */
-export function valuesOf(t: Thing, params: Record<string, any>): Record<string, any> {
-  const keys = Object.keys(t.bound);
-  if (!keys.length) return t.values;
-  const v = { ...t.values };
+export function valuesOf(t: Thing, params: Record<string, any>, led?: Record<string, any>): Record<string, any> {
+  const keys = Object.keys(t.bound),
+    stands = led ? { ...t.values, ...led } : t.values;
+  if (!keys.length) return stands;
+  const v = { ...stands };
   for (const key of keys) {
     const x = params[t.bound[key]],
       [k, part] = key.split("."),
@@ -313,7 +315,7 @@ export function valuesOf(t: Thing, params: Record<string, any>): Record<string, 
     if (typeof x !== "number" || !f) continue;
     const y = Math.max(f.min!, Math.min(f.max!, f.step === 1 ? Math.round(x) : x));
     if (part === undefined) v[k] = y;
-    else (v[k] = v[k] === t.values[k] ? [...v[k]] : v[k])[+part] = y;
+    else (v[k] = v[k] === stands[k] ? [...v[k]] : v[k])[+part] = y;
   }
   return v;
 }
@@ -344,6 +346,7 @@ export function without(w: World, id: string): World {
   if (!t || kindOf[t.type].one) return w;
   return {
     ...w,
+    ...(w.director ? { director: undirected(w.director, id) } : {}),
     things: w.things.filter((o) => o !== t).map((o) => {
       const lost = kindOf[o.type].fields.filter((f) => f.type === "thing" && o.values[f.key] === id);
       return lost.length ? { ...o, values: { ...o.values, ...Object.fromEntries(lost.map((f) => [f.key, ""])) } } : o;
@@ -441,5 +444,6 @@ export function cleanedWorld(raw: any): World {
         const o = find(world, t.values[f.key]);
         if (!o || o === t || (f.key === "group" ? o.type !== "group" || circles(world, t.id, o.id) : !isShape(o))) t.values[f.key] = "";
       }
-  return world;
+  const director = cleanedDirector(raw.director, world);
+  return director ? { ...world, director } : world;
 }

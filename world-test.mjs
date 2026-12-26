@@ -11,8 +11,8 @@ const made = await build({
     contents: `export * as W from "./src/lib/patch/world/world";export * as P from "./src/lib/patch/world/play";export {starts} from "./src/lib/patch/world/starts";
       export {materials} from "./src/lib/patch/world/materials";export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,reformed,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
       export {pushAt} from "./src/lib/world/forces";export {bodies,bodiesReady} from "./src/lib/world/bodies";export {layout} from "./src/lib/world/layout";export {readGlb} from "./src/lib/world/meshes";
-      export {sheetNet,ballNet,step,strike,restart} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";
-      export * as T from "./src/lib/world/ties";export {wallOf} from "./src/lib/world/walls";export * as C from "./src/lib/world/chain";export {urchin} from "./src/lib/patch/world/starts";export * as D from "./src/lib/patch/world/director";export {eclipse} from "./src/lib/patch/world/starts";export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";export * as Sea from "./src/lib/world/water";export {turnedBy,spun} from "./src/lib/patch/world/hand";export {shot} from "./src/lib/world/maths";`,
+      export {sheetNet,ballNet,step,strike,restart,spread} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";
+      export * as T from "./src/lib/world/ties";export {wallOf,outside} from "./src/lib/world/walls";export * as C from "./src/lib/world/chain";export {urchin} from "./src/lib/patch/world/starts";export * as D from "./src/lib/patch/world/director";export {eclipse} from "./src/lib/patch/world/starts";export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";export * as Sea from "./src/lib/world/water";export {turnedBy,spun} from "./src/lib/patch/world/hand";export {shot} from "./src/lib/world/maths";`,
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -108,7 +108,7 @@ if (part("model")) {
     assert.equal(L.compile(other, e.name).code, code, "another world, the same music");
     assert.ok(!other.cables.some((c) => c.to === n.id && /^hit_/.test(c.port)), "cables to what is gone go too");
   }
-  assert.equal(seen, 16, "sixteen examples with a world");
+  assert.equal(seen, 17, "seventeen examples with a world");
   assert.equal(new Set(L.examples.map((e) => e.name)).size, L.examples.length, "no two examples share a name");
   // A world saved before there were beams, blinds and sounds looks and sounds as it did.
   const old = again(L.starts.find((s) => s.name === "Collapse").make());
@@ -375,6 +375,81 @@ if (part("living")) {
   assert.equal(c.births.length, 12);
   assert.ok(c.list.every((k) => k.at.every(Number.isFinite)));
   for (let i = 0; i < 11; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(...c.list[i].at.map((v, k) => v - c.list[j].at[k])) > (c.list[i].r + c.list[j].r) * 0.5, "they keep apart");
+}
+
+// Soft shapes: an elastic ball without corners, and blocks that are round.
+if (part("soft")) {
+  const flat = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  /** The sharpest bend between two pieces that lie side by side, in degrees. */
+  const sharpest = (data, corners) => {
+    const sides = new Map();
+    let most = 0;
+    for (let i = 0; i < corners; i += 3) {
+      const p = [0, 1, 2].map((k) => [...data.slice((i + k) * 8, (i + k) * 8 + 3)]),
+        [u, v] = [1, 2].map((k) => p[k].map((x, c) => x - p[0][c])),
+        n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
+        l = Math.hypot(...n);
+      for (let k = 0; k < 3; k++) {
+        const key = [p[k], p[(k + 1) % 3]].map((q) => q.map((x) => x.toFixed(5)).join()).sort().join("|"),
+          one = n.map((x) => x / l),
+          other = sides.get(key);
+        if (other) (most = Math.max(most, (Math.acos(Math.min(1, one[0] * other[0] + one[1] * other[1] + one[2] * other[2])) * 180) / Math.PI)), sides.delete(key);
+        else sides.set(key, one);
+      }
+    }
+    assert.equal(sides.size, 0, "there is no hole in it");
+    return most;
+  };
+  for (const [fine, most] of [[0.6, 13], [0.85, 7], [1, 4]]) {
+    const n = L.ballNet(0.8, fine);
+    L.restart(n, flat);
+    const mesh = L.spread(n);
+    assert.ok(sharpest(mesh.data, mesh.count) < most, `at ${fine} it looks round`);
+    for (let i = 0; i < mesh.count; i++) {
+      const [x, y, z, a, b, c, u, v] = mesh.data.slice(i * 8, i * 8 + 8);
+      assert.ok(Math.abs(Math.hypot(x, y, z) - 0.8) < 0.03 && (x * a + y * b + z * c) / 0.8 > 0.95, "it is as large as it was, and lit from the outside");
+      assert.ok(u >= 0 && u <= 1.5 && v >= 0 && v <= 1);
+    }
+    for (let i = 0; i < mesh.count; i += 3) {
+      const u = [0, 1, 2].map((k) => mesh.data[(i + k) * 8 + 6]);
+      assert.ok(Math.max(...u) - Math.min(...u) <= 0.5, "no piece holds the whole picture");
+    }
+    // Also when it has been struck hard.
+    L.strike(n, [0, 0, 0.8], [0, 0, -1], 9, 0.35);
+    for (let i = 0; i < 20; i++) L.step(n, flat, 1 / 120, { tight: 0.12, drag: 0.5, weight: 1, air: 0.5 }, [], [], [], -1e3);
+    const after = L.spread(n).data;
+    assert.ok(after.every(Number.isFinite));
+    if (fine === 1) assert.ok(sharpest(after, mesh.count) < 45, "a deep dent has no sharp edge");
+  }
+  // A block with round corners, for what bumps into it.
+  const at = (round, p) => L.outside(L.wallOf("box", flat, undefined, round), p);
+  const corner = [2, 2, 2];
+  assert.ok(Math.abs(at(0, corner).d - Math.sqrt(3)) < 1e-6);
+  assert.ok(Math.abs(at(1, corner).d - (Math.hypot(...corner) - 1)) < 1e-6, "at 1 it is a ball");
+  assert.ok(at(0.5, corner).d > at(0, corner).d && at(0.5, corner).d < at(1, corner).d);
+  for (const round of [0, 0.4, 1]) assert.ok(Math.abs(at(round, [0, 3, 0]).d - 2) < 1e-6 && at(round, [0, 0.4, 0]).d < 0, "its sides are where they were");
+  await L.bodiesReady();
+  const until = Date.now() + 5000;
+  while (!L.bodiesReady() && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
+  // Pushed once along the floor, a block soon stops and a ball rolls on. Both come to rest on their side.
+  const pushed = (round) => {
+    const world = L.bodies([{ id: "b", type: "box", size: [0.2, 0.2, 0.2], round, places: [{ at: [0, -0.7, 0], turn: [0, 0, 0, 1] }], mode: "falls", weight: 1, bounce: 0, grip: 0.7, chain: false, still: false }], -1),
+      out = new Float32Array(16);
+    for (let i = 0; i < 120; i++) world.step(1 / 120, [], [], 9.8);
+    world.write("b", out);
+    assert.ok(Math.abs(out[13] + 0.8) < 0.01, "it rests where it is seen to: " + out[13]);
+    for (let i = 0; i < 20; i++) world.step(1 / 120, [{ kind: 2, at: [0, 0, 0], way: [1, 0, 0], strength: 8, reach: 1, detail: 1, phase: 0 }], [], 9.8);
+    for (let i = 0; i < 90; i++) world.step(1 / 120, [], [], 9.8);
+    world.write("b", out);
+    world.free();
+    return out[12];
+  };
+  assert.ok(pushed(1) > pushed(0) + 0.3, `the round one rolls: ${pushed(1)} ${pushed(0)}`);
+  // Worlds from before have blocks, and hard surfaces.
+  const old = W.cleanedWorld({ things: [{ type: "box", id: "a", values: { size: 1 } }] }).things.find((o) => o.id === "a").values;
+  assert.deepEqual([old.round, old.soft, old.relief], [0, 0, "smooth"]);
+  assert.ok(L.materials.filter((m) => ["soft lumps", "folds", "melting"].includes(m.values.relief) || m.values.soft).length >= 4, "soft materials to begin from");
+  console.log("Soft: ok");
 }
 
 // Water: what floats, what sinks, and rings that run out and die away.
@@ -1532,6 +1607,40 @@ if (part("sea")) {
   assert.equal(+(await t.value("around").getAttribute("aria-valuenow")), -18, "the camera is where this world has it");
   await page.keyboard.press("ControlOrMeta+z");
   await t.until(async () => +(await t.value("around").getAttribute("aria-valuenow")) === 14, "and Undo brings back the one before, with its knobs");
+  await t.close();
+}
+
+// Soft shapes in the browser: every surface is a picture of its own, and a block becomes round.
+if (part("round")) {
+  const t = await open("A body without one edge"),
+    { page, lab } = t,
+    side = lab.locator(".side");
+  await t.enter();
+  await page.keyboard.press("g");
+  await t.play();
+  assert.ok((await t.moves(700)) > 0.3, "the bass shapes it");
+  await t.pause();
+  await lab.getByRole("button", { name: "Hold" }).click();
+  await t.thing("Body").click();
+  let was = await t.large();
+  const other = async (what) => (await t.until(async () => apart(was, await t.large()) > 0.4, what), (was = await t.large()));
+  for (const surface of ["folds", "melting", "scales"]) {
+    await side.getByLabel("surface", { exact: true }).selectOption(surface);
+    await other(surface);
+  }
+  await t.value("softened").focus();
+  for (let i = 0; i < 12; i++) await page.keyboard.press("Shift+ArrowUp");
+  await other("softened");
+  assert.equal(+(await t.value("softened").getAttribute("aria-valuenow")), 1);
+  await side.getByLabel("surface", { exact: true }).selectOption("folds");
+  assert.equal(await t.value("softened").count(), 0, "what is soft already has no such value");
+  await other("folds again");
+  await t.thing("Pebbles").click();
+  await t.value("rounded").focus();
+  for (let i = 0; i < 12; i++) await page.keyboard.press("Shift+ArrowDown");
+  assert.equal(+(await t.value("rounded").getAttribute("aria-valuenow")), 0);
+  await other("blocks again");
+  assert.deepEqual((await lab.locator(".says").allTextContents()).filter((x) => !/hold|still/i.test(x)), [], "and nothing is wrong");
   await t.close();
 }
 

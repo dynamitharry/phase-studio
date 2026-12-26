@@ -584,6 +584,78 @@ async function voices() {
   return "voices, recordings and Master";
 }
 
+/** What everything is called, where a cable lands, and the way back to the examples. */
+async function clear() {
+  const t = await open(),
+    { page } = t;
+  await page.locator(".gallery button", { hasText: "Mercury" }).click();
+  await t.module("mixer").waitFor();
+  await t.wait(500);
+  const names = (type) => t.module(type).locator(".port-label:visible").allInnerTexts();
+  assert.deepEqual(await names("vLight"), ["picture", "strikes"]);
+  assert.deepEqual(await names("screen"), ["strikes", "picture", "background"]);
+  assert.deepEqual(await names("synth"), ["notes", "rhythm"]);
+  assert.deepEqual(await names("filter"), [], "one way in is clear by itself");
+  const hit = t.module("vLight").locator('[data-port="hit"]');
+  assert.equal(await hit.getAttribute("title"), "strikes · takes rhythm, sound or notes · drag a cable here, or press to choose");
+  assert.match(await t.module("filter").locator('[data-port="in"]').getAttribute("title"), /^sound · takes sound · from Bass$/);
+  // While a cable is held it says where it would land, and it lands there.
+  const from = await t.at(t.module("drums").locator('[data-port="out.snare"]')),
+    to = await t.at(hit),
+    note = page.locator(".landing");
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + 90, { steps: 4 });
+  assert.match(await note.innerText(), /Let go here/);
+  await page.mouse.move(to.x + 4, to.y, { steps: 6 });
+  assert.equal(await note.innerText(), "strikes on Light");
+  await page.mouse.up();
+  assert.equal(await note.count(), 0);
+  assert.match(await hit.getAttribute("title"), /from Drums \(snare\)$/);
+  await page.keyboard.press("Escape");
+  // Values can be changed where they are listed, in one step to undo.
+  await t.module("filter").locator(".title").click();
+  await page.getByTitle("Each value, section by section").click();
+  const bite = page.locator(".values-sheet").getByRole("slider", { name: "bite" }),
+    was = await bite.getAttribute("aria-valuenow"),
+    at = await t.at(bite);
+  await t.drag(at, { x: at.x + 40, y: at.y });
+  assert.notEqual(await bite.getAttribute("aria-valuenow"), was);
+  assert.equal(await t.module("filter").locator(".values").getByRole("slider", { name: "bite" }).getAttribute("aria-valuenow"), await bite.getAttribute("aria-valuenow"));
+  await page.getByTitle("Undo", { exact: true }).click();
+  assert.equal(await bite.getAttribute("aria-valuenow"), was);
+  // Escape closes the panel first, and it stays closed.
+  await page.locator(".stage").focus();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".values-sheet").count(), 0);
+  // Straight to a kind of module.
+  await page.keyboard.press("a");
+  await page.getByRole("navigation", { name: "Go to" }).getByRole("button", { name: "Movement" }).click();
+  const list = await page.locator(".palette .list").boundingBox(),
+    head = await page.locator('.palette [data-head="Movement"]').boundingBox();
+  assert.ok(Math.abs(head.y - list.y) < 12, "the heading is at the top");
+  await page.keyboard.press("Escape");
+  // The examples can be reached from a patch, and nothing is lost by looking.
+  const count = await t.count(),
+    look = async () => (await page.locator(".project").click(), page.getByRole("button", { name: "Patch examples" }).click());
+  await look();
+  const all = await page.locator(".gallery button").count();
+  await page.getByRole("button", { name: /^Shader Lab \d/ }).click();
+  assert.ok((await page.locator(".gallery button").count()) < all);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".gallery").count(), 0);
+  assert.equal(await t.count(), count);
+  await look();
+  await page.getByRole("button", { name: /^All \d/ }).click();
+  await page.locator(".gallery button", { hasText: "Undertow" }).click();
+  await page.locator(".gallery").waitFor({ state: "detached" });
+  assert.equal(await page.locator(".project").innerText(), "Undertow");
+  await page.locator(".project").click();
+  assert.equal(await page.locator(".menu button", { hasText: "Mercury" }).count(), 1, "the one before is kept");
+  await page.context().close();
+  return "names, landings and the examples";
+}
+
 try {
   // Name one or more to run only those.
   const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -592,7 +664,7 @@ try {
   };
   await run([flow, song, knobs, instrument]);
   await run([moving, pump, pictures, ideas]);
-  await run([drums, voices]);
+  await run([drums, voices, clear]);
   await run([smooth]);
   assert.deepEqual(failures, []);
 } finally {

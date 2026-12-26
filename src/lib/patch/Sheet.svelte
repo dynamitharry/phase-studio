@@ -3,6 +3,7 @@
   // section to section.
   import { inputs, place, title, turnable, type Node, type Patch, type Turn } from "./graph";
   import { moduleOf, shown, type Param } from "./modules";
+  import Readout from "./Readout.svelte";
   import { Lock, LockOpen, Plus, X } from "lucide-svelte";
   let {
     graph,
@@ -12,6 +13,8 @@
     begin,
     end,
     set,
+    change,
+    reset,
     grow,
     close,
   }: {
@@ -24,6 +27,9 @@
     begin: () => void;
     end: () => void;
     set: (change: Partial<Node>) => void;
+    /** Another value, from here as well as from the module. */
+    change: (key: string, v: any) => void;
+    reset: (key: string) => void;
     /** Add a section to the song. */
     grow: () => void;
     close: () => void;
@@ -123,9 +129,7 @@
           {#each graph.sections as s, i}<small class={{ here: i === here }} style:flex-grow={s.length}>{s.name}</small>{/each}
         </div>
       </div>
-    {:else if m.params.some(turnable)}
-      <p>With more than one section, each value can go its own way through the song. <button class="grow" onclick={grow}><Plus />Add a section</button></p>
-    {/if}
+    {:else}<p class="about">{m.blurb}.</p>{/if}
     {#if node.type === "screen" && graph.sections.length > 1}
       <div class="line">
         <span class="label">picture</span>
@@ -148,7 +152,7 @@
               {#if pinned(a.key)}<Lock />{:else}<LockOpen />{/if}
             </button>
           {/if}
-          <span>{a.label}<b>{cabled ? "∿" : shown(a, node.values[a.key])}</b></span>
+          <span>{a.full ?? a.label}{#if graph.sections.length > 1 && turnable(a) && !cabled}<b>{shown(a, node.values[a.key])}</b>{/if}</span>
         </span>
         {#if cabled}<small class="why">moved by a cable</small>
         {:else if turnable(a) && graph.sections.length > 1}
@@ -176,7 +180,7 @@
               </div>
             {/each}
           </div>
-        {:else}<small class="why">{graph.sections.length > 1 ? "the same all through" : ""}</small>{/if}
+        {:else}<div class="strip"><Readout bare param={a} value={node.values[a.key]} moved={false} {begin} {end} change={(v) => change(a.key, v)} reset={() => reset(a.key)} /></div>{/if}
       </div>
     {/each}
     {#if drawn}
@@ -192,6 +196,8 @@
     {/if}
     {#if graph.sections.length > 1 && m.params.some(turnable)}
       <p>Drag the middle to move a section, or one end to let it rise or fall. Double-click to put it back.</p>
+    {:else if m.params.some(turnable)}
+      <p>With more than one section, each value can go its own way through the song. <button class="grow" onclick={grow}><Plus />Add a section</button></p>
     {/if}
   </div>
 </div>

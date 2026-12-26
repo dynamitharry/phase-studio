@@ -60,6 +60,14 @@
     return playing.find(called) ?? seeing.find(called);
   });
   const add = (p: Part | Sight) => (seeing.includes(p as Sight) ? see(p as Sight) : ready(p));
+  /** The headings there are, to go straight to one. */
+  const heads = $derived([...new Set(found.map((m) => m.group))]);
+  /** What the ready-made part under the pointer is. */
+  let about = $state("");
+  const go = (name: string) => {
+    const el = list.querySelector<HTMLElement>(`[data-head="${name}"]`);
+    if (el) list.scrollTop += el.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  };
   let list: HTMLElement;
   // On a touch screen the list comes first, not the keyboard.
   const focus = (el: HTMLInputElement) => {
@@ -95,25 +103,30 @@
 <div class="palette" role="dialog" aria-label="Add a module" tabindex="-1" style:left={x + "px"} style:top={y + "px"} onkeydown={keys}>
   <label>
     <Search />
-    <input {@attach focus} placeholder="Find a module" bind:value={query} oninput={searched} />
+    <input {@attach focus} placeholder="Find a module" aria-label="Find a module" bind:value={query} oninput={searched} />
   </label>
+  {#if !query && heads.length > 3}
+    <nav aria-label="Go to">
+      {#each heads as g}<button onclick={() => go(g)}>{g}</button>{/each}
+    </nav>
+  {/if}
   <div class="list" bind:this={list}>
     {#if heading}<p>{heading}</p>{/if}
     {#if !heading && playing.length}
       <small>Ready to play</small>
       <div class="parts">
-        {#each playing as p}<button class={{ at: p === named }} title={p.blurb} onclick={() => ready(p)}>{p.name}</button>{/each}
+        {#each playing as p}<button class={{ at: p === named }} title={p.blurb} onpointerenter={() => (about = p.blurb)} onfocus={() => (about = p.blurb)} onclick={() => ready(p)}>{p.name}</button>{/each}
       </div>
     {/if}
     {#if !heading && seeing.length}
       <small>Ready to see</small>
       <div class="parts">
-        {#each seeing as p}<button class={{ at: p === named }} title={p.blurb} onclick={() => see(p)}>{p.name}</button>{/each}
+        {#each seeing as p}<button class={{ at: p === named }} title={p.blurb} onpointerenter={() => (about = p.blurb)} onfocus={() => (about = p.blurb)} onclick={() => see(p)}>{p.name}</button>{/each}
       </div>
     {/if}
     {#each found as m, i (m.type)}
-      {#if i === 0 || found[i - 1].group !== m.group}<small>{m.group}</small>{/if}
-      <button class={{ at: !named && i === index }} onclick={() => choose(m.type)} onpointermove={() => ((index = i), (moved = true))}>
+      {#if i === 0 || found[i - 1].group !== m.group}<small data-head={m.group}>{m.group}</small>{/if}
+      <button class={{ at: !named && i === index }} onclick={() => choose(m.type)} onpointermove={() => ((index = i), (moved = true), (about = m.hint))}>
         <i style:background={hue(m)}></i>
         <strong>{m.title}</strong>
         <span>{m.blurb}</span>
@@ -134,6 +147,7 @@
     {/if}
     {#if !found.length && !((kept.length || playing.length || seeing.length) && !heading)}<p>Nothing here by that name.</p>{/if}
   </div>
+  {#if !heading && (playing.length || seeing.length)}<div class="about">{named?.blurb || about || "Point at something to read more. What is ready-made comes with its cables."}</div>{/if}
 </div>
 
 <style>
@@ -205,6 +219,34 @@
     grid-column: 2;
     font: 12px/1.4 var(--ui);
     color: var(--sub);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  nav button {
+    width: auto;
+    display: block;
+    padding: 5px 8px;
+    border: 1px solid var(--line);
+    font: 12px var(--ui);
+    color: var(--sub);
+  }
+  .about {
+    padding: 9px 12px;
+    min-height: 52px;
+    flex-shrink: 0;
+    border-top: 1px solid var(--line);
+    line-height: 1.4;
+    color: var(--sub);
+  }
+  @media (pointer: coarse) {
+    nav button {
+      padding: 10px;
+    }
   }
   .parts {
     display: grid;

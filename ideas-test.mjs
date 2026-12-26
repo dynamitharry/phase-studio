@@ -63,6 +63,15 @@ const within = (p, label) => {
     }
 };
 within(patch, "parts");
+// Every way in says what it is, and the names of the values fit under the picture.
+for (const m of Object.values(modules)) {
+  const names = m.inputs.map((i) => i.label);
+  assert.equal(new Set(names).size, names.length, m.type + " has two sockets with one name");
+  for (const i of m.inputs) assert.ok(!["in", "input", "hit", ""].includes(i.label) && (i.label !== "A" || names.includes("B")), `${m.type}.${i.port} is called "${i.label}"`);
+  // Ten pixels of a monospaced typeface are six wide, and long names in narrow places stand closer.
+  const room = m.w / m.params.length;
+  for (const a of m.params) assert.ok(a.label.length * (room < 52 && a.label.length > 7 ? 5.35 : 6) <= room - 2, `${m.type}: ${a.label} is cut off`);
+}
 // Pictures follow the music and never change it.
 for (const e of examples) {
   const song = e.make();

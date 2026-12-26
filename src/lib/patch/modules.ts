@@ -11,6 +11,8 @@ export type Kind = "rhythm" | "notes" | "mod" | "sound" | "image";
 export type Param = {
   key: string;
   label: string;
+  /** The whole name, where there is room for it. */
+  full?: string;
   min?: number;
   max?: number;
   step?: number;
@@ -96,7 +98,7 @@ const more = (line: Line | undefined, ...calls: string[]): Line | undefined =>
   line && { ...line, calls: [...line.calls, calls.filter(Boolean).join("")].filter(Boolean) };
 const percent = (v: number) => Math.round(v * 100) + "%";
 const all: Kind[] = ["notes", "rhythm", "sound"];
-const thru = [{ port: "in", label: "in", kinds: all, many: true }];
+const thru = [{ port: "in", label: "notes or sound", kinds: all, many: true }];
 const audio = [{ port: "in", label: "sound", kinds: ["sound"] as Kind[], many: true }];
 const tune = [{ port: "in", label: "notes", kinds: ["notes"] as Kind[], many: true }];
 
@@ -873,8 +875,8 @@ const list: Module[] = [
     params: [
       { key: "gives", label: "plays", options: gives },
       { key: "grid", label: "in time", options: grids },
-      { key: "least", label: "from force", min: 0, max: 0.95, step: 0.01, show: percent },
-      { key: "rest", label: "at least apart", min: 0, max: 1, step: 0.01, show: seconds },
+      { key: "least", label: "force", full: "from force", min: 0, max: 0.95, step: 0.01, show: percent },
+      { key: "rest", label: "apart", full: "at least apart", min: 0, max: 1, step: 0.01, show: seconds },
       { key: "wide", label: "wide", min: 0, max: 1, step: 0.01, show: percent },
     ],
     defaults: { from: "live", source: "", gives: "hits", grid: "1/16", least: 0.05, rest: 0.05, wide: 0.6, low: -1.5, high: 1.5, steps: 9, bars: 4, take: [] },
@@ -1316,7 +1318,7 @@ const list: Module[] = [
     h: 216,
     inputs: [
       { port: "flash", label: "strikes", kinds: ["rhythm", "sound", "notes"], many: true },
-      { port: "image", label: "your own picture", kinds: ["image"] },
+      { port: "image", label: "picture", kinds: ["image"] },
       { port: "back", label: "background", kinds: ["image"] },
     ],
     out: "none",

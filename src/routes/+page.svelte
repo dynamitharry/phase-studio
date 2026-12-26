@@ -41,6 +41,8 @@
     Pencil,
     X,
     FileMusic,
+    LayoutGrid,
+    Workflow,
     ChevronUp,
     GripVertical,
   } from "lucide-svelte";
@@ -88,6 +90,8 @@
   import { fader } from "$lib/engine";
   import { startCompletion } from "@codemirror/autocomplete";
   import { Circle } from "lucide-svelte";
+  /** The examples for Patch lie in front of what is open. */
+  let gallery = $state(false);
   let view = $state("Code"),
     dials = $state.raw<Dial[]>([]),
     activeScene = $state(""),
@@ -838,6 +842,7 @@
     repl.setCps(p.bpm / 240);
   }
   async function open(next: Project) {
+    gallery = false;
     if (ready) halt();
     left = undefined;
     farName = "";
@@ -1102,10 +1107,11 @@
       <div class="menu">
         <small>Projects</small>
         {#each db.list as item}<button onclick={() => open(item)}>
-            <FileMusic />{item.name}{#if item === p}<Check />{/if}
+            {#if item.patch}<Workflow />{:else}<FileMusic />{/if}{item.name}{#if item === p}<Check />{/if}
           </button>{/each}
         <hr />
         <button onclick={create}><Plus />New project</button>
+        <button onclick={() => ((menu = ""), (gallery = true), show("Patch"))}><LayoutGrid />Patch examples</button>
         <button
           onclick={() => {
             const name = prompt("Rename project", p.name);
@@ -1288,6 +1294,7 @@
       {pictures}
       {picture}
       artAccent={accent}
+      bind:gallery
       exported={() => ({ code: portable(), save: () => download(false, ".strudel"), link: strudelLink })}
     />
   {/if}
@@ -1360,6 +1367,7 @@
     disabled={view === "Perform"}
     class="resize"
     aria-label="Resize editor"
+    title="Drag to resize"
     onpointerdown={() => (drag = true)}
     onkeydown={(e) =>
       (split = Math.min(
@@ -1652,7 +1660,9 @@
     <p>Autocomplete {@render keycaps("Ctrl /")}</p>
     <h4>In Patch</h4>
     <p>Add a module {@render keycaps("A")}</p>
-    <p>Show everything {@render keycaps("F")}</p>
+    <p>Show everything, or what is chosen {@render keycaps("F")}</p>
+    <p>Hide the pictures {@render keycaps("H")}</p>
+    <p>Remove {@render keycaps("Delete")}</p>
     <p>Mutate / bypass {@render keycaps("M / B")}</p>
     <p>Duplicate {@render keycaps("Ctrl D")}</p>
     <p>Make an instrument {@render keycaps("G")}</p>

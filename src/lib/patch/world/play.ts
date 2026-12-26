@@ -4,7 +4,7 @@
 // events written down, as Strudel that plays without the world.
 import type { Who } from "$lib/world/chimes";
 import type { Values } from "../graph";
-import { find, isShape, lives, type World } from "./world";
+import { catches, find, isShape, lives, type World } from "./world";
 
 /** When it landed, counted in cycles from the start of the take, which step it plays, how hard, and where from left to right. */
 export type Struck = [at: number, step: number, force: number, pan: number];
@@ -26,7 +26,7 @@ export const longOf = (grid: string) => 1 / (cells(grid) || 16);
 
 // --- what lands ---------------------------------------------------------------
 /** Everything whose landings can be sent on: the shapes, what lives, and the groups that carry them. */
-export const sources = (w: World) => w.things.filter((t) => isShape(t) || lives(t) || (t.type === "group" && w.things.some((o) => (isShape(o) || lives(o)) && within(w, o.id, t.id))));
+export const sources = (w: World) => w.things.filter((t) => isShape(t) || lives(t) || catches(t) || t.type === "tie" || (t.type === "group" && w.things.some((o) => (isShape(o) || lives(o)) && within(w, o.id, t.id))));
 /** Whether a thing is this one, or hangs on it. */
 export function within(w: World, id: string, on: string): boolean {
   for (let at: string | undefined = id, i = 0; at && i < 40; i++) {

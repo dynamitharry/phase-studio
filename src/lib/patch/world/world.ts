@@ -80,6 +80,8 @@ const crowd: Field[] = [
 ];
 const hears = (more: Partial<Field> = {}) => pick("hears", "hears", ["everything", "kick", "bass", "middle", "treble"], more),
   scattered = (more: Partial<Field> = {}) => num("seed", "chance", 1, 1, 999, 1, { says: "Another number, another scattering. The same number is always the same.", ...more });
+const carries = num("carry", "carries bodies", 0, 0, 1, 0.01, { part: "Meets", says: "How well it holds up what falls on it, and throws it back. At 0 bodies push it aside and fall through." }),
+  rides = thing("rides", "rides on", { says: "A shape that takes it along, also when it falls" });
 /** The steps that a chain can have. */
 export const mods: { type: string; title: string; blurb: string; fields: Field[] }[] = [
   { type: "scatter", title: "Scatter", blurb: "Moves, turns and sizes every copy by chance", fields: [num("far", "how far", 0.2, 0, 5, 0.01), num("turn", "turned", 0, 0, 180, 1, { unit: "°" }), num("size", "sizes", 0, 0, 1, 0.01), scattered()] },
@@ -155,6 +157,7 @@ export const kinds: Kind[] = [
       num("hity", "and up", 0, -1, 1, 0.01, { part: "Strike" }),
       num("force", "force", 5, 0, 20, 0.1, { part: "Strike" }),
       num("spread", "spread", 0.25, 0.05, 1.5, 0.01, { part: "Strike" }),
+      carries,
       ...matter("metal", "#d8b98a", 0.22), ...finish,
     ],
   },
@@ -169,7 +172,24 @@ export const kinds: Kind[] = [
       pick("held", "it", ["stays in place", "is free"], { part: "Springs" }),
       num("force", "force", 5, 0, 20, 0.1, { part: "Strike" }),
       num("spread", "spread", 0.5, 0.05, 1.5, 0.01, { part: "Strike" }),
+      carries,
       ...matter("glass", "#ff9ec4", 0.08), ...finish,
+    ],
+  },
+  {
+    type: "tie", title: "Tie", family: "Matter", blurb: "Ropes, springs or rods that hold bodies. Every strike cuts the one that pulls hardest.", hue: "#ffb02e", strikes: "cut",
+    fields: [
+      thing("on", "holds", { says: "A shape that falls or floats. Every copy, and every letter, gets a tie of its own." }),
+      thing("to", "from", { says: "Another shape, which is pulled at as well. Without one it hangs from a hook." }),
+      vec("at", "hook", [0, 1.6, 0], 10, { when: (v) => !v.to || v.how === "one after another" }),
+      pick("how", "tied", ["each by itself", "one after another"], { says: "One after another makes a row: from the hook, through every copy, and to the other shape if there is one" }),
+      pick("as", "with", ["a rope", "a spring", "a rod"]),
+      num("long", "length", 0, 0, 10, 0.01, { says: "At 0 it is as long as the way was when it all began. A row shares it." }),
+      num("tight", "firm", 0.4, 0, 1, 0.01, { when: (v) => v.as === "a spring" }),
+      num("breaks", "breaks at", 0, 0, 200, 0.5, { says: "At 0 never. A ball of weight 1 that hangs still pulls with about 5." }),
+      num("fine", "thickness", 0.012, 0.002, 0.1, 0.001, { part: "Material" }),
+      pick("material", "material", ["metal", "matte", "glow"], { part: "Material" }), col("colour", "colour", "#cfc7bb", { part: "Material" }),
+      num("rough", "rough", 0.35, 0.02, 1, 0.01, { part: "Material", when: (v) => v.material !== "glow" }), num("glow", "glow", 0, 0, 6, 0.05, { part: "Material" }),
     ],
   },
   {
@@ -230,14 +250,14 @@ export const kinds: Kind[] = [
     type: "pattern", title: "Living pattern", family: "Matter", blurb: "Spots and stripes that spread like the coat of an animal. Choose it as the skin of any shape. Every strike sets a new seed.", hue: "#ffb02e", strikes: "seed",
     fields: [pick("form", "becomes", ["spots", "coral", "a maze", "worms", "restless"]), num("speed", "speed", 1, 0, 3, 0.01), col("colour", "ground", "#120d1c"), col("colour2", "and", "#ffb489")],
   },
-  force("pull", "Pull", "Draws everything towards a point. Below zero it pushes away.", [at(), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group]),
-  force("vortex", "Vortex", "Carries everything around an axis", [at(), vec("axis", "axis", [0, 1, 0], 1), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group]),
+  force("pull", "Pull", "Draws everything towards a point. Below zero it pushes away.", [at(), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group, rides]),
+  force("vortex", "Vortex", "Carries everything around an axis", [at(), vec("axis", "axis", [0, 1, 0], 1), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group, rides]),
   force("wind", "Wind", "Blows the same way everywhere, in gusts if you like", [vec("way", "towards", [1, 0, 0], 1), num("strength", "strength", 2, 0, 20, 0.1), num("gusts", "gusts", 0.3, 0, 1)]),
   force("swirl", "Turbulence", "Restless air that curls everything it carries", [num("strength", "strength", 1, 0, 10, 0.05), num("detail", "detail", 1.2, 0.1, 6, 0.05), num("speed", "speed", 0.4, 0, 4, 0.05, { rate: true })]),
   force("gravity", "Gravity", "Down. Below zero everything rises.", [num("strength", "strength", 9.8, -20, 20, 0.1)]),
   {
     type: "burst", title: "Shockwave", family: "Strikes", blurb: "Every strike sends one wave outwards through everything", hue: "#ff5d8f", strikes: "strike",
-    fields: [at(), num("force", "force", 5, -20, 20, 0.1), num("speed", "speed", 7, 0.5, 20, 0.1), num("reach", "reach", 2.5, 0.2, 10, 0.05), num("wide", "thickness", 0.25, 0.05, 1.5), group],
+    fields: [at(), num("force", "force", 5, -20, 20, 0.1), num("speed", "speed", 7, 0.5, 20, 0.1), num("reach", "reach", 2.5, 0.2, 10, 0.05), num("wide", "thickness", 0.25, 0.05, 1.5), group, rides],
   },
   {
     type: "sparks", title: "Sparks", family: "Strikes", blurb: "Every strike throws a handful of glowing splinters", hue: "#ff5d8f", strikes: "strike",
@@ -261,7 +281,7 @@ export const kinds: Kind[] = [
   },
   {
     type: "light", title: "Light", family: "Stage", blurb: "A lamp. The first one casts shadows.", hue: "#d9dbe6",
-    fields: [at([3, 4, 3]), col("colour", "colour", "#ffffff"), num("strength", "strength", 2.5, 0, 12, 0.05), pick("through", "shines through", ["nothing", "blinds", "a window", "leaves"], { says: "What the light passes on its way. For the first lamp only, since it is the one with shadows." }), group],
+    fields: [at([3, 4, 3]), col("colour", "colour", "#ffffff"), num("strength", "strength", 2.5, 0, 12, 0.05), pick("through", "shines through", ["nothing", "blinds", "a window", "leaves"], { says: "What the light passes on its way. For the first lamp only, since it is the one with shadows." }), group, rides],
   },
   { type: "group", title: "Group", family: "Stage", blurb: "Something to hang other things on, so that they move as one", hue: "#d9dbe6", fields: [at(), turn, num("size", "size", 1, 0.05, 6), num("spin", "spins", 0, -4, 4, 0.05, { rate: true }), group] },
   {
@@ -335,6 +355,8 @@ export const families = ["Shapes", "Matter", "Forces", "Strikes", "Stage"] as co
 export const isShape = (t: { type: string }) => kindOf[t.type]?.family === "Shapes";
 /** Whether it has the layers of Material Lab. */
 export const finished = (t: { type: string }) => !!kindOf[t.type]?.fields.some((f) => f.key === "relief");
+/** Whether something can land on it, although it is made of springs. */
+export const catches = (t: { type: string; values: Record<string, any>; bound: Record<string, string> }) => (t.type === "skin" || t.type === "jelly") && (t.values.carry > 0 || !!t.bound.carry);
 /** Births in these can be played, as landings can. */
 export const lives = (t: { type: string }) => t.type === "growth" || t.type === "cells";
 export const MOST_THINGS = 40,
@@ -342,7 +364,7 @@ export const MOST_THINGS = 40,
   MOST_STRIKES = 8,
   MOST_LETTERS = 24;
 /** So many of each kind that the sums stay the same size on every computer. */
-export const limits: Record<string, number> = { dust: 3, light: 4, passage: 1, skin: 4, jelly: 4, sparks: 4, words: 3, liquid: 1, threads: 2, growth: 2, cells: 2, pattern: 1, shot: 6, cut: 2 };
+export const limits: Record<string, number> = { dust: 3, light: 4, passage: 1, skin: 4, jelly: 4, sparks: 4, words: 3, liquid: 1, threads: 2, growth: 2, cells: 2, tie: 4, pattern: 1, shot: 6, cut: 2 };
 
 const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 let count = 0;

@@ -11,7 +11,7 @@ const made = await build({
       export {materials} from "./src/lib/patch/world/materials";export {compile} from "./src/lib/patch/compile";export {cleaned,reshaped,reformed,copy} from "./src/lib/patch/graph";export {modules,moduleOf} from "./src/lib/patch/modules";export {examples} from "./src/lib/patch/examples";
       export {pushAt} from "./src/lib/world/forces";export {bodies,bodiesReady} from "./src/lib/world/bodies";export {layout} from "./src/lib/world/layout";export {readGlb} from "./src/lib/world/meshes";
       export {sheetNet,ballNet,step,strike,restart} from "./src/lib/world/springs";export {placed} from "./src/lib/world/maths";
-      export * as C from "./src/lib/world/chain";export {urchin} from "./src/lib/patch/world/starts";export * as D from "./src/lib/patch/world/director";export {eclipse} from "./src/lib/patch/world/starts";export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";`,
+      export * as T from "./src/lib/world/ties";export {wallOf} from "./src/lib/world/walls";export * as C from "./src/lib/world/chain";export {urchin} from "./src/lib/patch/world/starts";export * as D from "./src/lib/patch/world/director";export {eclipse} from "./src/lib/patch/world/starts";export * as A from "./src/lib/world/alive";export {outlines,filled,solid} from "./src/lib/world/letters";export {pour,flow} from "./src/lib/world/drops";export {toneOf,kind} from "./src/lib/world/chimes";`,
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -107,7 +107,7 @@ if (part("model")) {
     assert.equal(L.compile(other, e.name).code, code, "another world, the same music");
     assert.ok(!other.cables.some((c) => c.to === n.id && /^hit_/.test(c.port)), "cables to what is gone go too");
   }
-  assert.equal(seen, 13, "thirteen examples with a world");
+  assert.equal(seen, 14, "fourteen examples with a world");
   assert.equal(new Set(L.examples.map((e) => e.name)).size, L.examples.length, "no two examples share a name");
   // A world saved before there were beams, blinds and sounds looks and sounds as it did.
   const old = again(L.starts.find((s) => s.name === "Collapse").make());
@@ -389,8 +389,8 @@ if (part("files")) {
   says(glb({ sides: [0, 1, 900] }), /./);
   says(glb({ more: { nodes: [{ mesh: 0, children: [0] }] } }), /./);
 }
-if (["model", "motion", "letters", "take", "living", "directs", "chain", "files"].some(part)) console.log("World without a browser: ok");
-if (only.length && only.every((o) => ["model", "motion", "letters", "take", "living", "directs", "chain", "files"].includes(o))) process.exit(0);
+if (["model", "motion", "letters", "take", "living", "directs", "chain", "meets", "files"].some(part)) console.log("World without a browser: ok");
+if (only.length && only.every((o) => ["model", "motion", "letters", "take", "living", "directs", "chain", "meets", "files"].includes(o))) process.exit(0);
 
 // --- in a real browser -----------------------------------------------------------------
 const { compile, cleaned } = L;
@@ -899,6 +899,108 @@ if (part("plays")) {
   await t.close();
 }
 
+// What moves each other: a sheet that carries bodies, and ropes, springs and rods between them.
+if (part("meets")) {
+  const flat = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1],
+    STEP = 1 / 120,
+    down = [{ kind: 2, at: [0, 0, 0], way: [0, -1, 0], strength: 9.8, reach: 1, detail: 1, phase: 0 }];
+  /** Drop a ball from above and follow it for some seconds. */
+  const drop = (by, tight, carry, mass, seconds = 5) => {
+    const n = L.sheetNet(3, 2, by, 0.85),
+      way = [];
+    L.restart(n, flat);
+    for (let i = 0, y = 1.2, v = 0; i < seconds * 120; i++) {
+      const w = L.wallOf("sphere", [0.15, 0, 0, 0, 0, 0.15, 0, 0, 0, 0, 0.15, 0, 0, y, 0, 1]);
+      w.body = { id: "a", index: 0, vel: [0, v, 0], mass, felt: [0, 0, 0], met: 0 };
+      L.step(n, flat, STEP, { tight, drag: 0.4, weight: 1, carry }, by === "its edges" ? [] : down, [], [w], -1e3);
+      v += w.body.felt[1] / mass - 9.8 * STEP;
+      y += v * STEP;
+      way.push(y);
+      assert.ok(Math.abs(w.body.felt[0]) + Math.abs(w.body.felt[2]) < Math.abs(w.body.felt[1]) + 1e-3, "it is pushed up, not aside");
+    }
+    return way;
+  };
+  for (const [tight, carry, mass] of [[0.5, 1, 0.5], [0.9, 1, 3], [0.5, 0.4, 0.5], [0.2, 1, 0.2], [1, 1, 8], [0.5, 1, 0.03]]) {
+    const way = drop("its edges", tight, carry, mass),
+      hit = way.findIndex((y) => y < 0.2),
+      what = JSON.stringify({ tight, carry, mass });
+    assert.ok(Math.min(...way) > -0.7, "it never goes through: " + what + " " + Math.min(...way));
+    assert.ok(Math.max(...way.slice(hit)) < 1.15, "nothing is thrown higher than it fell from: " + what + " " + Math.max(...way.slice(hit)));
+    assert.ok(Math.max(...way.slice(hit)) > 0.16, "and it is thrown back: " + what);
+  }
+  for (const mass of [0.1, 0.5, 3]) assert.ok(Math.min(...drop("its corners", 0.5, 1, mass)) > -1.1, "cloth that hangs carries " + mass);
+  assert.ok(Math.min(...drop("its edges", 0.5, 0, 0.5, 2)) < -5, "at nothing they fall through, as they always have");
+
+  // Ties, between things that are only numbers.
+  const { T } = L;
+  const swing = (how, list, ties, seconds, each) => {
+    const ends = { of: (k) => (k < 0 ? { at: [0, 0, 0], vel: [0, 0, 0], mass: 0 } : list[k]), push: (k, by) => k >= 0 && list[k].mass && by.forEach((x, i) => (list[k].vel[i] += x / list[k].mass)) },
+      snaps = [];
+    for (let i = 0; i < seconds * 120; i++) {
+      if (how.falls) for (const o of list) if (o.mass) o.vel[1] -= 9.8 * STEP;
+      snaps.push(...T.haul(ties, ends, STEP, { tight: 0.5, breaks: 0, ...how }));
+      for (const o of list) o.at = o.at.map((x, c) => x + o.vel[c] * STEP);
+      each?.(list, ties, i);
+    }
+    return snaps;
+  };
+  const ball = (at, mass = 1, vel = [0, 0, 0]) => ({ at, vel, mass }),
+    tie = (a, b, long) => ({ a, b, long, broken: false, pull: 0 }),
+    far = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
+  for (const as of ["a rope", "a rod"]) {
+    let most = 0,
+      low = 0;
+    swing({ as, falls: true }, [ball([1, 0, 0])], [tie(-1, 0, 1)], 12, ([o]) => ((most = Math.max(most, far(o.at, [0, 0, 0]))), (low = Math.max(low, o.at[1]))));
+    assert.ok(most < 1.03, as + " keeps its length: " + most);
+    assert.ok(low < 0.06, as + " never swings higher than it began: " + low);
+  }
+  // A rope that is slack is not felt. A rod pushes too.
+  const near = [ball([0.3, 0, 0], 1, [0.2, 0, 0])];
+  swing({ as: "a rope" }, near, [tie(-1, 0, 1)], 1);
+  assert.ok(Math.abs(near[0].vel[0] - 0.2) < 1e-9);
+  // What one gets the other loses.
+  for (const as of ["a rope", "a spring", "a rod"]) {
+    const two = [ball([0, 0, 0], 1, [-2, 0.5, 0]), ball([1, 0, 0], 4, [1, 0, 0])];
+    swing({ as }, two, [tie(0, 1, 1)], 3);
+    assert.ok(Math.abs(two[0].vel[0] + 4 * two[1].vel[0] - 2) < 1e-6 && Math.abs(two[0].vel[1] + 4 * two[1].vel[1] - 0.5) < 1e-6, as);
+  }
+  for (const tight of [0, 0.5, 1]) {
+    const one = [ball([2, 0, 0], 0.02)];
+    swing({ as: "a spring", tight }, one, [tie(-1, 0, 1)], 20);
+    assert.ok(Math.abs(far(one[0].at, [0, 0, 0]) - 1) < 0.05, "a spring comes to rest: " + one[0].at);
+  }
+  // A long row holds together, and hangs still in the end.
+  const row = Array.from({ length: 12 }, (_, i) => ball([(i + 1) * 0.2, 0, 0], 0.4)),
+    links = row.map((_, i) => tie(i - 1, i, 0.2));
+  swing({ as: "a rope", falls: true }, row, links, 6);
+  row.forEach((o, i) => assert.ok(far(o.at, i ? row[i - 1].at : [0, 0, 0]) < 0.3, "link " + i));
+  // It breaks when it is pulled too hard, once, and then it holds nothing.
+  assert.equal(swing({ as: "a rope", falls: true, breaks: 30 }, [ball([0, -1, 0], 1)], [tie(-1, 0, 1)], 2).length, 0, "9.8 is not 30");
+  const gone = tie(-1, 0, 1),
+    heavy = [ball([0, -1, 0], 5)],
+    snaps = swing({ as: "a rope", falls: true, breaks: 30 }, heavy, [gone], 2);
+  assert.equal(snaps.length, 1);
+  assert.ok(gone.broken && heavy[0].at[1] < -10);
+  // Every piece that is drawn is a number, also for ends in the same place.
+  for (const as of ["a rope", "a spring", "a rod"])
+    for (const to of [[0, 0, 0], [0, -1, 0], [2, 0.3, 1]]) {
+      const out = new Float32Array(16 * 50),
+        n = T.strung([0, 0, 0], to, 1.5, as, 0.01, out, 0);
+      assert.ok(n >= 1 && n <= 40 && out.every(Number.isFinite), as);
+    }
+  // There is room for all of them, also when every one is a spring.
+  const all = new Float32Array(16 * T.PIECES * T.MOST_TIES);
+  let used = 0;
+  for (let i = 0; i < T.MOST_TIES; i++) used = T.strung([i, 0, 0], [i, 1, 0], 1, "a spring", 0.01, all, used);
+  assert.equal(used, T.PIECES * T.MOST_TIES);
+  // In a world: what is known is kept, and what can be landed on or can break can play.
+  const w = W.cleanedWorld(JSON.parse(JSON.stringify(L.starts.find((s) => s.name === "Trampoline").make())));
+  assert.equal(W.find(w, "glow").values.rides, "lantern");
+  assert.deepEqual(P.sources(w).map((t) => t.id).sort(), ["balls", "lantern", "rope", "sheet"]);
+  assert.equal(W.find(W.without(w, "lantern"), "rope").values.on, "");
+  assert.equal(W.find(W.cleanedWorld({ things: [{ type: "skin", id: "a" }] }), "a").values.carry, 0, "a sheet from before carries nothing");
+}
+
 /** A place in the world, as sixteen numbers. */
 const placedAt = (at, size = 1) => [size, 0, 0, 0, 0, size, 0, 0, 0, 0, size, 0, ...at, 1];
 // The chain that copies go through: always the same for the same numbers, and never more than there is room for.
@@ -1066,6 +1168,28 @@ if (part("material")) {
   // See-through shapes show what is behind them in the world.
   await page.keyboard.press("Escape");
   await lab.getByText("Being in Material Lab").waitFor({ state: "detached" });
+  await t.close();
+}
+
+// In the browser: balls land on a drumhead and play, a rope is cut and mended.
+if (part("touches")) {
+  const t = await open("Trampoline"),
+    { page, lab } = t,
+    played = async () => +(await page.locator("section.patch").getAttribute("data-played"));
+  await t.play();
+  await t.until(async () => (await played()) >= 4, "what lands on the drumhead plays", 20000);
+  await t.enter();
+  await t.thing("Rope").click();
+  await lab.getByText("Holding: 1.").waitFor();
+  // From the front and from the side it is the same world, and both see it.
+  await lab.getByRole("button", { name: "Strike Rope" }).click();
+  await lab.getByText("Broken: 1.").waitFor();
+  await page.waitForTimeout(400);
+  await lab.getByTitle(/Everything back to where it began/).click();
+  await lab.getByText("Holding: 1.").waitFor();
+  // The light goes with the lantern.
+  await t.thing("Lantern").click();
+  assert.ok((await t.moves(500)) > 0.2);
   await t.close();
 }
 

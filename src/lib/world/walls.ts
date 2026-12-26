@@ -4,7 +4,14 @@ import type { Mat, Vec } from "./maths";
 
 export const WALLS = 16;
 /** Kind 0 is a ball, 1 a box and 2 a ring. The three axes are of length one. */
-export type Wall = { kind: number; at: Vec; axes: [Vec, Vec, Vec]; half: Vec };
+export type Wall = {
+  kind: number;
+  at: Vec;
+  axes: [Vec, Vec, Vec];
+  half: Vec;
+  /** For a body that moves: how fast, how heavy, and what it has felt from a surface that carries it. */
+  body?: { id: string; index: number; vel: Vec; mass: number; felt: Vec; met: number };
+};
 export function wallOf(type: string, m: Mat, block?: Vec): Wall | undefined {
   const axis = (i: number): Vec => [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]],
     half = [0, 1, 2].map((i) => Math.max(1e-3, Math.hypot(...axis(i)))) as Vec,

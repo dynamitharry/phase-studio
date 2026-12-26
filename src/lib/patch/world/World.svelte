@@ -7,7 +7,7 @@
   import type { Bench } from "$lib/world/engine";
   import { inverse, moved, type Eye as View, type Vec } from "$lib/world/maths";
   import Num from "../lab/Num.svelte";
-  import { added, again, AIR, chains, fieldsOf, modded, modFields, modOf, mods, MOST_MODS, unmodded, type Mod, bound, CAMERA, changed, circles, families, find, fresh, finished, isShape, lives, kindOf, kinds, loose, MOST_KNOBS, MOST_LETTERS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
+  import { added, again, AIR, catches, chains, fieldsOf, modded, modFields, modOf, mods, MOST_MODS, unmodded, type Mod, bound, CAMERA, changed, circles, families, find, fresh, finished, isShape, lives, kindOf, kinds, loose, MOST_KNOBS, MOST_LETTERS, qualities, triggers, trouble, twice, valuesOf, without, withoutParam, type Field, type Thing, type World } from "./world";
   import { along, grips, guides, handled, middle, spots, touched, type Grip } from "./hand";
   import Director from "./Director.svelte";
   import { directed, fieldOf, laneOf, partOf, put as direct, recorded, thinned, withLane, within } from "./director";
@@ -641,13 +641,21 @@
               {#each mods as m}<option value={m.type} title={m.blurb}>{m.title}</option>{/each}
             </select>
           {/if}
-          {#if isShape(t) || lives(t)}
+          {#if isShape(t) || lives(t) || catches(t) || t.type === "tie"}
             {const to = $derived(sentTo(t.id))}
             <h4>To Patch</h4>
-            {#if to.length}<p class="blurb">{lives(t) ? "What is born in it plays" : "Its landings play"} <b>{to.join(" and ")}</b> in Patch.</p>{/if}
-            <button class="wide" title={lives(t) ? "Every new branch or cell is sent" : now.moves === "stands still" ? "Whatever hits it is sent" : "Every time it hits something is sent"} onclick={() => (sends(t.id), tell("There is a Landings for it in Patch now. Connect that to an instrument."))}><Music />Play an instrument with it</button>
+            {#if to.length}<p class="blurb">{t.type === "tie" ? "Every one that breaks plays" : catches(t) ? "What lands on it plays" : lives(t) ? "What is born in it plays" : "Its landings play"} <b>{to.join(" and ")}</b> in Patch.</p>{/if}
+            <button class="wide" title={t.type === "tie" ? "Every one that breaks is sent" : lives(t) ? "Every new branch or cell is sent" : catches(t) ? "Whatever lands on it is sent" : now.moves === "stands still" ? "Whatever hits it is sent" : "Every time it hits something is sent"} onclick={() => (sends(t.id), tell("There is a Landings for it in Patch now. Connect that to an instrument."))}><Music />Play an instrument with it</button>
           {/if}
           {#if t.type === "mesh" && t.values.model && !models.includes(t.values.model)}<p class="blurb"><b>{t.values.model} is not in this browser.</b> A ball of wire stands in for it. Choose the file again to bring it back.</p>{/if}
+          {#if t.type === "tie"}
+            {const held = $derived(find(world, now.on))}
+            {#if !held}<p class="blurb"><b>It holds nothing yet.</b> Choose a shape that falls or floats.</p>
+            {:else if now.on === now.to}<p class="blurb"><b>It cannot tie something to itself.</b> Choose one after another for a row, and no other end.</p>
+            {:else if held.values.moves === "stands still"}<p class="blurb"><b>{held.name} stands still,</b> so there is nothing to hold. Let it fall or float.</p>
+            {:else if report && report.tied + report.snapped}<p class="blurb">Holding: {report.tied}. Broken: {report.snapped}.{report.snapped ? " Restart or a Rebuild mends them." : ""}</p>{/if}
+          {/if}
+          {#if ["skin", "jelly", "dust", "threads", "liquid"].includes(t.type) && report && report.solids > 16}<p class="blurb">It meets the first 16 solid shapes in the world, counting copies. The other {report.solids - 16} pass through it.</p>{/if}
           {#if t.type === "passage"}<p class="blurb">Things in front of it hide it, and it hides what is behind. Dust and bodies pass straight through its walls.</p>{/if}
           {#if t.type === "cut" && !world.things.some((o) => o.type === "shot")}<p class="blurb"><b>There is no Shot to go to yet.</b> Add one, and place it where you want to film from.</p>{/if}
           {#if t.type === "shot"}<button class="wide" onclick={() => (eye = { ...lensOf(now), flat: eye.flat })} disabled={through}><Eye />Look from there</button>{/if}

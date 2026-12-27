@@ -69,8 +69,10 @@ export async function pack(
       Array.from({ length: 6 }, async () => {
         for (let next = waiting.shift(); next; next = waiting.shift()) {
           const [i, path] = next,
-            data = await read.recording(path),
             at = `recordings/${i + 1}.${path.split(".").at(-1)!.toLowerCase().replace(/\W/g, "")}`;
+          // It has its place in the file before it has arrived, so that the same things always make the same package.
+          out[at] = new Uint8Array();
+          const data = await read.recording(path);
           out[at] = [data, { level: 0 }];
           list.recordings.push({ path, at, sha256: await hex(data) });
           step(`Fetching recordings, ${++done} of ${paths.length}`);

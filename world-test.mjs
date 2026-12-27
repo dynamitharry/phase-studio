@@ -893,7 +893,7 @@ if (part("models")) {
   await page.getByRole("button", { name: "Patch", exact: true }).click();
   await t.enter();
   await t.thing("Model").click();
-  assert.equal(await which.inputValue(), "crystal", "still there after a reload");
+  await t.until(async () => (await which.inputValue()) === "crystal", "still there after a reload");
   assert.equal(await lab.getByText("is not in this browser").count(), 0);
   await lab.getByRole("button", { name: "Remove the model" }).click();
   await agree(page);

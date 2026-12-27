@@ -97,7 +97,11 @@ export function player() {
     else if (play.voices) for (const o of before.slice(0, Math.max(0, before.length + 1 - play.voices))) replaced(o);
     // Held before anything is waited for, so that it can be let go in the meantime.
     held.set(id, h);
-    if (ctx.state !== "running") await ctx.resume().catch(() => {});
+    if (ctx.state !== "running") {
+      await ctx.resume().catch(() => {});
+      // However long the sound took to wake, the tap that woke it is heard.
+      if (h.at !== -Infinity) h.at = performance.now();
+    }
     const from = play.mono && play.glide && last && ctx.currentTime - last.at < 4 ? last.note - note : 0;
     last = { note, at: ctx.currentTime };
     await tuned();

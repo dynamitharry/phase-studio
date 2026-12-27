@@ -188,7 +188,11 @@ export function hands(project: () => Project, tracks: () => Track[]) {
     // It is held from now on, whatever has to be waited for. Otherwise a finger that
     // goes up while the sound wakes has nothing to let go, and the note stays.
     held.set(id, h);
-    if (ctx.state !== "running") await ctx.resume().catch(() => {});
+    if (ctx.state !== "running") {
+      await ctx.resume().catch(() => {});
+      // However long the sound took to wake, the tap that woke it is heard.
+      if (h.at !== -Infinity) h.at = performance.now();
+    }
     if (mine !== turn) return;
     const was = last.get(node),
       slide = play.mono && play.glide && was && ctx.currentTime - was.at < 4 ? was.note - note : 0;

@@ -196,7 +196,7 @@ try {
     // is heard, and does not stay on.
     const { page, close } = await start("Fog Horn");
     await page.waitForTimeout(600);
-    await page.evaluate(() => (made[0].suspend(), (window.sleepy = 150)));
+    await page.evaluate(() => (made[0].suspend(), (window.sleepy = 600)));
     await until(() => page.evaluate(() => made[0].state === "suspended"), "It sleeps");
     await page.keyboard.press("d");
     await heard(page, "A tap that wakes it");

@@ -226,6 +226,8 @@
   .choices button,
   .time button {
     flex: none;
+    /* The buttons of a panel are square, and these carry words. */
+    width: auto;
     height: 26px;
     padding: 0 7px;
     border-radius: 5px;

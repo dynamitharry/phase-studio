@@ -17,7 +17,7 @@
     type Arrange, type Clip, type Curve, type Cue, type Ease, type End, type Mode, type Part,
   } from "./model";
   import { cueName, cuesFor, curvesOf, cycleName, heldIn, outOfReach, rangeName, rowsOf, sourceRows, tape, targetOf, targetsOf, whySilent, type Mark, type Row } from "./rows";
-  import { desk, type Hold, type Trip } from "./hold.svelte";
+  import { desk, seated, type Hold, type Trip } from "./hold.svelte";
 
   let { hold, trip, project, full = false, close }: { hold: Hold; trip: Trip; project: string; full?: boolean; close?: () => void } = $props();
 
@@ -766,7 +766,7 @@
     start(e, to, () => {});
   }
   onMount(() => {
-    if (desk.project !== project) Object.assign(desk, { project, scope: untrack(() => (hold.graph.song ? "song" : "patch")), seats: {}, folded: {}, focus: "", writing: "", alone: undefined, cursor: 0 });
+    seated(project, untrack(() => !!hold.graph.song));
     let frame = 0,
       last = 0;
     const loop = (now: number) => {

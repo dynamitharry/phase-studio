@@ -453,7 +453,7 @@ export function independent(p: Patch, clipId: string): Patch {
   const { own, ...plain } = c,
     /** The original has its own names without a tag. */
     made = added({ ...p, song: { ...song, lanes: song.lanes.map((l) => (l === lane ? { ...l, clips: l.clips.filter((k) => k !== c) } : l)) } }, { name: from.name + " copy", bpm: from.bpm, patch: { ...patch, ...(own ? { arrange: own } : {}) } }, c.start, c.length)!;
-  return { ...made.next, song: { ...made.next.song!, lanes: made.next.song!.lanes.map((l) => (l.of === made.source ? { ...l, clips: [{ ...renaming(patch, made.source)(plain), id: newId() }] } : l)) } };
+  return { ...made.next, song: { ...made.next.song!, lanes: made.next.song!.lanes.map((l) => (l.of === made.source ? { ...l, clips: [renaming(patch, made.source)(plain)] } : l)) } };
 }
 /** Without a patch, and without every time it plays. The one that is open cannot go. */
 export function dropped(p: Patch, id: string): Patch {

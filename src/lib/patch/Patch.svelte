@@ -9,7 +9,7 @@
   import { beginning, position } from "$lib/arrangement";
   import Self from "./Patch.svelte";
   import Arranger from "$lib/song/Arranger.svelte";
-  import { layers, desk as bench, type Hold, type Layer, type Trip } from "$lib/song/hold.svelte";
+  import { layers, desk as bench, seated, type Hold, type Layer, type Trip } from "$lib/song/hold.svelte";
   import { arranged, begins, fadeAt, gate, inPatch, laneOf, localOf, moves, passed, patchOf, played as read, pointed, readAt, round, seenAt, through as clipThrough, turnedTo as openTo, valueAt, withLane, type Arrange, type Clip, type Curve, type Flow } from "$lib/song/model";
   import { clock, cycleNow } from "$lib/playback.svelte";
   import { ctx, output, repl, scheduled } from "$lib/engine";
@@ -386,6 +386,7 @@
     return outlets_.get(id)?.[0] ?? "";
   });
   function arrangeThis(id = "") {
+    seated(p.id, !!graph.song);
     bench.open = true;
     if (!id) return;
     if (bench.scope === "song") bench.scope = "patch";

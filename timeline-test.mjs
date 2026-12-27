@@ -475,7 +475,32 @@ async function recorded() {
   assert.equal((await t.code()).replace(/setcpm.*/, ""), code.replace(/setcpm.*/, ""), "a recording writes nothing in the arrangement");
 }
 
-const parts = { minute, edits, moves, song, crossing, fingers, sent, recorded },
+// C1, S2: a patch of its own for one time, with undo, and the Arrange button of a channel.
+async function independent() {
+  const t = await open("Night Crossing"),
+    { page } = t;
+  await page.locator("[data-module=mixer]").getByRole("button", { name: /ground/ }).first().click();
+  await page.locator(".arranger").waitFor();
+  assert.equal(await page.locator(".arranger .ar-row.focus").count(), 1, "the row of the channel is found");
+  if (await t.button("Song").count()) await t.button("Song").click();
+  await t.fit();
+  const before = await t.code(), ids = () => page.locator(".arranger [data-clip]").evaluateAll((l) => l.map((e) => e.dataset.clip).sort()), had = await ids();
+  await t.clips("Garden").nth(1).click();
+  await t.button("Open").click();
+  await t.button("Make independent").click();
+  await t.button("Song").click();
+  await t.fit();
+  assert.equal(await page.locator(".arranger [data-row]").count(), 4, "a fourth patch");
+  assert.deepEqual(await ids(), had, "the same clips, by the same names");
+  const after = await t.code();
+  assert.notEqual(after, before);
+  assert.match(after, /Garden 1–8 · Transit 7–16 · Garden[^·]* 17–24 · Afterglow 25–32/);
+  await t.button("Undo arrangement").click();
+  assert.equal(await t.code(), before, "undo takes back all of it at once");
+  assert.deepEqual(await ids(), had);
+}
+
+const parts = { minute, edits, moves, song, crossing, fingers, sent, recorded, independent },
   only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 try {
   for (const [name, run] of Object.entries(parts)) {

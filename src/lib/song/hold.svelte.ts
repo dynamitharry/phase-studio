@@ -75,3 +75,8 @@ export const desk = $state({
   /** What was copied: clips by lane, counted from the first. */
   copied: undefined as undefined | { of: string; clip: any }[],
 });
+/** Another project is opened: the view begins from its beginning. Whoever comes first does it, the view or a button that leads there. */
+export function seated(project: string, inSong: boolean) {
+  if (desk.project === project) return;
+  Object.assign(desk, { project, scope: inSong ? "song" : "patch", seats: {}, folded: {}, focus: "", writing: "", alone: undefined, cursor: 0 });
+}

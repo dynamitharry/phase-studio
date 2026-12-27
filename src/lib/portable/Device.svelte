@@ -9,8 +9,9 @@
   import { drumRows } from "../patch/modules";
   import { surface } from "../patch/canvas";
   import { bodyOf, critterOf } from "./look";
-  import { degreeOf, lamps, stepAt, stepsOf, turnedTo, voiceOf, written, type Dial } from "./portable";
+  import { degreeOf, lamps, pedal, stepAt, stepsOf, turnedTo, voiceOf, written, type Dial } from "./portable";
   import { paintScreen } from "./screen";
+  import { pace, painted } from "./screens";
   let {
     p, g, hands, dials, turn, at = (d) => turnedTo(d), says, begin = () => {}, end = () => {}, time, loud, write, addSteps, quiet = false, typing = false, still = false,
   }: {
@@ -237,14 +238,11 @@
   let screen: HTMLCanvasElement;
   const NAMES = ["C", "C%", "D", "D%", "E", "F", "F%", "G", "G%", "A", "A%", "B"].map((n) => n.replace("%", "#"));
   onMount(() => {
-    let frame = 0,
-      then = 0;
+    let then = 0;
     const past: number[] = Array(40).fill(0),
       calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const paint = (now: number) => {
-      frame = requestAnimationFrame(paint);
-      if (now - then < 32 || !screen?.clientWidth) return;
-      then = now;
+      if (!screen?.clientWidth) return;
       look();
       const t = time(),
         lamp = steps ? stepAt(steps, t) : -1;
@@ -256,6 +254,9 @@
       if (told && now > told.until && !grip) told = undefined;
       const knob = told && dials.find((d) => nameOf(d) === nameOf(told!.d)),
         u = knob ? at(knob) : 0;
+      // With many machines in sight the pictures wait. The lamps and the knobs do not.
+      if (pace.low && now - then < 95) return;
+      then = now;
       const w = screen.clientWidth,
         h = screen.clientHeight;
       paintScreen(surface(screen, w, h, Math.min(3, devicePixelRatio * Math.max(1, scale))), w, h, {
@@ -269,17 +270,17 @@
         notes: held.map((m) => (drums ? drumRows[m.row] : NAMES[m.note % 12] + (Math.floor(m.note / 12) - 1))),
         beat: t < 0 ? -1 : t * 4,
         still: still || calm,
-        hint: !voice ? "NO SOUND\nIN HERE" : writing && t < 0 && !held.length ? "STEP " + (cursor + 1) + "\nPRESS A KEY" : "",
+        hint: !voice ? (pedal(p, g) ? "SOUND IN\nSOUND OUT" : "NO SOUND\nIN HERE") : writing && t < 0 && !held.length ? "STEP " + (cursor + 1) + "\nPRESS A KEY" : "",
         ...(knob ? { knob: { label: knob.label, text: says(knob, u), u } } : {}),
       }, body.glass, body.ink);
     };
-    frame = requestAnimationFrame(paint);
+    const stop = painted({ el: screen, paint, brisk: true });
     const hidden = () => document.hidden && gone(),
       gone = () => (release(), fingers.clear());
     addEventListener("blur", gone);
     document.addEventListener("visibilitychange", hidden);
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       removeEventListener("blur", gone);
       document.removeEventListener("visibilitychange", hidden);
       gone();
@@ -337,7 +338,7 @@
           <button aria-pressed={writing} disabled={quiet} title="Write: what you play lands in the steps" aria-label="Write steps" onclick={() => ((writing = !writing), (cursor = 0))}><PenLine /></button>
           {#if writing}<button disabled={quiet} title="Leave this step empty" aria-label="Leave this step empty" onclick={rest}><Delete /></button>{/if}
         {/if}
-        {#if !drums}
+        {#if voice && !drums}
           <button aria-pressed={latch} disabled={quiet} title="Hold: a key sounds until you press it again" aria-label="Hold keys" onclick={hold}><Pin /></button>
           <button disabled={quiet || shift <= -3} title="An octave down (Z)" aria-label="An octave down" onclick={() => move(-1)}><Minus /></button>
           <button disabled={quiet || shift >= 3} title="An octave up (X)" aria-label="An octave up" onclick={() => move(1)}><Plus /></button>
@@ -349,7 +350,8 @@
       {#if drums}
         {#each drumRows as name, i}<span class={["pad", { lit: held.some((h) => h.row === i), chosen: row === i }]} data-pad={name} style:--mark={body.marks[i % 4]}><b>{name}</b></span>{/each}
       {:else}
-        {#each keys as k (k.note)}
+        {#if !voice}<span class="through">{pedal(p, g) ? "Cable a sound into it in the patch" : "Nothing in here can be played"}</span>{/if}
+        {#each voice ? keys : [] as k (k.note)}
           <span class={["key", { dark: k.dark, away: !inScale(p, k.note), lit: held.some((h) => h.note === k.note) }]} data-note={k.note} style:left={((k.dark ? k.x - 0.42 : k.x) / many) * 100 + "%"} style:width={((k.dark ? 0.84 : 1) / many) * 100 + "%"}><i>{#if k.note % 12 === 0}<small>C{Math.floor(k.note / 12) - 1}</small>{/if}</i></span>
         {/each}
       {/if}
@@ -657,6 +659,15 @@
     color: #16110d;
     background: var(--lit);
     box-shadow: 0 1px 0 color-mix(in srgb, var(--lit) 40%, black);
+  }
+  .through {
+    display: grid;
+    place-content: center;
+    height: 100%;
+    border: 2px dashed color-mix(in srgb, var(--print) 45%, transparent);
+    border-radius: 16px;
+    font: 650 14px var(--mono);
+    pointer-events: none;
   }
   .drums {
     display: grid;

@@ -3,6 +3,7 @@
 import { build } from "../patch/examples";
 import { copper, presets } from "../patch/sound/presets";
 import { MIXER, grouped } from "../patch/graph";
+import { caravan, eel, rust, tin, type Dressed } from "./machines";
 import { MOST, cleanedPortable, type Look, type Portable } from "./portable";
 
 const KEY = "phase-portables";
@@ -34,13 +35,15 @@ export const unshelve = (id: string) => put(shelf().filter((k) => k.id !== id));
 type Nodes = Parameters<typeof build>[1];
 const o = null;
 const preset = (name: string) => presets.find((k) => k.name === name)!.make();
-function ready(id: string, name: string, look: Look, nodes: Nodes, cables: string[], knobs: string[], level = 0.8): Portable {
+function ready(id: string, name: string, look: Look, nodes: Nodes, cables: string[], knobs: string[], level = 0.8, dressed?: Dressed): Portable {
   const p = build(["D", "minor"], nodes, cables),
     names = Object.keys(nodes),
-    of = (n: string) => p.nodes.filter((k) => k.id !== MIXER)[names.indexOf(n)].id,
+    of = (n: string) => p.nodes.filter((k) => k.id !== MIXER)[names.indexOf(n)]?.id ?? n,
     made = grouped({ ...p, cables: p.cables.filter((c) => c.to !== MIXER), channels: {} }, names.map(of), name),
     g = made.groups!.at(-1)!;
-  return { id: "phase-" + id, name, level, patch: { ...made, groups: [{ ...g, look, knobs: knobs.map((k) => ({ node: of(k.split(".")[0]), key: k.split(".")[1] })) }] } };
+  const mine = { ...g, look, knobs: knobs.map((k) => ({ node: of(k.split(".")[0]), key: k.split(".")[1] })) },
+    patch = { ...made, groups: [mine] };
+  return { id: "phase-" + id, name, level, patch: dressed ? dressed(patch, mine, of) : patch };
 }
 export const factory: { blurb: string; make: () => Portable }[] = [
   {
@@ -94,5 +97,61 @@ export const factory: { blurb: string; make: () => Portable }[] = [
         tone: ["filter", { cutoff: 9000, bite: 2 }],
         dirt: ["drive", { amount: 0.2 }],
       }, ["kit > tone > dirt > mixer"], ["tone.cutoff", "dirt.amount", "kit.swing", "kit.level"]),
+  },
+  {
+    blurb: "A drum machine with every step in front of you",
+    make: () =>
+      ready("tin", "Tin Shed", { body: "bone", critter: "ghost" }, {
+        kit: ["drums", { level: 0.8, swing: 0.08, lengths: [16, 16, 16, 12, 16], rows: [
+          [1, 0, 0, 0.5, 0, 0, 0.8, 0, 1, 0, 0, 0, 0, 0.5, 0, 0],
+          [0, 0, 0, 0, 1, 0, 0, 0.3, 0, 0.3, 0, 0, 1, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.7, 0, 0, 0],
+          [0.8, 0.3, 0.5, 0, 0.8, 0.3, 0, 0.5, 0.8, 0, 0.5, 0.3, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.6, 0, 0, 0, 0, 0],
+        ] }],
+        tone: ["filter", { cutoff: 7000, bite: 3 }],
+        dirt: ["drive", { amount: 0.25 }],
+      }, ["kit > tone > dirt > mixer"], ["tone.cutoff", "dirt.amount", "kit.swing", "kit.level"], 0.8, tin),
+  },
+  {
+    blurb: "A synth of glass. Its steps go around in a ring",
+    make: () =>
+      ready("eel", "Glass Eel", { body: "clear", critter: "jelly" }, {
+        line: ["steps", { length: 12, beat: 16, notes: [0, o, 4, 7, o, 2, 9, o, 4, o, 7, 11] }],
+        voice: ["tone", { voice: { ...copper(), name: "Glass Eel" }, octave: 3 }],
+        tone: ["filter", { cutoff: 2400, bite: 5 }],
+        wide: ["chorus", {}],
+        room: ["space", { size: 4, amount: 0.3 }],
+      }, ["line > voice > tone > wide > room > mixer"], ["tone.cutoff", "voice.m_1", "voice.m_2", "room.amount"], 0.8, eel),
+  },
+  {
+    blurb: "A pedal for other machines: dirt, tone and echo",
+    make: () =>
+      ready("rust", "Rust", { body: "sand", critter: "crab" }, {
+        dirt: ["drive", { amount: 0.45 }],
+        tone: ["filter", { cutoff: 3200, bite: 3 }],
+        echo: ["delay", { time: 3 / 16, repeats: 0.4, amount: 0.3 }],
+      }, ["dirt > tone > echo > mixer"], ["dirt.amount", "tone.cutoff", "echo.repeats", "echo.amount"], 0.8, rust),
+  },
+  {
+    blurb: "Drums, a bass and a lead in one box, on four pages",
+    make: () =>
+      ready("caravan", "Caravan", { body: "sand", critter: "snail" }, {
+        kit: ["drums", { level: 0.8, rows: [
+          [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5],
+          [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+          Array(16).fill(0),
+          [0, 0, 0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 0, 0, 0.4, 0.8, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0.4, 0, 0, 0, 0, 0, 0, 0, 0],
+        ] }],
+        tone: ["filter", { cutoff: 9000, bite: 2 }],
+        tape: ["drive", { amount: 0.15 }],
+        bassline: ["steps", { length: 16, notes: [0, o, 0, o, o, 0, o, 3, 0, o, 0, o, 4, o, 3, o] }, "Bass line"],
+        low: ["synth", { wave: "sawtooth", octave: 2, attack: 0.004, decay: 0.16, sustain: 0.35, release: 0.1, level: 0.5 }],
+        wah: ["filter", { cutoff: 900, bite: 6 }],
+        tune: ["steps", { length: 12, beat: 16, notes: [7, o, o, 4, o, o, 9, o, 7, o, o, 2] }, "Tune"],
+        voice: ["tone", { voice: { ...copper(), name: "Lantern" }, octave: 4 }],
+        echo: ["delay", { time: 3 / 16, repeats: 0.45, amount: 0.3 }],
+      }, ["kit > tone > tape > mixer", "bassline > low > wah > mixer", "tune > voice > echo > mixer"], ["tone.cutoff", "wah.cutoff", "voice.m_1", "echo.amount"], 0.75, caravan),
   },
 ];

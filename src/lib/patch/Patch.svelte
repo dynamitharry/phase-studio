@@ -27,7 +27,7 @@
   import { follower } from "./signals";
   import { hexes, linear, wear } from "$lib/artPalette";
   import Wire from "./Wire.svelte";
-  import { OWN, direct, hearing, nestable, paintFaces, prepared } from "$lib/cinema";
+  import { OWN, direct, hearing, nestable, paintFaces, prepared, tracksHeard } from "$lib/cinema";
   import { yours, type Thread } from "$lib/weave";
   import WorldView from "./world/World.svelte";
   import { triggers, type World } from "./world/world";
@@ -71,7 +71,7 @@
   import Tray from "$lib/portable/Tray.svelte";
   import { factory, shelf } from "$lib/portable/shelf";
   import { bodyOf, critterOf } from "$lib/portable/look";
-  import { carries, encased, fromFile, groupOf, handwritten, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
+  import { allowed, carries, encased, exits, fromFile, groupOf, handwritten, pedal, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
   import { EYE } from "$lib/world/engine";
 
   let {
@@ -374,7 +374,9 @@
   // --- Shader Lab ----------------------------------------------------------
   // --- portables -------------------------------------------------------------
   /** The shelf is open, or the portable with this id. */
-  let carrying = $state<{ id: string; incoming?: Portable }>();
+  let carrying = $state<{ id: string; incoming?: Portable; designing?: boolean }>(),
+    /** The portable whose animation is in Shader Lab. It is opened again afterwards. */
+    waiting_ = "";
   const cased = $derived(!!carrying && !!grip && !detached && visible);
   function carryOut(id = "", incoming?: Portable) {
     detail = "";
@@ -430,7 +432,7 @@
     setTimeout(() => landed === made.id && (landed = ""), 1400);
     if (!q) meet(made.ids);
     stage?.focus({ preventScroll: true });
-    tell(`${it.name} is in the patch, and in the mixer. Double-click it to play it by hand.`);
+    tell(`${it.name} is in the patch, and in the mixer. ${pedal(made.patch, made.patch.groups!.find((g) => g.id === made.id)!) ? "Open it and press its sound input to send another machine through it." : "Double-click it to play it by hand."}`);
   }
   function ontoPanel(id: string) {
     const g = graph.groups?.find((k) => k.id === id);
@@ -452,6 +454,8 @@
   }
   function closeLab() {
     picked = [lab];
+    if (waiting_ && graph.groups?.some((g) => g.id === waiting_)) carrying = { id: waiting_, designing: true };
+    waiting_ = "";
     lab = "";
     stale = true;
     hearing_ = undefined;
@@ -1202,7 +1206,7 @@
       try {
         if (grip && /\.json$/i.test(file.name) && file.size < 2e6) {
           const it = fromFile(await file.text());
-          if (!handwritten(it).length || (await askSure(`${it.name} has code of its own`, "It runs in this browser when you play it. Go on only if you trust whoever made it.", "Open it"))) setDown(it, q);
+          if (!handwritten(it).length || (await askSure(`${it.name} has code of its own`, "It runs in this browser when you play it. Go on only if you trust whoever made it:\n\n" + handwritten(it).map((n) => n.values.code).join("\n\n").slice(0, 600), "Open it"))) setDown(allowed(it), q);
           return;
         }
         if (pictureFile(file) || clipFile(file)) {
@@ -1653,6 +1657,8 @@
     const v = Number(current(n, a, cycle, song, n.type === "vWorld" ? direct_(n, stopped, song)?.knobs[key] : undefined));
     return Number.isFinite(v) ? place(a, v) : undefined;
   };
+  link.events = (id, cycle) => (clock.status === "Stopped" || !(awake[placeIn(graph.sections, position(cycle, move)).index] ?? new Set()).has(id) ? [] : live.around(id, cycle));
+  link.bands = (id) => tracksHeard.ask(track(id));
   link.pose = (world, thing) => {
     const n = find(graph, world);
     // A thing that has been taken out of its world is nowhere, whatever was seen of it before.
@@ -2244,7 +2250,8 @@
       window.removeEventListener("keydown", keys);
       for (const k of ["pointermove", "pointerdown", "pointerup"] as const) window.removeEventListener(k, point, true);
       if (waiting && !detached) flush();
-      link.actual = link.pose = () => undefined;
+      link.actual = link.pose = link.bands = () => undefined;
+      link.events = () => [];
     };
   });
   // Somebody on a panel wants to see where a connection goes.
@@ -2906,8 +2913,9 @@
           time={() => (clock.status === "Stopped" ? -1 : position(cycleNow(), move))}
           loud={(id) => {
             const g = graph.groups?.find((k) => k.id === id),
-              v = g && voiceOf(graph, g);
-            return v ? wave(null, "", track(v.id)) : 0;
+              // One that only treats sound is as strong as what comes out of it.
+              v = g && (voiceOf(graph, g)?.id ?? exits(graph, g)[0]);
+            return v ? wave(null, "", track(v)) : 0;
           }}
           status={clock.status}
           undoable={past.length > 0}
@@ -2919,6 +2927,9 @@
           put={setDown}
           inside={(id) => (edit(opened(graph, id)), putBack(), fit())}
           toPanel={ontoPanel}
+          designing={!!carrying.designing}
+          openLab={(id) => { waiting_ = carrying!.id; carrying = undefined; openLab(id); }}
+          reveal={(node) => { const id = carrying!.id; edit(opened(graph, id)); putBack(); picked = [node]; meet([node]); }}
         />
       {:else if inLab?.type === "vWorld"}
         {const n = $derived(inLab)}

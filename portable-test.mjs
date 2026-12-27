@@ -251,7 +251,7 @@ try {
         });
       }
     });
-    for (const [name, keys] of [["Pip", "adgadh"], ["Knock", "asdfgasdfg"]]) {
+    for (const [name, keys] of [["Pip", "adgadh"], ["Knock", "asdfgasdfg"], ["Glass Eel", "adgadh"], ["Tin Shed", "asdfgasdfg"]]) {
       await item(page, name).click(), await page.waitForTimeout(1500);
       const got = [];
       for (const k of keys) { const w = page.evaluate(() => quick()); await page.waitForTimeout(40), await page.keyboard.down(k), got.push(await w), await page.waitForTimeout(50), await page.keyboard.up(k), await page.waitForTimeout(1100); }

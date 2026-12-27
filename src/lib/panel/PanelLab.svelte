@@ -227,7 +227,7 @@
   const stepsOf = (text: string) => text.split(/[\s,]+/).filter((v) => v && Number.isFinite(+v)).slice(0, 6).map((v) => Math.round(+v) - 1);
   const players = $derived(p.patch ? playable(p.patch) : []);
   const pictures = $derived(p.patch?.nodes.filter((n) => moduleOf(n).out === "image" && !n.off) ?? []);
-  const broken = $derived(surface.controls.filter((c) => c.dests.some((d) => !desk.targets.has(d.to)) || (c.play && !players.some((n) => n.id === c.play!.node))));
+  const broken = $derived(surface.controls.filter((c) => c.dests.some((d) => !desk.targets.has(d.to)) || (c.play && !(c.type === "portable" && !c.play.node && cases.some((g) => g.id === c.of)) && !players.some((n) => n.id === c.play!.node))));
   // The numbers beside each thing it moves follow the music.
   let beat = $state(0);
   $effect(() => {

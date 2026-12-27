@@ -60,7 +60,7 @@ for (const f of [
   "logic-lab-test.mjs",
   "logic-test.mjs",
   "panel-test.mjs",
-  "portable-test.mjs",
+  "portable-test.mjs", "portable-design-test.mjs",
   "pictures-test.mjs",
   "sound-lab-test.mjs",
   "sound-test.mjs",

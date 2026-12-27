@@ -38,11 +38,16 @@ Keep Patch, Strudel, Sound Lab, Logic Lab, Shader Lab, World, Panel, Space and P
 
 ## 3. Portables 2.0
 
-- [ ] **P1** Provide a visual hardware designer. Shape and size the case, choose materials, colours, typography, labels and screws. Place, align, resize and layer knobs, buttons, pads, keys, switches and displays freely. Support multiple pages, undo, redo and a locked play mode.
-- [ ] **P2** Reuse Panel mappings and editing gestures. Connect a control to several targets with independent ranges, directions and curves. Show the live value and allow direct inspection and repair of every connection. Expose useful inputs and outputs on the case.
-- [ ] **P3** Let creators build custom LCD animations in Shader Lab driven by real notes, steps, meters and control values. Keep audio stable when many screens are visible. Provide a low-cost display mode.
-- [ ] **P4** Let creators design sequencers with their own layout, lengths, timing, lanes, probabilities and step controls. Preserve keyboard, MIDI, multitouch, hold and live step entry. Verify page changes and cancelled touches release held notes.
-- [ ] **P5** Ship editable examples of a drum machine, synth, effect pedal and multipage groovebox built with the same public tools. The pedal must process another machine's sound. Connect multiple Portables, open their underlying modules, edit and return without losing state. Preserve old cases and their sequences.
+- [x] **P1** Provide a visual hardware designer. Shape and size the case, choose materials, colours, typography, labels and screws. Place, align, resize and layer knobs, buttons, pads, keys, switches and displays freely. Support multiple pages, undo, redo and a locked play mode.
+  Evidence: `src/lib/portable/Designer.svelte`, `case.ts`, `arrange.ts`, `material.ts`; `portable-design-test.mjs data design` (undo, groups, aligning, pages, narrow screens, a file, a reload, another browser).
+- [x] **P2** Reuse Panel mappings and editing gestures. Connect a control to several targets with independent ranges, directions and curves. Show the live value and allow direct inspection and repair of every connection. Expose useful inputs and outputs on the case.
+  Evidence: `Built.svelte`, `ports.ts`, `Plugs.svelte`, `src/lib/panel/link.ts`; `portable-design-test.mjs targets pedal`.
+- [x] **P3** Let creators build custom LCD animations in Shader Lab driven by real notes, steps, meters and control values. Keep audio stable when many screens are visible. Provide a low-cost display mode.
+  Evidence: `screens.ts`, `Sight.svelte`; `portable-design-test.mjs screens many`. With six machines playing, five animations are painted about 9 times a second each, and Chrome counted no gaps in the sound for 8 seconds. WebKit does not count them.
+- [x] **P4** Let creators design sequencers with their own layout, lengths, timing, lanes, probabilities and step controls. Preserve keyboard, MIDI, multitouch, hold and live step entry. Verify page changes and cancelled touches release held notes.
+  Evidence: `Sequence.svelte`, `lanes.ts`; `portable-design-test.mjs steps play midi`, `portable-test.mjs quick` (3 to 6 ms from a key to its sound). The MIDI keyboard and the fingers are simulated.
+- [x] **P5** Ship editable examples of a drum machine, synth, effect pedal and multipage groovebox built with the same public tools. The pedal must process another machine's sound. Connect multiple Portables, open their underlying modules, edit and return without losing state. Preserve old cases and their sequences.
+  Evidence: `machines.ts` (Tin Shed, Glass Eel, Rust, Caravan); `portable-design-test.mjs data pedal player`, `package-test.mjs` (each of them through a package).
 
 ## 4. Phase Exchange
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   // One portable, large enough to play, and the shelf it came from.
   import { onMount } from "svelte";
-  import { ArrowLeft, ArrowDownToLine, BookmarkPlus, Download, FolderOpen, LayoutDashboard, Octagon, PackageOpen, Redo2, RefreshCw, SlidersVertical, Trash2, Undo2 } from "lucide-svelte";
+  import { ArrowLeft, ArrowDownToLine, BookmarkPlus, Download, FolderOpen, LayoutDashboard, Octagon, PackageOpen, PencilRuler, Play, Redo2, RefreshCw, SlidersVertical, Trash2, Undo2 } from "lucide-svelte";
   import { panel as cable } from "../midi.svelte";
   import { hands, type Hands } from "../panel/hands";
   import type { Project } from "../projects";
@@ -9,14 +9,18 @@
   import { moduleOf } from "../patch/modules";
   import { scope } from "../patch/sound/preview";
   import { askSure } from "../question.svelte";
-  import Device from "./Device.svelte";
+  import Designer from "./Designer.svelte";
+  import { drafted } from "./draft";
+  import Machine from "./Machine.svelte";
+  import Plugs from "./Plugs.svelte";
+  import type { Port } from "./ports";
   import Mini from "./Mini.svelte";
   import { far } from "../engine";
   import { bodies, critters, type Look } from "./look";
-  import { KNOBS, dialsOf, fromFile, groupOf, handwritten, hollow, lacking, packed, players, says, stepsOf, toFile, turnedTo, valueOf, voiceOf, withSteps, type Dial, type Portable } from "./portable";
+  import { KNOBS, allowed, dialsOf, fromFile, groupOf, handwritten, hollow, lacking, packed, players, says, stepsOf, toFile, turnedTo, valueOf, voiceOf, withSteps, type Dial, type Portable } from "./portable";
   import { factory, shelf, shelve, unshelve } from "./shelf";
   let {
-    graph, id, grip, edit, turn, at, begin, end, time, loud, status, undoable, redoable, undo, redo, close, go, put, inside, toPanel, incoming,
+    graph, id, grip, edit, turn, at, begin, end, time, loud, status, undoable, redoable, undo, redo, close, go, put, inside, toPanel, incoming, designing = $bindable(false), openLab, reveal,
   }: {
     graph: Patch;
     /** The one in the patch that is open. Without it the shelf is. */
@@ -46,6 +50,12 @@
     toPanel: (id: string) => string | undefined;
     /** A file that was dropped on the patch. */
     incoming?: Portable;
+    /** The case is being designed, and does not play. */
+    designing?: boolean;
+    /** Open an animation in Shader Lab. */
+    openLab: (node: string) => void;
+    /** Show one module in the patch. */
+    reveal: (node: string) => void;
   } = $props();
   const mine = $derived((graph.groups ?? []).find((g) => g.id === id && g.look)),
     here = $derived((graph.groups ?? []).filter((g) => g.look));
@@ -59,7 +69,9 @@
     dials = $derived(dialsOf(p, g)),
     onShelf = $derived(kept.some((k) => k.id === (mine ? mine.from : trial.id)));
   const alone = hands(() => ({ patch: trial.patch }) as Project, () => []);
-  let device = $state<Device>(),
+  let device = $state<Machine>(),
+    leaf = $state(""),
+    socket = $state.raw<Port>(),
     choosing = $state(false),
     notice = $state(""),
     noticed: ReturnType<typeof setTimeout>;
@@ -72,8 +84,39 @@
   }
   /** Change the one that is open, in the patch or on trial. */
   function change(next: Patch) {
-    if (mine) edit(next);
-    else trial = { ...trial, name: groupOf(next).name, patch: next };
+    if (mine) return edit(next);
+    earlier = [...earlier.slice(-99), trial];
+    later = [];
+    trial = { ...trial, name: groupOf(next).name, patch: next };
+  }
+  /** One that is not in the patch yet has a history of its own. */
+  let earlier = $state.raw<Portable[]>([]),
+    later = $state.raw<Portable[]>([]);
+  const canUndo = $derived(mine ? undoable : earlier.length > 0),
+    canRedo = $derived(mine ? redoable : later.length > 0);
+  function back(forward: boolean) {
+    if (mine) return forward ? redo() : undo();
+    const from = forward ? later : earlier,
+      it = from.at(-1);
+    if (!it) return;
+    if (forward) (later = later.slice(0, -1)), (earlier = [...earlier, trial]);
+    else (earlier = earlier.slice(0, -1)), (later = [...later, trial]);
+    trial = it;
+  }
+  const forget = () => ((earlier = []), (later = []), (socket = undefined), (leaf = ""));
+  const own = $derived(g.look?.case);
+  // Undone all the way back to the ready-made case, there is nothing to design.
+  const drawing = $derived(designing && !!own);
+  function design() {
+    silence();
+    choosing = false;
+    socket = undefined;
+    if (!designing && !own) dress({ case: drafted(p, g) });
+    designing = !drawing;
+  }
+  function plug(q: Port) {
+    if (mine) socket = q;
+    else tell("Add it to the patch first. Then it can be cabled to other machines.");
   }
   const regroup = (more: Partial<Group>) => change({ ...p, groups: p.groups!.map((k) => (k.id === g.id ? { ...k, ...more } : k)) });
   const dress = (more: Partial<Look>) => regroup({ look: { ...g.look!, ...more } });
@@ -84,12 +127,16 @@
   const silence = () => (grip.panic(), alone.panic());
   function open(it: Portable) {
     silence();
+    forget();
+    designing = false;
     trial = it;
     choosing = false;
     go("");
   }
   function visit(to: string) {
     silence();
+    forget();
+    designing = false;
     choosing = false;
     go(to);
   }
@@ -137,7 +184,7 @@
       try {
         if (file.size > 2e6) throw Error("This is not a portable from Phase");
         const it = fromFile(await file.text());
-        if (await trusted(it)) open(it);
+        if (await trusted(it)) open(allowed(it));
       } catch (e) {
         tell(e instanceof Error ? e.message : String(e));
       }
@@ -145,7 +192,7 @@
     input.click();
   }
   /** Code in it runs here as soon as it is played, so somebody has to say yes. */
-  const trusted = async (it: Portable) => !handwritten(it).length || (await askSure(`${it.name} has code of its own`, "It runs in this browser when you play it. Go on only if you trust whoever made it:\n\n" + handwritten(it).map((n) => n.values.code).join("\n\n").slice(0, 600), "Open it"));
+  const trusted = async (it: Portable) => !handwritten(it).length || (await askSure(`${it.name} has code of its own`, "It runs in this browser when you open or play it. Go on only if you trust whoever made it:\n\n" + handwritten(it).map((n) => n.values.code).join("\n\n").slice(0, 600), "Open it"));
 
   // --- knobs ------------------------------------------------------------------------
   const has = (k: Knob) => g.knobs.some((a) => a.node === k.node && a.key === k.key);
@@ -179,8 +226,10 @@
     if (e.key === "Escape") {
       e.preventDefault();
       if (choosing) choosing = false;
+      else if (socket) socket = undefined;
+      else if (drawing) design();
       else close();
-    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && mine) (e.preventDefault(), e.shiftKey ? redoable && redo() : undoable && undo());
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") (e.preventDefault(), (e.shiftKey ? canRedo : canUndo) && back(e.shiftKey));
   }
 </script>
 
@@ -189,6 +238,7 @@
 <section class="view" aria-label="Portables">
   <header>
     <button class="back" onclick={close}><ArrowLeft />Patch</button>
+    <button class={["draw", { on: drawing }]} title={drawing ? "Nothing can be moved, and it plays" : "Lay out a case of your own: its shape, its parts and what they turn"} onclick={design}>{#if drawing}<Play />Play it{:else}<PencilRuler />Design{/if}</button>
     <input class="title" aria-label="Name of the portable" maxlength="40" value={g.name} onchange={(e) => { const name = e.currentTarget.value.trim(); if (name) regroup({ name }); else e.currentTarget.value = g.name; }} />
     {#if mine}
       {#if onShelf}
@@ -203,13 +253,18 @@
     {/if}
     <button title="Save it as a file, to give to somebody or to move it" onclick={save}><Download />Save a file</button>
     <span class="grow"></span>
-    {#if mine}
-      <button aria-label="Undo" title="Undo" disabled={!undoable} onclick={undo}><Undo2 /></button>
-      <button aria-label="Redo" title="Redo" disabled={!redoable} onclick={redo}><Redo2 /></button>
+    {#if mine || drawing || earlier.length || later.length}
+      <button aria-label="Undo" title="Undo" disabled={!canUndo} onclick={() => back(false)}><Undo2 /></button>
+      <button aria-label="Redo" title="Redo" disabled={!canRedo} onclick={() => back(true)}><Redo2 /></button>
     {/if}
     <button title="Silence every key that is held" onclick={silence}><Octagon />Silence</button>
   </header>
-  <div class="floor">
+  {#if drawing}
+    {#key mine?.id ?? trial.id}
+      <Designer {p} {g} machine={{ hands: mine ? grip : alone, at: mine ? at : undefined, time: () => (mine ? time() : -1), loud: () => (mine ? loud(mine.id) : 0) }} change={(next) => dress({ case: next })} revise={change} bare={() => (dress({ case: undefined }), (designing = false))} lab={mine ? openLab : undefined} visit={mine ? reveal : undefined} bind:page={leaf} />
+    {/key}
+  {:else}
+  <div class={["floor", { roomy: own }]}>
     <aside aria-label="Shelf">
       {#if here.length}
         <h3>In this patch</h3>
@@ -229,7 +284,7 @@
     <div class="table">
       <div class="spot">
         {#key mine?.id ?? trial.id}
-          <Device
+          <Machine
             bind:this={device}
             {p}
             {g}
@@ -242,19 +297,22 @@
             end={() => mine && end()}
             time={() => (mine ? time() : -1)}
             loud={() => (mine ? loud(mine.id) : ear.read().loud * 2.5)}
-            write={(more) => { const s = steps(); if (!s) return; if (mine) begin(); values(s.id, more); if (mine) end(); }}
+            write={(more, node) => { const id = node ?? steps()?.id; if (!id) return; if (mine && !node) begin(); values(id, more); if (mine && !node) end(); }}
+            socket={plug}
             addSteps={hollow(p, g) ? () => change(withSteps(p, g)) : undefined}
             typing
           />
         {/key}
+        {#if socket && mine}<Plugs p={graph} g={mine} port={socket} edit={(next) => edit(next)} close={() => (socket = undefined)} />{/if}
       </div>
       {#if notice}<p class="notice" role="status">{notice}</p>
       {:else if status === "Paused"}<p class="notice">The song is paused, and the keys with it. Press Play or Stop above.</p>
       {:else if away >= 90}<p class="notice">Your headphones or speakers are about {away} ms late, as most are without a cable. The keys feel direct with a cable, or in the speakers of the computer.</p>
+      {:else if !voices.length}<p class="notice">{mine ? "It changes the sound of others. Press the socket where sound goes in, or cable it in the patch." : "It makes no sound of its own. Add it to the patch, and send another machine through it."}</p>
       {:else if !mine}<p class="notice">Try it on the keys. {steps() ? "Its steps play once it is in the patch." : ""}</p>
       {:else if status !== "Playing" && steps()}<p class="notice">Press Play above to hear the steps.</p>
       {:else}<p class="notice">Play it on A to P. Z and X change the octave.</p>{/if}
-      <div class="bench">
+      {#if own}<div class="bench"><button class="bordered" onclick={design}><PencilRuler />Change the case</button></div>{:else}<div class="bench">
         <div class="pick" role="group" aria-label="Case">
           {#each Object.entries(bodies) as [k, b]}<button class="swatch" title={b.title} aria-label={b.title} aria-pressed={g.look?.body === k} style:background={`linear-gradient(135deg, ${b.shell[0]} 50%, ${b.keys} 50%)`} onclick={() => dress({ body: k })}></button>{/each}
         </div>
@@ -263,7 +321,7 @@
         </div>
         {#if voices.length > 1}<label>Keys play<select value={voiceOf(p, g)?.id} onchange={(e) => (silence(), regroup({ plays: e.currentTarget.value }))}>{#each voices as n}<option value={n.id}>{title(n)}</option>{/each}</select></label>{/if}
         <button class="bordered" aria-expanded={choosing} onclick={() => (choosing = !choosing)}><SlidersVertical />Knobs<small>{Math.min(KNOBS, g.knobs.length)} of {KNOBS}</small></button>
-      </div>
+      </div>{/if}
       {#if choosing}
         <div class="choose" role="group" aria-label="Knobs on the case">
           {#each candidates as c (c.n.id)}
@@ -275,6 +333,7 @@
       {/if}
     </div>
   </div>
+  {/if}
 </section>
 
 <style>
@@ -319,6 +378,17 @@
   }
   .strong,
   .strong:hover:hover {
+    color: var(--bg);
+    background: var(--accent);
+    font-weight: 650;
+  }
+  .draw {
+    padding: 8px 12px;
+    border: 1px solid var(--edge);
+    color: var(--ink);
+  }
+  .draw.on,
+  .draw.on:hover:hover {
     color: var(--bg);
     background: var(--accent);
     font-weight: 650;
@@ -390,6 +460,7 @@
     background: radial-gradient(ellipse 60% 55% at 50% 45%, color-mix(in srgb, var(--accent) 17%, var(--bg)), var(--bg));
   }
   .spot {
+    position: relative;
     flex: 1;
     min-height: 0;
     padding: 18px;
@@ -478,6 +549,33 @@
     }
     .item {
       --mini: 46px;
+    }
+  }
+  /* A case of its own keeps its shape, so on a narrow screen it gets all of the width. */
+  @media (max-width: 860px) {
+    .roomy {
+      flex-direction: column;
+    }
+    .roomy aside {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      width: auto;
+      padding: 6px 10px;
+      overflow: auto hidden;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .roomy aside > :global(*) {
+      flex: none;
+      width: auto;
+      margin: 0 6px;
+    }
+    .roomy aside p {
+      display: none;
+    }
+    .roomy .spot {
+      padding: 6px 0;
     }
   }
 </style>

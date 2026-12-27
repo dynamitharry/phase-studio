@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { parts } from "./library-parts.mjs";
-const { pack, kinds, needs, rights, stock, place, shelves, projects, examples, starter } = parts;
+const { pack, kinds, needs, rights, stock, place, shelves, projects, portable, examples, starter } = parts;
 const ok = (name) => console.log("ok", name),
   copy = (v) => JSON.parse(JSON.stringify(v));
 const wav = strToU8("RIFF0000WAVEfmt something that is heard"),
@@ -39,6 +39,16 @@ const pip = shelves.factory[0].make(),
   const text = Object.entries(unzipSync(zip)).filter(([n]) => n.endsWith("json")).map(([, d]) => strFromU8(d)).join();
   for (const no of ["secret-browser-id", "yesterday"]) assert.ok(!text.includes(no), no);
   ok("many things, there and back");
+}
+{
+  // Every machine that comes with Phase, with its case, its pages and its steps.
+  for (const f of shelves.factory) {
+    const it = f.make(), got = await pack.open(await pack.pack([going("portable", it.id, it.name, it)], wrap(), read));
+    assert.ok(kinds.alike("portable", got.items[0].data, it), it.name + " comes back the same");
+    const look = portable.groupOf(it.patch).look;
+    if (look.case) assert.deepEqual(copy(portable.groupOf(got.items[0].data.patch).look.case), copy(look.case), it.name + " has its case");
+  }
+  ok("machines and their cases");
 }
 {
   const zip = await pack.pack([going("preset", "d", "Ringing", part)], wrap({ left: ["sound/own_bell"] }), read),

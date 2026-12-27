@@ -220,6 +220,12 @@ export function upright(s: Surface): { controls: Control[]; wide: number; tall: 
 // --- from a file --------------------------------------------------------------
 const num = (v: any, a: number, b: number, or: number) => (typeof v === "number" && Number.isFinite(v) ? clamp(v, a, b) : or),
   word = (v: any, most = 60) => (typeof v === "string" ? v.slice(0, most) : "");
+/** What a control moves. A whole portable has the knobs of its case, and so more than a hand could want. */
+export const cleanedDests = (raw: any, most = 12): Dest[] =>
+  (Array.isArray(raw) ? raw : [])
+    .filter((d: any) => word(d?.to, 120))
+    .slice(0, most)
+    .map((d: any): Dest => ({ to: word(d.to, 120), axis: d.axis === "x" ? "x" : "y", from: num(d.from, 0, 1, 0), till: num(d.till, 0, 1, 1), curve: num(d.curve, -1, 1, 0), smooth: num(d.smooth, 0, 4, 0.03) }));
 export function cleanedSurface(raw: any): Surface | undefined {
   if (!raw || !Array.isArray(raw.controls)) return;
   const seen = new Set<string>();
@@ -242,10 +248,7 @@ export function cleanedSurface(raw: any): Surface | undefined {
           label: word(c.label, 40),
           colour: /^#[0-9a-f]{6}$/i.test(c.colour) ? c.colour : "",
           ...(word(c.group, 24) ? { group: word(c.group, 24) } : {}),
-          dests: (Array.isArray(c.dests) ? c.dests : [])
-            .filter((d: any) => word(d?.to, 120))
-            .slice(0, 12)
-            .map((d: any): Dest => ({ to: word(d.to, 120), axis: d.axis === "x" ? "x" : "y", from: num(d.from, 0, 1, 0), till: num(d.till, 0, 1, 1), curve: num(d.curve, -1, 1, 0), smooth: num(d.smooth, 0, 4, 0.03) })),
+          dests: cleanedDests(c.dests, c.type === "portable" ? 200 : 12),
           ...(c.stays ? { stays: true } : {}),
           ...(Array.isArray(c.home) ? { home: [num(c.home[0], 0, 1, 0.5), num(c.home[1], 0, 1, 0.5)] as [number, number] } : {}),
           ...(c.type === "pads" || c.type === "keys" || c.type === "portable"

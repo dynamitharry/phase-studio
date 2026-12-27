@@ -5,7 +5,7 @@
   import { audition, played } from "../midi.svelte";
   import { own } from "../own.svelte";
   import { type Node, type Values, type Cable, type Patch, apart, title, find } from "./graph";
-  import { chordRows, kinds } from "./expansion";
+  import { chordRows, kinds, paceOf } from "./expansion";
   import { drumName, drumRows, drumSounds, instrumentNames, likeRow, moreInstruments } from "./modules";
   import { audition as listen, instruments } from "../library";
   import { hexes } from "../artPalette";
@@ -97,7 +97,7 @@
   const low = $derived("C C# D D# E F F# G G# A A# B".split(" ").indexOf(root));
   function play(d: number, force: number) {
     const at = place(),
-      i = at < 0 ? cursor % v.length : Math.round((at / v.bars) * v.length) % v.length;
+      i = at < 0 ? cursor % v.length : Math.round(at * paceOf("steps", v)) % v.length;
     const notes = [...v.notes],
       poly = [...v.poly],
       holds = [...v.holds],
@@ -292,10 +292,13 @@
       {@render slider("pan", "Pan", 0, 1, 0.01, row)}
       {@render slider("pitch", "Pitch", -24, 24, 1, row)}
       {@render slider("lengths", "Length", 1, 16, 1, row)}
+      {@render slider("beat", "Steps in a bar, all drums", 4, 32, 1)}
       {@render slider("rotate", "Rotate", 0, 15, 1, row)}
     {:else}
       {@render slider("length", "Steps", 2, 64, 1)}
       {@render slider("register", "Octave", -3, 3, 1)}
+      {@render slider("beat", "Steps in a bar, 0 follows bars", 0, 32, 1)}
+      {@render slider("swing", "Swing", 0, 0.6, 0.02)}
       <div>
         {#each ["Rotate", "Reverse", "Shuffle"] as op}<button onclick={() => transform(op)}>{op}</button>{/each}
         <button class={{ on: poly }} onclick={() => (poly = !poly)}>Poly</button>

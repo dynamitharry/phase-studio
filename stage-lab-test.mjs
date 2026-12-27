@@ -192,11 +192,14 @@ const make = (name) => { const e = examples.find((k) => k.name === name); return
   const code = (p) => compile(p).code.replace(/^.*\n/, "");
   for (const { make } of shelves.factory) {
     const it = make(), base = graph.blank(), one = portable.unpacked(base, it), two = portable.unpacked(one.patch, it), g = one.patch.groups[0];
-    assert.ok((code(one.patch).length > 40 || portable.hollow(one.patch, g)) && !/\((undefined|NaN)\)/.test(code(one.patch)), it.name + " writes code: " + code(one.patch));
+    assert.ok((code(one.patch).length > 40 || portable.hollow(one.patch, g) || portable.pedal(one.patch, g)) && !/\((undefined|NaN)\)/.test(code(one.patch)), it.name + " writes code: " + code(one.patch));
     assert.equal(portable.dialsOf(one.patch, g).length, 4, it.name + " has its four knobs");
     assert.equal(new Set(two.patch.nodes.map((n) => n.id)).size, two.patch.nodes.length, "two copies share nothing");
-    assert.equal(two.patch.cables.filter((c) => c.to === "mixer").length, 2);
-    assert.ok(hand.handed(one.patch, portable.voiceOf(one.patch, g).id, 0.8), it.name + " can be played by hand");
+    const ends = portable.exits(one.patch, g).length;
+    assert.equal(two.patch.cables.filter((c) => c.to === "mixer").length, 2 * ends);
+    // A pedal has no voice of its own. Everything else has.
+    assert.equal(!portable.voiceOf(one.patch, g), portable.pedal(one.patch, g));
+    if (!portable.pedal(one.patch, g)) assert.ok(hand.handed(one.patch, portable.voiceOf(one.patch, g).id, 0.8), it.name + " can be played by hand");
     // Out to a file and in again, and through a saved project.
     const back = portable.fromFile(portable.toFile(portable.packed(two.patch, two.id)));
     assert.equal(back.id, it.id, "it knows which one it is a copy of");

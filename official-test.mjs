@@ -62,13 +62,13 @@ async function brought(page, w) {
 }
 /** Where a finger would press Play behind the glass, which is seen from further away. */
 async function pressed(page, w) {
-  const f = page.frameLocator(".glass iframe"), play = f.getByRole("button", { name: "Play" }).first();
+  const f = page.frameLocator(".glass iframe"), play = f.getByRole("button", { name: "Play", exact: true }).first();
   await play.waitFor({ timeout: 20000 });
   await page.locator(".glass").scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
   const g = await page.locator(".glass").boundingBox(), [x, y] = await play.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
   await page.mouse.click(g.x + 1 + x / 2, g.y + 1 + y / 2);
-  await f.getByRole("button", { name: "Stop" }).waitFor();
+  await f.getByRole("button", { name: "Stop", exact: true }).waitFor();
   assert.equal(await f.locator("[role=alert]").count(), 0, w.name + " plays without trouble");
   return page.frames().find((k) => k !== page.mainFrame());
 }

@@ -961,7 +961,8 @@ try {
     await page.waitForTimeout(9000);
     await takes(page);
     await page.locator("button.rec").click();
-    await page.locator(".job button", { hasText: "Cancel" }).click();
+    // At once: on a quick computer it is soon done.
+    await page.locator(".job button", { hasText: "Cancel" }).dispatchEvent("click");
     await lastTake(page);
     await page.locator(".job").waitFor({ state: "detached" });
     await out(page, "Film");

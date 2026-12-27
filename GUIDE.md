@@ -610,6 +610,29 @@ The format is described in [docs/phase-package.md](docs/phase-package.md).
 
 There is no account. A key in your browser says that something is yours. Save a copy under **Exchange → Yours**. [How it works, and how to open one](docs/exchange.md).
 
+### Three machines, two musicians
+
+All of it in one session, to try by hand:
+
+1. In **Library**, press **Bring in** and choose a short recording of your own.
+2. In **Desk**, put **Caravan**, **Glass Eel** and **Rust** on the table. Drag a cable from Glass Eel to Rust. Under **⋯ → See its modules in Patch**, give a drum of Caravan your recording, and put a **Logic Lab** between the steps and the voice of Glass Eel.
+3. Under **⋯ → Open it large, or design it**, change the case and what its screen shows.
+4. Put two of them on the panel, keep two scenes under **Live**, press **REC** and play. In **Takes**, save the stems, the MIDI and a film.
+5. Cut a bar out under **New sound**, and give it to another drum.
+6. **Put on the shelf**, and **Make a package** in Library. Send the file, or publish it if there is an Exchange.
+7. In another browser: bring it in, turn off the net, play it, look inside, change a step, and send the whole desk back with **Export → Phase package**.
+
+`node ecosystem-test.mjs` does the same with two empty browsers and an Exchange of its own, except that the desk of the first one is put together beforehand. It needs a build that is served at `URL`; `node checks.mjs ecosystem-test` does both.
+
+### Older projects, and what is not there yet
+
+- Projects, portables and shelves from before are opened as they are. A `.portable.json` or a project file can be brought into the library in the same way as a package. A version of Phase that is older than a package says that it cannot read it, and changes nothing.
+- What you keep is in this browser. Clearing its data removes it, so make a package of what matters.
+- A package can be at most 300 MB, and 50 MB on an Exchange. Phase asks who made each recording before it lets it out, but it cannot know whether the answer is true.
+- No public Exchange has been opened. Files work without one.
+- Takes, and what was undone, are not in packages.
+- Chromium and WebKit are tested by themselves. A real iPad, Safari on a real Mac, a real MIDI controller and the MIDI files in other music programs are not.
+
 ## Panel: the instrument you want to play
 
 Open a project and choose **Panel**. **Make one from this patch** lays out pads, a keyboard, an XY pad, scenes and a picture from what is there. Or begin with one knob.

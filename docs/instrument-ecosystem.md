@@ -84,14 +84,20 @@ Keep Patch, Strudel, Sound Lab, Logic Lab, Shader Lab, World, Panel, Space and P
 
 ## 7. Release evidence
 
-- [ ] **V1** Investigate the intermittent silent first audition in portable-test.mjs with Fog Horn. Repeatedly cold-start a fresh browser, immediately play from the shelf and measure real output and release. Separate audio readiness from test timing. Document the cause and regression coverage. A successful retry alone is insufficient.
+- [x] **V1** Investigate the intermittent silent first audition in portable-test.mjs with Fog Horn. Repeatedly cold-start a fresh browser, immediately play from the shelf and measure real output and release. Separate audio readiness from test timing. Document the cause and regression coverage. A successful retry alone is insufficient.
+  Evidence: [first-sound.md](first-sound.md), with the cause, 165 cold starts and what was heard; `portable-test.mjs cold`. The output was measured where it leaves the browser. One run of `cold` failed on a computer with a load of 45 and passed when it was calmer: a tap that has to wait more than a quarter of a second for the sound to wake is left out.
 - [ ] **V2** Run functional tests automatically in GitHub Actions before Pages deployment alongside type checks and build. Cover real audio, Package round trips, shelf, Panel, Space, Player, Exchange, desktop and production exports. Ensure all named test sections actually execute. Preserve actionable failure logs and prevent deployment on failure.
+  Built: `checks.mjs`, `.github/workflows/deploy.yml`. Every part is found in the source, and one that was not reached fails. Some of the heaviest pictures need a graphics card and run with `--group=machine` on a real computer. To be ticked when GitHub has run it to the end.
 - [ ] **V3** Verify desktop Chromium, Safari and physical landscape iPadOS Safari. Record device and browser versions, touch behaviour, audio dropouts, UI responsiveness and export results under load. Test old projects, offline use, interrupted imports and repeated open/close cycles.
-- [ ] **V4** Update README and GUIDE with discovery paths, screenshots, package specification, migration, sharing rights, compatibility and known limits. Include the demo below and reproducible verification steps.
+  Open: needs a physical iPad and Safari on a Mac, with somebody at them. Playwright's WebKit and simulated fingers are not that.
+- [x] **V4** Update README and GUIDE with discovery paths, screenshots, package specification, migration, sharing rights, compatibility and known limits. Include the demo below and reproducible verification steps.
+  Evidence: [README](../README.md), [GUIDE](../GUIDE.md#three-machines-two-musicians), [phase-package.md](phase-package.md), [exchange.md](exchange.md).
 
 ## Final acceptance session — Three machines, two musicians
 
 - [ ] **V5** Musician A makes an original sampled drum machine with a custom LCD, adds a Logic-driven synth and routes it through a pedal. Save the desk, reload it, perform from Panel and record scene changes. Export stems, MIDI, a synchronized film and a Player. Resample a bar into the groovebox and publish the groovebox on Exchange.
+  Rehearsed by `ecosystem-test.mjs` in Chromium and WebKit, with an Exchange on the same computer. The desk is put together by the test and not by hand. Open until a person has done it with a public Exchange.
 - [ ] **V6** Musician B opens its public link on another device with empty storage, auditions it, installs it and plays it offline. Inspect the Patch, change a control, save a remix and transfer the complete desk as a .phase package. Verify the original sample, screen, modulation, sequences and routing survive the trip. Confirm A's original remains unchanged.
+  Rehearsed by `ecosystem-test.mjs`: tried, installed, played with the net off, changed, and the whole desk into a third browser, with the first one unchanged. Open until it is done on another device from a public link.
 
 **Final sign-off requires every box above and evidence for each one.** Report outstanding IDs explicitly until the list is empty. A merged milestone does not close this handoff.

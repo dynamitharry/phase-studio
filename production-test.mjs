@@ -880,7 +880,7 @@ try {
     middle = (l) => [...l].sort((a, b) => a - b)[l.length >> 1];
   /** Seconds between picture and sound that are let through. The borrowed computers of GitHub have no
    *  graphics card and paint each picture later, 0.08 to 0.12, so there it only tells whether they drift apart. */
-  const near = process.env.CI ? 0.15 : 0.08;
+  const inStep = process.env.CI ? 0.15 : 0.08;
   const wish = (way) => `localStorage.setItem("phase-takes", '{"apart":false,"way":"${way}"}');(${marks})()`;
   /** Playing and stopped again, so that the sound is on its way and nothing but the clicks is heard. */
   const silent = async (before) => {
@@ -902,7 +902,7 @@ try {
       assert.match(name, way === "webm" ? /\.webm$/ : /\.mp4$/);
       assert.deepEqual(got.size, [1280, 720]);
       assert.ok(got.start.length >= 2, "The flashes are seen");
-      assert.ok(Math.abs(mean(got.start)) < near, way + ": picture and sound are together: " + got.start);
+      assert.ok(Math.abs(mean(got.start)) < inStep, way + ": picture and sound are together: " + got.start);
       await page.context().close();
     }
   });
@@ -949,7 +949,7 @@ try {
         got = await measured(link);
       console.log("broken", way, JSON.stringify(got));
       assert.ok(got.video > 1 && got.video < 5, "The first part is kept: " + got.video);
-      assert.ok(got.start.length && Math.abs(mean(got.start)) < near + 0.02, "And in time");
+      assert.ok(got.start.length && Math.abs(mean(got.start)) < inStep + 0.02, "And in time");
       const take = await lastTake(page);
       assert.ok(take.seconds > 1, "The sound and the log of the take are kept as well");
       await takes(page);

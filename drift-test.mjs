@@ -1,8 +1,9 @@
 // Drift: choosing scenes, saving the choice and changing on its own. ~45 s.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 const b = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+  executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
   args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio"],
 });
 try {

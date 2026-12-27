@@ -1,9 +1,11 @@
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
-for (const wk of [false, true]) {
+import { existsSync } from "node:fs";
+const wk = process.argv.includes("--webkit");
+{
   const b = await (wk
     ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
-    : chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium" }));
+    : chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined) }));
   try {
     const p = await b.newPage({
       hasTouch: true,

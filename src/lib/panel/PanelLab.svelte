@@ -631,9 +631,6 @@
     cursor: pointer;
     font-size: 12px;
   }
-  summary small {
-    margin-left: 8px;
-  }
   .map {
     display: grid;
   }

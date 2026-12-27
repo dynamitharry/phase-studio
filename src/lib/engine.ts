@@ -3,7 +3,52 @@ import { discover, route } from "./tracks";
 // Music, not a ringtone: it sounds on a tablet that is set to silent.
 const session = (globalThis.navigator as any)?.audioSession;
 if (session) session.type = "playback";
-export const ctx: AudioContext = new AudioContext();
+const CALM = "phase-audio-calm";
+/** This browser once lost sound with the shortest buffer, and has a longer one since. */
+const calm = () => {
+  try {
+    return localStorage.getItem(CALM) === "1";
+  } catch {
+    return false;
+  }
+};
+// As short a way to the speakers as the computer can do. A key that is pressed is
+// heard a third sooner than with the usual one.
+export const ctx: AudioContext = new AudioContext({ latencyHint: calm() ? "interactive" : 0 });
+/** Seconds of sound that have been lost, where the browser tells. */
+const lost = (): number => (ctx as any).playbackStats?.underrunDuration ?? 0;
+let before: number | undefined;
+function watch() {
+  if (ctx.state !== "running" || document.hidden) return void (before = undefined);
+  const now = lost();
+  // One slip is a computer that was busy. Many are a buffer that is too short, from the next visit.
+  if (before !== undefined && now - before > 0.06 && !calm())
+    try {
+      localStorage.setItem(CALM, "1");
+    } catch {}
+  before = now;
+}
+
+// --- at once ----------------------------------------------------------------
+const clockOf = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "currentTime")?.get;
+let still: number | undefined, after: MessageChannel | undefined;
+if (clockOf) {
+  Object.defineProperty(ctx, "currentTime", { configurable: true, get: () => still ?? clockOf.call(ctx) });
+  after = new MessageChannel();
+  after.port1.onmessage = () => (still = undefined);
+}
+/** The nearest time that a sound can begin. Until this turn of the browser is over
+ *  the clock stands still, since Strudel throws away a note whose time goes by
+ *  while it is being built. */
+export function atOnce(): number {
+  if (still === undefined && after) {
+    still = ctx.currentTime;
+    after.port2.postMessage(0);
+  }
+  return ctx.currentTime + Math.max(0.003, Math.min(0.006, ctx.baseLatency || 0));
+}
+/** Seconds from the sound to the ear. Headphones without a cable can take a fifth of a second. */
+export const far = (): number => Math.max(0, (ctx as any).outputLatency || 0);
 // A fixed stereo destination can report zero configurable channels in WebKit.
 function ensureStereo() {
   if (ctx.destination.maxChannelCount === 0)
@@ -40,13 +85,15 @@ export function fader(orbit: number): GainNode {
 /** Where one orbit leaves for the whole mix. A room can take the sound another way. */
 export const exit = (orbit: number): GainNode => exits.get(fader(orbit))!;
 let voices: Promise<unknown> | undefined;
+/** Everything is loaded, and nothing has to wait. */
+export let inTune = false;
 /** Some synths and effects are loaded apart. The first note waits for them. */
 export const tuned = () =>
   (voices ??= Promise.race([
     // Not every browser has them, and plain http has none.
     (async () => (S as any).loadWorklets())().catch(() => {}),
     new Promise((done) => setTimeout(done, 4000)),
-  ]));
+  ]).then(() => void (inTune = true)));
 export async function init(report: (s: string) => void) {
   repl = await S.initStrudel({
     audioContext: ctx,
@@ -63,4 +110,5 @@ export async function init(report: (s: string) => void) {
   ensureStereo();
   output = S.getSuperdoughAudioController();
   tuned();
+  if ((ctx as any).playbackStats) setInterval(watch, 5000);
 }

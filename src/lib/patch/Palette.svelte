@@ -1,7 +1,9 @@
 <script lang="ts">
   import { catalog, groups, modules, type Module } from "./modules";
   import { parts, sights, type Part, type Sight } from "./ideas";
+  import type { Portable } from "../portable/portable";
   import { Search } from "lucide-svelte";
+  type Case = { name: string; blurb: string; it: Portable };
   type Block = { name: string; nodes: any[]; cables: any[] };
   let {
     x,
@@ -14,6 +16,8 @@
     choose,
     ready,
     see,
+    cases = [],
+    carry,
     insert,
     forget,
     close,
@@ -30,6 +34,9 @@
     choose: (type: string) => void;
     ready: (p: Part) => void;
     see: (p: Sight) => void;
+    /** Portables, from the shelf and from Phase. */
+    cases?: Case[];
+    carry?: (it: Portable) => void;
     insert: (b: Block) => void;
     forget: (b: Block) => void;
     close: () => void;
@@ -48,18 +55,19 @@
     return lead ? [...all.filter(lead), ...all.filter((m) => !lead(m))] : all;
   });
   const kept = $derived(blocks.filter((b) => b.name.toLowerCase().includes(query.toLowerCase())));
-  const has = (p: Part) => query.toLowerCase().split(/\s+/).every((w) => (p.name + " " + p.blurb).toLowerCase().includes(w));
+  const has = (p: { name: string; blurb: string }) => query.toLowerCase().split(/\s+/).every((w) => (p.name + " " + p.blurb).toLowerCase().includes(w));
   const playing = $derived(parts.filter(has));
   const seeing = $derived(sights.filter(has));
+  const carried = $derived(cases.filter((c) => has({ ...c, blurb: c.blurb + " portable" })));
   /** What is searched for by its own name goes before modules that only mention the word. */
   let moved = $state(false);
   const named = $derived.by(() => {
     const word = query.trim().toLowerCase(),
       called = (a: { name: string }) => a.name.toLowerCase().includes(word);
     if (!word || heading || moved || found.some((m) => m.title.toLowerCase().includes(word))) return;
-    return playing.find(called) ?? seeing.find(called);
+    return carried.find(called) ?? playing.find(called) ?? seeing.find(called);
   });
-  const add = (p: Part | Sight) => (seeing.includes(p as Sight) ? see(p as Sight) : ready(p));
+  const add = (p: Part | Sight | Case) => ("it" in p ? carry?.(p.it) : seeing.includes(p as Sight) ? see(p as Sight) : ready(p as Part));
   /** The headings there are, to go straight to one. */
   const heads = $derived([...new Set(found.map((m) => m.group))]);
   /** What the ready-made part under the pointer is. */
@@ -79,6 +87,7 @@
     if (e.key === "Enter") {
       if (named) add(named);
       else if (found[index]) choose(found[index].type);
+      else if (carried[0]) carry?.(carried[0].it);
       else if (!heading && playing[0]) ready(playing[0]);
       else if (!heading && seeing[0]) see(seeing[0]);
     }
@@ -112,6 +121,12 @@
   {/if}
   <div class="list" bind:this={list}>
     {#if heading}<p>{heading}</p>{/if}
+    {#if carried.length}
+      <small>Portables</small>
+      <div class="parts">
+        {#each carried as c (c.it.id)}<button class={{ at: c === named }} title={c.blurb} onpointerenter={() => (about = c.blurb)} onfocus={() => (about = c.blurb)} onclick={() => carry?.(c.it)}>{c.name}</button>{/each}
+      </div>
+    {/if}
     {#if !heading && playing.length}
       <small>Ready to play</small>
       <div class="parts">
@@ -145,7 +160,7 @@
         </div>
       {/each}
     {/if}
-    {#if !found.length && !((kept.length || playing.length || seeing.length) && !heading)}<p>Nothing here by that name.</p>{/if}
+    {#if !found.length && !((kept.length || carried.length || playing.length || seeing.length) && !heading)}<p>Nothing here by that name.</p>{/if}
   </div>
   {#if !heading && (playing.length || seeing.length)}<div class="about">{named?.blurb || about || "Point at something to read more. What is ready-made comes with its cables."}</div>{/if}
 </div>

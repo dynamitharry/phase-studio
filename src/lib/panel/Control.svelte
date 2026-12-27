@@ -176,10 +176,17 @@
       fingers.set(e.pointerId, i);
       desk.strike(c, finger(e.pointerId), i, force(q, e, rows));
     }
+    look();
+  }
+  /** The keys that are down, seen in the same moment. */
+  function look() {
+    const now = hands.held().filter((h) => h.id.startsWith(c.id + ":")).map((h) => h.id);
+    if (now.join() !== held.join()) held = now;
   }
   function lift(e: { pointerId: number }) {
     if (!fingers.delete(e.pointerId)) return;
     desk.lift(finger(e.pointerId));
+    look();
   }
   /** From the keys of a computer, where every pad is a button. */
   function typed(e: KeyboardEvent, i: number, on: boolean) {
@@ -218,8 +225,7 @@
   };
   function paint(now: number) {
     if (c.type === "pads" || c.type === "keys") {
-      const mineNow = hands.held().filter((h) => h.id.startsWith(c.id + ":")).map((h) => h.id);
-      if (mineNow.join() !== held.join()) held = mineNow;
+      look();
       const loud = channel ? Math.min(1, wave(null, "", channel) * 2.4) : 0;
       box?.style.setProperty("--loud", loud.toFixed(2));
       return;
@@ -285,8 +291,8 @@
   // The recordings are there before the first finger is.
   $effect(() => {
     if (!c.play?.node || !instrument || c.type === "portable") return;
-    const i = c.type === "keys" ? keys.filter((_, k) => k % 4 === 0).map((k) => k.note) : Array.from({ length: cols * rows }, (_, k) => desk.notesOf(c, k)).flat();
-    hands.warm(c.play.node, instrument.type === "drums" ? [48] : i, c.play.row);
+    const i = c.type === "keys" ? keys.map((k) => k.note) : Array.from({ length: cols * rows }, (_, k) => desk.notesOf(c, k)).flat();
+    return hands.warm(c.play.node, instrument.type === "drums" ? [48] : i, instrument.type !== "drums" ? [0] : c.type === "keys" ? [0, 1, 2, 3, 4] : [...new Set(Array.from({ length: cols * rows }, (_, k) => (c.play!.row + k) % 5))]);
   });
   /** The scenes this one can launch, in the order of the project. */
   const scenes = $derived(p.scenes.filter((s) => !c.scenes?.length || c.scenes.includes(s.name)));

@@ -68,17 +68,27 @@
     last = { note, force };
     if (drums) row = drum;
     hands.press(own + id + "/0", voice.id, drums ? 48 : note, +force.toFixed(2), drum);
+    look();
     if (writing && write && steps) {
       // While it plays a note lands on the step that sounds. Otherwise they come one after the other.
       const now = nearest(),
         i = now < 0 ? cursor : now;
-      write(written(steps, i, drums ? 0 : degreeOf(p, voice, note), force > 0.85 ? 1 : +force.toFixed(1), drum));
+      const to = steps,
+        step = drums ? 0 : degreeOf(p, voice, note);
+      // The note first, and what is written about it after.
+      setTimeout(() => write?.(written(stepsOf(p, g) ?? to, i, step, force > 0.85 ? 1 : +force.toFixed(1), drum)));
       if (now < 0) cursor = (i + 1) % row16.length;
     }
   }
   function lift(id: string) {
     if (!down.delete(id)) return;
     hands.lift(own + id + "/0");
+    look();
+  }
+  /** The keys that are down, seen in the same moment. */
+  function look() {
+    const mine = hands.held().filter((h) => h.id.startsWith(own)).map((h) => ({ note: h.note, row: down.get(h.id.slice(own.length, -2))?.row ?? 0 }));
+    if (mine.map((m) => m.note + "." + m.row).join() !== held.map((m) => m.note + "." + m.row).join()) held = mine;
   }
   function release() {
     for (const id of [...down.keys()]) lift(id);
@@ -235,8 +245,7 @@
       frame = requestAnimationFrame(paint);
       if (now - then < 32 || !screen?.clientWidth) return;
       then = now;
-      const mine = hands.held().filter((h) => h.id.startsWith(own)).map((h) => ({ note: h.note, row: down.get(h.id.slice(own.length, -2))?.row ?? 0 }));
-      if (mine.map((m) => m.note + "." + m.row).join() !== held.map((m) => m.note + "." + m.row).join()) held = mine;
+      look();
       const t = time(),
         lamp = steps ? stepAt(steps, t) : -1;
       if (lamp !== here) here = lamp;
@@ -257,10 +266,10 @@
         cursor,
         writing,
         loud: past,
-        notes: mine.map((m) => (drums ? drumRows[m.row] : NAMES[m.note % 12] + (Math.floor(m.note / 12) - 1))),
+        notes: held.map((m) => (drums ? drumRows[m.row] : NAMES[m.note % 12] + (Math.floor(m.note / 12) - 1))),
         beat: t < 0 ? -1 : t * 4,
         still: still || calm,
-        hint: !voice ? "NO SOUND\nIN HERE" : writing && t < 0 && !mine.length ? "STEP " + (cursor + 1) + "\nPRESS A KEY" : "",
+        hint: !voice ? "NO SOUND\nIN HERE" : writing && t < 0 && !held.length ? "STEP " + (cursor + 1) + "\nPRESS A KEY" : "",
         ...(knob ? { knob: { label: knob.label, text: says(knob, u), u } } : {}),
       }, body.glass, body.ink);
     };
@@ -279,7 +288,7 @@
   });
   // The recordings are there before the first finger is.
   $effect(() => {
-    if (!quiet && voice) hands.warm(voice.id, drums ? [48] : keys.filter((_, i) => i % 4 === 0).map((k) => k.note), 0);
+    if (!quiet && voice) return hands.warm(voice.id, drums ? [48] : keys.map((k) => k.note), drums ? drumRows.map((_, i) => i) : [0]);
   });
 </script>
 

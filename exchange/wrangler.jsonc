@@ -1,0 +1,10 @@
+{
+  // Fill in the id that `wrangler d1 create phase-exchange` prints. docs/exchange.md has every step.
+  "name": "phase-exchange",
+  "main": "worker.ts",
+  "compatibility_date": "2026-10-01",
+  "d1_databases": [{ "binding": "DB", "database_name": "phase-exchange", "database_id": "FILL-IN" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "phase-exchange" }],
+  "vars": { "STUDIO": "https://dynamitharry.github.io/phase-studio/", "MODERATORS": "", "PUBLISHING": "open" },
+  "observability": { "enabled": true }
+}

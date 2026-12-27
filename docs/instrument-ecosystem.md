@@ -26,7 +26,7 @@ Keep Patch, Strudel, Sound Lab, Logic Lab, Shader Lab, World, Panel, Space and P
 ## 2. Phase Packages
 
 - [ ] **K1** Define and document a versioned .phase format shared by Library, Portables, desktop and Exchange. Support single items, collections and complete projects. Include module graphs, mappings, nested dependencies, samples, artwork, shaders, previews, creator, version, license, attribution, description and playing instructions.
-  So far: the format is written down in [phase-package.md](phase-package.md) and used by the Library and Portables. The desk and Exchange remain.
+  So far: the format is written down in [phase-package.md](phase-package.md) and used by the Library, Portables and Exchange. The desk remains.
 - [x] **K2** Reuse Player's dependency review where possible. Show included, missing, external and restricted files before download or publication. Offer relinking and removal with audible or visual consequences. Require permission to redistribute included assets. Keep unrelated projects, history and credentials private.
   Evidence: [Send.svelte](../src/lib/stock/Send.svelte), [needs.ts](../src/lib/stock/needs.ts), [licences.ts](../src/lib/stock/licences.ts). Test: `package-test.mjs`, `library-test.mjs journey upgrade`.
 - [x] **K3** Load a self-contained package on a clean device offline with Phase already installed or cached. Preserve identity and wiring across name collisions. Offer explicit replace or keep-both choices. Handle missing assets, corrupt archives and unsupported versions without partially overwriting local work.
@@ -47,9 +47,13 @@ Keep Patch, Strudel, Sound Lab, Logic Lab, Shader Lab, World, Panel, Space and P
 ## 4. Phase Exchange
 
 - [ ] **E1** Deliver a working public catalog and publishing flow for every shareable Library type. Let creators publish, update versions and withdraw their own entries. Show author, credits, version, license, dependencies, preview and instructions. Keep local work private until explicit publication.
-- [ ] **E2** Browse and search from a clean browser, filter by type, open a shareable item link, audition instruments interactively and preview visuals before installing. Isolate previews from Studio data and stop audio on exit.
-- [ ] **E3** Make **Add to my library** install a working local copy with dependencies. Open it in Patch, remix it, retain attribution and link to its origin when republishing under a compatible license. Updates must preserve existing work.
+  Evidence: `exchange/service.ts`, `src/lib/exchange/`, the last part of `src/lib/stock/Send.svelte`; `exchange-test.mjs service` (every kind, versions, withdrawal) and `people` in Chromium and WebKit. The catalog is not public until E4 is done, so this stays open.
+- [x] **E2** Browse and search from a clean browser, filter by type, open a shareable item link, audition instruments interactively and preview visuals before installing. Isolate previews from Studio data and stop audio on exit.
+  Evidence: `src/lib/exchange/Exchange.svelte`, `src/lib/stock/before.ts`; `exchange-test.mjs people` (a clean browser, a link, a preview without an origin that keeps nothing) and `service` (search, kinds, tags, pages).
+- [x] **E3** Make **Add to my library** install a working local copy with dependencies. Open it in Patch, remix it, retain attribution and link to its origin when republishing under a compatible license. Updates must preserve existing work.
+  Evidence: `src/lib/stock/arrive.ts`, `lineage` in `exchange/service.ts`; `exchange-test.mjs people` (taken in, changed, given out again with its origin, a new version beside what was changed) and `service` (terms that do not go together are refused).
 - [ ] **E4** Document the deployment and operational path for the public service. Include ownership checks, reporting and moderation, upload limits and license handling. Keep Studio functional if Exchange is offline. Verify publishing and retrieval across two independent users on a deployed service with authorized test assets.
+  Done: `docs/exchange.md` (opening, ownership, moderation, limits, licences) and `exchange-test.mjs away` (the studio without an Exchange). The service has run in Cloudflare's local runtime. **Blocked:** it is not deployed. That takes the owner's hosting account and somebody who answers for the place.
 
 ## 5. Production
 

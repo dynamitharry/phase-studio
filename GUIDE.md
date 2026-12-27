@@ -554,6 +554,20 @@ Before there is a file you see what goes along, what is missing and who made it.
 
 The format is described in [docs/phase-package.md](docs/phase-package.md).
 
+### Exchange: what others have made
+
+**Library → Exchange** is a shelf that everybody can see. The studio has one when whoever runs it has opened one; until then you can write the address of another. It needs a net. Everything else in Phase does not.
+
+- **Look around.** Search, or choose a kind. Press a thing to see who made it, on what terms, what it was made from and what it needs.
+- **Try it** fetches it and plays it behind glass. Nothing of it is kept.
+- **Add to my library** shows the same sheet as a package from a file, and then it is yours to open, change and play without a net.
+- **Give something out:** open it in your library, press **Make a package**, say who made it and what others may do with it, and press **Publish it**. You get a link.
+- **A new version:** the same way. Those who have the old one are told when they look at it, and theirs is kept unless they choose to replace it.
+- **Made from somebody else's?** It says so by itself, with a link to the first one, and only on terms that go together.
+- **Take it back** when you like. Copies that others have are theirs to keep.
+
+There is no account. A key in your browser says that something is yours. Save a copy under **Exchange → Yours**. [How it works, and how to open one](docs/exchange.md).
+
 ## Panel: the instrument you want to play
 
 Open a project and choose **Panel**. **Make one from this patch** lays out pads, a keyboard, an XY pad, scenes and a picture from what is there. Or begin with one knob.

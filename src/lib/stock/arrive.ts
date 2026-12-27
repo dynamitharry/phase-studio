@@ -100,7 +100,8 @@ export async function install(o: Opened, choose: (m: Meeting) => Choice, more: {
       keys.push(
         await keep(kind, data, {
           ...said,
-          uid: m.does === "both" && (m.here || twin) ? newId() : c.uid,
+          // A copy of what somebody else has published is a thing of its own, and remembers the first one.
+          uid: (m.does === "both" && (m.here || twin)) || origin?.id === c.uid ? newId() : c.uid,
           ...(m.does === "both" && m.here && !origin && c.by ? { origin: { id: c.uid, name: c.name, by: c.by, licence: c.licence, version: c.version } } : {}),
           shot: c.shot,
           // A program waits for a yes. GLSL waits in its shader.

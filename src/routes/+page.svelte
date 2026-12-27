@@ -14,7 +14,7 @@
   import Themes from "../lib/Themes.svelte";
   import { base } from "$app/paths";
   import "../style.css";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
     BookOpen,
     LibraryBig,
@@ -75,6 +75,7 @@
   import { cancelPreview, registerLibrary } from "$lib/library";
   import { own, restoreOwn } from "$lib/own.svelte";
   import { fittedPanel, notesOf, studio } from "$lib/stock/stock.svelte";
+  import { linked } from "$lib/exchange/client.svelte";
   import { keepFrom } from "$lib/stock/keep";
   import { lostInCode, type Way } from "$lib/stock/place";
   import type { Kind, Made } from "$lib/stock/kinds";
@@ -663,6 +664,9 @@
     wanted = $state(""),
     sending = $state.raw<string[]>(),
     arriving = $state.raw<File>(),
+    /** From the Exchange, with where each thing in it came from. */
+    given = $state.raw<{ bytes: Uint8Array<ArrayBuffer>; origin: (c: any) => any }>(),
+    found = $state(""),
     coding = $state(false);
   studio.projects = () => (ready ? db.list : []);
   studio.current = () => p;
@@ -680,9 +684,20 @@
   /** Show the library, and this one in it. */
   function browse(key = "") {
     menu = "";
+    if (key) found = "";
     wanted = key;
     library = true;
   }
+  /** A link to something on the Exchange. It is shown, and nothing more. */
+  function follow() {
+    const id = linked(location.hash);
+    if (!id) return;
+    history.replaceState(history.state, "", location.pathname + location.search);
+    if (intro) enter("Stay");
+    found = id;
+    browse();
+  }
+  $effect(() => void (ready && untrack(follow)));
   /** Something from the library goes where it was sent. Answers with why it could not. */
   async function place(way: Way["to"], it: { kind: Kind; data: any; name: string }): Promise<string | void> {
     if (busy || queued) return "Something is on its way in. Try again when it is there.";
@@ -811,7 +826,7 @@
     if (e.key === "Escape") {
       if (coloursMenu) {coloursMenu=false;coloursButton.focus()}
       else if (driftMenu) {driftMenu=false;driftButton.focus()}
-      else if (sending || arriving || coding) return;
+      else if (sending || arriving || given || coding) return;
       else if (publishing) publishing=false;
       else if (menu) menu = "";
       else if(intro)enter();
@@ -819,7 +834,7 @@
       else expanded = false;
       return;
     }
-    if (sending || arriving || coding) return;
+    if (sending || arriving || given || coding) return;
     if (!ready || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.repeat) return;
     if (e.target instanceof HTMLTextAreaElement && !(e.ctrlKey || e.metaKey)) return;
     // Shader Lab has an editor of its own.
@@ -863,6 +878,7 @@
   <title>Phase — Strudel Studio</title><link rel="icon" type="image/svg+xml" href={base + "/favicon.svg"} />
 </svelte:head>
 <svelte:window
+  onhashchange={follow}
   onpointermove={resize}
   onpointerup={() => (drag = false)}
   onpointercancel={() => (drag = false)}
@@ -1411,14 +1427,14 @@
   {#await import("$lib/player/Publish.svelte") then { default: Publish }}<Publish {p} visual={analyzer} still={!pulsing} close={() => (publishing = false)} quiet={halt} />{/await}
 {/if}
 {#if library && ready}
-  {#key wanted}{#await import("$lib/stock/Drawer.svelte") then { default: Drawer }}<Drawer {p} start={wanted} playing={clock.status === "Playing"} close={() => (library = false)} go={place} send={(keys) => (sending = keys)} arrive={(f) => (arriving = f)} quiet={halt} />{/await}{/key}
+  {#key wanted + "|" + found}{#await import("$lib/stock/Drawer.svelte") then { default: Drawer }}<Drawer {p} start={wanted} {found} wanted={(bytes, origin) => (given = { bytes, origin })} playing={clock.status === "Playing"} close={() => ((library = false), (found = ""))} go={place} send={(keys) => (sending = keys)} arrive={(f) => (arriving = f)} quiet={halt} />{/await}{/key}
 {/if}
 {#if sending}
   {#await import("$lib/stock/Send.svelte") then { default: Send }}<Send keys={sending!} close={() => (sending = undefined)} />{/await}
 {/if}
-{#if arriving}
-  {#await import("$lib/stock/Arrive.svelte") then { default: Arrive }}<Arrive file={arriving} playing={clock.status === "Playing"} close={() => (arriving = undefined)} quiet={halt} done={(l, now) => {
-    arriving = undefined;
+{#if arriving || given}
+  {#await import("$lib/stock/Arrive.svelte") then { default: Arrive }}<Arrive file={arriving} bytes={given?.bytes} origin={given?.origin} playing={clock.status === "Playing"} close={() => (arriving = given = undefined)} quiet={halt} done={(l, now) => {
+    arriving = given = undefined;
     const first = l.keys.find((k) => k.startsWith("project/"));
     if (now && first && !notesOf(first).guest) return void open(db.list.find((x) => "project/" + x.id === first)!);
     library = false;

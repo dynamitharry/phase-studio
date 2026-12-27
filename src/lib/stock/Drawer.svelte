@@ -13,15 +13,18 @@
   import type { Project } from "../projects";
   import { askName, askSure } from "../question.svelte";
   import Glyph from "./Glyph.svelte";
+  import Exchange from "../exchange/Exchange.svelte";
+  import { cameFrom } from "../exchange/client.svelte";
+  import type { Coming } from "./package";
   import Try from "./Try.svelte";
   import { isFile, kindOf, kinds, welcomed, writtenIn, type FileKind, type Kind, type Made } from "./kinds";
   import { licences } from "./licences";
   import { needsOf } from "./needs";
   import { panelInWords, projectInWords, rulesInWords, ways, type Way } from "./place";
-  import { bytesOf, copiesOf, dataOf, duplicate, folder, itemOf, keep, refold, refresh, relink, remove, rename, restoreStock, say, shotOf, stock, studio, taken, unfold, usersOf, visible, type Item, type Notes } from "./stock.svelte";
+  import { bytesOf, copiesOf, dataOf, duplicate, folder, itemOf, keep, refold, refresh, relink, remove, rename, restoreStock, say, shotOf, stock, studio, taken, unfold, usersOf, visible, type Item, type Notes, type Origin } from "./stock.svelte";
   import { parcelOf } from "./tryout";
   let {
-    p, close, go, send, arrive, quiet, playing, start = "",
+    p, close, go, send, arrive, quiet, playing, start = "", found: linked = "", wanted,
   }: {
     p: Project;
     close: () => void;
@@ -37,7 +40,16 @@
     playing: boolean;
     /** Show this one from the start. */
     start?: string;
+    /** Show this one on the Exchange. */
+    found?: string;
+    /** Something on the Exchange is to be taken in. */
+    wanted: (bytes: Uint8Array<ArrayBuffer>, origin: (c: Coming) => Origin, name: string) => void;
   } = $props();
+  // svelte-ignore state_referenced_locally
+  let out = $state(!!linked),
+    // svelte-ignore state_referenced_locally
+    there = $state(linked),
+    shelf = $state<Exchange>();
   let query = $state(""),
     kind = $state<Kind | "all" | "fav">("all"),
     where = $state(""),
@@ -245,9 +257,10 @@
     return () => ((off = true), url && URL.revokeObjectURL(url));
   });
   function keys(e: KeyboardEvent) {
-    if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+    if (e.key !== "Escape" || document.querySelector("dialog[open], .paper")) return;
     if (ghost) (held = ghost = undefined), link.over?.(undefined);
     else if (open) open = "";
+    else if (out && shelf?.back()) void 0;
     else close();
     e.stopPropagation();
     e.preventDefault();
@@ -268,9 +281,9 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside class="stock" aria-label="Library" bind:this={panelBox} style:top={from + "px"}>
   <div class="top">
-    {#if it}<button class="back" onclick={() => ((open = ""), (trying = false), (notice = ""))}><ArrowLeft />Library</button>{:else}<h2>Library</h2>{/if}
+    {#if it}<button class="back" onclick={() => ((open = ""), (trying = false), (notice = ""))}><ArrowLeft />Library</button>{:else}<h2 class="sr">Library</h2><button class="tab" aria-pressed={!out} onclick={() => (out = false)}>Library</button><button class="tab" aria-pressed={out} onclick={() => (out ? shelf?.back() : (out = true))}>Exchange</button>{/if}
     <span class="grow"></span>
-    {#if !it}
+    {#if !it && !out}
       <span class="holds"><button aria-expanded={keeping} title="Keep something from this project" onclick={() => (keeping = !keeping)}><Plus />Keep</button>
         {#if keeping}{const c = $derived(chosen())}<div class="menu keepers"><button disabled={!c} onclick={() => ((keeping = false), c?.keep())}>{c ? `“${c.name}” from the patch` : "Choose something in Patch to keep it"}</button><button disabled={!panelHere} onclick={keepPanel}>{panelHere ? "The panel of this project" : "This project has no panel"}</button></div>{/if}
       </span>
@@ -278,6 +291,9 @@
     {/if}
     <button aria-label="Close the library" title="Close" onclick={close}><X /></button>
   </div>
+  {#if out && !it}
+    <Exchange bind:this={shelf} start={there} {playing} {quiet} take={wanted} version={(key) => send([key])} />
+  {:else}
   {#if !it}
     <label class="seek"><Search /><input type="search" placeholder="Find by name, maker or tag" aria-label="Find in the library" bind:value={query} /></label>
     <div class="sorts" role="group" aria-label="Kind">
@@ -345,7 +361,7 @@
             <label class="broad">What it is<textarea rows="2" maxlength="1000" value={it.notes.about} onchange={(e) => note({ about: e.currentTarget.value })}></textarea></label>
             <label class="broad">How to play it<textarea rows="2" maxlength="2000" value={it.notes.how} onchange={(e) => note({ how: e.currentTarget.value })}></textarea></label>
           </div>
-          {#if it.notes.origin}<p>Made from <b>{it.notes.origin.name}</b>{it.notes.origin.by ? " by " + it.notes.origin.by : ""}{it.notes.origin.licence ? ", " + it.notes.origin.licence : ""}.{#if it.notes.origin.url} <a href={it.notes.origin.url} target="_blank" rel="noreferrer">See the first one</a>{/if}</p>{/if}
+          {#if it.notes.origin}<p>Made from <b>{it.notes.origin.name}</b>{it.notes.origin.by ? " by " + it.notes.origin.by : ""}{it.notes.origin.licence ? ", " + it.notes.origin.licence : ""}.{#if cameFrom(it.notes.origin.url)} <button class="link" onclick={() => { there = cameFrom(it!.notes.origin!.url)!; open = ""; out = true; }}>See it on the Exchange</button>{:else if it.notes.origin.url} <a href={it.notes.origin.url} target="_blank" rel="noreferrer">See the first one</a>{/if}</p>{/if}
         </div>
       {/key}
     {:else}
@@ -356,6 +372,7 @@
   </div>
   {#if several && !it}<div class="chosen-bar"><small>{several.length} chosen</small><span class="grow"></span><button class="bordered" onclick={() => (several = found.map((i) => i.key))}>All of these</button><button class="bordered strong" disabled={!several.length} onclick={() => send(several!)}><Download />Make a package</button></div>
   {:else if !it}<p class="hint">Press one to see it, or drag it into the patch.</p>{/if}
+  {/if}
 </aside>
 {#if ghost}<div class={["ghost", { fits: ghost.fits }]} style:left={ghost.x + "px"} style:top={ghost.y + "px"}><Glyph kind={ghost.i.kind} shot={shotOf(ghost.i)} look={lookOf(ghost.i)} /><b>{ghost.i.name}</b></div>{/if}
 
@@ -386,6 +403,27 @@
   }
   h2 {
     font: 800 24px/1 var(--display);
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .tab {
+    padding: 4px 10px 4px 0;
+    font: 800 20px/1 var(--display);
+    color: var(--faint);
+  }
+  .tab[aria-pressed="true"],
+  .tab:hover:hover {
+    color: var(--ink);
+    background: none;
+  }
+  .link {
+    padding: 0;
+    color: var(--ink);
+    text-decoration: underline;
   }
   h3 {
     font: 750 20px/1.15 var(--display);

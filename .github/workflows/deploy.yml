@@ -29,6 +29,8 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}
+          # The address of the Exchange, when there is one. docs/exchange.md
+          VITE_EXCHANGE: ${{ vars.EXCHANGE }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: build

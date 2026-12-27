@@ -6,11 +6,14 @@
   import { folder } from "../player/pack";
   import { recording, recordings } from "../library";
   import { without } from "../player/review";
+  import { askSure } from "../question.svelte";
+  import { Told, entry, exchange, following, linkTo, publish, type Whole } from "../exchange/client.svelte";
+  import { maker } from "../exchange/maker";
   import Paper from "./Paper.svelte";
   import Glyph from "./Glyph.svelte";
   import { groupOf } from "../portable/portable";
   import { isFile, kindOf } from "./kinds";
-  import { forbids, licences } from "./licences";
+  import { forbids, licenceOf, licences } from "./licences";
   import { needsOf, together } from "./needs";
   import { pack, type Going } from "./package";
   import { bytesOf, dataOf, itemOf, notesOf, restoreStock, say, shotOf, stock, type Notes } from "./stock.svelte";
@@ -43,6 +46,7 @@
       const n = single?.notes;
       name = single?.name ?? "Collection";
       if (n) ({ by, licence, credit, about, how, version } = n);
+      if (n?.shared && exchange.at) void entry(n.shared).then((e) => e.version === version && (version = following(version)), () => {});
       // What was said about a file the last time is not asked again.
       for (const f of needs.files) if (!f.bound && f.notes.licence) allowed[f.key] = "allowed";
     });
@@ -67,26 +71,51 @@
       made = "";
     };
   });
-  async function make() {
+  async function packed() {
+    const said = { by, licence, credit, about, how, version };
+    if (single) await say(keys[0], said);
+    const wrapped = going.map((g) => ({ ...g, notes: $state.snapshot(g.notes) as Notes }));
+    return pack(wrapped, { name: name.trim(), said: { ...said, tags: single ? [...single.notes.tags] : [] }, left: $state.snapshot(left), recordings: along }, { file: bytesOf, recording, recordings, notes: (k) => $state.snapshot(notesOf(k)) as Notes }, (t) => (step = t));
+  }
+  const tried = async (run: () => Promise<void>) => {
     wrong = "";
     step = "Reading files";
-    const said = { by, licence, credit, about, how, version };
     try {
-      if (single) await say(keys[0], said);
-      const wrapped = going.map((g) => ({ ...g, notes: $state.snapshot(g.notes) as Notes }));
-      const zip = await pack(wrapped, { name: name.trim(), said: { ...said, tags: single ? [...single.notes.tags] : [] }, left: $state.snapshot(left), recordings: along }, { file: bytesOf, recording, recordings, notes: (k) => $state.snapshot(notesOf(k)) as Notes }, (t) => (step = t));
-      made = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
-      size = zip.length;
+      await run();
     } catch (e) {
       wrong = String((e as Error)?.message ?? e);
     } finally {
       step = "";
     }
-  }
+  };
+  const make = () => tried(async () => {
+    const zip = await packed();
+    made = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
+    size = zip.length;
+  });
+  // --- for everybody ----------------------------------------------------------------
+  let link = $state("");
+  const before = $derived(single?.notes.shared);
+  const lacking = $derived([...(by.trim() ? [] : ["who made it"]), ...(licence ? [] : ["what others may do with it"])]);
+  const forEverybody = () => tried(async () => {
+    if (!(await askSure(`Publish ${name.trim()} for everybody?`, `Anybody can find it, try it and take a copy${licenceOf(licence)?.share ? ", and hand it on on the terms you chose" : ""}. You can take it back, but not the copies that people have by then. The name “${by.trim()}” is shown with it.`, before ? "Publish the new version" : "Publish it", false))) return;
+    const zip = await packed();
+    step = "Sending it to the Exchange";
+    let got: Whole;
+    try {
+      got = await publish(zip, before);
+    } catch (e) {
+      // It is there already, from before this library knew.
+      if (single && !before && e instanceof Told && e.status === 409 && e.id && (await entry(e.id).catch(() => undefined))?.maker === (await maker())?.id) await say(keys[0], { shared: e.id });
+      throw e;
+    }
+    if (single) await say(keys[0], { shared: got.id });
+    link = linkTo(got.id);
+  });
 </script>
 
 <Paper title="Make a package" {close}>
-      <p>One file with everything in it. Whoever opens it in Phase can play it, change it and take it apart. Nothing is sent anywhere.</p>
+      <p>One file with everything in it. Whoever opens it in Phase can play it, change it and take it apart. Nothing is sent anywhere until you say so.</p>
       <div class="things">{#each going as g (g.kind + g.id)}<span><Glyph kind={g.kind} shot={g.shot} look={g.kind === "portable" ? groupOf(g.data.patch).look : undefined} /><b>{g.name}</b><small>{kindOf(g.kind).title}</small></span>{/each}</div>
       <div class="form">
         <label>Name<input maxlength="60" bind:value={name} /></label>
@@ -123,6 +152,12 @@
       {#if wrong}<p class="warn" role="alert">{wrong}</p>{/if}
       {#if made}<a class="bordered go" href={made} download={folder(name) + ".phase"}><Download />Save {folder(name)}.phase · {(size / 1e6).toFixed(1)} MB</a>
       {:else}<button class="bordered go" disabled={!!trouble.length || !!terms || !!step} onclick={make}>{step || "Make the file"}</button>{/if}
+      {#if exchange.at}
+        <h3>On the Exchange</h3>
+        {#if link}<p role="status">It is there for everybody now. <a href={link} target="_blank" rel="noreferrer">{link}</a></p>
+        {:else}<p>{before ? "It is there already. This gives it a new version, and those who have it can choose to get it." : "A shelf that everybody can see."}{lacking.length ? ` Say ${lacking.join(" and ")} first.` : ""}</p>
+          <button class="bordered" disabled={!!trouble.length || !!terms || !!step || !!lacking.length} onclick={forEverybody}>{before ? "Publish the new version" : "Publish it"}</button>{/if}
+      {/if}
 </Paper>
 
 <style>

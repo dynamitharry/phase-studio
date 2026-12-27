@@ -78,6 +78,8 @@ See [the studio guide](GUIDE.md#panel-the-instrument-you-want-to-play).
 
 See [the studio guide](GUIDE.md#library-everything-you-have-kept) and [the format](docs/phase-package.md).
 
+**Exchange** is a public shelf for packages, with search, a try behind glass, versions, terms that are followed, and no accounts. The service is in `exchange/` and runs on a computer or on Cloudflare. No public one has been opened yet: [docs/exchange.md](docs/exchange.md).
+
 ## At the keyboard
 
 | Action | Shortcut |

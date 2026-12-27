@@ -2,17 +2,16 @@
   // A file has come. What is in it is only read, and shown before anything of it is
   // taken in: who made it, what it needs, which code it has and what it would replace.
   import { onMount } from "svelte";
-  import { atHand } from "../library";
   import { groupOf } from "../portable/portable";
   import Glyph from "./Glyph.svelte";
   import Paper from "./Paper.svelte";
   import Try from "./Try.svelte";
-  import { isFile, kindOf, type FileKind } from "./kinds";
+  import { isFile, kindOf } from "./kinds";
   import { install, meetings, type Choice, type Landed } from "./arrive";
-  import { needsOf, known } from "./needs";
+  import { needsOf } from "./needs";
   import { open, type Coming, type Opened } from "./package";
-  import { bytesOf, restoreStock, type Origin } from "./stock.svelte";
-  import { parcelOf } from "./tryout";
+  import { restoreStock, type Origin } from "./stock.svelte";
+  import { tryPacked } from "./before";
   let {
     file, bytes, close, done, quiet, playing, origin, folder = "",
   }: {
@@ -57,18 +56,6 @@
   const library = $derived([...new Set(box?.items.flatMap((c) => (isFile(c.kind) ? [] : needsOf(c.kind, c.data, c.name).library.map((l) => l.name))) ?? [])]);
   const does = (uid: string): Choice => choices[uid] ?? "both";
   $effect(() => void (playing && (trying = undefined)));
-  const load = (c: Coming) => {
-    const inside = box!,
-      name = c.file ? c.file.slice(c.file.indexOf("/") + 1) : c.name,
-      here = known(),
-      there = (k: string) => inside.files.filter((f) => f.kind === k && f.data).map((f) => f.name),
-      needs = needsOf(c.kind, c.data, name, { ...here, sounds: [...here.sounds, ...there("sound")], pictures: [...here.pictures, ...there("picture")], films: [...here.films, ...there("film")], models: [...here.models, ...there("model")] });
-    const file = async (k: FileKind, n: string) => {
-      const f = inside.files.find((f) => f.kind === k && f.name === n);
-      return f ? (f.data ? { type: f.type ?? "", data: f.data } : undefined) : bytesOf(k, n);
-    };
-    return parcelOf(c.kind, c.data, name, needs, file, { by: c.by }, async (path) => inside.recordings[path] ?? (await atHand(path)));
-  };
   async function take(open: boolean) {
     wrong = "";
     trying = undefined;
@@ -98,7 +85,7 @@
         <li class="thing">
           <div class="line"><Glyph kind={c.kind} shot={c.shot} look={c.kind === "portable" ? groupOf(c.data.patch).look : undefined} /><span class="said"><b>{c.name}</b><small>{kindOf(c.kind).title}{c.by && c.by !== box.by ? " by " + c.by : ""}{c.version !== "1" ? ", version " + c.version : ""}</small></span>
             <button aria-pressed={trying === c} aria-label={(trying === c ? "Stop trying " : "Try ") + c.name} onclick={() => { if (trying !== c) quiet(); trying = trying === c ? undefined : c; }}>{trying === c ? "Stop" : "Try it"}</button></div>
-          {#if trying === c}<Try name={c.name} load={() => load(c)} /><small>Behind glass: it can be heard and seen, and it reaches nothing that Phase keeps.</small>{/if}
+          {#if trying === c}<Try name={c.name} load={() => tryPacked(box!, c)} /><small>Behind glass: it can be heard and seen, and it reaches nothing that Phase keeps.</small>{/if}
           {#if m.same}<small>You have this one already, just like it.</small>
           {:else if m.here}
             <label class="pick">You have {m.here.name === c.name ? "one called" : "it as"} “{m.here.name}”<select aria-label={"What to do with " + c.name} value={does(c.uid)} onchange={(e) => (choices[c.uid] = e.currentTarget.value as Choice)}><option value="both">Keep both</option><option value="replace">Replace mine with this one</option><option value="skip">Leave this one out</option></select></label>

@@ -7,7 +7,7 @@
   import { barAt, secondAt, type Take } from "./log";
   import { noteName } from "./midi";
   import { LONGEST, cutOut, keepSound, lineOf, listen, type Cut, type KeptSound } from "./resample";
-  import { pitchOf, together, type Part, type Stereo } from "./wav";
+  import { pitchOf, together, topOf, type Part, type Stereo } from "./wav";
 
   let { take, sound, span = $bindable(), loud, blocked, work, put, code, say }: {
     take: Take;
@@ -69,7 +69,7 @@
     if (blocked) preview?.stop();
   });
   $effect(() => () => preview?.stop());
-  const cut = (): Cut => ({ from: a, to: b, ...(looped && loop[1] - loop[0] >= 64 ? { loop: [Math.round(loop[0]), Math.round(loop[1])] as [number, number] } : {}), root, level, name: name.trim() || `${says} ${+(span![0] + 1).toFixed(2)}`.slice(0, 40) });
+  const cut = (): Cut => ({ from: a, to: b, ...(looped && loop[1] - loop[0] >= 64 ? { loop: [Math.round(loop[0]), Math.round(loop[1])] as [number, number] } : {}), root, level, name: name.trim() || `${says}, bar ${+(span![0] + 1).toFixed(2)}`.slice(0, 40) });
   async function hear() {
     if (preview) return preview.stop();
     if (blocked) return;
@@ -127,10 +127,12 @@
     }
     c.fillStyle = css.color;
     if (piece) {
-      const each = piece[0].length / wide;
+      const each = piece[0].length / wide,
+        tall = level ? 0.95 / Math.max(1e-4, topOf(piece)) : 1;
       for (let i = 0; i < wide; i++) {
         let top = 0;
         for (let k = Math.floor(i * each); k < (i + 1) * each; k += Math.max(1, Math.floor(each / 60))) top = Math.max(top, Math.abs(piece[0][k] ?? 0), Math.abs(piece[1][k] ?? 0));
+        top *= tall;
         c.fillRect(i, TALL / 2 - Math.min(1, top) * (TALL / 2 - 3), 1, Math.max(1, Math.min(1, top) * (TALL - 6)));
       }
     }
@@ -192,7 +194,7 @@
       {#if guess}<span>{guess}</span>{/if}
     </div>
     <div class="line">
-      <label class="wide">Name <input type="text" maxlength="28" placeholder={span ? `${says} ${+(span[0] + 1).toFixed(2)}`.slice(0, 28) : ""} bind:value={name} /></label>
+      <label class="wide">Name <input type="text" maxlength="28" placeholder={span ? `${says}, bar ${+(span[0] + 1).toFixed(2)}`.slice(0, 28) : ""} bind:value={name} /></label>
       <button class="bordered" disabled={!fits || (blocked && !preview)} title={blocked ? "Nothing is played here while something is recorded" : "Straight to the speakers, and never into a recording"} onclick={hear}>{#if preview}<Square />Stop{:else}<Play />Listen{/if}</button>
       <button class="bordered" disabled={!fits} onclick={keep}>Keep it</button>
       <button class="main" disabled={!fits} onclick={play}>{put ? "Play it in Patch" : "Make it"}</button>
@@ -258,11 +260,13 @@
   }
   .wave {
     min-width: 0;
+    height: 98px;
     overflow: hidden;
     border: 1px solid var(--line);
     background: var(--bg);
   }
   canvas {
+    position: static;
     display: block;
     color: var(--ink);
   }

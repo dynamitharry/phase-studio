@@ -393,6 +393,9 @@
     background: var(--panel);
     font-size: 12.5px;
   }
+  .panel_ > .bordered {
+    justify-self: start;
+  }
   .panel_ p {
     max-width: 86ch;
     line-height: 1.55;

@@ -1502,4 +1502,25 @@ a {
   .workspaces button {
     padding: 0 8px;
   }
+  /* Takes is beside REC as well, so it is not needed up here. */
+  .brand {
+    padding: 0 9px;
+    gap: 7px;
+    font-size: 17px;
+  }
+  header .liblink[title="Takes"] {
+    display: none;
+  }
+  .play,
+  .play:hover:hover {
+    min-width: 96px;
+    padding: 0 10px;
+  }
+  .boxed[title="Stop"] {
+    flex: none;
+    width: 40px;
+  }
+  .wav {
+    padding: 8px 6px;
+  }
 }

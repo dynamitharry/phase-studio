@@ -804,7 +804,8 @@ try {
         v.remove();
         return got;
       });
-  const mean = (l) => l.reduce((n, v) => n + v, 0) / l.length;
+  const mean = (l) => l.reduce((n, v) => n + v, 0) / l.length,
+    middle = (l) => [...l].sort((a, b) => a - b)[l.length >> 1];
   const wish = (way) => `localStorage.setItem("phase-takes", '{"apart":false,"way":"${way}"}');(${marks})()`;
   /** Playing and stopped again, so that the sound is on its way and nothing but the clicks is heard. */
   const silent = async (before) => {
@@ -901,7 +902,7 @@ try {
     for (const way of only.filter((a) => a in { mp4: 1, codecs: 1 }).concat(only.some((a) => a in { mp4: 1, codecs: 1 }) ? [] : ["mp4", "codecs"])) {
       const page = await silent(wish(way)),
         got = await measured(await filmed(page, 66)),
-        drift = mean(got.end) - mean(got.start);
+        drift = middle(got.end) - middle(got.start);
       console.log("drift", way, JSON.stringify({ ...got, drift }));
       assert.ok(got.start.length >= 2 && got.end.length >= 2, "Flashes at both ends");
       assert.ok(got.video > 65 && Math.abs(got.video - got.sound) < 0.15, `As long as each other: ${got.video} and ${got.sound}`);

@@ -95,14 +95,16 @@
       c.globalAlpha = 1;
     }
     if (!sound) return;
-    const { tops } = sound.master,
+    // A quiet take is drawn larger, so that something can be seen in it.
+    const tall = 1 / Math.max(0.05, Math.min(1, sound.master.tops.reduce((m, t) => Math.max(m, t || 0), 0))),
+      { tops } = sound.master,
       rate = sound.rate / FINE;
     c.fillStyle = ink.ink;
     for (let x = 0; x < w; x++) {
       const a = Math.floor(secondAt(take, barOf(x)) * rate),
         b = Math.max(a + 1, Math.floor(secondAt(take, barOf(x + 1)) * rate));
       let top = 0;
-      for (let i = Math.max(0, a); i < b && i < tops.length; i++) top = Math.max(top, tops[i] || 0);
+      for (let i = Math.max(0, a); i < b && i < tops.length; i++) top = Math.max(top, (tops[i] || 0) * tall);
       if (a >= 0 && a < tops.length) c.fillRect(x, h / 2 - Math.max(0.5, Math.min(1, top) * (h / 2 - 3)), 1, Math.max(1, Math.min(1, top) * (h - 6)));
     }
   };
@@ -296,7 +298,7 @@
 <div class="time" bind:this={scroller} bind:clientWidth={wide} onscroll={() => (left = scroller.scrollLeft)}>
   <div class="inner" style:width={LABEL + room * zoom + "px"}>
     {@render row("Bars", "minutes below", 34, ruler)}
-    {@render row("Sound", sound ? "drag to mark a piece" : "not here any more", 64, wave, { class: "sound", onpointerdown: mark, "aria-label": span ? `The sound, with bar ${+(span[0] + 1).toFixed(2)} to ${+(span[1] + 1).toFixed(2)} marked` : "The sound of the take" })}
+    {@render row("Sound", sound ? "drag to mark" : "not here any more", 64, wave, { class: "sound", onpointerdown: mark, "aria-label": span ? `The sound, with bar ${+(span[0] + 1).toFixed(2)} to ${+(span[1] + 1).toFixed(2)} marked` : "The sound of the take" })}
     {#if marks.length}{@render row("Scenes", marks.length + " changes", 30, scenes, { "aria-label": marks.map((m) => `${m.name} at bar ${+(m.b + 1).toFixed(2)}`).join(", ") })}{/if}
     {#each take.tracks as name, i}
       {const many = $derived(take.notes.filter((n) => n.track === i).length)}
@@ -367,6 +369,8 @@
     display: block;
   }
   .row {
+    min-height: 0;
+    padding: 0;
     display: flex;
     border-bottom: 1px solid var(--line);
   }

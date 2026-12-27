@@ -10,7 +10,7 @@ const sw = self as unknown as ServiceWorkerGlobalScope,
   HOME = base + "/",
   /** Has its name after what is in it, so it never changes. */
   fixed = new Set(build),
-  mine = [...build, ...files.filter((f) => !f.endsWith("/source.zip")), HOME];
+  mine = [...build, ...files.filter((f) => !f.endsWith("/source.zip") && !f.startsWith(base + "/try/")), HOME];
 
 sw.addEventListener("install", (e) =>
   e.waitUntil(

@@ -76,7 +76,7 @@
   import { cancelPreview, registerLibrary } from "$lib/library";
   import { own, restoreOwn } from "$lib/own.svelte";
   import { fittedPanel, notesOf, studio } from "$lib/stock/stock.svelte";
-  import { linked } from "$lib/exchange/client.svelte";
+  import { asks, exchange, linked, settle, wish } from "$lib/exchange/client.svelte";
   import { keepFrom, keepRecorded } from "$lib/stock/keep";
   import { lostInCode, type Way } from "$lib/stock/place";
   import type { Kind, Made } from "$lib/stock/kinds";
@@ -659,11 +659,18 @@
     library = true;
   }
   /** A link to something on the Exchange. It is shown, and nothing more. */
-  function follow() {
-    const id = linked(location.hash);
-    if (!id) return;
+  async function follow() {
+    const to = asks(location.hash);
+    if (!to) return;
+    const { id } = to;
     history.replaceState(history.state, "", location.pathname + location.search);
     if (intro) enter("Stay");
+    if (to.at && to.at !== exchange.at) {
+      const host = new URL(to.at).host;
+      if (!(await askSure(`Open ${host}?`, `The link is from an Exchange at ${host}. Whoever runs it sees what you search for and publish there, and nothing else. ${exchange.at ? `It takes the place of ${new URL(exchange.at).host}, and what you have here stays as it is.` : ""}`, "Use it", false))) return;
+      settle(to.at);
+    }
+    wish.add = to.add ? id : "";
     found = id;
     browse();
   }

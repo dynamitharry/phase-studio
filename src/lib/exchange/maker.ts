@@ -24,13 +24,14 @@ async function made(): Promise<Kept> {
   await set(KEY, next);
   return (kept = next);
 }
-/** The line that says who asks, over everything that is asked. */
-export async function signature(method: string, path: string, body: Uint8Array<ArrayBuffer>): Promise<string> {
+/** The line that says who asks, over everything that is asked and which Exchange it is for. One
+ *  Exchange can then not go on to another with it. */
+export async function signature(method: string, host: string, path: string, body: Uint8Array<ArrayBuffer>): Promise<string> {
   const me = await made(),
     time = String(Date.now()),
-    said = [method, path, time, hex(await crypto.subtle.digest("SHA-256", body))].join("\n"),
+    said = [method, path, time, hex(await crypto.subtle.digest("SHA-256", body)), host].join("\n"),
     key = await crypto.subtle.importKey("jwk", me.secret, how, false, ["sign"]);
-  return `Phase key=${me.key}, time=${time}, sign=${safe(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, text(said)))}`;
+  return `Phase key=${me.key}, time=${time}, at=${host}, sign=${safe(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, text(said)))}`;
 }
 export async function keyFile(): Promise<Blob> {
   return new Blob([JSON.stringify({ kind: "phase-maker-key", version: 1, about: "Whoever has this file can publish and take back in your name. Keep it to yourself.", secret: (await made()).secret }, null, 2)], { type: "application/json" });

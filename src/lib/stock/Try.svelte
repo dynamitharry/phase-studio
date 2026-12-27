@@ -5,7 +5,7 @@
   import { onMount } from "svelte";
   import { page, player } from "./glass";
   import type { Parcel } from "../player/pack";
-  let { name, load, shot }: { name: string; load: () => Promise<{ parcel: Parcel; files: Record<string, Uint8Array<ArrayBuffer>> }>; /** A small picture of it, once there is something to see. */ shot?: (data: string) => void } = $props();
+  let { name, load, shot, whole = false }: { /** It has a page of its own, and is seen at its own size. */ whole?: boolean; name: string; load: () => Promise<{ parcel: Parcel; files: Record<string, Uint8Array<ArrayBuffer>> }>; /** A small picture of it, once there is something to see. */ shot?: (data: string) => void } = $props();
   let frame = $state<HTMLIFrameElement>()!,
     wrong = $state(""),
     ready = $state(false);
@@ -42,7 +42,7 @@
   });
 </script>
 
-<div class="glass">
+<div class={["glass", { whole }]}>
   {#if wrong}<p role="alert">{wrong}</p>{:else}
     <iframe bind:this={frame} title={"Trying " + name} srcdoc={page} sandbox="allow-scripts" allow="autoplay" class={{ ready }}></iframe>
   {/if}
@@ -69,6 +69,16 @@
     transform-origin: 0 0;
     opacity: 0;
     transition: opacity 0.2s;
+  }
+  .whole {
+    height: 100%;
+    aspect-ratio: auto;
+    border: 0;
+  }
+  .whole iframe {
+    width: 100%;
+    height: 100%;
+    transform: none;
   }
   iframe.ready {
     opacity: 1;

@@ -40,6 +40,8 @@ for (const f of [
   "svelte.config.js",
   "vite.config.ts",
   "vite.player.config.ts",
+  "vite.try.config.ts",
+  "contract",
   "tsconfig.json",
   "test.mjs",
   "stage-test.mjs",

@@ -1,0 +1,85 @@
+{
+  "about": "A key for trying, known to everybody. Never use it on a real Exchange.",
+  "host": "exchange.example",
+  "time": 1798380000000,
+  "secret": {
+    "key_ops": [
+      "sign"
+    ],
+    "ext": true,
+    "kty": "EC",
+    "x": "hK1X7jQMPL2_ZoxZEK91pMzYRQqH5dtnmp18tZGVGY4",
+    "y": "czJCjJYrkDz82Dgs9i2eU47bZiy41aKTJt1y33Q14Wg",
+    "crv": "P-256",
+    "d": "pREYRym2lItcbggngo5k022EuN1ezAU2kOim4RhksXs"
+  },
+  "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhK1X7jQMPL2_ZoxZEK91pMzYRQqH5dtnmp18tZGVGY5zMkKMliuQPPzYOCz2LZ5TjttmLLjVopMm3XLfdDXhaA",
+  "id": "452201a8cf9dc7ed764cbc487d5b155d",
+  "asks": [
+    {
+      "about": "Signed for this Exchange",
+      "method": "PUT",
+      "path": "/v1/me",
+      "body": "{\"name\":\"Contract\"}",
+      "authorization": "Phase key=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhK1X7jQMPL2_ZoxZEK91pMzYRQqH5dtnmp18tZGVGY5zMkKMliuQPPzYOCz2LZ5TjttmLLjVopMm3XLfdDXhaA, time=1798380000000, at=exchange.example, sign=u7SI1XiYgn78p6UHZ88uTEdOzoEYsvXF9RU-OX_u_VzMi_L0ksbhhPTNk2KzJez6e6Sgc9tOe_XtapiSU3N9JA",
+      "status": 200
+    },
+    {
+      "about": "Signed by the first Phase, which did not say for which",
+      "method": "GET",
+      "path": "/v1/mine",
+      "body": "",
+      "authorization": "Phase key=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhK1X7jQMPL2_ZoxZEK91pMzYRQqH5dtnmp18tZGVGY5zMkKMliuQPPzYOCz2LZ5TjttmLLjVopMm3XLfdDXhaA, time=1798380000000, sign=jA7iY5oML5C2RCHrrpJmwNmZgtoHxNvBp07mJovnlMIow8FtiAulEyPcj4sGPcsri6h6GHS3JkWa8MpO9KvBkQ",
+      "status": 200
+    },
+    {
+      "about": "Signed for another Exchange",
+      "method": "PUT",
+      "path": "/v1/me",
+      "body": "{\"name\":\"Contract\"}",
+      "authorization": "Phase key=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhK1X7jQMPL2_ZoxZEK91pMzYRQqH5dtnmp18tZGVGY5zMkKMliuQPPzYOCz2LZ5TjttmLLjVopMm3XLfdDXhaA, time=1798380000000, at=other.example, sign=LTdcXl2e99Jw17lzRxKqu3XDPyHpvxoDn8QgxBS_3tyR9hLz9YtWdVq1-yL_Xsb7FmPlu0QtjMXT2awQDSxsxg",
+      "status": 401
+    },
+    {
+      "about": "For another one, and dressed up as for this",
+      "method": "PUT",
+      "path": "/v1/me",
+      "body": "{\"name\":\"Contract\"}",
+      "authorization": "Phase key=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhK1X7jQMPL2_ZoxZEK91pMzYRQqH5dtnmp18tZGVGY5zMkKMliuQPPzYOCz2LZ5TjttmLLjVopMm3XLfdDXhaA, time=1798380000000, at=exchange.example, sign=7PfoyLc44xwbyLK4j3cM44w555MCu136s2OMyqER6aO2Cx-ttgfj2FY7WC7MXrTrXMT285D9gQYXhfPj47OW-w",
+      "status": 401
+    },
+    {
+      "about": "Says other things than what was signed",
+      "method": "PUT",
+      "path": "/v1/me",
+      "body": "{\"name\":\"Else\"}",
+      "authorization": "Phase key=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhK1X7jQMPL2_ZoxZEK91pMzYRQqH5dtnmp18tZGVGY5zMkKMliuQPPzYOCz2LZ5TjttmLLjVopMm3XLfdDXhaA, time=1798380000000, at=exchange.example, sign=u7SI1XiYgn78p6UHZ88uTEdOzoEYsvXF9RU-OX_u_VzMi_L0ksbhhPTNk2KzJez6e6Sgc9tOe_XtapiSU3N9JA",
+      "status": 401
+    },
+    {
+      "about": "Signed for another way in",
+      "method": "DELETE",
+      "path": "/v1/me",
+      "body": "",
+      "authorization": "Phase key=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhK1X7jQMPL2_ZoxZEK91pMzYRQqH5dtnmp18tZGVGY5zMkKMliuQPPzYOCz2LZ5TjttmLLjVopMm3XLfdDXhaA, time=1798380000000, at=exchange.example, sign=u7SI1XiYgn78p6UHZ88uTEdOzoEYsvXF9RU-OX_u_VzMi_L0ksbhhPTNk2KzJez6e6Sgc9tOe_XtapiSU3N9JA",
+      "status": 401
+    },
+    {
+      "about": "Ten minutes late",
+      "method": "PUT",
+      "path": "/v1/me",
+      "body": "{\"name\":\"Contract\"}",
+      "authorization": "Phase key=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhK1X7jQMPL2_ZoxZEK91pMzYRQqH5dtnmp18tZGVGY5zMkKMliuQPPzYOCz2LZ5TjttmLLjVopMm3XLfdDXhaA, time=1798380000000, at=exchange.example, sign=u7SI1XiYgn78p6UHZ88uTEdOzoEYsvXF9RU-OX_u_VzMi_L0ksbhhPTNk2KzJez6e6Sgc9tOe_XtapiSU3N9JA",
+      "late": 600000,
+      "status": 401
+    },
+    {
+      "about": "Not signed at all",
+      "method": "GET",
+      "path": "/v1/mine",
+      "body": "",
+      "authorization": "",
+      "status": 401
+    }
+  ]
+}

@@ -3,7 +3,7 @@ import {art} from "./artPalette";
 import { render, stereo } from "./visuals";
 import { cinema, cinematic, showing, tracksHeard } from "./cinema";
 import { waveHeard } from "./weave";
-import { output, ctx, fader } from "./engine";
+import { output, ctx, fader, ways } from "./engine";
 import type { Project } from "./projects";
 import type { Track } from "./tracks";
 function tap(node: GainNode) {
@@ -42,6 +42,16 @@ export function connect(tracks: Track[], ringing = false) {
   channels.clear();
   for (const t of tracks)
     channels.set(t.id, tap(fader(t.orbit)));
+  ways.look?.();
+}
+let volume = -1;
+/** The volume of everything. While tracks are recorded one by one they are turned at the very same moment. */
+function whole(v: number) {
+  const { gain } = master.node;
+  if (!ways.loud) return void ((gain.value = v), (volume = -1));
+  if (v === volume) return;
+  volume = v;
+  for (const a of [gain, ways.loud]) a.setValueAtTime(v, ctx.currentTime + 0.02);
 }
 /** Set the level of tracks that are not in the mixer, or not only there. */
 export function levels(tracks: Track[], at: (t: Track) => number) {
@@ -56,7 +66,7 @@ let given = false;
 export const lend = (on: boolean) => (given = on);
 export function mix(p: Project, tracks: Track[]) {
   if (given) {
-    master.node.gain.value = p.master / 100;
+    whole(p.master / 100);
     return;
   }
   const solo = tracks.some((t) => p.mix[t.id].solo);
@@ -67,7 +77,7 @@ export function mix(p: Project, tracks: Track[]) {
     gain.value =
       m.mute || (solo && !m.solo) ? 0 : m.volume / 100;
   }
-  master.node.gain.value = p.master / 100;
+  whole(p.master / 100);
 }
 export function canvas(el: HTMLCanvasElement, persistence = false) {
   const w = el.clientWidth,

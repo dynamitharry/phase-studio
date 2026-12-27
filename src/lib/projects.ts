@@ -16,6 +16,7 @@ import { cleaned, held, placed, type Patch } from "./patch/graph";
 import { moduleOf } from "./patch/modules";
 import { compile } from "./patch/compile";
 import { cleanedSurface, played, type Surface } from "./panel/panel";
+import { cleanedTakes, keep, opened, type KeptTake } from "./takes/log";
 import { cleanedSpace, type Space } from "./space/room";
 import { cleanedShow, type Show } from "./player/show";
 export type Mix = {
@@ -44,6 +45,8 @@ export function project(name: string, code = "", bpm = 112) {
     space: undefined as Space | undefined,
     /** How it is shown to somebody else, in Player. */
     show: undefined as Show | undefined,
+    /** What was played while it was recorded. The sound is not here, only what happened. */
+    takes: undefined as KeptTake[] | undefined,
   };
 }
 export type Project = ReturnType<typeof project>;
@@ -188,6 +191,7 @@ export function imported(raw: any) {
   p.surface = cleanedSurface(raw.surface);
   p.space = cleanedSpace(raw.space);
   p.show = cleanedShow(raw.show);
+  if (raw.takes) p.takes = cleanedTakes(raw.takes, (s) => snapshot(imported({ ...s, scenes: undefined, takes: undefined }), String(s.name ?? "")));
   if (Array.isArray(raw.scenes))
     p.scenes = raw.scenes.map((item: any) =>
       snapshot(imported({ ...item, scenes: undefined }), String(item.name)),
@@ -198,6 +202,14 @@ export function imported(raw: any) {
 /** From a file. GLSL written by hand waits in its shader until someone says yes to it. */
 export function visiting(p: Project): Project {
   for (const g of [p.patch, ...p.scenes.map((s) => s.patch)]) if (g) held(g);
+  // What a take begins with is a patch as well.
+  p.takes = p.takes?.map((k) => {
+    const take = opened(k);
+    if (!take?.start?.patch) return k;
+    const patch = JSON.parse(JSON.stringify(take.start.patch)) as Patch;
+    held(patch);
+    return keep({ ...take, start: { ...take.start, patch } });
+  });
   return p;
 }
 

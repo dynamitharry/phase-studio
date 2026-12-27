@@ -925,7 +925,15 @@ footer a:last-child {
 }
 .rec {
   border-left: 1px solid var(--line);
+}
+.totakes {
+  padding: 0 12px;
   margin-right: 14px;
+  border-right: 1px solid var(--line);
+}
+[aria-pressed="true"]:is(.totakes, .liblink) {
+  color: var(--ink);
+  box-shadow: inset 0 -3px var(--accent);
 }
 .wav {
   font: 600 13px var(--mono);
@@ -972,6 +980,9 @@ footer a:last-child {
   }
   .rec {
     padding: 0 13px;
+  }
+  .totakes {
+    padding: 0 10px;
     margin-right: 6px;
   }
   .bar .tabs button {
@@ -1213,6 +1224,15 @@ footer a:last-child {
 /* The panel and the room take the whole width. */
 .whole > :is(.code, .resize, .right) {
   display: none;
+}
+/* A film goes on when its picture is out of sight, so it still has a size. */
+.whole.filming > .right {
+  display: flex;
+  position: fixed;
+  left: -4000px;
+  top: 0;
+  width: 1280px;
+  height: 760px;
 }
 /* A name, what it is now, and something to pull. */
 .fields label:not(.tick):has(output) {

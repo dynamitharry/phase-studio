@@ -8,11 +8,11 @@
   import type { Part, Position } from "$lib/arrangement";
   import { position } from "$lib/arrangement";
   import { clock, cycleNow } from "$lib/playback.svelte";
-  import { ctx, output, repl } from "$lib/engine";
+  import { ctx, output, repl, scheduled } from "$lib/engine";
   import { webaudioOutput } from "@strudel/web";
   import { tracks } from "$lib/tracks";
   import { carried, effects } from "$lib/performance";
-  import { chimes, type Landing } from "$lib/world/chimes";
+  import { chimes, toneOf, type Landing } from "$lib/world/chimes";
   import { wave } from "$lib/audio";
   import { patched, type Project } from "$lib/projects";
   import type { Dial } from "$lib/performance";
@@ -440,6 +440,19 @@
     p.surface = added(s, "portable", { of: id, dests: reaches(graph, g), play: playsOn(voiceOf(graph, g)?.id ?? "") }).surface;
     return `${g.name} is on the panel. Open Panel to move it, or to play.`;
   }
+  /** An instrument made somewhere else: into the patch, into the mixer, and open to be played. */
+  link.put = (voice, name) => {
+    if (detached) return;
+    const n = fresh("tone");
+    Object.assign(n, { values: strung({ voice, octave: n.values.octave }), name: name.slice(0, 40) });
+    Object.assign(n, beside(size(graph, n).w));
+    const next = connected({ ...graph, nodes: [...graph.nodes, n] }, { from: n.id, to: MIXER, port: "in" });
+    if (!next) return;
+    edit(next);
+    picked = [n.id];
+    openLab(n.id);
+    return n.id;
+  };
   const inLab = $derived(lab && !detached ? graph.nodes.find((n) => n.id === lab && labs.includes(n.type)) : undefined);
   const labs = ["vShader", "vWorld", "tone", "rules"];
   function openLab(id: string) {
@@ -1503,14 +1516,37 @@
   function land(world: string, l: Landing) {
     const cps = repl.scheduler.cps || 0.5;
     if (l.who) pass(world, l.who, l.force, cps);
-    struckBars.land(l, roots.indexOf(graph.key.root), modes[graph.key.mode], () => {
+    if (link.led) return;
+    const root = roots.indexOf(graph.key.root),
+      scale = modes[graph.key.mode];
+    let after = 0;
+    const heard = struckBars.land(l, root, scale, () => {
       if (clock.status !== "Playing") return;
       const at = cycleNow() * 16,
         late = (at - Math.floor(at)) / 16 / cps;
       // Just after a sixteenth is still in time. Otherwise it waits for the next one.
-      return ctx.currentTime + (late < 0.012 ? 0 : (Math.ceil(at) - at) / 16 / cps);
+      after = late < 0.012 ? 0 : (Math.ceil(at) - at) / 16 / cps;
+      return ctx.currentTime + after;
     });
+    if (heard) link.fell?.({ chime: { sounds: l.sounds, index: l.index, size: l.size, force: l.force, loud: l.loud, tone: toneOf(l, root, scale) } }, after);
   }
+  /** What a recording says landed, once more. */
+  link.ring = (fall) => {
+    if (detached) return false;
+    if ("chime" in fall) return struckBars.land({ ...fall.chime, beat: false }, roots.indexOf(graph.key.root), modes[graph.key.mode], () => undefined);
+    const n = find(graph, fall.node);
+    if (n?.type !== "landings" || n.off) return false;
+    const now = cycleNow();
+    ring(n, [0, fall.step, fall.force, fall.pan], now, now, repl.scheduler.cps || 0.5);
+    return true;
+  };
+  link.turn = (id, key, u) => {
+    const n = find(graph, id),
+      a = n && moduleOf(n).params.find((b) => b.key === key);
+    if (!a || a.options || detached) return false;
+    values(id, { [key]: placed(a, u) });
+    return true;
+  };
   // --- a world that plays --------------------------------------------------------
   /** A take that is being recorded: it waits for the next bar, and then listens for some bars. */
   type Taking = { id: string; from: number; bars: number; list: Struck[]; was: Values };
@@ -1534,7 +1570,7 @@
       rested.set(n.id, cycle);
       const t = taking?.id === n.id ? taking : undefined;
       if (t && cycle >= t.from && cycle < t.from + t.bars && t.list.length < MOST_STRUCK) t.list.push([+(cycle - t.from).toFixed(5), e[1], e[2], e[3]]);
-      if (n.values.from === "take") continue;
+      if (n.values.from === "take" || link.led) continue;
       const wall = performance.now();
       spent = Math.max(0, spent - ((wall - spentAt) / 1000) * MOST_PLAYED);
       spentAt = wall;
@@ -1559,9 +1595,13 @@
       const t = tracks.find((k) => k.name === l.label);
       if (!t) return;
       h.ensureObjectValue();
-      const v = { ...h.value, ...effects(p, t.id), orbit: t.orbit, ...(h.value.duckorbit == null ? {} : { duckorbit: [t.orbit] }) };
-      Promise.resolve((webaudioOutput as any)(h.withValue(() => v), Math.max(ctx.currentTime + 0.002, at + after / cps), cps)).catch(() => {});
+      const v = { ...h.value, ...effects(p, t.id), orbit: t.orbit, ...(h.value.duckorbit == null ? {} : { duckorbit: [t.orbit] }) },
+        hap = h.withValue(() => v),
+        when = Math.max(ctx.currentTime + 0.002, at + after / cps);
+      for (const tell of scheduled) tell(hap, when, cps, "world");
+      Promise.resolve((webaudioOutput as any)(hap, when, cps)).catch(() => {});
     });
+    if (many) link.fell?.({ node: n.id, step: e[1], force: e[2], pan: e[3] }, at - ctx.currentTime);
     if (many) heardLandings++;
   }
   /** A Landings for one thing in a world, beside the module of that world. */
@@ -2245,6 +2285,8 @@
       for (const k of ["pointermove", "pointerdown", "pointerup"] as const) window.removeEventListener(k, point, true);
       if (waiting && !detached) flush();
       link.actual = link.pose = () => undefined;
+      link.turn = link.ring = () => false;
+      link.put = undefined;
     };
   });
   // Somebody on a panel wants to see where a connection goes.

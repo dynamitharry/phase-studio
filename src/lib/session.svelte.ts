@@ -1,7 +1,7 @@
 // The music itself: what plays, how it changes, and how one scene becomes
 // another. The studio and Player both stand on this, so that a project behaves
 // the same in the two. Nothing here knows of editors or of storage.
-import { ctx, repl, reset, fader } from "./engine";
+import { ctx, repl, reset, fader, ways } from "./engine";
 import { evaluate } from "./evaluate";
 import { clock, pause, play, stop } from "./playback.svelte";
 import { connect, lend, levels, mix } from "./audio";
@@ -20,6 +20,8 @@ import { stack } from "@strudel/web";
 export type Hooks = {
   /** The code was written by something else than the editor. */
   wrote?: (code: string) => void;
+  /** A scene has come in, at a cycle or when a glide was over. */
+  arrived?: (name: string, glide: boolean, at?: number) => void;
   /** Everything stops now. */
   halting?: () => void;
 };
@@ -76,8 +78,20 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     queued=(release?"Release loop":(next.loop?"Loop ":"Jump ")+part.name)+" · next cycle";
   }
 
+  /** Begin somewhere in the song with the next Play. */
+  let ahead = 0;
+  const onward = () => ({ at: 0, from: ahead, loop: null });
+  /** `past` is how many cycles the clock had gone when this was first played, for the scenes that come later. */
+  function seek(from: number, loop: Part | null = null, past = 0) {
+    if (clock.status !== "Stopped" || !sourcePattern) return;
+    ahead = past;
+    move = { at: loop ? loop.start - from : 0, from, loop };
+    pattern = transportPattern(sourcePattern, move);
+    repl.scheduler.pattern = pattern;
+    fresh++;
+  }
   /** The project becomes the scene that was launched, or glided to. */
-  function arrive(copy: Scene, next: Project, result: Awaited<ReturnType<typeof evaluate>>, other: number, ringing = false) {
+  function arrive(copy: Scene, next: Project, result: Awaited<ReturnType<typeof evaluate>>, other: number, ringing = false, at?: number) {
     for (const [control, key] of Object.entries(p.controls.bindings)) if (key === "glide") next.controls.bindings[control] = key;
     bank = other;
     p.code = copy.code;
@@ -86,9 +100,9 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     p.patch = copy.patch;
     // The room is that of the scene. Whoever listens stays where they are.
     if (copy.space) p.space = { ...copy.space, listener: { ...copy.space.listener, ...(p.space ? { at: p.space.listener.at, turn: p.space.listener.turn, still: p.space.listener.still } : {}) } };
-    move=beginning;
+    move=ahead?onward():beginning;
     sourcePattern=result.pattern;
-    pattern = result.pattern;
+    pattern = transportPattern(sourcePattern, move);
     tracks = result.tracks;
     dials = result.dials;
     repl.scheduler.pattern = pattern;
@@ -100,6 +114,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     pending = undefined;
     connect(tracks, ringing);
     mix(p, tracks);
+    hooks.arrived?.(copy.name, ringing, at);
   }
 
   // --- glide ---------------------------------------------------------------
@@ -142,6 +157,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       const same = alike(far.code, start.code);
       const ends: Ends = { a: start, b: JSON.parse(JSON.stringify({ mix: next.mix, controls: next.controls })), from: dials, to: result.dials, same };
       trip = { ...ends, far, start, next, result, other, tracks, pairs: pairs(ends), sights: sights(start, far), held: new Set() };
+      ways.look?.(result.tracks);
       levels(result.tracks, () => 0);
       lend(true);
       // Different music plays side by side, on tracks of its own. Nothing is
@@ -150,7 +166,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
         const mine = trip;
         repl.scheduler.pattern = stack(
           pattern.filterHaps(() => trip !== mine || distance() < 0.998),
-          result.pattern.filterHaps(() => trip === mine && distance() > 0.002),
+          transportPattern(result.pattern, onward()).filterHaps(() => trip === mine && distance() > 0.002),
         );
       }
       travel();
@@ -282,8 +298,8 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     error = "";
     try {
       const result = await evaluate(next, other);
-      const commit = () => {
-        arrive(copy, next, result, other);
+      const commit = (at?: number) => {
+        arrive(copy, next, result, other, false, at);
         if (!playing) {
           p.bpm = next.bpm;
           p.master = next.master;
@@ -292,14 +308,15 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       if (playing) {
         repl.setCps(cps);
         const at = Math.floor(repl.scheduler.lastEnd) + 1;
+        ways.look?.(result.tracks);
         const solo = result.tracks.some((t) => next.mix[t.id].solo);
         for (const t of result.tracks) {
           const m = next.mix[t.id];
           fader(t.orbit).gain.value =
             m.mute || (solo && !m.solo) ? 0 : m.volume / 100;
         }
-        repl.scheduler.pattern = stage(pattern, result.pattern, at);
-        pending = { at, commit };
+        repl.scheduler.pattern = stage(pattern, transportPattern(result.pattern, onward()), at);
+        pending = { at, commit: () => commit(at) };
         queued = scene.name + " · cycle " + (at + 1);
       } else commit();
     } catch (e) {
@@ -387,6 +404,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       repl.scheduler.pattern = pattern;
     }
     stop();
+    ahead=0;
     move=beginning;
     if(sourcePattern)repl.scheduler.pattern=pattern=sourcePattern;
     fresh++;
@@ -425,7 +443,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     left = undefined;
     farName = "";
     home = glideAt = 0;
-    bank = 0;
+    bank = ahead = 0;
     dials = [];
     activeScene = "";
     sourcePattern = null;
@@ -495,7 +513,11 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     /** Whether the music is somewhere between two scenes. */
     get travelling() { return !!trip; },
     get fresh() { return fresh; },
-    localCycle, navigate, launch, glideTo, ride, letGo, fromPatch, apply, halt, toggle, tempo, begin, opened, pass, dial, sight, made: () => wrote, room, sounding, message,
+    /** Whether a hand has taken this slider from the glide that is under way. */
+    holds: (key: string) => !!trip?.held.has(key),
+    /** How far ahead of the clock the music is, after `seek`. */
+    get ahead() { return ahead; },
+    localCycle, seek, navigate, launch, glideTo, ride, letGo, fromPatch, apply, halt, toggle, tempo, begin, opened, pass, dial, sight, made: () => wrote, room, sounding, message,
     choose: (name: string) => (farName = name),
     grab() {
       auto = undefined;

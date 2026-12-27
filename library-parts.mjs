@@ -21,6 +21,7 @@ const out = await build({
       export * as graph from "$lib/patch/graph";
       export * as desk from "$lib/desk/desk";
       export * as ports from "$lib/portable/ports";
+      export { answering } from "$lib/patch/logic/rules";
       export { compile } from "$lib/patch/compile";
     `,
     resolveDir: here("."), loader: "ts",

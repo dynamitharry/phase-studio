@@ -643,7 +643,7 @@ footer a:last-child {
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 5;
+  z-index: 44;
   cursor: default;
 }
 .backdrop,
@@ -655,7 +655,8 @@ footer a:last-child {
 .menu,
 .help {
   position: absolute;
-  z-index: 6;
+  /* Above a machine that is open, and the desk. */
+  z-index: 45;
   top: calc(100% + 6px);
   background: var(--panel);
   border: 2px solid var(--ink);
@@ -1093,7 +1094,7 @@ footer a:last-child {
 .monitor.panel.stage {
   position: fixed;
   inset: var(--stage-top, 0) 0 auto;
-  z-index: 30;
+  z-index: 33;
   width: 100vw;
   height: var(--stage-height, 100dvh);
   border: 0;
@@ -1545,5 +1546,14 @@ a {
   }
   .wav {
     padding: 8px 6px;
+  }
+}
+/* The smallest tablet, held upright. Export stood half outside. */
+@media (max-width: 780px) {
+  .workspaces button {
+    padding: 0 5px;
+  }
+  .brand {
+    gap: 7px;
   }
 }

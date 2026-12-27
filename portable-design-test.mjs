@@ -201,7 +201,7 @@ if (wants("data")) {
 }
 
 // --- in a browser ------------------------------------------------------------------------
-const parts = ["design", "play", "targets", "screens", "steps", "pedal", "player", "many"].filter(wants);
+const parts = ["design", "play", "targets", "screens", "steps", "pedal", "midi", "player", "many"].filter(wants);
 if (parts.length) {
   const b = await (wk
     ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })

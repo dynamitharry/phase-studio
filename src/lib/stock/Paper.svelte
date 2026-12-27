@@ -35,7 +35,8 @@
     display: flex;
     flex-direction: column;
     width: min(640px, 100%);
-    max-height: 100%;
+    /* However much goes along, the button at the end can be reached. */
+    max-height: calc(100dvh - 28px);
     background: var(--panel);
     border: 2px solid var(--ink);
     outline: none;

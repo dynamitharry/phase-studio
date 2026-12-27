@@ -107,14 +107,12 @@ if (parts.length) {
       await until(async () => Math.abs((await box(machine(page, "Rust"))).y - from.y) < 3, "Undone");
       // Closer and back, a view that is kept, wheel and two fingers.
       const wide = (await box(machine(page, "Glass Eel"))).width;
-      await page.getByLabel("Closer to Glass Eel").click(), await steady(page);
-      assert.ok((await box(machine(page, "Glass Eel"))).width > wide * 1.4);
+      await page.getByLabel("Closer to Glass Eel").click(), await until(async () => (await box(machine(page, "Glass Eel"))).width > wide * 1.4, "It comes close"), await steady(page);
       await page.locator("button", { hasText: "Keep this view" }).click();
       await page.keyboard.press("Escape"), await steady(page);
-      { const now = (await box(machine(page, "Glass Eel"))).width; assert.ok(Math.abs(now - wide) < 4, `Back where it was: ${wide} ${now}`); }
-      await page.keyboard.press("1"), await steady(page);
-      assert.ok((await box(machine(page, "Glass Eel"))).width > wide * 1.3, "Back to the view");
-      await page.keyboard.press("0"), await steady(page);
+      await until(async () => Math.abs((await box(machine(page, "Glass Eel"))).width - wide) < 4, "Back where it was"), await steady(page);
+      await page.keyboard.press("1"), await until(async () => (await box(machine(page, "Glass Eel"))).width > wide * 1.3, "Back to the view"), await steady(page);
+      await page.keyboard.press("0"), await until(async () => Math.abs((await box(machine(page, "Glass Eel"))).width - wide) < 4, "All of it"), await steady(page);
       await page.mouse.move(bench.x + 20, bench.cy), await page.mouse.wheel(0, 100), await steady(page);
       await page.evaluate(() => { const t = document.querySelector(".table"), b = t.getBoundingClientRect(), f = (id, x, y, type) => t.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", clientX: b.x + x, clientY: b.y + y, bubbles: true, cancelable: true })); t.setPointerCapture = () => {}; f(51, 20, 300, "pointerdown"), f(52, 40, 300, "pointerdown"), f(52, 80, 300, "pointermove"), f(51, 20, 300, "pointerup"), f(52, 80, 300, "pointerup"); });
       await until(async () => (await box(machine(page, "Glass Eel"))).width > wide * 1.3, "Two fingers bring it nearer");
@@ -203,6 +201,12 @@ if (parts.length) {
       await knob(page).focus(); for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowUp");
       await until(async () => (await at(page)) > low, "It turns on the panel"); await page.waitForTimeout(300); const up = await at(page);
       await ws(page, "Desk"); await until(async () => Math.abs((await at(page)) - up) < 2, "And the desk what the panel did");
+      // What is opened over the desk, or over a machine, can be reached.
+      const above = (sel) => page.locator(sel).last().evaluate((e) => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return e === t || e.contains(t); });
+      const over = async () => { await page.locator("button", { hasText: "Export" }).first().click(), await page.locator(".exports button").last().waitFor(), assert.ok(await above(".exports button"), "The menu is on top"), await page.locator(".backdrop").click({ position: { x: 700, y: 600 } }); await page.getByTitle("Library", { exact: true }).click(), await page.locator(".stock .tab").last().waitFor(), await page.waitForTimeout(300), assert.ok(await above(".stock .tab"), "So is the library"), await page.getByTitle("Library", { exact: true }).click(), await page.locator(".stock").waitFor({ state: "detached" }); };
+      await over();
+      await page.getByLabel("More about Glass Eel").click(), await page.getByRole("button", { name: "Open it large, or design it" }).click(), await page.getByRole("button", { name: "Look inside" }).waitFor();
+      await over(), await page.locator(".view .back", { hasText: "Desk" }).click();
       // Large and back, and its modules and back.
       const seen = () => page.locator(".machine").evaluateAll((l) => l.map((e) => e.style.cssText).join());
       await steady(page); const was = await seen();
@@ -248,7 +252,7 @@ if (parts.length) {
       await page.context().close();
     },
   };
-  for (const n of parts) await tests[n](), console.log("ok", n);
+  for (const [n, run] of Object.entries(tests)) if (wants(n)) await run(), console.log("ok", n);
   assert.deepEqual(failures, []);
   await b.close();
 }

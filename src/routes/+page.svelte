@@ -1045,7 +1045,7 @@
   </div>
 </section>
 <main
-  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch" || view === "Desk", whole: view === "Panel" || view === "Space" || view === "Takes", beside: library && view === "Patch", filming: !!takes.filming }]}
+  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch" || view === "Desk", whole: view === "Panel" || view === "Space" || view === "Takes", beside: library && (view === "Patch" || view === "Desk"), filming: !!takes.filming }]}
   style:--split={(view === "Perform" ? 43 : split) + "%"}
 >
   {#if patchOpen && ready}

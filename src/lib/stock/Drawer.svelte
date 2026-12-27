@@ -379,7 +379,7 @@
 <style>
   .stock {
     position: fixed;
-    z-index: 9;
+    z-index: 31;
     left: 0;
     bottom: 0;
     display: flex;

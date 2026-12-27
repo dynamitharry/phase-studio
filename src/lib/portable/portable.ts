@@ -195,7 +195,7 @@ export const handwritten = (it: Portable): Node[] => [
 ];
 /** Somebody has read the code in it and said yes. */
 export const allowed = (it: Portable): Portable => ({ ...it, patch: { ...it.patch, nodes: it.patch.nodes.map((n) => (n.type === "vShader" && n.values.lab.guest ? { ...n, values: { ...n.values, lab: { ...n.values.lab, guest: undefined } } } : n)) } });
-export const lacking = (it: Portable) => [...new Set(it.patch.nodes.flatMap((n) => (n.type === "own" ? [n.values.sound] : n.type === "vPhoto" ? [n.values.image] : [])).filter(Boolean))] as string[];
+export const lacking = (it: Portable) => [...new Set(it.patch.nodes.flatMap((n) => (n.type === "own" ? [n.values.sound] : n.type === "vPhoto" ? [n.values.image] : n.type === "tone" ? [n.values.voice?.a?.rec?.sound, n.values.voice?.b?.rec?.sound] : n.type === "drums" ? [0, 1, 2, 3, 4].map((i) => n.values["sample" + i]).filter((k) => /^own_/.test(k)) : [])).filter(Boolean))] as string[];
 
 // --- from a file ----------------------------------------------------------------
 export function cleanedPortable(raw: any): Portable | undefined {

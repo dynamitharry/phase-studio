@@ -1,9 +1,11 @@
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
-for (const wk of [false, true]) {
+import { existsSync } from "node:fs";
+const wk = process.argv.includes("--webkit");
+{
   const b = await (wk
     ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
-    : chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium" }));
+    : chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined) }));
   try {
     const p = await b.newPage({
       hasTouch: true,
@@ -43,8 +45,14 @@ for (const wk of [false, true]) {
       await p.waitForTimeout(330);
       assert.ok(a > 0 && a !== (await pixels()));
       await p.getByTitle("Pause visuals playback").click();
-      await p.waitForTimeout(350);
-      const frozen = await pixels();
+      // A picture that was already being painted may still come, on a slow computer much later.
+      let frozen = await pixels();
+      for (let i = 0; i < 20; i++) {
+        await p.waitForTimeout(350);
+        const next = await pixels();
+        if (next === frozen) break;
+        frozen = next;
+      }
       await p.waitForTimeout(350);
       assert.equal(await pixels(), frozen);
       await p.getByTitle("Start visuals playback").click();

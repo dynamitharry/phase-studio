@@ -26,11 +26,19 @@ The bundled examples use Strudel synth sounds with no external sample downloads.
 
 ## Contributing
 
-Run `npm run check`, `npm run test:live` and `npm run build` before submitting a change. For playback issues include your browser, device and the smallest trusted Strudel pattern that reproduces the problem. Keep contributions compatible with AGPL-3.0-or-later.
+Run `npm run check`, `npm run build` and `node checks.mjs` before submitting a change. The same is run on every pull request. For playback issues include your browser, device and the smallest trusted Strudel pattern that reproduces the problem. Keep contributions compatible with AGPL-3.0-or-later.
 
 ## Validation
 
 With a local server running, use `URL=http://localhost:3000 npm test` and `URL=http://localhost:3000 node test.mjs --webkit`. Install browser binaries and OS libraries first with Playwright. The script prefers system Chromium if present. WEBKIT_PATH optionally selects a WebKit launcher. Tests use temporary browser contexts and exercise signal levels, playhead phase, mute/solo, volume, pause, live updates, invalid syntax, reload, alternating reversed notes, per-track waveforms, project switching, duplication and deletion. An intentional syntax error is logged. Linux WebKit at 1024 × 768 is a compatibility check. Physical Safari and iPadOS still require device verification, particularly audio interruptions, touch editing and file downloads.
+
+### Every test, with one command
+
+`npm run build`, then `node checks.mjs`. It serves the build by itself, runs every test there is in Chromium, a few at a time, and stops what it started. `node checks.mjs portable-test/play` runs one part, `--list` shows all of them, `--group=webkit` runs them in Safari's engine, and `--software` runs them as GitHub does, without a graphics card or a sound card. The browsers are those of the installed Playwright (`npx playwright install chromium webkit`), or the ones that CHROMIUM_PATH and WEBKIT_PATH point at.
+
+A new test needs no list. Any `*-test.mjs` in the top folder is found, and so are its named parts, when they are written in one of the ways shown at the top of `checks.mjs`. Afterwards Node tells which lines were reached. A part that was skipped, or that stopped half way without a word, counts as a failure. A test that fails is run once more by itself. If it passes then it is called unsteady, and what went wrong the first time is told and kept. For everything that failed there is a folder in `checks-out/`, with what the test said, what its pages said, and pictures of them.
+
+GitHub does the same for every pull request, and before every release. Nothing goes out to Pages unless the types, the build and all tests are right. The top of `.github/workflows/deploy.yml` says what is not covered: real sound cards and graphics cards, Safari, which is run but does not stop a release, and tablets in the hand. [The first sound](docs/first-sound.md) tells how a key that was sometimes silent was found, and what watches over it.
 
 ## License and corresponding source
 

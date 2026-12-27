@@ -46,7 +46,7 @@ export function byHand(s: string): string {
     });
   return name;
 }
-type Held = { id: string; note: number; gone: boolean; handles: Handle[]; ready: Promise<unknown> };
+type Held = { id: string; note: number; gone: boolean; handles: Handle[]; ready: Promise<unknown>; at: number };
 
 export function player() {
   let voice: Voice,
@@ -80,22 +80,30 @@ export function player() {
     for (const one of h.handles) fade(one, quick || Math.max(0.01, one.release));
     h.handles = [];
   }
+  /** Another note takes its place. If it has not begun yet it never does. */
+  function replaced(o: Held) {
+    o.at = -Infinity;
+    close(o, 0.03);
+    held.delete(o.id);
+  }
   /** Press a key. A note without a length sounds until it is let go. */
   async function press(id: string, note: number, force = 0.8, long?: number) {
     lift(id);
     const mine = turn,
       play = voice.play;
-    if (ctx.state !== "running") await ctx.resume().catch(() => {});
-    const h: Held = { id, note, gone: false, handles: [], ready: Promise.resolve() };
+    const h: Held = { id, note, gone: false, handles: [], ready: Promise.resolve(), at: performance.now() };
     const before = [...held.values()];
-    if (play.mono) for (const o of before) (close(o, 0.03), held.delete(o.id));
-    else if (play.voices) for (const o of before.slice(0, Math.max(0, before.length + 1 - play.voices))) (close(o, 0.03), held.delete(o.id));
+    if (play.mono) for (const o of before) replaced(o);
+    else if (play.voices) for (const o of before.slice(0, Math.max(0, before.length + 1 - play.voices))) replaced(o);
+    // Held before anything is waited for, so that it can be let go in the meantime.
     held.set(id, h);
+    if (ctx.state !== "running") await ctx.resume().catch(() => {});
     const from = play.mono && play.glide && last && ctx.currentTime - last.at < 4 ? last.note - note : 0;
     last = { note, at: ctx.currentTime };
     await tuned();
     const p = await notes(force).catch(() => undefined);
-    if (!p?.queryArc || mine !== turn || h.gone) return;
+    // A quick tap that had to wait is still heard, and an old one is not.
+    if (!p?.queryArc || mine !== turn || (h.gone && performance.now() - h.at > 250)) return;
     const at = atOnce();
     h.ready = Promise.all(
       p.queryArc(0, 1).filter((e: any) => e.hasOnset()).map(async (e: any) => {
@@ -106,7 +114,7 @@ export function player() {
     );
     await h.ready;
     // It was let go before it had begun.
-    if (h.gone || mine !== turn) close(h, 0.02);
+    if (h.gone || mine !== turn) close(h, mine === turn ? 0.12 : 0.02);
     else if (long !== undefined) setTimeout(() => held.get(id) === h && held.delete(id), long * 1000);
   }
   function lift(id: string) {

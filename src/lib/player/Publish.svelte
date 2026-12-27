@@ -177,7 +177,7 @@
   .publish {
     position: fixed;
     inset: 0;
-    z-index: 30;
+    z-index: 33;
     display: flex;
     flex-direction: column;
     background: var(--bg);

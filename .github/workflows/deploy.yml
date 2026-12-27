@@ -1,8 +1,6 @@
-name: Check and deploy to GitHub Pages
+name: Check Phase Studio
 
-# Every pull request is checked. What lands on main is checked again, and only goes out to
-# Pages when the types, the build and every test are right.
-#
+# Cloudflare Workers Builds deploys main independently of these checks.
 # What this covers: the logic tests, and every browser test in Chromium, with its sound worked
 # out in full and in time, and its pictures painted without a graphics card. checks.mjs finds
 # the tests by itself, so a new *-test.mjs is run here without a change to this file. A part
@@ -24,18 +22,14 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Finish a running deployment, then publish only the latest queued commit. A pull request that
-# gets a new commit has no use for the checks of the old one.
+# Superseded pull request checks can be cancelled.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('checks-{0}', github.event.pull_request.number) || 'pages' }}
+  group: ${{ github.event_name == 'pull_request' && format('checks-{0}', github.event.pull_request.number) || 'studio-checks' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
-env:
-  # The tests run on the same files that go out, at the same address below the domain.
-  BASE_PATH: /${{ github.event.repository.name }}
 
 jobs:
   build:
@@ -56,8 +50,6 @@ jobs:
         env:
           # The address of the Exchange, when there is one. docs/exchange.md
           VITE_EXCHANGE: ${{ vars.EXCHANGE }}
-          # The new address, when Phase has moved from GitHub Pages. docs/address.md
-          VITE_MOVED: ${{ vars.MOVED }}
       - run: node checks.mjs --group=code
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -74,10 +66,6 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 1
-      - uses: actions/upload-pages-artifact@v5
-        if: ${{ github.event_name != 'pull_request' }}
-        with:
-          path: build
 
   browser:
     name: browser ${{ matrix.share }}
@@ -184,18 +172,3 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
-
-  deploy:
-    # Every one of these must be right. The one on a Mac is left out on purpose.
-    needs: [build, browser, all]
-    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5

@@ -1,10 +1,11 @@
 // The Exchange. First the service by itself, with keys made here; then two people in
 // two browsers: one gives out, the other finds, tries, takes, changes and gives out.
-// node exchange-test.mjs [service] [people] [away] [--webkit]
+// node exchange-test.mjs [contract] [service] [people] [away] [--webkit]
+// contract/ is the same here and in phase-exchange, where the Exchange lives now.
 // EXCHANGE=http://localhost:8787 lets the two people meet in one that is running already.
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { place, serve } from "./exchange/local.mjs";
 import { parts as made } from "./library-parts.mjs";
@@ -28,6 +29,23 @@ async function parcel(more = {}, name = "Pip") {
   return pack.pack([{ kind: "portable", id: "x", name, data: { ...data, name }, notes, shot: "", needs: needs.needsOf("portable", data, name) }], { name, said: notes, left: [], recordings: false }, read);
 }
 const tests = {
+  /** What was agreed with the Exchange, held against what Studio reads. */
+  async contract() {
+    const at = (f) => new URL("./contract/" + f, import.meta.url), c = JSON.parse(readFileSync(at("contract.json"), "utf8")), s = JSON.parse(readFileSync(at("signatures.json"), "utf8"));
+    for (const [f, sum] of Object.entries(c.files)) assert.equal(sha(readFileSync(at(f))), sum, f + " is as it was agreed");
+    for (const [f, sum] of Object.entries(c.format)) assert.equal(sha(readFileSync(new URL("./src/lib/stock/" + f, import.meta.url))), sum, `${f} is changed here and in phase-exchange at the same time. Its contract/make.mjs says how`);
+    for (const one of c.cases) {
+      let got, said = "";
+      try { got = await pack.open(new Uint8Array(readFileSync(at(one.file)))); } catch (e) { said = e.message; }
+      if (!one.opens) assert.ok(!got, `${one.file}: ${one.about}`);
+      if (one.status === 201) assert.ok(got, `${one.file}: ${said}`), assert.equal(got.items[0].kind, one.kind), assert.equal(got.items[0].uid, one.uid);
+    }
+    const env = () => place(), { service } = await import("./exchange/local.mjs");
+    for (const a of s.asks.filter((a) => a.path === "/v1/mine" || a.status === 401)) {
+      const r = await service.answer(new Request(`https://${s.host}${a.path === "/v1/me" ? "/v1/mine" : a.path}`, { headers: a.authorization ? { authorization: a.authorization } : {} }), env(), "1", s.time + (a.late ?? 0));
+      assert.equal(r.status, a.status, a.about);
+    }
+  },
   async service() {
     const mod = await person(), mira = await person(), noor = await person(),
       env = place(undefined, { MODERATORS: mod.id, STUDIO: "https://example.org/" }), server = await serve(0, env), at = `http://127.0.0.1:${server.address().port}`;
@@ -121,7 +139,9 @@ const tests = {
         if (by) await page.locator(".paper").getByLabel("Made by").fill(by);
         if (licence) await page.locator(".paper select").first().selectOption(licence);
       },
-      publish = async (page, what = "Publish it") => { await page.locator(".paper button", { hasText: what }).click(); await agree(page); await page.locator(".paper a[href*='#exchange=']").waitFor({ timeout: 20000 }); const link = await page.locator(".paper a[href*='#exchange=']").getAttribute("href"); await page.keyboard.press("Escape"); await page.locator(".paper").waitFor({ state: "detached" }); return link; };
+      publish = async (page, what = "Publish it") => { await page.locator(".paper button", { hasText: what }).click(); await agree(page); const there = page.locator(".paper a[href*='#exchange='], .paper a[href*='/i/']"); await there.waitFor({ timeout: 20000 });
+        // An Exchange with pages gives the link to the page. Here Studio is what is tried.
+        const link = (await there.getAttribute("href")).replace(/^.*\/i\//, (process.env.URL || "http://localhost:5173") + "/#exchange="); await page.keyboard.press("Escape"); await page.locator(".paper").waitFor({ state: "detached" }); return link; };
     // Mira keeps a portable and gives it out.
     const mira = await open(at);
     await mira.locator('.stock input[type="file"], input[type="file"]').first().waitFor({ state: "attached" });

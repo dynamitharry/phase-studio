@@ -55,7 +55,7 @@ export function place(folder, more = {}) {
 }
 export function serve(port, env) {
   const server = createServer(async (req, res) => {
-    const request = new Request(`http://localhost:${server.address().port}${req.url}`, { method: req.method, headers: Object.entries(req.headers).filter(([, v]) => typeof v === "string"), ...(["GET", "HEAD"].includes(req.method) ? {} : { body: req, duplex: "half" }) }),
+    const request = new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: Object.entries(req.headers).filter(([, v]) => typeof v === "string"), ...(["GET", "HEAD"].includes(req.method) ? {} : { body: req, duplex: "half" }) }),
       a = await service.answer(request, env, req.headers["x-test-address"] ?? req.socket.remoteAddress ?? "");
     res.writeHead(a.status, Object.fromEntries(a.headers));
     res.end(Buffer.from(await a.arrayBuffer()));

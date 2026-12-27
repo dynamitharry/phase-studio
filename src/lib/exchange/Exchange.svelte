@@ -11,7 +11,7 @@
   import { open, type Coming, type Opened } from "../stock/package";
   import { restoreStock, stock, type Origin } from "../stock/stock.svelte";
   import { askName, askSure } from "../question.svelte";
-  import { browse, cameFrom, entry, exchange, linkTo, mine, moderate, packageOf, previewOf, report, reports, settle, withdraw, type Entry, type Whole } from "./client.svelte";
+  import { appeal, browse, cameFrom, collectionOf, describe, entry, exchange, forgetMe, gathered, known, linkTo, me as whoAmI, mine, moderate, packageOf, pageOf, previewOf, report, reports, scatter, settle, settleNote, wish, withdraw, type Entry, type Me, type Told_, type Whole } from "./client.svelte";
   import { keyFile, maker, useKey } from "./maker";
   let { start = "", playing, quiet, take, version }: {
     /** Show this one from the start. */
@@ -35,7 +35,9 @@
     trying = $state.raw<Coming>(),
     side = $state<"all" | "mine" | "told">("all"),
     own = $state.raw<Awaited<ReturnType<typeof mine>>>(),
-    told = $state.raw<Awaited<ReturnType<typeof reports>>["reports"]>([]),
+    told = $state.raw<Told_>(),
+    self = $state<Me>(),
+    link = $state({ name: "", url: "" }),
     busy = $state(""),
     wrong = $state(""),
     notice = $state(""),
@@ -74,7 +76,12 @@
   });
   onMount(() => {
     void restoreStock();
-    if (start) void show(start);
+    void known();
+    if (start) void show(start).then(() => {
+      // Asked for on a page of the Exchange. The sheet that says what is in it still asks.
+      if (wish.add === start && it) void add();
+      wish.add = "";
+    });
     return () => asking?.abort();
   });
   $effect(() => void (playing && (trying = undefined)));
@@ -115,8 +122,50 @@
   const ours = $derived(it ? stock.items.find((i) => i.notes.shared === it!.id) : undefined);
   let me = $state("");
   onMount(() => void maker().then((m) => (me = m?.id ?? "")));
-  const showMine = () => ((side = "mine"), tried("Looking", async () => (own = await mine())));
-  const showTold = () => ((side = "told"), tried("Looking", async () => (told = (await reports()).reports)));
+  const can = (what: string) => exchange.can.includes(what);
+  const showMine = () => ((side = "mine"), tried("Looking", async () => {
+    // Asked for afresh, so that what is written there is not written over when the answer comes.
+    self = undefined;
+    await known();
+    own = await mine();
+    if (can("profiles")) await myself();
+  }));
+  async function myself() {
+    self = await whoAmI();
+    link = { name: self.links[0]?.name ?? "", url: self.links[0]?.url ?? "" };
+  }
+  const saveSelf = () => tried("Saving", async () => {
+    await describe({ name: self!.name, bio: self!.bio, links: link.url.trim() ? [{ name: link.name, url: link.url.trim() }] : [] });
+    await myself();
+    notice = "Your page says so now.";
+  });
+  async function plead(e: Entry) {
+    const words = await askName("Why should it be back?", "", { yes: "Ask" });
+    if (words) await tried("Asking", async () => { await appeal(e.id, words); notice = "Somebody will look at it once more."; });
+  }
+  async function vanish() {
+    if (!(await askSure("Take back everything?", "All that you have given out goes, and so do your name, your lines and your collections there. The terms that others got things on still hold. Nothing in your library is touched. This cannot be undone.", "Take back everything"))) return;
+    await tried("Taking it back", async () => { await forgetMe(); own = await mine(); await myself(); void search(); });
+  }
+  /** Which collection it goes in. A new one is given a name. */
+  async function gather(to: string) {
+    const id = it!.id;
+    if (to === "new") {
+      const title = await askName("New collection", "", { yes: "Make it" });
+      if (title) await tried("Saving", async () => { await gathered({ title, items: [id] }); await myself(); notice = `It is in ${title}, for everybody to see.`; });
+      return;
+    }
+    await tried("Saving", async () => {
+      const c = await collectionOf(to);
+      if (!c.items.some((e) => e.id === id)) await gathered({ title: c.title, about: c.about, items: [...c.items.map((e) => e.id), id] }, to);
+      await myself();
+      notice = `It is in ${c.title}, for everybody to see.`;
+    });
+  }
+  async function undo(c: { id: string; title: string }) {
+    if (await askSure(`Take the collection ${c.title} away?`, "Only the list goes. The things in it stay where they are.", "Take it away")) await tried("", async () => { await scatter(c.id); await myself(); });
+  }
+  const showTold = () => ((side = "told"), tried("Looking", async () => (told = await reports())));
   async function drop(e: Entry) {
     if (!(await askSure(`Take ${e.name} back?`, "Nobody can find or fetch it any more. Those who have it keep their copy. What you have in your library is not touched.", "Take it back"))) return;
     await tried("Taking it back", async () => {
@@ -136,10 +185,16 @@
   async function judge(id: string, does: string, what: string) {
     const why = does === "open" ? "" : await askName(what, "", { yes: what });
     if (why === undefined) return;
-    await tried("", async () => { await moderate(id, does, why); told = (await reports()).reports; });
+    await tried("", async () => { await moderate(id, does, why); told = await reports(); });
+  }
+  async function judgeNote(about: string, does: string, what: string) {
+    const why = does === "fine" ? "" : await askName(what, "", { yes: what });
+    if (why === undefined) return;
+    await tried("", async () => { await settleNote(about, does, why); told = await reports(); });
   }
   async function copy() {
-    await navigator.clipboard.writeText(linkTo(it!.id)).then(() => (notice = "The link is copied."), () => (notice = linkTo(it!.id)));
+    const to = pageOf("/i/" + it!.id) || linkTo(it!.id);
+    await navigator.clipboard.writeText(to).then(() => (notice = "The link is copied."), () => (notice = to));
   }
   async function saveKey() {
     const a = document.createElement("a");
@@ -152,7 +207,7 @@
     const f = e.currentTarget.files?.[0];
     e.currentTarget.value = "";
     if (!f || (me && !(await askSure("Use the other key?", "The one that is here is replaced. Without a copy of it nobody can change what it has published.", "Use the other")))) return;
-    await tried("", async () => { await useKey(await f.text()); me = (await maker())!.id; own = await mine(); });
+    await tried("", async () => { await useKey(await f.text()); me = (await maker())!.id; self = undefined; own = await mine(); if (can("profiles")) await myself(); });
   }
   const glyph = (e: { kind: string }): Kind => (e.kind === "collection" ? "preset" : (e.kind as Kind));
   const called = (k: string) => (k === "collection" ? "Collection" : kindOf(k)?.title ?? k);
@@ -198,21 +253,38 @@
       {#if it.maker === me}{#if ours}<button onclick={() => version(ours!.key)}>Give it a new version</button>{/if}<button onclick={() => drop(it!)}><Trash2 />Take it back</button>
       {:else}<button onclick={() => { from = { id: it!.maker, name: it!.by }; it = undefined; side = "all"; }}>More by {it.by}</button><button aria-expanded={telling} onclick={() => (telling = !telling)}><Flag />Something is wrong</button>{/if}
     </div>
+    {#if can("collections")}<div class="does"><select aria-label="Put it in a collection" value="" onchange={(e) => { const to = e.currentTarget.value; e.currentTarget.value = ""; if (to) void gather(to); }} onfocus={() => { if (!self) void tried("", myself); }}><option value="">Put it in a collection</option>{#each self?.collections ?? [] as c}<option value={c.id}>{c.title}</option>{/each}<option value="new">A new one</option></select></div>{/if}
     {#if telling}<div class="telling"><select aria-label="What is wrong" bind:value={reason}>{#each Object.entries(reasons) as [k, v]}<option value={k}>{v}</option>{/each}</select><textarea rows="3" maxlength="1000" aria-label="Tell more" placeholder="What should we look at?" bind:value={words}></textarea><button class="bordered" disabled={!!busy} onclick={tell}>Send it</button></div>{/if}
   {:else if side === "mine"}
     <button class="up" onclick={() => (side = "all")}><ArrowLeft />Everything</button>
     <h3>Given out by you</h3>
     {#if own && !own.items.length}<p>Nothing yet. Open something in your library and press <b>Make a package</b>.</p>{/if}
-    <ul>{#each own?.items ?? [] as e (e.id)}{@render line(e)}{#if e.why}<li class="warn">{e.why}</li>{/if}{/each}</ul>
+    <ul>{#each own?.items ?? [] as e (e.id)}{@render line(e)}{#if e.why}<li class="warn">{e.why}{#if can("appeals")} <button class="text" onclick={() => plead(e)}>Ask for it back</button>{/if}</li>{/if}{/each}</ul>
+    {#if self && can("profiles")}
+      <h4>Your page there</h4>
+      <form class="self" onsubmit={(e) => { e.preventDefault(); void saveSelf(); }}>
+        <label>Name<input maxlength="80" bind:value={self.name} /></label>
+        <label>About you<textarea rows="3" maxlength="600" bind:value={self.bio}></textarea></label>
+        <label>A link<input placeholder="https://" maxlength="300" bind:value={link.url} /></label>
+        {#if link.url}<label>What the link says<input maxlength="40" bind:value={link.name} /></label>{/if}
+        <div class="does"><button class="bordered" disabled={!!busy || !self.name.trim()}>Save</button>{#if pageOf("/")}<a class="bordered" href={pageOf("/m/" + self.id)} target="_blank" rel="noreferrer">See it</a>{/if}</div>
+        <small>Everybody can see this. Others can have the same name, so yours also has the mark #{self.mark}.</small>
+      </form>
+      {#if self.collections.length}<h4>Your collections</h4>{#each self.collections as c (c.id)}<div class="case"><b>{c.title}</b><small>{c.count} {c.count === 1 ? "thing" : "things"}</small><div class="does">{#if pageOf("/")}<a class="bordered" href={pageOf("/c/" + c.id)} target="_blank" rel="noreferrer">See it</a>{/if}<button onclick={() => undo(c)}>Take it away</button></div></div>{/each}{/if}
+    {/if}
     <h4>Your key</h4>
     <p>There is no account. What says that something is yours is a key in this browser. Save a copy: with it you can go on in another browser, and without it nobody can help you change what you have published.</p>
     <div class="does"><button class="bordered" onclick={saveKey}><KeyRound />Save my key</button><label class="bordered file">Use a key from a file<input type="file" accept=".json" onchange={loadKey} /></label></div>
     {#if own}<small>You are known here as {own.maker}</small>{/if}
+    {#if self && own?.items.length}<div class="does"><button onclick={vanish}><Trash2 />Take back everything</button></div>{/if}
     {#if own?.moderates}<div class="does"><button class="bordered" onclick={showTold}><Flag />What people have reported</button></div>{/if}
   {:else if side === "told"}
     <button class="up" onclick={() => (side = "mine")}><ArrowLeft />Yours</button>
     <h3>Reported</h3>
-    {#each told as r (r.id)}<div class="case"><b>{r.item.name}</b><small>by {r.item.by} · {r.item.state} · {reasons[r.reason as "other"]}</small>{#if r.words}<p>{r.words}</p>{/if}<div class="does"><button onclick={() => judge(r.item.id, "open", "Let it be")}>Let it be</button><button onclick={() => judge(r.item.id, "hold", "Hold it back")}>Hold it back</button><button onclick={() => judge(r.item.id, "remove", "Remove it")}>Remove it</button><button onclick={() => judge(r.item.id, "block", "Block its maker")}>Block its maker</button></div></div>{:else}<p>Nothing is waiting.</p>{/each}
+    {#each told?.appeals ?? [] as r (r.id)}<div class="case"><b>{r.item.name}</b><small>by {r.item.by} · {r.item.state} · Its maker asks for it back</small><p>{r.words}</p><p>It was taken down because: {r.item.why}</p><div class="does"><button onclick={() => judge(r.item.id, "open", "Let it be")}>Put it back</button><button onclick={() => judge(r.item.id, r.item.state === "held" ? "hold" : "remove", "Say no")}>Say no</button></div></div>{/each}
+    {#each told?.notes ?? [] as r (r.id)}{const maker = $derived(r.about.startsWith("maker/"))}<div class="case"><b>{maker ? "A maker" : "A collection"}</b><small>{reasons[r.reason as "other"]} {#if pageOf("/")}<a href={pageOf(r.about.replace(/^(m|c)\w+/, "/$1"))} target="_blank" rel="noreferrer">See it</a>{/if}</small>{#if r.words}<p>{r.words}</p>{/if}<div class="does"><button onclick={() => judgeNote(r.about, "fine", "Let it be")}>Let it be</button>{#if maker}<button onclick={() => judgeNote(r.about, "clear", "Clear the profile")}>Clear the profile</button><button onclick={() => judgeNote(r.about, "block", "Block this maker")}>Block this maker</button>{:else}<button onclick={() => judgeNote(r.about, "remove", "Remove it")}>Remove it</button>{/if}</div></div>{/each}
+    {#each told?.reports ?? [] as r (r.id)}<div class="case"><b>{r.item.name}</b><small>by {r.item.by} · {r.item.state} · {reasons[r.reason as "other"]}</small>{#if r.words}<p>{r.words}</p>{/if}<div class="does"><button onclick={() => judge(r.item.id, "open", "Let it be")}>Let it be</button><button onclick={() => judge(r.item.id, "hold", "Hold it back")}>Hold it back</button><button onclick={() => judge(r.item.id, "remove", "Remove it")}>Remove it</button>{#if can("appeals")}<button onclick={() => judge(r.item.id, "erase", "Erase it at once")}>Erase it at once</button>{/if}<button onclick={() => judge(r.item.id, "block", "Block its maker")}>Block its maker</button></div></div>{/each}
+    {#if told && !told.reports.length && !told.appeals?.length && !told.notes?.length}<p>Nothing is waiting.</p>{/if}
   {:else}
     <label class="seek"><Search /><input type="search" placeholder="Find what others have made" aria-label="Find on the Exchange" bind:value={q} /></label>
     <div class="top"><select aria-label="Kind on the Exchange" bind:value={kind}><option value="">Every kind</option>{#each kinds as k}<option value={k.kind}>{k.many}</option>{/each}</select>
@@ -289,6 +361,21 @@
     background: none;
     border: 0;
     outline: none;
+    font: 13px var(--ui);
+  }
+  .self {
+    display: grid;
+    gap: 8px;
+  }
+  .self label {
+    display: grid;
+    gap: 4px;
+  }
+  .does select {
+    padding: 9px;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
     font: 13px var(--ui);
   }
   form input,

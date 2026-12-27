@@ -26,12 +26,25 @@ const first = () => {
     return addressIn(built) ?? "";
   }
 };
-export const exchange = $state({ at: first() });
+export const exchange = $state({ at: first(), /** What this one can do beyond the first there was. */ can: [] as string[] });
+let asked = "";
+/** Find out what it can do. One that does not say is of the first kind, and works as it did. */
+export async function known(): Promise<void> {
+  if (!exchange.at || asked === exchange.at) return;
+  const at = (asked = exchange.at);
+  try {
+    const s = await json<{ can?: unknown }>(ask("GET", "/v1/status"));
+    if (at === exchange.at) exchange.can = Array.isArray(s.can) ? s.can.filter((c): c is string => typeof c === "string") : [];
+  } catch {
+    asked = "";
+  }
+}
 export function settle(address: string) {
   const at = addressIn(address);
   if (address && !at) throw Error("An address begins with https://.");
   at ? localStorage.setItem(AT, at) : localStorage.removeItem(AT);
   exchange.at = at ?? addressIn(built) ?? "";
+  exchange.can = [];
 }
 export class Told extends Error {
   constructor(text: string, readonly status: number, readonly id?: string) {
@@ -43,7 +56,7 @@ async function ask(method: string, path: string, more: { body?: Uint8Array<Array
   const url = new URL(exchange.at + path);
   let res: Response;
   try {
-    res = await fetch(url, { method, body: more.body, signal: more.signal, credentials: "omit", referrerPolicy: "no-referrer", headers: more.signed ? { authorization: await signature(method, url.pathname, more.body ?? new Uint8Array()) } : {} });
+    res = await fetch(url, { method, body: more.body, signal: more.signal, credentials: "omit", referrerPolicy: "no-referrer", headers: more.signed ? { authorization: await signature(method, url.host, url.pathname, more.body ?? new Uint8Array()) } : {} });
   } catch (e) {
     if (more.signal?.aborted) throw e;
     throw new Told("The Exchange does not answer. Everything of yours is here as always.", 0);
@@ -69,11 +82,40 @@ export const publish = (body: Uint8Array<ArrayBuffer>, id?: string) => json<Whol
 export const withdraw = (id: string) => json(ask("DELETE", `/v1/items/${id}`, { signed: true }));
 const said = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 export const report = (id: string, reason: string, words: string) => json(ask("POST", `/v1/items/${id}/report`, { body: said({ reason, words }) }));
-export const reports = () => json<{ reports: { id: string; reason: string; words: string; made: number; item: Whole }[] }>(ask("GET", "/v1/reports", { signed: true }));
+export type Case = { id: string; reason: string; words: string; made: number; item: Whole };
+export type Told_ = { reports: Case[]; appeals?: Omit<Case, "reason">[]; notes?: { id: string; about: string; reason: string; words: string; made: number }[] };
+export const reports = () => json<Told_>(ask("GET", "/v1/reports", { signed: true }));
 export const moderate = (id: string, does: string, why: string) => json(ask("POST", `/v1/items/${id}/moderate`, { body: said({ does, why }), signed: true }));
+/** The same for a maker or a collection: `about` is "maker/…" or "collection/…". */
+export const settleNote = (about: string, does: string, why: string) => json(ask("POST", `/v1/${about.replace("/", "s/")}/moderate`, { body: said({ does, why }), signed: true }));
+export const appeal = (id: string, words: string) => json(ask("POST", `/v1/items/${id}/appeal`, { body: said({ words }), signed: true }));
+
+// --- who one is there, and what one has put together
+export type Set_ = { id: string; title: string; about: string; count: number };
+export type Me = { id: string; mark: string; name: string; bio: string; links: { name: string; url: string }[]; collections: Set_[] };
+export const me = () => json<Me>(ask("GET", "/v1/me", { signed: true }));
+export const describe = (m: Pick<Me, "name" | "bio" | "links">) => json(ask("PUT", "/v1/me", { body: said(m), signed: true }));
+/** Everything of theirs is taken back, and their name and lines are deleted. */
+export const forgetMe = () => json<{ withdrawn: number }>(ask("DELETE", "/v1/me", { signed: true }));
+export const gathered = (c: { title: string; about?: string; items: string[] }, id?: string) => json<Set_>(ask(id ? "PUT" : "POST", "/v1/collections" + (id ? "/" + id : ""), { body: said(c), signed: true }));
+export const collectionOf = (id: string) => json<Set_ & { items: Entry[] }>(ask("GET", `/v1/collections/${id}`));
+export const scatter = (id: string) => json(ask("DELETE", `/v1/collections/${id}`, { signed: true }));
+
 /** The link that opens it in this Phase. */
 export const linkTo = (id: string) => `${location.origin}${location.pathname}#exchange=${id}`;
-export const linked = (hash: string) => /^#exchange=([\w-]{8,40})$/.exec(hash)?.[1];
+/** Its page on the Exchange, which anybody can open and play it on. */
+export const pageOf = (way: string) => (exchange.can.includes("pages") ? exchange.at + way : "");
+/** What a link asks for: which thing, at which Exchange if it says, and whether it is to be added. */
+export function asks(hash: string): { id: string; at?: string; add: boolean } | undefined {
+  const m = /^#exchange=([\w-]{8,40})((?:&[\w=%.:-]*)*)$/.exec(hash);
+  if (!m) return;
+  const more = new URLSearchParams(m[2]),
+    at = more.get("at");
+  return { id: m[1], ...(at && addressIn(at) ? { at: addressIn(at) } : {}), add: more.has("add") };
+}
+export const linked = (hash: string) => asks(hash)?.id;
+/** This one was asked to be added, and is as soon as it has been shown. */
+export const wish = { add: "" };
 /** The entry that a kept thing came from, when it lies on this Exchange. */
 export const cameFrom = (url: string | undefined) => (url ? linked(new URL(url).hash) : undefined);
 /** The next number: 1 to 2, 1.4 to 1.5. */

@@ -1,3 +1,6 @@
+// This has moved to a repository of its own, phase-exchange, and is changed there. It stays here for
+// the tests, until the other one has run on the net for a while. docs/exchange.md
+//
 // The Exchange: a public shelf of packages. One function from a request to an answer,
 // so that the same program runs on Cloudflare and on a computer (local.mjs).
 //
@@ -73,11 +76,12 @@ async function body(request: Request, most: number): Promise<Uint8Array<ArrayBuf
 }
 /** `Phase key=…, time=…, sign=…`: the signature covers the method, the path, the time and the body. */
 async function signed(request: Request, env: Env, data: Uint8Array, now: number): Promise<{ id: string; key: string; blocked: boolean }> {
-  const m = /^Phase key=([\w-]{80,200}), time=(\d{13}), sign=([\w-]{80,100})$/.exec(request.headers.get("authorization") ?? "");
+  const m = /^Phase key=([\w-]{80,200}), time=(\d{13})(?:, at=([\w.:[\]-]{1,255}))?, sign=([\w-]{80,100})$/.exec(request.headers.get("authorization") ?? "");
   if (!m) throw new Refused(401, "This has to be signed by its maker.");
-  const [, key, time, sign] = m;
+  const [, key, time, at, sign] = m;
+  if (at && at !== new URL(request.url).host) throw new Refused(401, "This was signed for another Exchange.");
   if (Math.abs(now - Number(time)) > RULES.minutes * 6e4) throw new Refused(401, "The clock of this device is wrong, or it took too long. Try again.");
-  const said = [request.method, new URL(request.url).pathname, time, await hash(data)].join("\n");
+  const said = [request.method, new URL(request.url).pathname, time, await hash(data), ...(at ? [at] : [])].join("\n");
   let good = false;
   try {
     const known = await crypto.subtle.importKey("spki", bytesIn(key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);

@@ -1,0 +1,165 @@
+{
+  "version": "1.0.0",
+  "about": "Held in the same words by phase-exchange and phase-studio. docs/api.md",
+  "formatVersion": 1,
+  "format": {
+    "box.ts": "467be6b0f705c158c58c7b6e413063d9724cd66a3dba4f6d7284972b2a634d54",
+    "licences.ts": "b0b41c11064477721573c46ab737c4e05a86550971d8f07b7d8942376c6d8fca"
+  },
+  "files": {
+    "studio-portable.phase": "08ba3be088f1e790cdb1a204f5c3b31b9090eea55da2c4c8946ea96cafa5d58a",
+    "studio-remix.phase": "f64f5677be627512ff3267c05fd1506a8a67048d1b296a448d605dde4e67882e",
+    "studio-sound.phase": "36e0885dd39819c9c9c4f6a6fba8c462dbc1e0e7f5310f8eb9e7a5cbd5f2813f",
+    "later-field.phase": "9f266fa6e2b48bfb20a87bd38248ae9bd46e19b0939fcaa810d509de7f47cab5",
+    "bare.phase": "47c0d08b75c13aabc28a47547ceabce1b1dd28c2d32c9bc001f4c1b5d8ad534d",
+    "newer.phase": "b7f123c944db28acbdae1af5ee9358a3a9bf6cc24867a53d969e09a1b76d6b7f",
+    "stranger.phase": "3a0d4337e10a7bc20862269d0950cb8cebe5b38c6634c55beb7ca7e640378720",
+    "outside.phase": "d9b1fe9e7463be4b4ab9cc2410a61f66253158b574bdb4c77179badef31627a6",
+    "script.phase": "db1514535fee46e23e413587f77fb02e180af58ff899352100869499f1414183",
+    "cut.phase": "bf40cc6f10a5a9c86fbb634bbf915fb775d475e236d69ee1f0cc1b05602a5be1",
+    "swapped.phase": "1d3d134a021a018adeccc905998dd64a70d4383eb008a98115ec477f73b59572",
+    "dressed.phase": "ba3f84f1035811b6e4b0e83cd5adadcdfab80d50688dfc6aabdcb08b5f930fd8",
+    "nobody.phase": "4fb0475c80035631f63f3386ed747c5c8564037d52e2d52bdb43aeb4e3f1557b",
+    "no-terms.phase": "6d3e41903f4b8bbedd63bb8fac938c63d58cd37b05892f1aea1f289d06be3a94",
+    "borrowed.phase": "11a31d9e995a840f692bb34400cf347fe19bb4e5c8e045170c62a7b533a8f06a",
+    "unshared-remix.phase": "c1b3b86e4c9cc767d96f0a9aef9c8f79c9e4cd4a6774849aad06d16d9431c1c6",
+    "wrong-terms.phase": "40c4fc4d2e93469177584e67f77842090da2094030db2bb00f6cbf8bad62b318",
+    "unknown-kind.phase": "2827ccc46493518d425b59540235305bc316ddc670e321d9e1315a940eb88d84",
+    "signatures.json": "e4a3435005fc1f32308de9f90ef245927f94c3435bef4ac052c59f6096c4ab18"
+  },
+  "cases": [
+    {
+      "file": "studio-portable.phase",
+      "about": "A portable, as Studio writes it",
+      "opens": true,
+      "status": 201,
+      "kind": "portable",
+      "uid": "contract-portable-1"
+    },
+    {
+      "file": "studio-remix.phase",
+      "about": "A remix of the one above",
+      "opens": true,
+      "status": 201,
+      "kind": "portable",
+      "uid": "contract-remix-1",
+      "after": "studio-portable.phase",
+      "origin": "contract-portable-1"
+    },
+    {
+      "file": "studio-sound.phase",
+      "about": "A sound with its file",
+      "opens": true,
+      "status": 201,
+      "kind": "sound",
+      "uid": "contract-sound-1"
+    },
+    {
+      "file": "later-field.phase",
+      "about": "A field that is not known yet does no harm",
+      "opens": true,
+      "status": 201,
+      "kind": "sound",
+      "uid": "contract-item-1"
+    },
+    {
+      "file": "bare.phase",
+      "about": "The least that an old one may say",
+      "opens": true,
+      "status": 201,
+      "kind": "sound",
+      "uid": "contract-item-1"
+    },
+    {
+      "file": "newer.phase",
+      "about": "A format that comes after this one",
+      "opens": false,
+      "status": 422,
+      "says": "newer Phase"
+    },
+    {
+      "file": "stranger.phase",
+      "about": "A zip from somewhere else",
+      "opens": false,
+      "status": 422,
+      "says": "not from Phase"
+    },
+    {
+      "file": "outside.phase",
+      "about": "A path that leads out of it",
+      "opens": false,
+      "status": 422,
+      "says": "does not belong"
+    },
+    {
+      "file": "script.phase",
+      "about": "A program where a file should be",
+      "opens": false,
+      "status": 422,
+      "says": "does not belong"
+    },
+    {
+      "file": "cut.phase",
+      "about": "Half of a file",
+      "opens": false,
+      "status": 422,
+      "says": "damaged"
+    },
+    {
+      "file": "swapped.phase",
+      "about": "Another file than the list says",
+      "opens": true,
+      "status": 422,
+      "says": "not what the package says"
+    },
+    {
+      "file": "dressed.phase",
+      "about": "Text that says it is a sound",
+      "opens": true,
+      "status": 422,
+      "says": "not what the package says"
+    },
+    {
+      "file": "nobody.phase",
+      "about": "Nobody says they made it",
+      "opens": true,
+      "status": 422,
+      "says": "who made it"
+    },
+    {
+      "file": "no-terms.phase",
+      "about": "No word on what others may do",
+      "opens": true,
+      "status": 422,
+      "says": "others may do"
+    },
+    {
+      "file": "borrowed.phase",
+      "about": "A sound that somebody lent and did not let go of",
+      "opens": true,
+      "status": 403,
+      "says": "without leave"
+    },
+    {
+      "file": "unshared-remix.phase",
+      "about": "Made from something that may not be changed",
+      "opens": true,
+      "status": 403,
+      "says": "not changed"
+    },
+    {
+      "file": "wrong-terms.phase",
+      "about": "Made from something that asks for the same terms",
+      "opens": true,
+      "status": 403,
+      "says": "same terms"
+    },
+    {
+      "file": "unknown-kind.phase",
+      "about": "A kind that is not known here",
+      "opens": true,
+      "status": 422,
+      "says": "kind that is not known"
+    }
+  ]
+}

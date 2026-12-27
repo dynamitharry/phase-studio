@@ -7,7 +7,7 @@
   import { recording, recordings } from "../library";
   import { without } from "../player/review";
   import { askSure } from "../question.svelte";
-  import { Told, entry, exchange, following, linkTo, publish, type Whole } from "../exchange/client.svelte";
+  import { Told, entry, exchange, following, known, linkTo, pageOf, publish, type Whole } from "../exchange/client.svelte";
   import { maker } from "../exchange/maker";
   import Paper from "./Paper.svelte";
   import Glyph from "./Glyph.svelte";
@@ -110,7 +110,8 @@
       throw e;
     }
     if (single) await say(keys[0], { shared: got.id });
-    link = linkTo(got.id);
+    await known();
+    link = pageOf("/i/" + got.id) || linkTo(got.id);
   });
 </script>
 

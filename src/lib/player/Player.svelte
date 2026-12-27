@@ -65,6 +65,8 @@
             // of its own and nothing to lose, so it may be given something by any page.
             if (e.source !== window.parent || (!shut && e.origin !== location.origin) || !e.data?.phaseParcel) return;
             window.removeEventListener("message", hear);
+            // Whoever handed it over may know that the device is slow.
+            if (e.data.parcel.show?.light) light = true;
             got(e.data);
           };
           window.addEventListener("message", hear);

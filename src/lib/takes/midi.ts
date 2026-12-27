@@ -213,7 +213,6 @@ export function noiseOf(v: { decay?: number; hcutoff?: number; bandf?: number })
   return (v.decay ?? 0.1) < 0.06 ? 42 : 38;
 }
 export const drumNames: Record<number, string> = { 36: "Kick", 37: "Rim", 38: "Snare", 39: "Clap", 42: "Hat", 45: "Tom", 46: "Open hat", 47: "Tom", 49: "Crash", 50: "High tom", 51: "Ride", 54: "Tambourine", 55: "Cymbal", 56: "Cowbell", 61: "Bongo", 63: "Conga", 70: "Shaker", 76: "Woodblock", 81: "Triangle" };
-export const DRUM_ROWS = [36, 38, 39, 42, 46];
 const letters = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 /** 60 is C4 here, as in the rest of Phase. */
 export const noteName = (n: number) => letters[((Math.round(n) % 12) + 12) % 12] + (Math.floor(Math.round(n) / 12) - 1);

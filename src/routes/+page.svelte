@@ -424,7 +424,7 @@
     if (
       !ready ||
       busy ||
-      now - lastPaint < (clock.status === "Playing" ? 30 : 125)
+      now - lastPaint < (clock.status === "Playing" || takes.running ? 30 : 125)
     )
       return;
     const passed=now-lastPaint;
@@ -1337,9 +1337,9 @@
     <button class="bordered" disabled={!ready} onclick={welcome}><Play />Play the first minute again</button>
     <p>
       One cycle spans four beats. Name tracks with labels like Bass: or use $:
-      for anonymous tracks. REC captures up to 10 minutes. Finish recording and
-      download WAV before leaving. <b>Film</b>, above the picture, saves the picture
-      with its sound for up to 5 minutes.
+      for anonymous tracks. REC captures up to 10 minutes. Press it again and
+      save the WAV before leaving. <b>Takes</b>, beside it, has every track, the notes
+      and what you moved. <b>Film</b>, above the picture, saves the picture with its sound.
     </p>
     <p>
       Only run trusted JavaScript. Built-in synths are available offline after

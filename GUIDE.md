@@ -54,7 +54,7 @@ Open Night Signals, press Play and select Live. Its four scene pads demonstrate 
 * Use Live for the knobs found by the official Strudel transpiler. For example, append .lpf(slider(800, 100, 5000, 10)) to a pattern. Live → + Slider lets you choose where to append a control and applies the edit. Drag vertically, hold Shift for fine changes or tap the numeric readout to reset. Values are stored separately from source by slider position and default, so editing earlier text may reset a dial. A slider is a Strudel signal, intended for pattern-valued parameters.
 * FX sets per-track overrides for cutoff, room, delay and distortion on new Strudel events. **as written** under a knob means that the code or the patch decides. Tap a value to go back to that. Earlier notes and effect tails may continue. Project JSON preserves overrides, MIDI assignments, knobs and scenes. JS export includes code and tempo only.
 * Scenes → Snapshot stores code, BPM, master gain, mixer, bindings and live settings. It keeps what is heard when you press the button, however long the name takes, and the music plays on while you type. A name that is taken says so on the button, which then replaces that scene. A stopped launch restores the snapshot immediately. A running or paused launch stages a Strudel stack filtered at the next integer cycle beyond scheduler lookahead. Both patterns keep absolute phase. The transport retains its live tempo and master gain during playback. Stop cancels a queued launch. Make a snapshot before switching if you want to keep current settings. Only use trusted code. Side effects in scene code run when queued.
-* Record WAV from the transport to capture stereo post-master output including auditions. Stop recording or stop transport, then select WAV ↓. Recordings use a separate AudioWorklet, stereo 16-bit PCM at the device rate, HTTPS and up to 10 minutes per take. Download the file before leaving the page or finishing another take. Memory limits on mobile devices may require shorter takes. Pausing suspends the audio clock.
+* Press REC in the transport to record what you hear, and press it again to finish. WAV ↓ beside it is the file, stereo 16-bit PCM at the rate of the device. A take is up to 10 minutes. Everything else that a take gives is under [Takes](#takes-play-it-once-keep-all-of-it). Pausing suspends the audio clock, and the take waits too.
 * MIDI → Connect MIDI requests Web MIDI input access. Play velocity-sensitive one-shot notes, or select a target, choose Connect a knob and turn a hardware controller. Bindings use channel and CC number across connected inputs. This version does not send MIDI, implement MIDI clock or sustain notes until note-off. Use a supported desktop Chromium browser. Web MIDI may be unavailable in Safari, iPadOS or embedded contexts.
 * Run npm run test:live to exercise the Strudel evaluator, scene boundaries, control values, simulated CC messages, completion sources, worklet sample processing and WAV encoding. This Node test uses an audio context stub. It does not validate device I/O, browser permissions or the rendered interface.
 
@@ -432,7 +432,7 @@ In the source, `patch/world/world.ts` describes what a world can hold and `patch
 
 ### Film the picture
 
-**Film**, the camera above the picture, records what you see together with the sound, also in fullscreen. Press it again to finish and download the film beside it. It is an MP4 where the browser can make one and otherwise a WebM, 1280 × 720 or, from a large fullscreen, 1920 × 1080, and at most five minutes. Keep the tab in front while it records.
+**Film**, the camera above the picture, records what you see together with the sound, also in fullscreen. Press it again to finish and download the film beside it. It is 1280 × 720 or, from a large fullscreen, 1920 × 1080, and at most ten minutes. The best kind of file that the browser can make is chosen, and **Takes → Film** shows which. Keep the tab in front while it records.
 
 ### Sound Lab: an instrument of your own
 
@@ -552,6 +552,38 @@ Choose **Space** and **Turn the room on**. Until then nothing in the sound is to
 * 16 sounds are placed in full, and 8 on a tablet or phone. The rest go from left to right only, and the list says so.
 
 Mute, solo, volume and the recording work as before. A Strudel export has no room in it. Player keeps it.
+
+## Takes: play it once, keep all of it
+
+Press **REC** and play. Press it again and the WAV is beside it, as always. The button with the list next to REC, or **Takes** at the top, opens what else is in the take: every track by itself, the notes, every movement you made, a film, and new sounds to play. A project keeps its last twelve takes.
+
+What was played is saved with the project. The sound and the film are large, so they stay only until the page is closed. Save the ones you want.
+
+**Stems.** Untick **Every track by itself too** before you record if you only want the mix. Otherwise every track has a file, and all of them begin with the same sample and are equally long.
+
+* **As they were heard** has reverb, delay, ducking and volume in the file of the track they belong to, also when tracks share an orbit. When Space is on, each file has the track where it stood, and the echoes that all of them share are in **Room**. If something is heard that belongs to no track, it is in **Everything else**. Lay all of them on zero and they are the master again. The archive has the master and a note about this in it.
+* **Before effects** is the instrument alone, without reverb, delay, ducking, mixer or room. These do not add up to the master.
+* At most 24 tracks have files of their own.
+
+**Movements.** Below the take is a timeline in bars, with minutes under them: the sound, the scenes, the notes of every track, and one line for each thing that moved. Notes by hand have the colour of the theme. It writes down controls on Panel, Portables, MIDI and macros, walking in Space, mute and solo, tempo, scenes and glides.
+
+* Press the name of a line to open it. Drag a point to move it, press between two for a new one, and press **Delete** to take one away. With the keyboard, left and right choose a point, up and down turn it, Alt with left and right moves it and Enter adds one. Undo and redo are above.
+* **Replay** goes back to where the take began and moves everything again, in time with the music. A control that you touch stays where you put it until its line moves again. **Put back** brings back what was there before. A control that is gone is named, and the rest goes on.
+* **Replay and record** makes a new take of that, for instance after bending a line, or to film something you played without the picture. What happens by chance in a World or by a live rule can come out another way.
+
+**MIDI.** The notes that were heard, and not only the written pattern: how hard, how long, by whom, and every change of tempo. One bar in Phase is four beats. Drums are on channel 10, by the usual keys. **Compare with a file** reads a MIDI file and says what differs from the take. A note between two keys is moved to the nearest one, and it says how many there were. Glides in pitch are not written.
+
+**New sound.** Drag over the sound in the timeline to mark a piece, or write where it begins and ends in bars or seconds. Take it from the master or from any tracks, up to a minute. Let a part of it go round while a key is held, find its key, and **Play it in Patch**: it is a Sound Lab instrument that you can turn into anything, and it is among your own sounds. **Listen** goes straight to the speakers. It is never in a recording, and it is silent while you record.
+
+**Film.** Tick **The picture too**, or press **Film** above the picture. The page says plainly what this browser can make:
+
+* **MP4** by the browser itself, or put together here from its encoders when it has no recorder.
+* **WebM**, which plays in browsers and not in every other program.
+* **Pictures and WAV** in an archive, 24 a second, when there is nothing else. A film program or ffmpeg puts them together, and the archive says how.
+
+If the browser gives up in the middle, or there is no more room, what was filmed until then is kept, the sound and the log of the take too, and the next film is made another way.
+
+In the source, `takes/capture.ts` is the recorder, `scribe.ts` writes the log, `log.ts` cleans what is stored, `replay.ts` plays it, and `stems.ts`, `midi.ts`, `resample.ts` and `mp4.ts` make the files. Whoever wants to hear of every new sound adds a function to `onKeep` in `resample.ts`. `production-test.mjs` holds all of it: `node production-test.mjs maths` needs no browser.
 
 ## Player: let others play it
 

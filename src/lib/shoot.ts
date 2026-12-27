@@ -2,7 +2,7 @@
 // There are several ways to do it, and the best that this browser has is taken.
 import { Zip, ZipPassThrough } from "fflate";
 import { ctx, output } from "./engine";
-import { mp4, type Chunk } from "./takes/mp4";
+import { bare, mp4, type Chunk } from "./takes/mp4";
 import { Stopped, body, head, type Tape } from "./takes/wav";
 
 /** Pixels the picture on the screen needs while it is filmed. */
@@ -80,7 +80,7 @@ export async function film(first: HTMLCanvasElement, heard: Heard, wish: Way | u
     cut: string | undefined,
     over = false,
     trouble: unknown;
-  const began = ctx.currentTime;
+  let began = ctx.currentTime;
   const end = (why: string, failed?: Way) => {
     if (failed) broken.add(failed);
     if (over) return;
@@ -92,7 +92,9 @@ export async function film(first: HTMLCanvasElement, heard: Heard, wish: Way | u
     try {
       const mine = way,
         fail = (e: unknown) => end(`The film ended early, since the browser could not go on (${e instanceof Error ? e.message : String(e)}). What was filmed is kept. The next one is made another way.`, mine);
-      work = await { mp4: () => byRecorder(sheet, recorded(mp4s)!, fail), webm: () => byRecorder(sheet, recorded(webms)!, fail), codecs: () => byCodecs(sheet, heard, began, fail), frames: () => byFrames(sheet, heard, began, fail) }[way]();
+      work = await { mp4: () => byRecorder(sheet, recorded(mp4s)!, fail), webm: () => byRecorder(sheet, recorded(webms)!, fail), codecs: () => byCodecs(sheet, heard, () => began, fail), frames: () => byFrames(sheet, heard, () => began, fail) }[way]();
+      // An encoder may need a while before it is ready, and the film begins after that.
+      began = ctx.currentTime;
       break;
     } catch (e) {
       broken.add(way);
@@ -222,7 +224,7 @@ async function soundOf(h: Heard, began: number, seconds: number, each: (from: nu
   return many;
 }
 /** The browser encodes, and the file is put together here. Every picture has its time from the clock of the sound. */
-async function byCodecs(sheet: HTMLCanvasElement, heard: Heard, began: number, fail: (e: unknown) => void): Promise<Work> {
+async function byCodecs(sheet: HTMLCanvasElement, heard: Heard, began: () => number, fail: (e: unknown) => void): Promise<Work> {
   const how = await encoders(sheet.width, sheet.height);
   if (!how) throw Error("There is no encoder for this.");
   const RATE = 90000,
@@ -232,14 +234,17 @@ async function byCodecs(sheet: HTMLCanvasElement, heard: Heard, began: number, f
     last = -1,
     key = -9,
     end = 0,
-    dead = false;
+    dead = false,
+    warm = false;
   const copyOf = (d: AllowSharedBufferSource) => new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) as ArrayBuffer : (d as ArrayBuffer).slice(0));
   const video = new VideoEncoder({
     output(chunk, meta) {
       const d = meta?.decoderConfig?.description;
       if (d && !avcC) avcC = copyOf(d);
+      if (!warm) return;
       const data = new Uint8Array(chunk.byteLength),
-        at = Math.floor(chunk.timestamp / 1e6);
+        time = chunk.timestamp / 1e6 - 1,
+        at = Math.floor(time);
       chunk.copyTo(data);
       let now = chunks.at(-1);
       if (!now || now.at !== at) {
@@ -250,7 +255,7 @@ async function byCodecs(sheet: HTMLCanvasElement, heard: Heard, began: number, f
       (now.data as Uint8Array<ArrayBuffer>[]).push(data);
       now.sizes.push(data.length);
       now.keys.push(chunk.type === "key");
-      now.times.push(chunk.timestamp / 1e6);
+      now.times.push(time);
       bytes += data.length;
     },
     error(e) {
@@ -259,12 +264,18 @@ async function byCodecs(sheet: HTMLCanvasElement, heard: Heard, began: number, f
     },
   });
   video.configure(how.video);
+  // The first picture can take seconds, so one that nobody sees goes before.
+  const one = new VideoFrame(sheet, { timestamp: 0 });
+  video.encode(one, { keyFrame: true });
+  one.close();
+  await video.flush();
+  warm = true;
   return {
     get bytes() { return bytes; },
     shoot(t) {
       // Rather a picture less than a queue that grows.
-      if (dead || t - last < 1 / 31 || video.encodeQueueSize > 6) return;
-      const frame = new VideoFrame(sheet, { timestamp: Math.round(t * 1e6) });
+      if (dead || t - last < 1 / 40 || video.encodeQueueSize > 12) return;
+      const frame = new VideoFrame(sheet, { timestamp: Math.round(t * 1e6) + 1e6 });
       try {
         video.encode(frame, { keyFrame: t - key >= 2 });
         if (t - key >= 2) key = t;
@@ -301,7 +312,7 @@ async function byCodecs(sheet: HTMLCanvasElement, heard: Heard, began: number, f
       const coder = new AudioEncoder({
         output(chunk, meta) {
           const d = meta?.decoderConfig?.description;
-          if (d && !config) config = copyOf(d);
+          if (d && !config) config = sound.kind === "aac" ? bare(copyOf(d)) : copyOf(d);
           const data = new Uint8Array(chunk.byteLength);
           chunk.copyTo(data);
           group.data.push(data);
@@ -313,7 +324,7 @@ async function byCodecs(sheet: HTMLCanvasElement, heard: Heard, began: number, f
       coder.configure({ codec: sound.codec, sampleRate: heard.rate, numberOfChannels: 2, bitrate: sound.bitrate });
       const many = Math.round(seconds * heard.rate);
       try {
-        await soundOf(heard, began, seconds, async (from, l, r) => {
+        await soundOf(heard, began(), seconds, async (from, l, r) => {
           if (wrong) throw wrong;
           const both = new Float32Array(l.length * 2);
           both.set(l);
@@ -351,7 +362,7 @@ async function byCodecs(sheet: HTMLCanvasElement, heard: Heard, began: number, f
 /** What an encoder puts before the sound to get going. What is over at the end tells which one it is. */
 const lead = (over: number) => (over >= 2112 ? 2112 : over >= 1024 ? 1024 : 0);
 /** The last way out: pictures one by one, and the sound beside them. */
-async function byFrames(sheet: HTMLCanvasElement, heard: Heard, began: number, fail: (e: unknown) => void): Promise<Work> {
+async function byFrames(sheet: HTMLCanvasElement, heard: Heard, began: () => number, fail: (e: unknown) => void): Promise<Work> {
   const RATE = 24,
     /** Which picture is shown from here on. A slow computer leaves some out, and the last one stays. */
     list: { k: number; blob: Blob }[] = [];
@@ -409,7 +420,7 @@ ffmpeg -framerate ${RATE} -i "Pictures/%05d.jpg" -i Sound.wav -c:v libx264 -pix_
       const frames = Math.round(seconds * heard.rate),
         wav = add("Sound.wav");
       wav.push(new Uint8Array(head(heard.rate, frames, 16)), false);
-      await soundOf(heard, began, seconds, (from, l, r) => {
+      await soundOf(heard, began(), seconds, (from, l, r) => {
         wav.push(new Uint8Array(body([l, r], 16)), from + l.length >= frames);
         step((0.4 * from) / frames);
       }, off);

@@ -1,6 +1,6 @@
 // Takes: a performance recorded once, and everything that is made of it.
 // node production-test.mjs [parts] [--webkit]. The part "maths" needs no browser.
-// Parts can be named, so that they can run beside each other: maths stems room log edit onset sound film drift ways
+// Parts can be named, so that they can run beside each other: maths stems room log edit onset pause look sound film frames broken drift (mp4 or codecs)
 import { chromium, webkit } from "playwright";
 import { unzipSync } from "fflate";
 import { existsSync } from "node:fs";
@@ -15,7 +15,7 @@ const wanted = (name) => !only.length || only.includes(name);
 
 async function pure() {
   const out = await build({
-    stdin: { contents: ["wav", "midi", "log"].map((f) => `export * from "./src/lib/takes/${f}.ts"`).join("\n"), resolveDir: process.cwd() },
+    stdin: { contents: ["wav", "midi", "log", "mp4"].map((f) => `export * from "./src/lib/takes/${f}.ts"`).join("\n"), resolveDir: process.cwd() },
     bundle: true, format: "esm", write: false, platform: "node", alias: { $lib: resolve("src/lib") }, logLevel: "silent",
   });
   return import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
@@ -30,6 +30,19 @@ const until = async (what, says, ms = 9000) => {
     assert.ok(Date.now() < end, says);
   }
 };
+/** Cutting out a sound, without the studio around it. */
+async function cutting() {
+  const stand = { "../engine": "export const ctx = {};", "../own.svelte": 'export const adopt = async (f) => "own_" + f.name.replace(/\\W.*/, "").toLowerCase();', "@strudel/web": "export const getSampleBuffer = 0, soundMap = { get: () => ({}) };" };
+  const out = await build({
+    stdin: { contents: 'export * from "./src/lib/takes/resample.ts"', resolveDir: process.cwd() },
+    bundle: true, format: "esm", write: false, platform: "node", alias: { $lib: resolve("src/lib") }, logLevel: "silent",
+    plugins: [{ name: "stand", setup(b) {
+      b.onResolve({ filter: /engine$|own\.svelte$|^@strudel\/web$/ }, (a) => (a.path in stand ? { path: a.path, namespace: "stand" } : undefined));
+      b.onLoad({ filter: /.*/, namespace: "stand" }, (a) => ({ contents: stand[a.path] }));
+    } }],
+  });
+  return import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+}
 /** A page with one of the pieces open. */
 async function fresh(name = "Midnight Drift", size = { width: 1280, height: 820 }, before) {
   const context = await b.newContext({ viewport: size, acceptDownloads: true }),
@@ -180,6 +193,28 @@ if (wanted("maths")) {
   // Two parts that meet are heard as one, on the very frame.
   const two = await api.together([{ tape, from: 0, to: 1000 }, { tape, from: 1000, to: 5000 }], 990, 20);
   for (let i = 0; i < 20; i++) near(two[0][i], wave(990 + i), 2e-4, "no gap and no overlap");
+  // What some browsers wrap around the two bytes that a decoder needs is taken away.
+  assert.deepEqual([...api.bare(Uint8Array.from(Buffer.from("038080802200000004808080144014001800000000000000000005808080021190068080800102", "hex")))], [0x11, 0x90]);
+  assert.deepEqual([...api.bare(new Uint8Array([0x11, 0x90]))], [0x11, 0x90]);
+  // Whoever wants to hear of a new sound is told, and one who fails does not lose it.
+  {
+    const c = await cutting(),
+      tape = api.tape(),
+      side = new Int16Array(48000).map((_, i) => Math.sin((2 * Math.PI * 220 * i) / 48000) * 8000);
+    tape.add({ frames: 48000, peak: 1, mono: true, data: side.buffer });
+    const heard = [];
+    c.onKeep.add(() => { throw Error("somebody else"); });
+    c.onKeep.add((k) => heard.push(k));
+    const k = await c.keepSound([{ tape, from: 0, to: tape.frames }], 48000, { from: 4800, to: 28800, loop: [9600, 24000], root: 57, level: true, name: "Bell" }, { take: "Take 1", tracks: ["Bell"], bars: [0, 1] });
+    assert.equal(heard[0], k);
+    assert.equal(k.file.name, "Bell.wav");
+    near(k.loop[0], 0.2, 1e-6), near(k.loop[1], 0.8, 1e-6), near(k.seconds, 0.5, 1e-6);
+    assert.equal(k.voice.a.wave, "recorded");
+    const made = api.readWav(await k.file.arrayBuffer());
+    assert.equal(made.channels[0].length, 24000);
+    near(api.pitchOf(made.channels, 48000), 57, 0.05, "it is the sound that was cut out");
+    near(api.topOf(made.channels), 0.95, 0.03, "as loud as it can be");
+  }
   // The recorder itself: many inputs, one beginning, and one length.
   const source = await readFile("src/lib/takes/capture.ts", "utf8"),
     [text, LONG, DRY] = [source.match(/export const processor = `([\s\S]*?)`;/)[1], 8192, 26],
@@ -546,6 +581,333 @@ try {
     assert.ok(late.filter((d) => d < 0.012).length >= kicks.length - 1, "In the log and in the sound at the same time: " + late.map((d) => d.toFixed(3)));
     assert.equal(take.notes.find((n) => take.tracks[n[4]] === "Kick")[2], 36, "A kick is a kick in MIDI too");
     await page.context().close();
+  });
+  await part("pause", async () => {
+    // Pausing stops the clock and the take with it. It can be finished while it is paused, and what comes after is whole.
+    const page = await fresh();
+    await play(page);
+    await page.waitForTimeout(1200);
+    await rec(page);
+    await page.locator("button.rec.recording").waitFor();
+    await page.waitForTimeout(2000);
+    await page.locator("button.play").click();
+    await page.waitForTimeout(2500);
+    await rec(page);
+    const take = await lastTake(page);
+    assert.ok(take.seconds > 1.2 && take.seconds < 3.2, "Standing still is not recorded: " + take.seconds);
+    const wav = api.readWav(buffer((await download(page, () => page.locator('a.wav[title="Download last take"]').click())).data));
+    near(wav.channels[0].length / wav.rate, take.seconds, 0.001);
+    await play(page);
+    await rec(page);
+    await page.waitForTimeout(1500);
+    // Stop ends the take as well.
+    await halt(page);
+    assert.ok((await lastTake(page, 2)).seconds > 0.8, "Stop finishes it");
+    await page.context().close();
+  });
+  await part("look", async () => {
+    // At every size the way in is on the screen, and nothing sticks out.
+    for (const [width, height] of [[1280, 820], [1180, 820], [744, 1133]]) {
+      const page = await garden();
+      await play(page);
+      await rec(page);
+      await page.locator("button.rec.recording").waitFor();
+      await page.waitForTimeout(500);
+      await perform(page);
+      await rec(page);
+      await lastTake(page);
+      await halt(page);
+      await page.setViewportSize({ width, height });
+      await takes(page);
+      for (const name of ["Stems", "MIDI", "Film", "New sound"]) {
+        await out(page, name);
+        await page.waitForTimeout(500);
+        const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth, ...[...document.querySelectorAll(".totakes, .outs button, .titles button, .side button, .panel_ button, .panel_ input")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.outerHTML.slice(0, 80))]);
+        assert.ok(wide[0] <= wide[1] && wide.length === 2, `${name} fits at ${width}: ${wide}`);
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}-${width}-${name.split(" ")[0]}${wk ? "-w" : ""}.png` });
+      }
+      await page.context().close();
+    }
+  });
+  await part("sound", async () => {
+    // A note that was played becomes an instrument. Its key is found, it goes round, and it sounds in the patch.
+    const page = await garden(),
+      { mouse } = page;
+    await rec(page);
+    await page.locator("button.rec.recording").waitFor();
+    await page.waitForTimeout(500);
+    await mouse.move(...(await spot(page, "Bass", 0.5, 0.4)));
+    await mouse.down();
+    await page.waitForTimeout(3200);
+    await mouse.up();
+    await page.waitForTimeout(300);
+    await rec(page);
+    const take = await lastTake(page),
+      [note] = take.notes.filter((n) => n[5] === 1);
+    assert.ok(note, "The note is in the log, though the piece stands still");
+    await takes(page);
+    await out(page, "New sound");
+    const lane = take.tracks[note[4]],
+      begins = api.secondAt(take, note[0]);
+    await page.locator(".panel_ fieldset label", { hasText: "Master" }).locator("input").uncheck().catch(() => {});
+    await page.locator(".panel_ fieldset label", { hasText: lane }).locator("input").check();
+    await page.getByLabel("Before or after effects").selectOption("dry");
+    await page.getByLabel("Count in").selectOption("seconds");
+    const box = (l) => page.locator(".cut label").filter({ hasText: l }).locator('input[type="number"]');
+    await box(/^to/).first().fill((begins + 2.6).toFixed(2)), await page.keyboard.press("Enter");
+    await box(/^From/).first().fill((begins + 0.4).toFixed(2)), await page.keyboard.press("Enter");
+    await page.getByLabel("Loop while a key is held").check();
+    await page.getByRole("button", { name: "Find the key" }).click();
+    await page.getByText(/It sounds like/).waitFor();
+    const key = +(await page.getByLabel("Key that plays it as it is").inputValue());
+    assert.equal(key, Math.round(note[2]), "The key that was played is found");
+    await page.locator(".cut").getByLabel("Name").fill("Pond");
+    // Listening is not recorded: a take of it is silent, and it stops when a take begins.
+    await page.getByRole("button", { name: "Listen" }).click();
+    await page.locator(".cut").getByRole("button", { name: "Stop" }).waitFor();
+    await rec(page);
+    await page.locator("button.rec.recording").waitFor();
+    assert.ok(await page.getByRole("button", { name: "Listen" }).isDisabled(), "Nothing else is played while a take is recorded");
+    await page.waitForTimeout(1500);
+    await rec(page);
+    await lastTake(page, 2);
+    const quiet = api.readWav(buffer((await download(page, () => page.locator('a.wav[title="Download last take"]').click())).data));
+    assert.ok(loudness(quiet.channels[0]) < 1e-3, "No monitoring in the take: " + loudness(quiet.channels[0]));
+    // Back to the first take, and into the patch.
+    await page.locator(".list [role=option]", { hasText: "Take 1" }).click();
+    if (!(await page.locator(".cut").count())) await out(page, "New sound");
+    await page.locator(".panel_ fieldset label", { hasText: lane }).locator("input").check();
+    await page.getByLabel("Before or after effects").selectOption("dry");
+    await page.getByLabel("Count in").selectOption("seconds");
+    await box(/^to/).first().fill((begins + 2.6).toFixed(2)), await page.keyboard.press("Enter");
+    await box(/^From/).first().fill((begins + 0.4).toFixed(2)), await page.keyboard.press("Enter");
+    if (!(await page.getByLabel("Loop while a key is held").isChecked())) await page.getByLabel("Loop while a key is held").check();
+    await page.getByRole("button", { name: "Find the key" }).click();
+    await page.getByText(/It sounds like/).waitFor();
+    await page.locator(".cut").getByLabel("Name").fill("Pond");
+    await page.getByRole("button", { name: "Play it in Patch" }).click();
+    await page.getByLabel("Name of the instrument").waitFor();
+    assert.equal(await page.getByLabel("Name of the instrument").inputValue(), "Pond");
+    assert.equal(await page.getByLabel("Wave of source A").inputValue(), "recorded");
+    // A key on its keyboard is held for longer than the piece is, and it is in tune.
+    await page.waitForTimeout(1200);
+    await rec(page);
+    await page.locator("button.rec.recording").waitFor();
+    await page.keyboard.down("a");
+    await page.waitForTimeout(5500);
+    await page.keyboard.up("a");
+    await page.waitForTimeout(300);
+    await rec(page);
+    await lastTake(page, 3);
+    const wav = api.readWav(buffer((await download(page, () => page.locator('a.wav[title="Download last take"]').click())).data)),
+      r = wav.rate,
+      part_ = (a, e) => wav.channels.map((c) => c.slice(a * r, e * r));
+    assert.ok(loudness(wav.channels[0], r * 1, r * 2) > 1e-3, "It sounds");
+    assert.ok(loudness(wav.channels[0], Math.round(r * 4.3), Math.round(r * 5.2)) > loudness(wav.channels[0], r * 1, r * 2) * 0.3, "And goes on after the piece is over");
+    const pitch = api.pitchOf(part_(1, 2), r),
+      off = ((pitch % 12) + 18) % 12 - 6;
+    assert.ok(Math.abs(off) < 0.25, "The C key plays a C: " + pitch);
+    const p = await stored(page);
+    assert.ok(/own_/.test(JSON.stringify(p.patch.nodes.at(-1).values)), "It is in the patch that is saved");
+    await page.context().close();
+  });
+
+  // --- the film: a click and a flash every two seconds, from the same clock ---
+  const marks = () => {
+    const plain = AudioNode.prototype.connect,
+      draw = CanvasRenderingContext2D.prototype.drawImage,
+      done = new WeakSet();
+    let clock;
+    AudioNode.prototype.connect = function (to, ...rest) {
+      if (to instanceof AudioDestinationNode && this instanceof GainNode && this.context instanceof AudioContext && !done.has(this)) {
+        done.add(this);
+        clock = this.context;
+        const r = clock.sampleRate,
+          buffer = clock.createBuffer(1, r * 2, r),
+          d = buffer.getChannelData(0),
+          s = clock.createBufferSource(),
+          at = Math.ceil(clock.currentTime / 2 + 0.05) * 2;
+        for (let i = 0; i < r * 0.03; i++) d[i] = 0.9 * Math.cos((2 * Math.PI * 2000 * i) / r);
+        s.buffer = buffer;
+        s.loop = true;
+        plain.call(s, this);
+        s.start(at);
+      }
+      return plain.call(this, to, ...rest);
+    };
+    CanvasRenderingContext2D.prototype.drawImage = function (...a) {
+      draw.apply(this, a);
+      const c = this.canvas;
+      if (!clock || c.isConnected || !(c.width === 1280 || c.width === 1920) || a[0] instanceof HTMLVideoElement) return;
+      const was = [this.globalAlpha, this.fillStyle];
+      this.globalAlpha = 1;
+      this.fillStyle = clock.currentTime % 2 < 0.5 ? "#fff" : "#000";
+      this.fillRect(0, 0, c.width, c.height);
+      [this.globalAlpha, this.fillStyle] = was;
+    };
+  };
+  const filmed = async (page, seconds) => {
+      const button = page.locator("button.film");
+      await button.click();
+      await page.locator("button.film.chosen").waitFor();
+      await page.waitForTimeout(seconds * 1000);
+      if (await page.locator("button.film.chosen").count()) await button.click();
+      const link = page.locator(".analyzer-head a.wav");
+      await link.waitFor({ timeout: 60000 });
+      return link;
+    },
+    /** How long after its click every flash comes, at the beginning and at the end. */
+    measured = (link) =>
+      link.evaluate(async (a) => {
+        const bytes = await (await fetch(a.href)).arrayBuffer(),
+          size = bytes.byteLength,
+          sound = await new OfflineAudioContext(2, 48000, 48000).decodeAudioData(bytes),
+          d = sound.getChannelData(0),
+          clicks = [];
+        for (let i = 0, last = -1e9; i < d.length; i++) if (Math.abs(d[i]) > 0.25) (i - last > 48000 && clicks.push(i / 48000), (last = i));
+        const v = document.createElement("video");
+        v.muted = true;
+        v.playsInline = true;
+        v.style.cssText = "position:fixed;left:0;top:0;width:64px;height:36px;z-index:9999";
+        document.body.append(v);
+        v.src = a.href;
+        await new Promise((done, fail) => ((v.onloadeddata = done), (v.onerror = () => fail(Error("the film does not open: " + v.error?.message)))));
+        const c = Object.assign(document.createElement("canvas"), { width: 8, height: 8 }).getContext("2d", { willReadFrequently: true });
+        const look = async (from, long) => {
+          const flashes = [];
+          if (from) await new Promise((r) => ((v.onseeked = r), (v.currentTime = from)));
+          let was;
+          await v.play();
+          await new Promise((done) => {
+            const out = setTimeout(done, long * 1000 + 3000),
+              each = (_, m) => {
+                c.drawImage(v, 0, 0, 8, 8);
+                const light = c.getImageData(4, 4, 1, 1).data[0] > 128;
+                if (was === false && light) flashes.push(m.mediaTime);
+                was = light;
+                if (m.mediaTime > from + long || v.ended) (clearTimeout(out), done());
+                else v.requestVideoFrameCallback(each);
+              };
+            v.onended = done;
+            v.requestVideoFrameCallback(each);
+          });
+          v.pause();
+          // WebKit takes what comes before the sound away twice when it only reads a file, and not when it plays it.
+          const gone = v.duration - sound.duration,
+            late = Math.abs(gone - 2112 / 48000) < 0.004 ? gone : 0;
+          return flashes.map((f) => f - late).map((f) => clicks.reduce((m, k) => (Math.abs(f - k) < Math.abs(m) ? f - k : m), 9));
+        };
+        const long = Number.isFinite(v.duration) ? v.duration : sound.duration,
+          start = await look(0, Math.min(6, long - 0.3)),
+          end = long > 20 ? await look(long - 7, 6.5) : undefined;
+        const got = { size: [v.videoWidth, v.videoHeight], bytes: size, video: v.duration, sound: sound.duration, clicks: clicks.length, start, end };
+        v.remove();
+        return got;
+      });
+  const mean = (l) => l.reduce((n, v) => n + v, 0) / l.length;
+  const wish = (way) => `localStorage.setItem("phase-takes", '{"apart":false,"way":"${way}"}');(${marks})()`;
+  /** Playing and stopped again, so that the sound is on its way and nothing but the clicks is heard. */
+  const silent = async (before) => {
+    const page = await fresh(undefined, undefined, before);
+    await play(page);
+    await page.waitForTimeout(800);
+    await halt(page);
+    await page.waitForTimeout(1200);
+    return page;
+  };
+  await part("film", async () => {
+    // Every way that makes a film file here: it opens, and the picture and the sound are together.
+    for (const way of only.filter((a) => a in { webm: 1, mp4: 1, codecs: 1 }).concat(only.some((a) => a in { webm: 1, mp4: 1, codecs: 1 }) ? [] : ["mp4", "codecs", "webm"])) {
+      const page = await silent(wish(way)),
+        link = await filmed(page, 7),
+        name = await link.getAttribute("download");
+      const got = await measured(link);
+      console.log(way, JSON.stringify(got));
+      assert.match(name, way === "webm" ? /\.webm$/ : /\.mp4$/);
+      assert.deepEqual(got.size, [1280, 720]);
+      assert.ok(got.start.length >= 2, "The flashes are seen");
+      assert.ok(Math.abs(mean(got.start)) < 0.08, way + ": picture and sound are together: " + got.start);
+      await page.context().close();
+    }
+  });
+  await part("frames", async () => {
+    // Without a recorder and without encoders: pictures and a WAV, and the film can be called off while it is packed.
+    const bare = `delete window.MediaRecorder;delete window.VideoEncoder;delete window.AudioEncoder;${wish("")}`;
+    const page = await silent(bare),
+      link = await filmed(page, 6),
+      zip = unzipSync((await download(page, () => link.click())).data),
+      names = Object.keys(zip).filter((n) => n.endsWith(".jpg")).sort(),
+      wav = api.readWav(buffer(zip["Sound.wav"])),
+      long = wav.channels[0].length / wav.rate;
+    assert.ok(Math.abs(names.length / 24 - long) < 0.05, `${names.length} pictures for ${long} seconds`);
+    const clicks = [];
+    wav.channels[0].forEach((v, i) => Math.abs(v) > 0.25 && (!clicks.length || i / wav.rate - clicks.at(-1) > 1) && clicks.push(i / wav.rate));
+    const lights = await page.evaluate(async (list) => {
+      const c = Object.assign(document.createElement("canvas"), { width: 8, height: 8 }).getContext("2d");
+      const out = [];
+      for (const b of list) {
+        const i = new Image();
+        i.src = "data:image/jpeg;base64," + b;
+        await i.decode();
+        c.drawImage(i, 0, 0, 8, 8);
+        out.push(c.getImageData(4, 4, 1, 1).data[0] > 128);
+      }
+      return out;
+    }, names.map((n) => Buffer.from(zip[n]).toString("base64")));
+    const flashes = lights.flatMap((l, i) => (i && l && !lights[i - 1] ? [i / 24] : [])),
+      off = flashes.map((f) => clicks.reduce((m, k) => (Math.abs(f - k) < Math.abs(m) ? f - k : m), 9));
+    console.log("frames", JSON.stringify(off));
+    assert.ok(off.length >= 2 && off.every((d) => Math.abs(d) < 0.1), "Pictures and sound are together: " + off);
+    assert.match(new TextDecoder().decode(zip["Read me.txt"]), /ffmpeg/);
+    await page.context().close();
+  });
+  await part("broken", async () => {
+    // The encoder gives up in the middle. What there was is kept, somebody is told, and the next one goes another way.
+    const dies = {
+      mp4: `{const s=MediaRecorder.prototype.start;MediaRecorder.prototype.start=function(...a){s.apply(this,a);setTimeout(()=>this.state!=="inactive"&&this.stop(),3500)}}`,
+      codecs: `{const V=VideoEncoder;let n=0;window.VideoEncoder=class extends V{constructor(i){super(i);this.i=i}encode(...a){super.encode(...a);if(++n===60)super.flush().then(()=>{this.close();this.i.error(new DOMException("out of memory"))})}}}`,
+    };
+    for (const way of ["mp4", "codecs"]) {
+      const page = await silent(dies[way] + wish(way)),
+        link = await filmed(page, 6),
+        got = await measured(link);
+      console.log("broken", way, JSON.stringify(got));
+      assert.ok(got.video > 1 && got.video < 5, "The first part is kept: " + got.video);
+      assert.ok(got.start.length && Math.abs(mean(got.start)) < 0.1, "And in time");
+      const take = await lastTake(page);
+      assert.ok(take.seconds > 1, "The sound and the log of the take are kept as well");
+      await takes(page);
+      await page.locator(".note", { hasText: "ended early" }).waitFor();
+      await out(page, "Film");
+      assert.ok(!/^MP4H/.test((await page.locator(".ways label").nth(1).innerText()).replace(/\s/g, "")) || way !== "mp4", "Another way comes first now");
+      await page.context().close();
+    }
+    // Called off while it is put together: no film, and the take is there.
+    const page = await silent(wish("frames"));
+    await page.locator("button.film").click();
+    await page.locator("button.film.chosen").waitFor();
+    await page.waitForTimeout(9000);
+    await takes(page);
+    await page.locator("button.rec").click();
+    await page.locator(".job button", { hasText: "Cancel" }).click();
+    await lastTake(page);
+    await page.locator(".job").waitFor({ state: "detached" });
+    await out(page, "Film");
+    await page.getByText("There is no film of this take").waitFor();
+    await page.context().close();
+  });
+  await part("drift", async () => {
+    // More than a minute: the flash is as far from its click at the end as at the beginning.
+    for (const way of only.filter((a) => a in { mp4: 1, codecs: 1 }).concat(only.some((a) => a in { mp4: 1, codecs: 1 }) ? [] : ["mp4", "codecs"])) {
+      const page = await silent(wish(way)),
+        got = await measured(await filmed(page, 66)),
+        drift = mean(got.end) - mean(got.start);
+      console.log("drift", way, JSON.stringify({ ...got, drift }));
+      assert.ok(got.start.length >= 2 && got.end.length >= 2, "Flashes at both ends");
+      assert.ok(got.video > 65 && Math.abs(got.video - got.sound) < 0.15, `As long as each other: ${got.video} and ${got.sound}`);
+      assert.ok(Math.abs(drift) < 0.035, "No more than about a picture of drift: " + drift);
+      await page.context().close();
+    }
   });
 } finally {
   await b?.close();

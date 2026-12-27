@@ -108,3 +108,26 @@ export function mp4(tracks: Track[]): Blob {
   const from = type.length + moov(0).length + 8;
   return new Blob([type, moov(from), new Uint8Array([...u32(many + 8), ...text("mdat")]), ...order.map((o) => o.c.data)], { type: "video/mp4" });
 }
+/** Some browsers wrap what a decoder has to know in the descriptors of the file format. This takes it out of them. */
+export function bare(d: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  if (d[0] !== 3) return d;
+  /** The number after a tag, and where what it holds begins. */
+  const long = (at: number): [size: number, from: number] => {
+    let n = 0;
+    for (let i = 0; i < 4; i++) {
+      const b = d[++at] ?? 0;
+      n = n * 128 + (b & 127);
+      if (b < 128) break;
+    }
+    return [n, at + 1];
+  };
+  let [, at] = long(0);
+  at += 3;
+  while (at < d.length) {
+    const [size, from] = long(at);
+    if (d[at] === 5) return d.slice(from, from + size);
+    // Inside the one with the kind of the decoder, and past all others.
+    at = d[at] === 4 ? from + 13 : from + size;
+  }
+  return d;
+}

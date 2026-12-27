@@ -107,7 +107,9 @@ export function studio(o: {
     note = why;
     end();
   };
-  let ending: Promise<void> | undefined;
+  let ending: Promise<void> | undefined,
+    /** A film that is being put together after the take is over. */
+    finishing: Film | undefined;
   /** The take is over. The sound is there at once, and a film a moment later. */
   function end(): Promise<void> {
     const now = running;
@@ -115,9 +117,10 @@ export function studio(o: {
     running = undefined;
     waiting = true;
     now.scribe.stop();
+    finishing = now.film;
     const reel = now.film?.stop((u) => (job = { what: "Finishing the film", u }));
     reel?.catch(() => {});
-    return (ending = finish(now, reel).catch(o.say).finally(() => (waiting = false)));
+    return (ending = finish(now, reel).catch(o.say).finally(() => ((waiting = false), (finishing = undefined))));
   }
   async function finish(now: Running, reel?: Promise<Reel>) {
     const p = now.project,
@@ -270,6 +273,7 @@ export function studio(o: {
     /** Nobody wants what is being recorded or made. */
     drop() {
       off = true;
+      finishing?.drop();
       const now = running;
       if (!now) return;
       running = undefined;

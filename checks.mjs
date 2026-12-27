@@ -44,6 +44,8 @@ const machine = {
   "world-test/director": late,
   "world-test/grows": late,
   "world-test/follows": late,
+  "world-test/sea": late,
+  "world-test/round": late,
 };
 /** What a test speaks of when it looks at pictures that a graphics card paints. With --software
  *  these get a painter that works without one, one at a time since it takes the whole computer.
@@ -181,7 +183,7 @@ const group = flags.group ?? "all",
     webkit: (j) => j.webkit && !j.part?.chromium,
   };
 if (!groups[group]) stop(`There is no group ${group}. There is: ${Object.keys(groups).join(" ")}`);
-let jobs = every.filter(names.length && !flags.group ? () => true : groups[group]);
+let jobs = every.filter((names.length || (flags.list && !flags.shard)) && !flags.group ? () => true : groups[group]);
 for (const n of names) if (!every.some((j) => j.id === n || j.file === n + ".mjs")) stop(`There is no test ${n}`);
 if (names.length) jobs = jobs.filter((j) => names.includes(j.id) || names.includes(j.file.slice(0, -4)));
 if (flags.shard) {

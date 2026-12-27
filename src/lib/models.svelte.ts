@@ -60,6 +60,24 @@ export async function adoptModel(file: File): Promise<string> {
   models.names = Object.keys(kept);
   return name;
 }
+/** Keep a model under this name, or the next one that is free. Answers with the name it got. */
+export async function keepModel(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  await restoreModels();
+  let to = name;
+  for (let i = 2; kept[to]; i++) {
+    if (kept[to].length === bytes.length && kept[to].every((v, k) => v === bytes[k])) return to;
+    to = `${name} ${i}`;
+  }
+  const mesh = readGlb(bytes.slice().buffer),
+    next = { ...kept, [to]: bytes };
+  await set(KEY, next).catch(() => {
+    throw Error("There is no room left in this browser for that file");
+  });
+  kept = next;
+  open.set(to, mesh);
+  models.names = Object.keys(kept);
+  return to;
+}
 export async function forgetModel(name: string) {
   const { [name]: _, ...rest } = kept;
   await set(KEY, rest);

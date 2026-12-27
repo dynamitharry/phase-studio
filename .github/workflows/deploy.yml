@@ -1,21 +1,47 @@
-name: Deploy to GitHub Pages
+name: Check and deploy to GitHub Pages
 
+# Every pull request is checked. What lands on main is checked again, and only goes out to
+# Pages when the types, the build and every test are right.
+#
+# What this covers: the logic tests, and every browser test in Chromium, with its sound worked
+# out in full and in time, and its pictures painted without a graphics card. checks.mjs finds
+# the tests by itself, so a new *-test.mjs is run here without a change to this file. A part
+# that no share has run, or that stopped half way, fails the job called "every part ran".
+#
+# What it does not cover:
+# - What leaves a real sound card, and how long that takes. There is none here.
+# - Speed on a real graphics card, and pictures that only one maker of cards gets wrong.
+# - The heaviest parts of World and Shader Lab, which cannot be painted fast enough without a
+#   graphics card. They are listed at the top of checks.mjs, each with its reason. The job
+#   "mac" tries them. Run them with --group=machine on a real computer before a release.
+# - Safari. The job "mac" runs the same tests in WebKit.
+# - A real tablet, with fingers on it.
+# The job "mac" only tells and does not stop anything, since nobody has seen yet whether the
+# tests are steady on the Macs that GitHub lends out.
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
-# Finish a running deployment, then publish only the latest queued commit.
+# Finish a running deployment, then publish only the latest queued commit. A pull request that
+# gets a new commit has no use for the checks of the old one.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('checks-{0}', github.event.pull_request.number) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
+env:
+  # The tests run on the same files that go out, at the same address below the domain.
+  BASE_PATH: /${{ github.event.repository.name }}
+
 jobs:
   build:
+    name: types, build and logic
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,13 +54,139 @@ jobs:
       - run: npm run check
       - run: npm run build
         env:
-          BASE_PATH: /${{ github.event.repository.name }}
+          # The address of the Exchange, when there is one. docs/exchange.md
+          VITE_EXCHANGE: ${{ vars.EXCHANGE }}
+      - run: node checks.mjs --group=code
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: checks-code
+          path: checks-out
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: build
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
       - uses: actions/upload-pages-artifact@v5
+        if: ${{ github.event_name != 'pull_request' }}
         with:
           path: build
 
-  deploy:
+  browser:
+    name: browser ${{ matrix.share }}
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      # One failure should not hide the others.
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4, 5, 6, 7, 8]
+        of: [8]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Some tests build parts of the source, which reads a file that this makes.
+      - run: npx svelte-kit sync
+      - id: playwright
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-chromium-${{ steps.playwright.outputs.version }}
+      # Nothing is fetched again when the cache had it. What it needs from the system is not in the cache.
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: build
+      - run: node checks.mjs --group=browser --software --at-once=2 --shard=${{ matrix.share }}/${{ matrix.of }}
+      # The report, and for a test that failed or was unsteady what it said and pictures of its pages.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: checks-browser-${{ matrix.share }}
+          path: checks-out
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+
+  all:
+    name: every part ran
+    needs: [build, browser]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: checks-*
+          path: reports
+      - run: node checks.mjs --gather=reports
+
+  mac:
+    name: mac (tells, does not stop)
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx svelte-kit sync
+      - id: playwright
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-webkit-chromium-${{ steps.playwright.outputs.version }}
+      - run: npx playwright install webkit chromium
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: build
+      - run: node checks.mjs --group=machine --keep=checks-out/machine
+      - if: ${{ !cancelled() }}
+        run: node checks.mjs --group=webkit --keep=checks-out/webkit
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: mac
+          path: checks-out
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+
+  deploy:
+    # Every one of these must be right. The one on a Mac is left out on purpose.
+    needs: [build, browser, all]
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write

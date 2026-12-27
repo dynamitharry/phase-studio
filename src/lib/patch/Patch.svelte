@@ -1,18 +1,18 @@
 <script lang="ts">
   import { askName, askSure } from "../question.svelte";
   import { onMount, untrack } from "svelte";
-  import {
+  import { ArrowLeft,
     Zap, Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen, KeyboardMusic,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
   import { position } from "$lib/arrangement";
   import { clock, cycleNow } from "$lib/playback.svelte";
-  import { ctx, output, repl } from "$lib/engine";
+  import { ctx, output, repl, scheduled } from "$lib/engine";
   import { webaudioOutput } from "@strudel/web";
   import { tracks } from "$lib/tracks";
   import { carried, effects } from "$lib/performance";
-  import { chimes, type Landing } from "$lib/world/chimes";
+  import { chimes, toneOf, type Landing } from "$lib/world/chimes";
   import { wave } from "$lib/audio";
   import { patched, type Project } from "$lib/projects";
   import type { Dial } from "$lib/performance";
@@ -27,7 +27,7 @@
   import { follower } from "./signals";
   import { hexes, linear, wear } from "$lib/artPalette";
   import Wire from "./Wire.svelte";
-  import { OWN, direct, hearing, nestable, paintFaces, prepared } from "$lib/cinema";
+  import { OWN, direct, hearing, nestable, paintFaces, prepared, tracksHeard } from "$lib/cinema";
   import { yours, type Thread } from "$lib/weave";
   import WorldView from "./world/World.svelte";
   import { triggers, type World } from "./world/world";
@@ -69,14 +69,22 @@
   import { added, blank as emptyPanel, play as playsOn, type Surface } from "$lib/panel/panel";
   import PortableView from "$lib/portable/PortableView.svelte";
   import Tray from "$lib/portable/Tray.svelte";
+  import { plugged, portsOf } from "$lib/portable/ports";
+  import Desk from "$lib/desk/Desk.svelte";
+  import { places as stands, type Look as DeskLook } from "$lib/desk/desk";
   import { factory, shelf } from "$lib/portable/shelf";
   import { bodyOf, critterOf } from "$lib/portable/look";
-  import { carries, encased, fromFile, groupOf, handwritten, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
+  import { allowed, carries, encased, exits, fromFile, groupOf, handwritten, pedal, packed, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
+  import { moduleFor } from "$lib/stock/kinds";
   import { EYE } from "$lib/world/engine";
 
   let {
     p,
     visible,
+    table = false,
+    onPatch,
+    onDesk,
+    halt,
     covered,
     dials,
     move,
@@ -97,6 +105,12 @@
   }: {
     p: Project;
     visible: boolean;
+    /** The machines are seen on the desk, and not the modules. */
+    table?: boolean;
+    /** Ways between the two, and the stop button. For the desk. */
+    onPatch?: () => void;
+    onDesk?: () => void;
+    halt?: () => void;
     /** Something fills the screen in front of the patch. */
     covered: boolean;
     dials: Dial[];
@@ -219,7 +233,9 @@
     stale = true;
     if (tell) waiting = true;
   }
-  let owner = "";
+  let owner = "",
+    /** The project that the patch has been read from. */
+    read_ = $state("");
   $effect(() => {
     const id = p.id,
       patch = p.patch;
@@ -228,6 +244,7 @@
     untrack(() => {
       const fresh = id !== owner;
       owner = id;
+      read_ = id;
       seen = patch.code;
       const loaded = copy($state.snapshot(patch)) as Patch;
       for(const n of loaded.nodes) if(n.type === "arp") n.values = arpValues(n.values);
@@ -374,8 +391,31 @@
   // --- Shader Lab ----------------------------------------------------------
   // --- portables -------------------------------------------------------------
   /** The shelf is open, or the portable with this id. */
-  let carrying = $state<{ id: string; incoming?: Portable }>();
+  let carrying = $state<{ id: string; incoming?: Portable; designing?: boolean }>(),
+    /** The portable whose animation is in Shader Lab. It is opened again afterwards. */
+    waiting_ = "";
   const cased = $derived(!!carrying && !!grip && !detached && visible);
+  const tabled = $derived(table && visible && !gallery && !!grip && !detached && !lab);
+  /** The machine that was opened from the desk to see its modules. */
+  let visiting = $state("");
+  function toDesk() {
+    if (visiting) edit(closed(graph, visiting));
+    visiting = "";
+    picked = [];
+    onDesk?.();
+  }
+  /** Where the desk is seen from goes along with the patch, and is nothing to undo. */
+  function lookFrom(look: DeskLook) {
+    if (detached || JSON.stringify(look) === JSON.stringify(graph.desk?.look)) return;
+    graph = { ...graph, desk: { ...graph.desk, at: graph.desk?.at ?? stands(graph), look } };
+    waiting = true;
+  }
+  const deskPut = (it: Portable) => {
+    const made = unpacked(graph, it);
+    // Those that nobody has moved stay where they are when another one comes.
+    edit({ ...made.patch, desk: { ...graph.desk, at: stands({ ...made.patch, desk: { ...graph.desk, at: stands(graph) } }) } });
+    return made.id;
+  };
   function carryOut(id = "", incoming?: Portable) {
     detail = "";
     lab = "";
@@ -430,7 +470,14 @@
     setTimeout(() => landed === made.id && (landed = ""), 1400);
     if (!q) meet(made.ids);
     stage?.focus({ preventScroll: true });
-    tell(`${it.name} is in the patch, and in the mixer. Double-click it to play it by hand.`);
+    tell(`${it.name} is in the patch, and in the mixer. ${pedal(made.patch, made.patch.groups!.find((g) => g.id === made.id)!) ? "Open it and press its sound input to send another machine through it." : "Double-click it to play it by hand."}`);
+  }
+  const songTime = () => (clock.status === "Stopped" ? -1 : position(cycleNow(), move));
+  function loudOf(id: string) {
+    const g = graph.groups?.find((k) => k.id === id),
+      // One that only treats sound is as strong as what comes out of it.
+      v = g && (voiceOf(graph, g)?.id ?? exits(graph, g)[0]);
+    return v ? wave(null, "", track(v)) : 0;
   }
   function ontoPanel(id: string) {
     const g = graph.groups?.find((k) => k.id === id);
@@ -440,6 +487,19 @@
     p.surface = added(s, "portable", { of: id, dests: reaches(graph, g), play: playsOn(voiceOf(graph, g)?.id ?? "") }).surface;
     return `${g.name} is on the panel. Open Panel to move it, or to play.`;
   }
+  /** An instrument made somewhere else: into the patch, into the mixer, and open to be played. */
+  link.put = (voice, name) => {
+    if (detached) return;
+    const n = fresh("tone");
+    Object.assign(n, { values: strung({ voice, octave: n.values.octave }), name: name.slice(0, 40) });
+    Object.assign(n, beside(size(graph, n).w));
+    const next = connected({ ...graph, nodes: [...graph.nodes, n] }, { from: n.id, to: MIXER, port: "in" });
+    if (!next) return;
+    edit(next);
+    picked = [n.id];
+    openLab(n.id);
+    return n.id;
+  };
   const inLab = $derived(lab && !detached ? graph.nodes.find((n) => n.id === lab && labs.includes(n.type)) : undefined);
   const labs = ["vShader", "vWorld", "tone", "rules"];
   function openLab(id: string) {
@@ -452,6 +512,8 @@
   }
   function closeLab() {
     picked = [lab];
+    if (waiting_ && graph.groups?.some((g) => g.id === waiting_)) carrying = { id: waiting_, designing: true };
+    waiting_ = "";
     lab = "";
     stale = true;
     hearing_ = undefined;
@@ -1202,7 +1264,7 @@
       try {
         if (grip && /\.json$/i.test(file.name) && file.size < 2e6) {
           const it = fromFile(await file.text());
-          if (!handwritten(it).length || (await askSure(`${it.name} has code of its own`, "It runs in this browser when you play it. Go on only if you trust whoever made it.", "Open it"))) setDown(it, q);
+          if (!handwritten(it).length || (await askSure(`${it.name} has code of its own`, "It runs in this browser when you play it. Go on only if you trust whoever made it:\n\n" + handwritten(it).map((n) => n.values.code).join("\n\n").slice(0, 600), "Open it"))) setDown(allowed(it), q);
           return;
         }
         if (pictureFile(file) || clipFile(file)) {
@@ -1259,15 +1321,85 @@
       localStorage.setItem("phase-blocks", JSON.stringify(list));
     } catch {}
   }
-  async function store() {
-    const part = inside(picked);
-    const name = await askName("Keep as a building block", played ? played.name : chosen.length === 1 ? title(chosen[0]) : "My block", {
-      text: "It is found at the end of Add, in every patch in this browser.",
-      yes: "Keep",
-      says: (name) => (blocks.some((b) => b.name === name) ? "Replace " + name : undefined),
-    });
-    if (name && part.nodes.length) keep([...blocks.filter((b) => b.name !== name), { name, ...copy(part) }]);
+  /** The blocks may have been changed in the library since. */
+  function reread() {
+    try {
+      const list = JSON.parse(localStorage.getItem("phase-blocks") ?? "[]");
+      if (Array.isArray(list)) blocks = list.filter((b) => b?.name && Array.isArray(b.nodes));
+    } catch {}
   }
+  $effect(() => void (ask && reread()));
+  /** What is chosen, as the thing it would be in the library. */
+  function keepable(): { kind: string; data: any; name: string } | undefined {
+    const n = chosen.length === 1 && !played ? chosen[0] : undefined,
+      now = (list: { key: string; value: number }[]) => list.map((a) => ({ ...a, value: typeof n!.values[a.key] === "number" ? n!.values[a.key] : a.value }));
+    if (played?.look) {
+      const it = packed(graph, played.id);
+      return it && { kind: "portable", data: it, name: it.name };
+    }
+    if (n?.type === "tone") return { kind: "instrument", data: { ...n.values.voice, base: { ...n.values.voice.base, level: n.values.level }, macros: now(n.values.voice.macros) }, name: n.values.voice.name };
+    if (n?.type === "vShader") return { kind: "shader", data: { ...n.values.lab, params: now(n.values.lab.params) }, name: n.values.lab.name };
+    if (n?.type === "vWorld") return { kind: "world", data: { ...n.values.world, params: now(n.values.world.params) }, name: n.values.world.name };
+    if (n?.type === "rules") return { kind: "logic", data: n.values.rules, name: n.values.rules.name };
+    const part = inside(picked);
+    return part.nodes.length ? { kind: "preset", data: { name: "", ...copy(part) }, name: played ? played.name : chosen.length === 1 ? title(chosen[0]) : "My block" } : undefined;
+  }
+  async function store() {
+    const it = keepable();
+    if (!it) return;
+    const n = chosen.length === 1 && ["vShader", "vWorld"].includes(chosen[0].type) ? stage.querySelector<HTMLCanvasElement>(`[data-id="${chosen[0].id}"] canvas:not(.meters)`) : undefined;
+    let shot = "";
+    if (n?.width) {
+      const c = document.createElement("canvas"),
+        k = Math.max(320 / n.width, 180 / n.height);
+      (c.width = 320), (c.height = 180);
+      c.getContext("2d")!.drawImage(n, (320 - n.width * k) / 2, (180 - n.height * k) / 2, n.width * k, n.height * k);
+      shot = c.toDataURL("image/jpeg", 0.75);
+    }
+    const name = await link.keep?.(it.kind, copy(it.data), it.name, shot);
+    if (name) (reread(), tell(`${name} is in the library, for every project in this browser.`));
+  }
+  /** Something from the library comes in. */
+  function receive(kind: string, data: any, name: string, e?: PointerEvent) {
+    const q = e && local(e);
+    if (kind === "portable") return setDown(data, q);
+    const part = kind === "preset" ? (data as Block) : { nodes: [moduleFor(kind as "shader", data, name)!], cables: [], groups: [] };
+    const b = box(part.nodes.map((n) => ({ x: n.x, y: n.y, ...size(graph, n) }))),
+      to = q ? world(q) : undefined,
+      spot = to ? { x: to.x - b.w / 2, y: to.y - b.h / 2 } : (beside(b.w) ?? { x: 0, y: 0 }),
+      made = clone(part.nodes, part.cables, Math.round((spot.x - b.x) / 8) * 8, Math.round((spot.y - b.y) / 8) * 8, part.groups ?? []),
+      ids = made.nodes.map((n) => n.id);
+    let next: Patch = { ...graph, nodes: [...graph.nodes, ...made.nodes], cables: [...graph.cables, ...made.cables], ...(made.groups.length ? { groups: [...(graph.groups ?? []), ...made.groups] } : {}) },
+      heard = "";
+    // What makes a sound goes into the mixer, and a picture into the screen if that has none.
+    for (const id of ids) {
+      if (next.cables.some((c) => c.from === id)) continue;
+      const out = kindOf(next, id),
+        screen = pictured(next);
+      if (out === "sound") (next = connected(next, { from: id, to: MIXER, port: "in" }) ?? next), (heard = " It is heard in the mixer.");
+      else if (out === "image" && !screen) {
+        const s = { ...fresh("screen"), x: made.nodes[0].x + 420, y: made.nodes[0].y };
+        next = connected({ ...next, nodes: [...next.nodes, s] }, { from: id, to: s.id, port: "image" }) ?? next;
+      } else if (out === "image" && !inputs(next, screen!.id, "image").length) next = connected(next, { from: id, to: screen!.id, port: "image" }) ?? next;
+      else if (out === "image") heard = " Patch it into Picture to see it.";
+      else if (out === "notes") heard = " Patch it into an instrument to hear it.";
+    }
+    edit(next);
+    picked = ids;
+    if (!q) meet(ids);
+    stage?.focus({ preventScroll: true });
+    tell(`${name.replace(/^own_/, "").replaceAll("_", " ")} is in the patch.${heard}`);
+  }
+  $effect(() => {
+    if (headless || !p.patch || detached) return;
+    link.take = receive;
+    link.over = (e) => {
+      const b = stage?.getBoundingClientRect();
+      return (holding = !!b && visible && !inLab && !cased && !!e && e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom);
+    };
+    link.chosen = () => { const it = keepable(); return it && { name: it.name, keep: store }; };
+    return () => (link.take = link.over = link.chosen = undefined);
+  });
   async function renameGroup(g: Group) {
     const name = await askName("Rename the instrument", g.name, { yes: "Rename" });
     if (name) regroup(g, { name: name.slice(0, 40) });
@@ -1320,7 +1452,7 @@
       if (e.key === "Escape") gallery = false;
       return;
     }
-    if (inLab || cased) return;
+    if (inLab || cased || tabled) return;
     if(detail&&e.key==="Escape"){detail="";return}
     if (!visible) return;
     const target = e.target as HTMLElement;
@@ -1503,14 +1635,37 @@
   function land(world: string, l: Landing) {
     const cps = repl.scheduler.cps || 0.5;
     if (l.who) pass(world, l.who, l.force, cps);
-    struckBars.land(l, roots.indexOf(graph.key.root), modes[graph.key.mode], () => {
+    if (link.led) return;
+    const root = roots.indexOf(graph.key.root),
+      scale = modes[graph.key.mode];
+    let after = 0;
+    const heard = struckBars.land(l, root, scale, () => {
       if (clock.status !== "Playing") return;
       const at = cycleNow() * 16,
         late = (at - Math.floor(at)) / 16 / cps;
       // Just after a sixteenth is still in time. Otherwise it waits for the next one.
-      return ctx.currentTime + (late < 0.012 ? 0 : (Math.ceil(at) - at) / 16 / cps);
+      after = late < 0.012 ? 0 : (Math.ceil(at) - at) / 16 / cps;
+      return ctx.currentTime + after;
     });
+    if (heard) link.fell?.({ chime: { sounds: l.sounds, index: l.index, size: l.size, force: l.force, loud: l.loud, tone: toneOf(l, root, scale) } }, after);
   }
+  /** What a recording says landed, once more. */
+  link.ring = (fall) => {
+    if (detached) return false;
+    if ("chime" in fall) return struckBars.land({ ...fall.chime, beat: false }, roots.indexOf(graph.key.root), modes[graph.key.mode], () => undefined);
+    const n = find(graph, fall.node);
+    if (n?.type !== "landings" || n.off) return false;
+    const now = cycleNow();
+    ring(n, [0, fall.step, fall.force, fall.pan], now, now, repl.scheduler.cps || 0.5);
+    return true;
+  };
+  link.turn = (id, key, u) => {
+    const n = find(graph, id),
+      a = n && moduleOf(n).params.find((b) => b.key === key);
+    if (!a || a.options || detached) return false;
+    values(id, { [key]: placed(a, u) });
+    return true;
+  };
   // --- a world that plays --------------------------------------------------------
   /** A take that is being recorded: it waits for the next bar, and then listens for some bars. */
   type Taking = { id: string; from: number; bars: number; list: Struck[]; was: Values };
@@ -1534,7 +1689,7 @@
       rested.set(n.id, cycle);
       const t = taking?.id === n.id ? taking : undefined;
       if (t && cycle >= t.from && cycle < t.from + t.bars && t.list.length < MOST_STRUCK) t.list.push([+(cycle - t.from).toFixed(5), e[1], e[2], e[3]]);
-      if (n.values.from === "take") continue;
+      if (n.values.from === "take" || link.led) continue;
       const wall = performance.now();
       spent = Math.max(0, spent - ((wall - spentAt) / 1000) * MOST_PLAYED);
       spentAt = wall;
@@ -1559,9 +1714,13 @@
       const t = tracks.find((k) => k.name === l.label);
       if (!t) return;
       h.ensureObjectValue();
-      const v = { ...h.value, ...effects(p, t.id), orbit: t.orbit, ...(h.value.duckorbit == null ? {} : { duckorbit: [t.orbit] }) };
-      Promise.resolve((webaudioOutput as any)(h.withValue(() => v), Math.max(ctx.currentTime + 0.002, at + after / cps), cps)).catch(() => {});
+      const v = { ...h.value, ...effects(p, t.id), orbit: t.orbit, ...(h.value.duckorbit == null ? {} : { duckorbit: [t.orbit] }) },
+        hap = h.withValue(() => v),
+        when = Math.max(ctx.currentTime + 0.002, at + after / cps);
+      for (const tell of scheduled) tell(hap, when, cps, "world");
+      Promise.resolve((webaudioOutput as any)(hap, when, cps)).catch(() => {});
     });
+    if (many) link.fell?.({ node: n.id, step: e[1], force: e[2], pan: e[3] }, at - ctx.currentTime);
     if (many) heardLandings++;
   }
   /** A Landings for one thing in a world, beside the module of that world. */
@@ -1653,6 +1812,8 @@
     const v = Number(current(n, a, cycle, song, n.type === "vWorld" ? direct_(n, stopped, song)?.knobs[key] : undefined));
     return Number.isFinite(v) ? place(a, v) : undefined;
   };
+  link.events = (id, cycle) => (clock.status === "Stopped" || !(awake[placeIn(graph.sections, position(cycle, move)).index] ?? new Set()).has(id) ? [] : live.around(id, cycle));
+  link.bands = (id) => tracksHeard.ask(track(id));
   link.pose = (world, thing) => {
     const n = find(graph, world);
     // A thing that has been taken out of its world is nowhere, whatever was seen of it before.
@@ -2140,6 +2301,19 @@
         })
       : [],
   );
+  /** A drum machine, and a synth that goes through a pedal. */
+  function three(): Patch {
+    let next = blank();
+    const ids = ["Tin Shed", "Glass Eel", "Rust"].map((name) => {
+      const made = unpacked(next, factory.map((f) => f.make()).find((it) => it.name === name)!);
+      next = made.patch;
+      return made.id;
+    });
+    const [, eel, rust] = ids.map((id) => next.groups!.find((g) => g.id === id)!),
+      a = portsOf(next, eel).find((q) => q.io === "out" && q.kind === "sound"),
+      b = portsOf(next, rust).find((q) => q.io === "in" && q.kind === "sound");
+    return tidy((a && b && plugged(next, a, b)) || next);
+  }
   function start(make: () => Patch, name: string, bpm: number, finish?: Parameters<typeof patched>[3]) {
     open(patched(name, bpm, make(), finish));
   }
@@ -2205,7 +2379,7 @@
       }
       // A world that plays goes on wherever you are in the studio.
       if (yours.playing && now - faced > 45) (faced = now), paintFaces(spectrumFrame(), true, artAccent());
-      if (!visible) {
+      if (!visible || tabled) {
         // A panel may show some of the pictures, each in a window of its own.
         yours.faces = detached ? [] : link.faces.filter((id) => graph.nodes.some((n) => n.id === id && painters[n.type]));
         if (yours.faces.length && now - faced > 30) (faced = now), paintFaces(spectrumFrame(), clock.status === "Playing", artAccent());
@@ -2244,7 +2418,10 @@
       window.removeEventListener("keydown", keys);
       for (const k of ["pointermove", "pointerdown", "pointerup"] as const) window.removeEventListener(k, point, true);
       if (waiting && !detached) flush();
-      link.actual = link.pose = () => undefined;
+      link.actual = link.pose = link.bands = () => undefined;
+      link.events = () => [];
+      link.turn = link.ring = () => false;
+      link.put = undefined;
     };
   });
   // Somebody on a panel wants to see where a connection goes.
@@ -2306,6 +2483,15 @@
     pull ? (pull.fits.some((c) => (back ? c.from === n.id && port === leaves(c)[0] : c.to === n.id && c.port === port) && pull!.back === back) ? "fits" : "dull") : "";
 </script>
 
+{#snippet table_()}
+  <div class="intro">
+    <h1>Desk</h1>
+    <p>A table for machines. Play several together, cable one into another, and mute and solo them. It is the same patch, seen from outside.</p>
+    <p class="note">{p.code.trim() ? `“${p.name}” is written in code and stays as it is. A desk opens as a project of its own.` : "Start with three that play together, or with an empty table."}</p>
+    <button class="begin" onclick={() => start(three, "Three machines", 104)}><Plus />Start with three machines</button>
+    <button class="chance" onclick={() => start(blank, "New desk", 112)}>An empty desk</button>
+  </div>
+{/snippet}
 {#snippet wall()}
   <div class="intro">
     <h1>Patch</h1>
@@ -2338,11 +2524,12 @@
 {#if headless}
   <!-- The patch works on, and is not shown. -->
 {:else if !p.patch}
-  <section class="welcome" hidden={!visible}>{@render wall()}</section>
+  <section class="welcome" hidden={!visible}>{#if table}{@render table_()}{:else}{@render wall()}{/if}</section>
 {:else}
   <section class="patch" hidden={!visible} data-played={heardLandings}>
     {#if gallery}<section class="welcome front" aria-label="Examples">{@render wall()}</section>{/if}
-    <div class="tools" hidden={!!inLab || cased}>
+    <div class="tools" hidden={!!inLab || cased || tabled}>
+      {#if visiting && graph.groups?.some((g) => g.id === visiting)}<button class="add" onclick={toDesk}><ArrowLeft />Desk</button>{/if}
       <button class="add" onclick={() => add()}><Plus />Add</button>
       {#if grip}<button title="Portables: small instruments of your own, for every patch" aria-label="Portables" aria-pressed={shelved} class={{ chosen: shelved }} onclick={() => (shelved = !shelved)}><KeyboardMusic /><span class="roomy">Portables</span></button>{/if}
       <button title="Undo" disabled={!past.length} onclick={() => back("past")}><Undo2 /></button>
@@ -2380,7 +2567,7 @@
       <button title="The code this patch writes" aria-pressed={drawer} class={{ chosen: drawer }} onclick={() => (drawer = !drawer)}><Braces /><span class="roomy">Code</span></button>
     </div>
     <div class="desk">
-      {#if shelved && grip && !cased && !inLab}
+      {#if shelved && grip && !cased && !inLab && !tabled}
         <Tray
           add={setDown}
           over={(e) => {
@@ -2398,6 +2585,7 @@
         class={["stage", { far, pulling: !!pull, marking, holding }]}
         role="application"
         aria-label="Patch"
+        style:display={tabled ? "none" : undefined}
         tabindex="0"
         inert={cased}
         bind:this={stage}
@@ -2445,6 +2633,7 @@
             <div
               class={["module", n.type, { picked: picked.includes(n.id), off: n.off, silent: !awake.some((a) => a.has(n.id)) && n.id !== MIXER && kind !== "image" && !["listen", "motion"].includes(n.type) }]}
               data-module={n.type}
+              data-id={n.id}
               data-own={n.type === "own" || n.type === "vPhoto" ? n.id : undefined}
               style:left={n.x + "px"}
               style:top={n.y + "px"}
@@ -2780,7 +2969,7 @@
               <button title="Bypass" aria-pressed={chosen.every((n) => n.off)} onclick={() => { const on = !chosen.every((n) => n.off); tweak(picked, () => ({ off: on })); }}><Power /></button>
               {#if !played}<button title="Fold" aria-pressed={chosen.every((n) => n.fold)} onclick={() => { const on = !chosen.every((n) => n.fold); tweak(picked, () => ({ fold: on })); }}><ChevronsDownUp /></button>{/if}
               <button title="Duplicate" onclick={() => paste(inside(picked))}><CopyPlus /></button>
-              <button title="Keep as a building block" onclick={store}><Save /></button>
+              <button title="Keep it in the library" onclick={store}><Save /></button>
               <button title="Delete" onclick={remove}><Trash2 /></button>
             {/if}
           </div>
@@ -2903,12 +3092,8 @@
           {begin}
           {end}
           at={(d) => link.actual(d.node, d.key) ?? turnedTo(d)}
-          time={() => (clock.status === "Stopped" ? -1 : position(cycleNow(), move))}
-          loud={(id) => {
-            const g = graph.groups?.find((k) => k.id === id),
-              v = g && voiceOf(graph, g);
-            return v ? wave(null, "", track(v.id)) : 0;
-          }}
+          time={songTime}
+          loud={loudOf}
           status={clock.status}
           undoable={past.length > 0}
           redoable={future.length > 0}
@@ -2917,9 +3102,22 @@
           close={putBack}
           go={(id) => (carrying = { id })}
           put={setDown}
-          inside={(id) => (edit(opened(graph, id)), putBack(), fit())}
+          back={table ? "Desk" : "Patch"}
+          inside={(id) => (edit(opened(graph, id)), putBack(), table && ((visiting = id), onPatch?.()), fit())}
           toPanel={ontoPanel}
+          designing={!!carrying.designing}
+          openLab={(id) => { waiting_ = carrying!.id; carrying = undefined; openLab(id); }}
+          reveal={(node) => { const id = carrying!.id; edit(opened(graph, id)); putBack(); if (table) (visiting = id), onPatch?.(); picked = [node]; meet([node]); }}
         />
+      {:else if tabled && grip && read_ === p.id}
+        {#key p.id}
+        <Desk {graph} {grip} edit={(next) => (before ? show(next) : edit(next))} turn={values} {begin} {end}
+          at={(d) => link.actual(d.node, d.key) ?? turnedTo(d)} time={songTime} loud={loudOf} status={clock.status}
+          undoable={past.length > 0} redoable={future.length > 0} undo={() => back("past")} redo={() => back("future")}
+          look={graph.desk?.look} keep={lookFrom} open={(id) => carryOut(id)} attempt={(it) => carryOut("", it)} put={deskPut} toPanel={ontoPanel}
+          inside={(id) => { edit(opened(graph, id)); visiting = id; onPatch?.(); requestAnimationFrame(() => fit()); }}
+          panic={() => (grip.panic(), halt?.())} {hues} />
+        {/key}
       {:else if inLab?.type === "vWorld"}
         {const n = $derived(inLab)}
         {#key n.id}

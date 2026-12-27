@@ -4,7 +4,7 @@
 import type { Values } from "../graph";
 import type { Param } from "../modules";
 
-export const waves = ["sine", "triangle", "square", "sawtooth", "supersaw", "noise", "drawn"] as const;
+export const waves = ["sine", "triangle", "square", "sawtooth", "supersaw", "noise", "drawn", "recorded"] as const;
 export type Wave = (typeof waves)[number];
 export type Source = {
   wave: Wave;
@@ -13,6 +13,16 @@ export type Source = {
   cents: number;
   /** One cycle drawn by hand, for the wave with that name. */
   drawn: number[];
+  /** A recording of one's own, for the wave with that name. */
+  rec?: Recording;
+};
+export type Recording = {
+  /** The name it has among one's own sounds. */
+  sound: string;
+  /** The key that plays it as it was recorded. */
+  root: number;
+  /** The part that goes round for as long as a key is down, as shares of the whole. */
+  loop?: [from: number, to: number];
 };
 export type Macro = { key: string; label: string; value: number };
 /** Something that turns something else: from where, to what, and how far, with a sign. */
@@ -83,7 +93,7 @@ export function cycleOf(s: Source, points = POINTS): number[] {
     if (s.wave === "triangle") return t < 0.25 ? 4 * t : t < 0.75 ? 2 - 4 * t : 4 * t - 4;
     if (s.wave === "square") return t < 0.5 ? 1 : -1;
     if (s.wave === "noise") return Math.sin(i * 127.1 + 3) * Math.cos(i * 311.7);
-    if (s.wave === "drawn") return drawnAt(partialsOf(s.drawn), t);
+    if (s.wave === "drawn" || s.wave === "recorded") return drawnAt(partialsOf(s.drawn), t);
     return t < 0.5 ? 2 * t : 2 * t - 2;
   };
   return Array.from({ length: points }, (_, i) => at(i));
@@ -118,7 +128,7 @@ function drawnAt({ mag, turn }: { mag: number[]; turn: number[] }, t: number) {
 }
 /** How strong each tone of a source is, the way the browser plays it. */
 export function tonesOf(s: Source, many = 40): number[] {
-  if (s.wave === "drawn") {
+  if (s.wave === "drawn" || s.wave === "recorded") {
     const p = partialsOf(s.drawn),
       most = Math.max(0.001, ...cycleOf(s, 128).map(Math.abs));
     return Array.from({ length: many }, (_, k) => (p.mag[k] ?? 0) / most);
@@ -227,14 +237,21 @@ export function plain(name = "Instrument"): Voice {
   };
 }
 const number = (v: any, a: number, b: number, or: number) => (typeof v === "number" && Number.isFinite(v) ? clamp(v, a, b) : or);
+function cleanedRecording(r: any): Recording | undefined {
+  // The name becomes code, so nothing but a plain name is let through.
+  if (typeof r?.sound !== "string" || !/^\w{1,60}$/.test(r.sound)) return;
+  const [a, b] = Array.isArray(r.loop) ? r.loop.map((v: any) => number(v, 0, 1, -1)) : [-1, -1];
+  return { sound: r.sound, root: number(r.root, 0, 127, 60), ...(a >= 0 && b - a > 1e-5 ? { loop: [a, b] as [number, number] } : {}) };
+}
 /** An instrument from a file. What is not understood is left as it is in a new one. */
 export function cleanedVoice(raw: any): Voice {
   const v = plain(typeof raw?.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 40) : "Instrument"),
     one = (s: any, or: Source): Source => ({
-      wave: waves.includes(s?.wave) ? s.wave : or.wave,
+      wave: waves.includes(s?.wave) && (s.wave !== "recorded" || cleanedRecording(s.rec)) ? s.wave : or.wave,
       semi: Math.round(number(s?.semi, -36, 36, or.semi)),
       cents: Math.round(number(s?.cents, -100, 100, or.cents)),
       drawn: Array.isArray(s?.drawn) && s.drawn.length === POINTS && s.drawn.every(Number.isFinite) ? s.drawn.map((x: number) => +clamp(x, -1, 1).toFixed(3)) : or.drawn,
+      ...(cleanedRecording(s?.rec) ? { rec: cleanedRecording(s.rec) } : {}),
     });
   v.a = one(raw?.a, v.a);
   v.b = one(raw?.b, v.b);
@@ -384,6 +401,13 @@ export function voiceCode(voice: Voice, w: Ways): string[] {
   if (sway("level")) line(`.${voice.lfo.sync ? `tremolosync(${turns})` : `tremolo(${n3(voice.lfo.rate)})`}.tremoloshape("${wave(sway("level"))}").tremolodepth(${swayed(sway("level"), (d) => d, "d")})`, sway("level") < 0 && !["saw", "ramp"].includes(voice.lfo.shape) ? ".tremolophase(0.5)" : "");
   line(playing(voice.play));
   const sound = (s: Source) => {
+    const { rec } = s;
+    if (s.wave === "recorded" && rec) {
+      // A recording is played as it is from C2, so its own key is moved there.
+      const by = 36 - rec.root + s.semi + s.cents / 100,
+        fine = (v: number) => String(+v.toFixed(6));
+      return `.s("${rec.sound}")` + (rec.loop ? `.loop(1).loopBegin(${fine(rec.loop[0])}).loopEnd(${fine(rec.loop[1])})` : "") + (by ? `.add(note(${n3(by)}))` : "");
+    }
     const by = s.semi + s.cents / 100,
       p = s.wave === "drawn" ? partialsOf(s.drawn) : undefined;
     return `.s("${s.wave === "noise" ? "white" : s.wave === "drawn" ? "user" : s.wave}")` + (p ? `.withValue(v => ({ ...v, partials: [${p.mag.join(", ")}], phases: [${p.turn.map((t) => n3((1 - t) % 1)).join(", ")}] }))` : "") + (by ? `.add(note(${n3(by)}))` : "");

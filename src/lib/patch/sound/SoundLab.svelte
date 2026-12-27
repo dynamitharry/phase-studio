@@ -598,7 +598,7 @@
     for (let n = low; n <= low + 36; n++) (out.push({ n, x, white: white(n) }), white(n) && x++);
     return { keys: out, many: x };
   });
-  const waveNames: Record<string, string> = { sine: "Sine", triangle: "Triangle", square: "Square", sawtooth: "Saw", supersaw: "Many saws", noise: "Noise", drawn: "Drawn" };
+  const waveNames: Record<string, string> = { sine: "Sine", triangle: "Triangle", square: "Square", sawtooth: "Saw", supersaw: "Many saws", noise: "Noise", drawn: "Drawn", recorded: "Recorded" };
   const roundName = (v: number) => (v >= 1 ? v + (v === 1 ? " bar" : " bars") : v === 3 / 16 ? "3/16" : "1/" + 1 / v);
 </script>
 
@@ -627,10 +627,10 @@
   <section class="card" style:--own={which === "a" ? "#ffb454" : "#5cc8ff"}>
     <h3><i></i>{which === "a" ? "Source A" : "Source B"}
       <select aria-label={"Wave of source " + which.toUpperCase()} value={s.wave} onchange={(e) => choose(which, e.currentTarget.value as Source["wave"])}>
-        {#each waves as w}<option value={w}>{waveNames[w]}</option>{/each}
+        {#each waves.filter((w) => w !== "recorded" || s.rec) as w}<option value={w}>{waveNames[w]}</option>{/each}
       </select>
     </h3>
-    <canvas class={["plate", { pen: s.wave === "drawn" }]} title={s.wave === "drawn" ? "Draw one cycle" : "One cycle. Choose Drawn to draw your own"} onpointerdown={(e) => draw(e, which)} {@attach plate(which)}></canvas>
+    <canvas class={["plate", { pen: s.wave === "drawn" }]} title={s.wave === "drawn" ? "Draw one cycle" : s.wave === "recorded" ? `Your own recording ${s.rec?.sound.replace(/^own_/, "")}, seen from far away` : "One cycle. Choose Drawn to draw your own"} onpointerdown={(e) => draw(e, which)} {@attach plate(which)}></canvas>
     <Turn d={{ ...dest("pitch"), key: "", label: "semitones", full: `semitones of source ${which.toUpperCase()}`, min: -36, max: 36, step: 1 }} value={s.semi} {begin} change={(v) => src(which, { semi: Math.round(v) })} {end} mark={armed ? "dull" : ""} />
     <Turn d={{ ...dest("pitch"), key: "", label: "cents", full: `cents of source ${which.toUpperCase()}`, min: -100, max: 100, step: 1, show: (v) => (v > 0 ? "+" : "") + Math.round(v) }} value={s.cents} {begin} change={(v) => src(which, { cents: Math.round(v) })} {end} mark={armed ? "dull" : ""} />
   </section>

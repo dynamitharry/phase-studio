@@ -1,5 +1,5 @@
 // Portables in a real browser: played by hand, kept and handed on, on a panel and in Player.
-// Parts can be named, so that they can run beside each other: play shelf add quick panel fold
+// Parts can be named, so that they can run beside each other: play cold shelf add quick panel fold
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -9,9 +9,10 @@ import { unzipSync } from "fflate";
 const wk = process.argv.includes("--webkit"),
   asked = process.argv.slice(2).filter((a) => !a.startsWith("--")),
   part = async (name, run) => (!asked.length || asked.includes(name)) && (await run(), console.log("ok", name));
-const b = await (wk
+const launch = (...args) => (wk
   ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
-  : chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined), args: ["--autoplay-policy=no-user-gesture-required"] }));
+  : chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined), args }));
+const b = await launch("--autoplay-policy=no-user-gesture-required");
 const url = process.env.URL || "http://localhost:5173",
   failures = [];
 /** Listens to what goes to the speakers: how strong, and how bright. */
@@ -35,7 +36,7 @@ const ears = () => {
   };
 };
 const until = async (what, says, ms = 7000) => { for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 80))) { if (await what()) return; assert.ok(Date.now() < end, says); } };
-async function fresh(size, context) {
+async function fresh(size, context, loaded) {
   context ??= await b.newContext({ viewport: size ?? { width: 1280, height: 840 }, hasTouch: true, acceptDownloads: true });
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
@@ -43,6 +44,7 @@ async function fresh(size, context) {
   await page.addInitScript(() => localStorage.setItem("phase-met", "1"));
   await page.addInitScript(ears);
   await page.goto(url);
+  await loaded?.();
   await page.locator(".lane").nth(3).waitFor({ timeout: 30000 });
   await page.getByRole("button", { name: "Patch", exact: true }).click();
   return page;
@@ -143,6 +145,63 @@ try {
     assert.equal(await page.getByLabel("Name of the portable").inputValue(), "Kettle");
     assert.equal(await page.locator(".lamp").nth(3).getAttribute("aria-pressed"), "false");
     await page.context().close();
+  });
+  await part("cold", async () => {
+    // The very first sound, each time in a browser that has just been started and may not make
+    // a sound before it is touched. docs/first-sound.md tells what went wrong here once.
+    const start = async (name, slow = 1) => {
+      const own = await launch(), context = await own.newContext({ viewport: { width: 1280, height: 840 }, hasTouch: true });
+      // Whatever Playwright asks a page counts as a touch, and Chrome lets the sound go. So nothing is asked until the sound is there.
+      let state;
+      await context.exposeBinding("began", (_, s) => (state ??= s));
+      await context.addInitScript(() => {
+        const Plain = AudioContext;
+        window.made = [];
+        window.AudioContext = class extends Plain {
+          constructor(...o) { super(...o), made.push(this), began(this.state); }
+          // How long this computer takes to wake its sound.
+          async resume() { await super.resume(), window.sleepy && (await new Promise((r) => setTimeout(r, sleepy))); }
+        };
+        addEventListener("keydown", () => (window.pressed = performance.now()), true);
+        addEventListener("keyup", () => (window.lifted = performance.now()), true);
+        /** Milliseconds from the key to the first sound, or null when it never came. */
+        window.first = async () => {
+          const data = new Float32Array(2048);
+          for (const end = performance.now() + 3000; performance.now() < end; await new Promise((r) => setTimeout(r, 10)))
+            for (const a of heardBy.values()) if ((a.getFloatTimeDomainData(data), data.some((v) => Math.abs(v) > 2e-3))) return Math.round(performance.now() - pressed);
+          return null;
+        };
+      });
+      const page = await fresh(undefined, context, () => until(() => state, "There is a sound to wake", 20000));
+      if (!wk) {
+        assert.equal(state, "suspended", "The browser holds the sound back at first");
+        await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: slow });
+      }
+      await begin(page), await shelf(page), await item(page, name).click();
+      return { page, close: () => own.close() };
+    };
+    const heard = async (page, what) => { const ms = await page.evaluate(() => first()); assert.notEqual(ms, null, what + ": it never came, and not only late"); console.log("  ", what, ms, "ms"); },
+      silent = async (page, what) => { await until(async () => (await lit(page)) === 0, what + ": the keys are up"); await until(async () => (await hear(page, 200)).loud < 1e-3, what + ": it stays on"); };
+    // Pressed in the same moment as the instrument is chosen, and held. The slow ones are an old tablet.
+    for (const [name, slow] of [["Fog Horn", 1], ["Fog Horn", 1], ["Fog Horn", 4], ["Kettle", 1]]) {
+      const { page, close } = await start(name, slow), what = `${name}, ${slow} times slower`;
+      await page.keyboard.down("d"), await page.keyboard.down("g");
+      await heard(page, what);
+      assert.equal(await lit(page), 2, what);
+      await page.keyboard.up("d"), await page.keyboard.up("g");
+      await silent(page, what);
+      await close();
+    }
+    // A tablet puts the sound to sleep when it likes. A tap that is over before it is awake
+    // is heard, and does not stay on.
+    const { page, close } = await start("Fog Horn");
+    await page.waitForTimeout(600);
+    await page.evaluate(() => (made[0].suspend(), (window.sleepy = 600)));
+    await until(() => page.evaluate(() => made[0].state === "suspended"), "It sleeps");
+    await page.keyboard.press("d");
+    await heard(page, "A tap that wakes it");
+    await silent(page, "A tap that wakes it");
+    await close();
   });
   await part("shelf", async () => {
     const page = await fresh();
@@ -251,7 +310,7 @@ try {
         });
       }
     });
-    for (const [name, keys] of [["Pip", "adgadh"], ["Knock", "asdfgasdfg"]]) {
+    for (const [name, keys] of [["Pip", "adgadh"], ["Knock", "asdfgasdfg"], ["Glass Eel", "adgadh"], ["Tin Shed", "asdfgasdfg"]]) {
       await item(page, name).click(), await page.waitForTimeout(1500);
       const got = [];
       for (const k of keys) { const w = page.evaluate(() => quick()); await page.waitForTimeout(40), await page.keyboard.down(k), got.push(await w), await page.waitForTimeout(50), await page.keyboard.up(k), await page.waitForTimeout(1100); }

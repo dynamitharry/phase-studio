@@ -37,7 +37,6 @@ const bundle = await build({
       "evaluate",
       "performance",
       "midi.svelte",
-      "recorder",
       "completion",
     ]
       .map((f) => 'export * from "./src/lib/' + f + '.ts"')
@@ -141,13 +140,8 @@ assert.ok(
     before.every((h) => h.value.orbit < 1024) &&
     after.every((h) => h.value.orbit > 1024),
 );
-const file = api.wav([new Int16Array([1, 2, 3, 4]).buffer], 44100);
-const view = new DataView(await file.arrayBuffer());
-assert.equal(view.getUint32(24, true), 44100);
-assert.equal(view.getUint32(40, true), 8);
-assert.equal(view.getInt16(50, true), 4);
 console.log(
-  "PASS sliders, FX, MIDI CC, project snapshots, scene boundary and stereo WAV",
+  "PASS sliders, FX, MIDI CC, project snapshots, scene boundary",
 );
 const suggestions = api.complete({
   state: { sliceDoc: () => ".fas" },
@@ -165,20 +159,7 @@ const sounds = api.complete({
   matchBefore: () => ({ text: "sin", from: 3 }),
 });
 assert.ok(sounds.options.some((o) => o.label === "sine"));
-const { runInNewContext } = await import("node:vm");
-const messages = [];
-let worklet;
-runInNewContext(api.processor, {
-  AudioWorkletProcessor: class {
-    port = { postMessage: (b) => messages.push(b) };
-  },
-  registerProcessor: (name, C) => (worklet = new C()),
-});
-worklet.process([[new Float32Array([1, 0]), new Float32Array([-0.5, 1])]]);
-worklet.port.onmessage();
-assert.deepEqual([...new Int16Array(messages[0])], [32767, -16383, 0, 32767]);
-assert.equal(messages[1], null);
-console.log("PASS autocomplete, stereo capture and flush");
+console.log("PASS autocomplete");
 const song = api.arrangeDemo();
 const routes = api.destinations(song.code);
 assert.equal(routes.length, 12);

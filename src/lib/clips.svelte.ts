@@ -58,6 +58,25 @@ export function roll(on: boolean, wanted: Set<string>) {
     if (on && wanted.has(name)) el.paused && el.play().catch(() => {});
     else if (!el.paused) el.pause();
 }
+/** Keep a film under this name, or the next one that is free. Answers with the name it got. */
+export async function keepClip(name: string, type: string, data: Uint8Array<ArrayBuffer>, taken: string[] = []): Promise<string> {
+  await restoreClips();
+  let to = name;
+  for (let i = 2; clips.names.includes(to) || taken.includes(to); i++) {
+    const there = clips.names.includes(to) ? (await clipBytes(to))?.data : undefined;
+    if (there?.length === data.length && there.every((v, k) => v === data[k])) return to;
+    to = `${name} ${i}`;
+  }
+  try {
+    await set(at(to), { type, data });
+    await set(KEY, [...clips.names, to]);
+  } catch {
+    await del(at(to)).catch(() => {});
+    throw Error("There is no room left in this browser for that file");
+  }
+  clips.names = [...clips.names, to];
+  return to;
+}
 export async function adoptClip(file: File, taken: string[]): Promise<string> {
   await restoreClips();
   if (file.size > LIMIT) throw Error(`${file.name} is larger than 100 MB`);

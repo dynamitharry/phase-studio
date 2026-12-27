@@ -170,13 +170,12 @@ const drums: Face = {
     const { w, h, v } = p,
       cw = (w - LEFT - 10) / 16,
       rh = (h - 14) / 5;
-    const f = phase(p),
-      here = f < 0 ? -1 : Math.floor(f * 16);
+    const pace = paceOf("drums", v);
     for (let r = 0; r < 5; r++) {
       const y = 7 + r * rh;
       const len = v.lengths[r],
         offset = v.rotate[r];
-      const play = p.now < 0 ? -1 : (((Math.floor(p.song * 16) - offset) % len) + len) % len;
+      const play = p.now < 0 ? -1 : (((Math.floor(p.song * pace) - offset) % len) + len) % len;
       let struck = 0;
       const now = p.now < 0 ? 0 : p.now;
       for (let i = 0; i < 16; i++) {
@@ -184,7 +183,7 @@ const drums: Face = {
         const hit = v.mute[r] || (v.solo.some(Boolean) && !v.solo[r]) ? 0 : v.rows[r][i],
           late = i % 2 ? (v.swing * cw) / 2 : 0,
           x = LEFT + i * cw + late;
-        const at = now - ((((p.song * 16 - i - offset - late / cw) % len) + len) % len) / 16;
+        const at = now - ((((p.song * pace - i - offset - late / cw) % len) + len) % len) / pace;
         const g = hit && p.now >= at ? Math.exp(-(p.now - at) / p.cps / 0.16) : 0;
         struck = Math.max(struck, g);
         bar(p, LEFT + i * cw + 1, y + 1, cw - 2, rh - 3, p.ink, i === play ? 0.1 : i % 4 === 0 ? 0.055 : 0.028);
@@ -234,7 +233,7 @@ const steps: Face = {
     }
     const heard = new Map<number, number>();
     for (const e of p.out) {
-      const at = Math.round((((p.song + e.s - p.now) / v.bars) % 1) * v.length);
+      const at = Math.round((((p.song + e.s - p.now) / (v.length / paceOf("steps", v))) % 1) * v.length - (v.swing ?? 0) / 2);
       if (p.now >= 0) heard.set(at % v.length, Math.max(heard.get(at % v.length) ?? 0, glow(p, e, 0.4)));
     }
     const line: number[][] = [];
@@ -270,7 +269,7 @@ const steps: Face = {
     }
     path(p, line);
     stroke(p, p.accent, 1, 0.25);
-    const f = phase(p, v.bars);
+    const f = phase(p, v.length / paceOf("steps", v));
     if (f >= 0) bar(p, 10 + f * (w - 20), 4, 1, p.h - 10, p.ink, 0.6);
   },
   grab(v, t) {
@@ -1634,7 +1633,7 @@ const code: Face = {
   },
 };
 
-import { extra, advanced, chordRows } from "./expansion";
+import { extra, advanced, chordRows, paceOf } from "./expansion";
 const machines: Record<string, Face> = {};
 for (const m of extra) {
   machines[m.type] = {

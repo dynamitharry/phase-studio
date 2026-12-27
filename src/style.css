@@ -643,7 +643,7 @@ footer a:last-child {
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 5;
+  z-index: 44;
   cursor: default;
 }
 .backdrop,
@@ -655,7 +655,8 @@ footer a:last-child {
 .menu,
 .help {
   position: absolute;
-  z-index: 6;
+  /* Above a machine that is open, and the desk. */
+  z-index: 45;
   top: calc(100% + 6px);
   background: var(--panel);
   border: 2px solid var(--ink);
@@ -925,7 +926,15 @@ footer a:last-child {
 }
 .rec {
   border-left: 1px solid var(--line);
+}
+.totakes {
+  padding: 0 12px;
   margin-right: 14px;
+  border-right: 1px solid var(--line);
+}
+[aria-pressed="true"]:is(.totakes, .liblink) {
+  color: var(--ink);
+  box-shadow: inset 0 -3px var(--accent);
 }
 .wav {
   font: 600 13px var(--mono);
@@ -972,6 +981,9 @@ footer a:last-child {
   }
   .rec {
     padding: 0 13px;
+  }
+  .totakes {
+    padding: 0 10px;
     margin-right: 6px;
   }
   .bar .tabs button {
@@ -1082,7 +1094,7 @@ footer a:last-child {
 .monitor.panel.stage {
   position: fixed;
   inset: var(--stage-top, 0) 0 auto;
-  z-index: 30;
+  z-index: 33;
   width: 100vw;
   height: var(--stage-height, 100dvh);
   border: 0;
@@ -1213,6 +1225,15 @@ footer a:last-child {
 /* The panel and the room take the whole width. */
 .whole > :is(.code, .resize, .right) {
   display: none;
+}
+/* A film goes on when its picture is out of sight, so it still has a size. */
+.whole.filming > .right {
+  display: flex;
+  position: fixed;
+  left: -4000px;
+  top: 0;
+  width: 1280px;
+  height: 760px;
 }
 /* A name, what it is now, and something to pull. */
 .fields label:not(.tick):has(output) {
@@ -1470,16 +1491,69 @@ a {
   }
 }
 
-/* Five places to be need the room that two words had. The signs stay, and so do their names. */
-@media (max-width: 1240px) {
+/* Six places to be need the room that three words had. The signs stay, and so do their names. */
+@media (max-width: 1560px) {
   header .liblink {
     font-size: 0;
     gap: 0;
     min-width: 40px;
   }
 }
-@media (max-width: 820px) {
+/* Takes is beside REC as well, so it is not needed up here. */
+@media (max-width: 1340px) {
+  header .liblink[title="Takes"] {
+    display: none;
+  }
+}
+@media (max-width: 1140px) {
   .workspaces button {
-    padding: 0 8px;
+    padding: 0 9px;
+  }
+}
+@media (max-width: 880px) {
+  .workspaces button {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 880px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+}
+/* The patch steps aside for the library, so that there is always somewhere to put things down. */
+@media (min-width: 1100px) {
+  main.beside {
+    margin-left: 430px;
+  }
+}
+/* The smallest tablet, held upright. Export stood half outside. */
+@media (max-width: 780px) {
+  .workspaces button {
+    padding: 0 5px;
+  }
+  .brand {
+    padding: 0 9px;
+  }
+  .play,
+  .play:hover:hover {
+    min-width: 96px;
+    padding: 0 10px;
+  }
+  .boxed[title="Stop"] {
+    flex: none;
+    width: 40px;
+  }
+  .wav {
+    padding: 8px 6px;
+  }
+}
+/* The smallest tablet, held upright. Export stood half outside. */
+@media (max-width: 780px) {
+  .workspaces button {
+    padding: 0 5px;
+  }
+  .brand {
+    gap: 7px;
   }
 }

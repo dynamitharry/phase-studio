@@ -1,6 +1,6 @@
 // What each module is, does and writes. Every module turns into ordinary
 // Strudel, so what you read in the code panel is exactly what you hear.
-import { extra, additions, normalize, chordRows, advanced, sequence, drum, sampleTail, curve, split } from "./expansion";
+import { extra, additions, normalize, chordRows, advanced, sequence, drum, sampleTail, curve, split, paceOf, swung } from "./expansion";
 import { pictures } from "./pictures";
 import { shaped } from "./lab/module";
 import { settled } from "./world/module";
@@ -163,8 +163,8 @@ function rowSound(v: Values, i: number): { code: string; pitched: boolean } {
 function rowBeat(v: Values, i: number): Line {
   const length = v.lengths[i],
     row = v.rows[i].slice(0, length) as number[],
-    plain = length === 16 && !v.rotate[i] && ["chance", "roll"].every((k) => v[k].slice(i * 16, i * 16 + 16).every((x: number) => x === 1)),
-    swing = v.swing ? `.swingBy(${num(v.swing)}, 8)` : "";
+    plain = length === 16 && paceOf("drums", v) === 16 && !v.rotate[i] && ["chance", "roll"].every((k) => v[k].slice(i * 16, i * 16 + 16).every((x: number) => x === 1)),
+    swing = swung(v.swing, paceOf("drums", v));
   const code = v.mute[i] || (v.solo.some(Boolean) && !v.solo[i]) || !row.some(Boolean) ? "" : plain ? `"${beats(row, () => "x")}"` : drum(v, i, '"x"', true);
   if (!code) return { head: "silence", calls: [], kind: "rhythm" };
   const hard = row.map((h) => (h ? h * v.volume[i] : 0)),
@@ -172,7 +172,7 @@ function rowBeat(v: Values, i: number): Line {
     head = code + swing;
   const force = struck.every((h) => h === struck[0])
     ? num(struck[0])
-    : `"${hard.map((h, k) => (row[k] ? num(h) : 1)).join(" ")}"${length === 16 ? "" : `.slow(${length}/16)`}${v.rotate[i] ? `.late(${v.rotate[i]}/16)` : ""}`;
+    : `"${hard.map((h, k) => (row[k] ? num(h) : 1)).join(" ")}"${length === paceOf("drums", v) ? "" : `.slow(${length}/${paceOf("drums", v)})`}${v.rotate[i] ? `.late(${v.rotate[i]}/${paceOf("drums", v)})` : ""}`;
   return { head, calls: [], kind: "rhythm", ...(force === "1" ? {} : { force: { of: head, code: force } }) };
 }
 /** Hits from a drum machine keep how hard they were drawn. */
@@ -372,6 +372,7 @@ const list: Module[] = [
           const { code, pitched } = rowSound(v, i);
           if (
             v.lengths[i] !== 16 ||
+            paceOf("drums", v) !== 16 ||
             v.rotate[i] ||
             v.solo.some(Boolean) ||
             v.mute[i] ||
@@ -399,7 +400,7 @@ const list: Module[] = [
       };
       return more(
         line,
-        w.v.swing ? `.swingBy(${num(w.v.swing)}, 8)` : "",
+        swung(w.v.swing, paceOf("drums", v)),
         // Voices carry their own gain, so the machine's level is a velocity.
         w.patched("level") || w.v.level !== 1 ? `.mul(velocity(${w.value("level")}))` : "",
       );
@@ -444,7 +445,7 @@ const list: Module[] = [
         ["poly", "shift", "slide"].some((k) => v[k].some(Boolean)) ||
         ["gate", "chance", "roll"].some((k) => v[k].some((x: number) => x !== 1))
       )
-        return { head: sequence(v, scale, tied(v)), calls: [slower(v.bars)].filter(Boolean), kind: "notes" };
+        return { head: sequence(v, scale, tied(v)), calls: [timed(v)].filter(Boolean), kind: "notes" };
       const held = tied(v),
         force = v.force.slice(0, v.length) as number[],
         sounding = force.filter((_, i) => !held[i] && v.notes[i] !== null);
@@ -456,7 +457,7 @@ const list: Module[] = [
             .map((d: number | null, i: number) => (held[i] ? "_" : d === null ? "~" : d))
             .join(" ") +
           '")',
-        calls: [(sounding.some((f) => f !== 1) ? `.velocity("${force.map(num).join(" ")}")` : "") + slower(v.bars)].filter(Boolean),
+        calls: [(sounding.some((f) => f !== 1) ? `.velocity("${force.map(num).join(" ")}")` : "") + timed(v)].filter(Boolean),
         kind: "notes",
       };
     },
@@ -1545,6 +1546,8 @@ export function tied(v: Values): boolean[] {
   for (let i = 0; i < v.length; i++) out.push(i > 0 && !!v.holds[i] && (out[i - 1] || v.notes[i - 1] !== null));
   return out;
 }
+/** How long the row is, and how it sways. */
+const timed = (v: Values) => (v.beat ? (v.length === v.beat ? "" : `.slow(${v.length}/${v.beat})`) : slower(v.bars)) + swung(v.swing, paceOf("steps", v));
 function slower(bars: number) {
   return bars === 1 ? "" : bars > 1 ? `.slow(${num(bars)})` : `.fast(${num(1 / bars)})`;
 }

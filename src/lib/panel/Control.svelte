@@ -14,8 +14,8 @@
   import type { Control } from "./panel";
   import { clock, cycleNow } from "$lib/playback.svelte";
   import { actual, lostName } from "./reach";
-  import Device from "$lib/portable/Device.svelte";
-  import { dialsOf } from "$lib/portable/portable";
+  import Machine from "$lib/portable/Machine.svelte";
+  import { dialsOf, exits, says, turnedTo, valueOf } from "$lib/portable/portable";
   import { fader, field, knob, marks, meter, slide, type Garden, type Mark, type Trail } from "./paint";
 
   let {
@@ -47,8 +47,8 @@
   const instrument = $derived(c.play && p.patch ? find(p.patch, c.play.node) : undefined);
   const channel = $derived.by(() => {
     const made = music.made();
-    if (!made || !instrument) return "";
-    let id: string | undefined = instrument.id;
+    let id: string | undefined = instrument?.id ?? (carried && exits(p.patch!, carried)[0]);
+    if (!made || !id) return "";
     for (let i = 0; id && i < 40; i++) {
       if (made.labels[id]) return "track:" + made.labels[id];
       id = p.patch!.cables.find((k) => k.from === id && k.port === "in")?.to;
@@ -58,7 +58,7 @@
   /** The portable that this is, with the knobs that can be turned while it plays. */
   const carried = $derived(c.type === "portable" ? p.patch?.groups?.find((g) => g.id === c.of) : undefined);
   const dials = $derived(carried ? dialsOf(p.patch!, carried).filter((d) => c.dests.some((k) => k.to === `node/${d.node}/${d.key}`) && desk.targets.has(`node/${d.node}/${d.key}`)) : []);
-  const broken = $derived(c.type === "portable" && !carried ? true : c.play ? !instrument || !!instrument.off : c.dests.some((d) => !desk.targets.has(d.to)) || (c.type === "monitor" && c.show === "module" && !p.patch?.nodes.some((n) => n.id === c.of)));
+  const broken = $derived(c.type === "portable" ? !carried || (!!c.play?.node && !instrument) : c.play ? !instrument || !!instrument.off : c.dests.some((d) => !desk.targets.has(d.to)) || (c.type === "monitor" && c.show === "module" && !p.patch?.nodes.some((n) => n.id === c.of)));
   const list = $derived(c.dests.map((d, i) => ({ d, hue: marks[i % marks.length] })));
   const label = $derived(c.label || carried?.name || (instrument ? title(instrument) : c.dests.map((d) => desk.targets.get(d.to)?.name).filter(Boolean).slice(0, 2).join(" × ")));
   let reading = $state(""),
@@ -301,10 +301,11 @@
 <div class={["control", "is-" + c.type, { broken, quiet, bare: c.type === "text" }]} bind:this={box} style:--hue={hue} data-control={c.type} data-label={label}>
   {#if c.type === "portable"}
     {#if carried && p.patch}
-      <Device p={p.patch} g={carried} {hands} {dials} {quiet}
+      <Machine p={p.patch} g={carried} {hands} {dials} {quiet}
+        can={(d) => { const to = `node/${d.node}/${d.key}`; return c.dests.some((k) => k.to === to) && desk.targets.has(to); }}
         turn={(d, u) => desk.targets.get(`node/${d.node}/${d.key}`)?.set(u)}
-        at={(d) => { const t = desk.targets.get(`node/${d.node}/${d.key}`); return (t && actual(t)) ?? 0; }}
-        says={(d, u) => desk.targets.get(`node/${d.node}/${d.key}`)?.show(u) ?? ""}
+        at={(d) => { const t = desk.targets.get(`node/${d.node}/${d.key}`); return (t && actual(t)) ?? turnedTo(d); }}
+        says={(d, u) => desk.targets.get(`node/${d.node}/${d.key}`)?.show(u) ?? says(d, valueOf(d, u))}
         time={() => (clock.status === "Stopped" ? -1 : music.localCycle(cycleNow()))}
         loud={() => (channel ? wave(null, "", channel) : 0)} />
     {:else}<p class="none">Choose a portable from the patch.</p>{/if}

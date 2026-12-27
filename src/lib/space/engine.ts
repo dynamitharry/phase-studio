@@ -1,7 +1,7 @@
 // Puts each track in the room. It takes the sound after the fader of the track,
 // so mute, solo and volume work as before, and gives it back to the same whole
 // mix. Nothing is touched before somebody has turned the room on.
-import { ctx, exit, fader, output } from "../engine";
+import { ctx, exit, fader, output, ways } from "../engine";
 import { cycleNow } from "../playback.svelte";
 import { compile } from "../patch/compile";
 import { link } from "../panel/link";
@@ -26,6 +26,8 @@ type Strip = {
   from: GainNode;
   out: GainNode;
   full: boolean;
+  /** All of it, but for what comes back from the room. */
+  way: GainNode;
   first: BiquadFilterNode;
   delay: DelayNode;
   point: GainNode;
@@ -82,14 +84,17 @@ export function spatial(o: {
     const stereo = (gain = 1) => new GainNode(ctx, { gain, channelCount: 2, channelCountMode: "explicit" }),
       sum = stereo(),
       into = stereo(),
-      tail = stereo(1);
+      tail = stereo(1),
+      back = stereo();
     output.output.connectToDestination(sum, [0, 1]);
-    tail.connect(sum);
+    back.connect(sum);
+    tail.connect(back);
+    ways.room = back;
     const taps = [0, 1, 2, 3].map(() => {
       const delay = new DelayNode(ctx, { maxDelayTime: 0.2, delayTime: 0.02 }),
         loud = stereo(0),
         pan = new StereoPannerNode(ctx);
-      into.connect(delay).connect(loud).connect(pan).connect(sum);
+      into.connect(delay).connect(loud).connect(pan).connect(back);
       return { delay, loud, pan };
     });
     const made: Bus = { merger, sum, into, taps, tail, made: -9 };
@@ -123,6 +128,7 @@ export function spatial(o: {
       out: exit(track.orbit),
       full,
       gate: stereo(0),
+      way: stereo(1),
       first: new BiquadFilterNode(ctx, { type: "lowpass", frequency: 20000, Q: -3 }),
       delay: new DelayNode(ctx, { maxDelayTime: 0.3 }),
       point: stereo(0),
@@ -135,24 +141,28 @@ export function spatial(o: {
     from.connect(s.gate);
     s.gate.connect(s.first).connect(s.delay);
     s.gate.connect(s.send).connect(b.into);
-    s.gate.connect(s.dry).connect(b.sum);
-    s.delay.connect(s.wide).connect(b.sum);
+    s.way.connect(b.sum);
+    s.gate.connect(s.dry).connect(s.way);
+    s.delay.connect(s.wide).connect(s.way);
     s.delay.connect(s.point);
-    if (full) s.point.connect((s.hrtf = new PannerNode(ctx, { panningModel: "HRTF", distanceModel: "linear", rolloffFactor: 0, positionZ: -1 }))).connect(b.sum);
-    else s.point.connect((s.pan = new StereoPannerNode(ctx))).connect(b.sum);
+    if (full) s.point.connect((s.hrtf = new PannerNode(ctx, { panningModel: "HRTF", distanceModel: "linear", rolloffFactor: 0, positionZ: -1 }))).connect(s.way);
+    else s.point.connect((s.pan = new StereoPannerNode(ctx))).connect(s.way);
     // From one way out to the other, without a click and without hearing both.
     glide(s.gate.gain, 1, 0.012);
     s.out.gain.cancelScheduledValues(ctx.currentTime);
     glide(s.out.gain, 0, 0.012);
+    ways.strips.set(from, s.way);
+    ways.look?.();
     return s;
   }
   function drop(s: Strip, back = true) {
+    if (ways.strips.get(s.from) === s.way) ways.strips.delete(s.from);
     glide(s.gate.gain, 0, 0.012);
     if (back) {
       s.out.gain.cancelScheduledValues(ctx.currentTime);
       glide(s.out.gain, 1, 0.012);
     }
-    const all = [s.gate, s.first, s.delay, s.point, s.wide, s.send, s.dry, s.hrtf, s.pan];
+    const all = [s.gate, s.first, s.delay, s.point, s.wide, s.send, s.dry, s.hrtf, s.pan, s.way];
     setTimeout(() => all.forEach((n) => n?.disconnect()), 200);
   }
   /** Where a thing in a World is, in metres in this room. */
@@ -171,6 +181,7 @@ export function spatial(o: {
       if (bus && !strips.size) {
         const old = bus;
         bus = undefined;
+        ways.room = undefined;
         setTimeout(() => (old.sum.disconnect(), old.into.disconnect(), old.tail.disconnect()), 400);
       }
       told.sources.clear();

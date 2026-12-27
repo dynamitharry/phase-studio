@@ -13,12 +13,18 @@ import { run } from "../patch/live";
 import { ORBIT, byHand, fade, type Handle } from "../patch/sound/preview";
 import { clock } from "../playback.svelte";
 
+/** A note by hand, when it begins to sound and when it is let go. A recording listens to this. */
+export type Finger = { id: string; node: string; key: number; row: number; force: number; track?: string; /** What the instrument made of it. */ values: any[]; at: number };
+export const fingers = { down: undefined as ((f: Finger) => void) | undefined, up: undefined as ((id: string, at: number) => void) | undefined };
+let many = 0;
+
 const LONGEST = 60,
   /** More fingers than anybody has. The oldest note gives way. */
   MOST = 24;
 type Held = { id: string; node: string; note: number; gone: boolean; handles: Handle[]; at: number };
 export function hands(project: () => Project, tracks: () => Track[]) {
-  const held = new Map<string, Held>(),
+  const mine_ = ++many + ":",
+    held = new Map<string, Held>(),
     /** Let go, and still fading. */
     fading = new Set<Handle>();
   type Known = { made?: Handed; pattern?: any; ready: Promise<unknown> };
@@ -32,6 +38,7 @@ export function hands(project: () => Project, tracks: () => Track[]) {
   function fresh(): Patch | undefined {
     checked = performance.now();
     const { patch: p, code: written, controls } = project();
+    seen = p;
     if (!p) return void ((from = undefined), (stamp = ""));
     const code = JSON.stringify([p.nodes.map((n) => [n.id, n.off, n.values]), p.cables, p.key, p.channels, p.played, written, controls?.values]);
     if (code !== stamp) {
@@ -45,9 +52,12 @@ export function hands(project: () => Project, tracks: () => Track[]) {
     return from;
   }
   let stamp = "",
-    checked = 0;
-  /** Asked for at every touch, so the patch is only read again when time has passed. */
-  const patch = () => (from && performance.now() - checked < 200 ? from : fresh());
+    checked = 0,
+    seen: Patch | undefined;
+  /** Asked for at every touch, so the patch is only read again when time has passed, or
+   *  when it is another one. A key pressed right after a new instrument is chosen belongs
+   *  to the new one. */
+  const patch = () => (from && project().patch === seen && performance.now() - checked < 200 ? from : fresh());
   function sound(node: string, force: number, row: number): Known | undefined {
     const p = patch();
     if (!p) return;
@@ -142,6 +152,7 @@ export function hands(project: () => Project, tracks: () => Track[]) {
   }
   function close(h: Held, quick = 0) {
     h.gone = true;
+    fingers.up?.(mine_ + h.id, ctx.currentTime);
     const n = from && find(from, h.node);
     // A recording is damped and not cut.
     const rest = n?.type === "sampler" ? Math.min(2.5, 0.15 + 0.12 * (n.values.ring ?? 1)) : 0.01;
@@ -153,6 +164,14 @@ export function hands(project: () => Project, tracks: () => Track[]) {
     }
     h.handles = [];
   }
+  /** Another note takes its place. If it has not begun yet it never does. */
+  function replaced(o: Held) {
+    o.at = -Infinity;
+    close(o, 0.03);
+    held.delete(o.id);
+  }
+  /** Something had to be waited for. A key that is still down sounds, a quick tap too, and an old one does not. */
+  const late = (h: Held) => h.gone && performance.now() - h.at > 250;
   /** Press. It sounds until `lift` is called with the same name. */
   async function press(id: string, node: string, note: number, force = 0.8, row = 0) {
     lift(id);
@@ -161,14 +180,20 @@ export function hands(project: () => Project, tracks: () => Track[]) {
       n = p && find(p, node);
     // A paused piece stands still, and the clock it stands on is the same one.
     if (!n || clock.status === "Paused") return;
-    if (ctx.state !== "running") await ctx.resume().catch(() => {});
-    if (mine !== turn) return;
     const play = n.type === "tone" ? n.values.voice.play : { mono: false, glide: 0, voices: 0 },
       others = [...held.values()].filter((h) => h.node === node),
       h: Held = { id, node, note, gone: false, handles: [], at: performance.now() };
-    if (play.mono) for (const o of others) (close(o, 0.03), held.delete(o.id));
-    else for (const o of others.slice(0, Math.max(0, others.length + 1 - (play.voices || MOST)))) (close(o, 0.03), held.delete(o.id));
+    if (play.mono) for (const o of others) replaced(o);
+    else for (const o of others.slice(0, Math.max(0, others.length + 1 - (play.voices || MOST)))) replaced(o);
+    // It is held from now on, whatever has to be waited for. Otherwise a finger that
+    // goes up while the sound wakes has nothing to let go, and the note stays.
     held.set(id, h);
+    if (ctx.state !== "running") {
+      await ctx.resume().catch(() => {});
+      // However long the sound took to wake, the tap that woke it is heard.
+      if (h.at !== -Infinity) h.at = performance.now();
+    }
+    if (mine !== turn) return;
     const was = last.get(node),
       slide = play.mono && play.glide && was && ctx.currentTime - was.at < 4 ? was.note - note : 0;
     last.set(node, { note, at: ctx.currentTime });
@@ -176,12 +201,14 @@ export function hands(project: () => Project, tracks: () => Track[]) {
     // Only the very first note has anything to wait for.
     if (!inTune) await tuned();
     if (!s?.pattern) await s?.ready;
-    if (!s?.pattern || mine !== turn || h.gone) return;
+    if (!s?.pattern || mine !== turn || late(h)) return;
     const track = tracks().find((t) => t.name === labels[s.made!.channel ?? ""]),
       orbit = track?.orbit ?? ORBIT,
       cps = repl?.scheduler?.cps || 0.5;
+    const notes = struck(s.pattern);
+    fingers.down?.({ id: mine_ + id, node, key: note, row, force, track: track?.name, values: notes.map((e) => ({ ...e.value, ...at(e.value, note) })), at: ctx.currentTime });
     await Promise.all(
-      struck(s.pattern).map(async (e: any) => {
+      notes.map(async (e: any) => {
         const { duckorbit, duckdepth, duckattack, duckonset, ...value } = e.value,
           plain = {
             ...value,
@@ -194,8 +221,7 @@ export function hands(project: () => Project, tracks: () => Track[]) {
           coming = fetched(plain);
         if (coming) {
           await coming;
-          // It took a while. A key that is still down sounds, and an old tap does not.
-          if (mine !== turn || (h.gone && performance.now() - h.at > 250)) return;
+          if (mine !== turn || late(h)) return;
         }
         const now = atOnce(),
           c = repl?.scheduler?.now?.() ?? 0;

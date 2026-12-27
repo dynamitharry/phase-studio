@@ -72,6 +72,28 @@ Open **Night Garden** from the patch examples, hold a light and drag across the 
 
 See [the studio guide](GUIDE.md#panel-the-instrument-you-want-to-play).
 
+## Desk
+
+Several machines on one table, played together: cabled into each other, muted, soloed and moved about, and found again as you left them. It is the same patch as in Patch, seen from outside.
+
+![Four machines on the desk while they play and are recorded: a drum machine, a synth through a pedal, and a groovebox](docs/desk.png)
+
+## Takes
+
+Record once and keep all of it: the master, every track as a stem, the notes as MIDI, every movement on a timeline that can be edited and played again, a film with its sound, and pieces cut out to be played on the keys.
+
+![A take with its sound and the notes of every track on a timeline](docs/takes.png)
+
+## Library and packages
+
+**Library** has everything you have kept in this browser, from whole projects to a single sample. Try a thing on its own, then drag it into the patch. **Make a package** turns it into one `.phase` file with its sounds and pictures, for somebody else to open, play and change. What comes from others is shown to you, with its code, before anything of it runs. Once opened, Phase works without a net.
+
+![The library beside the desk](docs/library.png)
+
+See [the studio guide](GUIDE.md#library-everything-you-have-kept) and [the format](docs/phase-package.md).
+
+**Exchange** is a public shelf for packages, with search, a try behind glass, versions, terms that are followed, and no accounts. The service is in `exchange/` and runs on a computer or on Cloudflare. No public one has been opened yet: [docs/exchange.md](docs/exchange.md).
+
 ## At the keyboard
 
 | Action | Shortcut |

@@ -26,11 +26,19 @@ The bundled examples use Strudel synth sounds with no external sample downloads.
 
 ## Contributing
 
-Run `npm run check`, `npm run test:live` and `npm run build` before submitting a change. For playback issues include your browser, device and the smallest trusted Strudel pattern that reproduces the problem. Keep contributions compatible with AGPL-3.0-or-later.
+Run `npm run check`, `npm run build` and `node checks.mjs` before submitting a change. The same is run on every pull request. For playback issues include your browser, device and the smallest trusted Strudel pattern that reproduces the problem. Keep contributions compatible with AGPL-3.0-or-later.
 
 ## Validation
 
 With a local server running, use `URL=http://localhost:3000 npm test` and `URL=http://localhost:3000 node test.mjs --webkit`. Install browser binaries and OS libraries first with Playwright. The script prefers system Chromium if present. WEBKIT_PATH optionally selects a WebKit launcher. Tests use temporary browser contexts and exercise signal levels, playhead phase, mute/solo, volume, pause, live updates, invalid syntax, reload, alternating reversed notes, per-track waveforms, project switching, duplication and deletion. An intentional syntax error is logged. Linux WebKit at 1024 × 768 is a compatibility check. Physical Safari and iPadOS still require device verification, particularly audio interruptions, touch editing and file downloads.
+
+### Every test, with one command
+
+`npm run build`, then `node checks.mjs`. It serves the build by itself, runs every test there is in Chromium, a few at a time, and stops what it started. `node checks.mjs portable-test/play` runs one part, `--list` shows all of them, `--group=webkit` runs them in Safari's engine, and `--software` runs them as GitHub does, without a graphics card or a sound card. The browsers are those of the installed Playwright (`npx playwright install chromium webkit`), or the ones that CHROMIUM_PATH and WEBKIT_PATH point at.
+
+A new test needs no list. Any `*-test.mjs` in the top folder is found, and so are its named parts, when they are written in one of the ways shown at the top of `checks.mjs`. Afterwards Node tells which lines were reached. A part that was skipped, or that stopped half way without a word, counts as a failure. A test that fails is run once more by itself. If it passes then it is called unsteady, and what went wrong the first time is told and kept. For everything that failed there is a folder in `checks-out/`, with what the test said, what its pages said, and pictures of them.
+
+GitHub does the same for every pull request, and before every release. Nothing goes out to Pages unless the types, the build and all tests are right. The top of `.github/workflows/deploy.yml` says what is not covered: real sound cards and graphics cards, the heaviest pictures, Safari, which is run but does not stop a release, and tablets in the hand. [The first sound](docs/first-sound.md) tells how a key that was sometimes silent was found, and what watches over it.
 
 ## License and corresponding source
 
@@ -54,7 +62,7 @@ Open Night Signals, press Play and select Live. Its four scene pads demonstrate 
 * Use Live for the knobs found by the official Strudel transpiler. For example, append .lpf(slider(800, 100, 5000, 10)) to a pattern. Live → + Slider lets you choose where to append a control and applies the edit. Drag vertically, hold Shift for fine changes or tap the numeric readout to reset. Values are stored separately from source by slider position and default, so editing earlier text may reset a dial. A slider is a Strudel signal, intended for pattern-valued parameters.
 * FX sets per-track overrides for cutoff, room, delay and distortion on new Strudel events. **as written** under a knob means that the code or the patch decides. Tap a value to go back to that. Earlier notes and effect tails may continue. Project JSON preserves overrides, MIDI assignments, knobs and scenes. JS export includes code and tempo only.
 * Scenes → Snapshot stores code, BPM, master gain, mixer, bindings and live settings. It keeps what is heard when you press the button, however long the name takes, and the music plays on while you type. A name that is taken says so on the button, which then replaces that scene. A stopped launch restores the snapshot immediately. A running or paused launch stages a Strudel stack filtered at the next integer cycle beyond scheduler lookahead. Both patterns keep absolute phase. The transport retains its live tempo and master gain during playback. Stop cancels a queued launch. Make a snapshot before switching if you want to keep current settings. Only use trusted code. Side effects in scene code run when queued.
-* Record WAV from the transport to capture stereo post-master output including auditions. Stop recording or stop transport, then select WAV ↓. Recordings use a separate AudioWorklet, stereo 16-bit PCM at the device rate, HTTPS and up to 10 minutes per take. Download the file before leaving the page or finishing another take. Memory limits on mobile devices may require shorter takes. Pausing suspends the audio clock.
+* Press REC in the transport to record what you hear, and press it again to finish. WAV ↓ beside it is the file, stereo 16-bit PCM at the rate of the device. A take is up to 10 minutes. Everything else that a take gives is under [Takes](#takes-play-it-once-keep-all-of-it). Pausing suspends the audio clock, and the take waits too.
 * MIDI → Connect MIDI requests Web MIDI input access. Play velocity-sensitive one-shot notes, or select a target, choose Connect a knob and turn a hardware controller. Bindings use channel and CC number across connected inputs. This version does not send MIDI, implement MIDI clock or sustain notes until note-off. Use a supported desktop Chromium browser. Web MIDI may be unavailable in Safari, iPadOS or embedded contexts.
 * Run npm run test:live to exercise the Strudel evaluator, scene boundaries, control values, simulated CC messages, completion sources, worklet sample processing and WAV encoding. This Node test uses an audio context stub. It does not validate device I/O, browser permissions or the rendered interface.
 
@@ -432,7 +440,7 @@ In the source, `patch/world/world.ts` describes what a world can hold and `patch
 
 ### Film the picture
 
-**Film**, the camera above the picture, records what you see together with the sound, also in fullscreen. Press it again to finish and download the film beside it. It is an MP4 where the browser can make one and otherwise a WebM, 1280 × 720 or, from a large fullscreen, 1920 × 1080, and at most five minutes. Keep the tab in front while it records.
+**Film**, the camera above the picture, records what you see together with the sound, also in fullscreen. Press it again to finish and download the film beside it. It is 1280 × 720 or, from a large fullscreen, 1920 × 1080, and at most ten minutes. The best kind of file that the browser can make is chosen, and **Takes → Film** shows which. Keep the tab in front while it records.
 
 ### Sound Lab: an instrument of your own
 
@@ -466,7 +474,7 @@ In the source, `patch/sound/voice.ts` describes an instrument and writes its cod
 A **portable** is an instrument in its own case, with keys, up to six knobs, a small screen and sixteen steps. It can be one synth, or a synth with everything after it. Keep it on the shelf and it is there in every patch.
 
 * **Make one.** Choose the modules of an instrument in Patch and press **Portable**. Give it a name, a case and somebody to live on the screen, and choose under **Knobs** what the knobs turn.
-* **Add one to the patch.** **Portables** in the toolbar opens the shelf beside the patch. Press one and it is in the patch and in the mixer, or drag it to where you want it. **Add** finds them by name as well, and a portable in a file can be dropped on the patch. Pip, Dune, Kettle, Fog Horn and Knock come with Phase.
+* **Add one to the patch.** **Portables** in the toolbar opens the shelf beside the patch. Press one and it is in the patch and in the mixer, or drag it to where you want it. **Add** finds them by name as well, and a portable in a file can be dropped on the patch. Pip, Dune, Kettle, Fog Horn and Knock come with Phase, and so do four with a case of their own: Tin Shed, Glass Eel, Rust and Caravan.
 * **Try it first.** **Try** opens it large, with its keys, before it is in the patch. **Add to patch** brings it back with you. One that is in the patch opens with a double-click.
 * **It sounds at once.** Everything is made ready before you press, so a key is heard as soon as the computer can. Headphones without a cable are often a fifth of a second late, and Phase says so when they are. Use a cable, or the speakers of the computer, to play by hand.
 * **Play it** with fingers, on A to P, or from a MIDI keyboard. Z and X change the octave. The pin holds the keys that you press.
@@ -476,6 +484,24 @@ A **portable** is an instrument in its own case, with keys, up to six knobs, a s
 * **To the panel** puts the whole machine on your panel, and it goes along when you export a Player.
 
 **Look inside** shows the modules, and they are ordinary modules: the music that comes out is the same Strudel as before. In the source, `portable/portable.ts` packs and unpacks, `portable/shelf.ts` has the shelf and the ready-made ones, `portable/Device.svelte` is the machine and `portable/PortableView.svelte` is the workshop.
+
+### Design a portable of your own
+
+Open a portable and press **Design**. The case you had becomes loose parts that you can move, and from there it can look and work any way you like. **Play it** locks everything again, so nothing moves while you play. A portable that you never design looks and plays as it always has.
+
+* **Parts.** Press **Knob**, **Fader**, **Button**, **Switch**, **Pads**, **Keys**, **Display**, **Sequencer**, **Label**, **Socket** or **Plate**, or drag it to its place. Drag to move, and pull a corner to resize. Parts stop at each other's edges and middles. Hold Alt and they do not. Arrows move a part a little, and with Shift further.
+* **Several at once.** Shift adds a part to what is chosen, and a drag on the empty case draws a square around many. They move and grow together, and can be lined up, spread out and laid over or under each other. Undo and Redo take back each step.
+* **The case.** Press the case itself for its shape, size, material, colours, letters and screws. It can be plastic, metal, wood or glass. **Another piece of the same** gives new grain and new scratches.
+* **Pages.** **New page** makes one more side of the machine. A part is on one page or on all of them, and a button can turn to a page. Turning the page lets go of the keys you hold.
+* **One control, several things.** Choose a control and press **Connect one more thing**. Each connection has its own **From**, **To** and **Curve**, and can be turned around, and it says what the value is now. If the module it moved is gone the part turns amber, and you connect it to something else right there.
+* **Displays** show the small screen, the wave, the level, the notes or a shader. A shader is an ordinary one: **Change it in Shader Lab** opens it, and going back brings you to the case. Choose which notes, steps, levels and controls move it. When many are seen at once they are painted less often, so the sound is left alone.
+* **Sequencer.** It lies in rows, in a ring or in a grid, and shows the steps of the modules inside. Draw along it to set many. The words above it choose what a press changes: on or off, the note, the force, the chance, how many times it strikes, the length of a row, and the time, which is steps in a bar and swing. Rows of different length go round at their own pace.
+* **Sockets** are ways in and out for sound, notes, strikes and movement. Press one to see what is plugged in and what else could be.
+* **Pedals.** One or more effects can be a portable without a synth. It makes no sound by itself. Plug another machine into its **in**, on the case or with a cable in Patch, and that machine is heard through it.
+
+**Look inside** opens the modules, and the case is as you left it when you close them again. The design goes along in the project, in the file and in Player. Tin Shed is a drum machine, Glass Eel a synth, Rust a pedal and Caravan drums, bass and lead on four pages. They are made with the same tools, so open one and change it.
+
+In the source, `portable/case.ts` describes a case and cleans it, `portable/Designer.svelte` is the workshop and `portable/arrange.ts` does its sums. `portable/Machine.svelte` draws and plays any portable, and `portable/ports.ts` lists its ways in and out and plugs them together. `portable/Built.svelte` is a designed case, `portable/Sequence.svelte` its steps, `portable/screens.ts` paints every display with one graphics context and `portable/machines.ts` has the four. `node portable-design-test.mjs data` checks the data without a browser, and `node portable-design-test.mjs [design play targets screens steps pedal player many] [--webkit]` the rest in one.
 
 ### Logic Lab: a part that listens and answers
 
@@ -525,6 +551,88 @@ Filters use separate Strudel FX stages. Acoustic Ring multiplies the incoming ga
 
 A shared melody displays the first instrument branch's scale. Arp uses the largest chord in a progression for its grid, so shorter chords can wrap voice indices. Custom and extended voicings use chromatic degrees, where a one-degree shift moves one semitone. Voice leading is a local choice between adjacent chords. The waveform playheads estimate position from event timing and playback rate.
 
+## Desk: several machines on one table
+
+**Desk** in the top row shows the portables of a patch side by side, each ready to play. It is the same patch seen from outside: what you do here is there too, and on the panel. If you leave Phase at the desk, it opens there the next time.
+
+- **Machine** puts one on the table: press it, or drag it in. A synth that has no case yet is offered one at the bottom.
+- **Move** a machine by the strip above it, and make it larger or smaller by its corner. **Line up** stands them side by side.
+- **Look around:** drag the table, scroll, or pinch. **Fit** (or 0) shows all. The arrows in the strip bring one machine close, and Escape goes back. **Keep this view** remembers a place, and the number keys go there.
+- **Cables:** drag from a socket to another machine. The colour says what goes through it, and the light runs the way the sound goes. A full ring is in use, and a dot in the middle goes to the mixer. The cable button in the strip shows every way in and out, also for notes, strikes and knobs. Press a socket for a list, or a cable to pull it out.
+- What would go round in a circle is refused, because it would only grow louder.
+- **M** and **S** mute and solo, also a machine that goes through a pedal that others use.
+- **Panic** stops the song and every note.
+- The keys of the computer and a MIDI keyboard play the machine you touched last.
+- **⋯** opens a machine large, shows its modules in Patch, or puts it on the panel. **Desk** at the top left takes you back.
+
+The places, sizes and views are kept in the project, and go along in a package.
+
+## Library: everything you have kept
+
+Press Library at the top, in any workspace. Everything that lies in this browser is in one list: projects, portables, instruments, presets, samples, shaders, worlds, Logic, panels, pictures, films and models. Nothing has been moved. The shelves in Patch and in the labs show the same things as before.
+
+- Find by name, maker or tag, choose a sort, a folder or your favourites.
+- Press one to see what it is. **Try it** plays it on its own, behind glass: in a frame that reaches nothing Phase keeps. It ends when you go on. Logic and panels are also told in words, rule by rule and control by control.
+- Drag it into the patch, or press **Put it in the patch**. What makes a sound goes on to the mixer, and a picture to the screen if that has none. Where it cannot go you are told why, and can start a project with it instead.
+- **Keep** takes what is chosen in the patch, or the panel of the project. The mark in Patch does the same. With the name of one that is there the button says Update, and with another name you get another one.
+- A project has a copy of its own of what it plays. When you change or delete something in the library, the project sounds as before.
+- Your own sounds, pictures, films and models are the exception, since they are large and everything shares one copy. Before one goes you see who plays it. It leaves the list, and the file stays for as long as something needs it.
+
+Once Phase has been opened with a net it also opens without one. Sounds from the free library have to have been heard once, or come in a package that has its recordings along.
+
+### Packages: send it to somebody
+
+**Make a package** gives you one file, `.phase`, with everything in it: the thing itself, your own sounds and pictures, what you have said about it and how it is played. Choose several things for a collection. **Export** makes one of the whole project.
+
+Before there is a file you see what goes along, what is missing and who made it. You say for each file that it may be handed on, or leave it out and read what goes silent. Things that others made keep their terms: what may not be handed on stops here.
+
+**Bring in** and **Import** open one. It is only read to begin with. You see who made it, which code it has and what you have already, and can try it behind glass. Then you choose: keep both, replace yours, or leave it out. All of it comes in, or nothing. Code that somebody else wrote waits, and you are asked before it runs in your project. Portables and projects saved as JSON by an older Phase open in the same way. Their samples were never in the file, so find them in the library first and make a package.
+
+| You want | Choose | What it does not have |
+| --- | --- | --- |
+| Somebody to go on with it in Phase | Phase package | Nothing is lost |
+| Somebody to listen and play | Player | It cannot be taken apart |
+| The music in strudel.cc | Strudel code | The room, pictures, panel, scenes and your own sounds. You are told which |
+
+The format is described in [docs/phase-package.md](docs/phase-package.md).
+
+### Exchange: what others have made
+
+**Library → Exchange** is a shelf that everybody can see. The studio has one when whoever runs it has opened one; until then you can write the address of another. It needs a net. Everything else in Phase does not.
+
+- **Look around.** Search, or choose a kind. Press a thing to see who made it, on what terms, what it was made from and what it needs.
+- **Try it** fetches it and plays it behind glass. Nothing of it is kept.
+- **Add to my library** shows the same sheet as a package from a file, and then it is yours to open, change and play without a net.
+- **Give something out:** open it in your library, press **Make a package**, say who made it and what others may do with it, and press **Publish it**. You get a link.
+- **A new version:** the same way. Those who have the old one are told when they look at it, and theirs is kept unless they choose to replace it.
+- **Made from somebody else's?** It says so by itself, with a link to the first one, and only on terms that go together.
+- **Take it back** when you like. Copies that others have are theirs to keep.
+
+There is no account. A key in your browser says that something is yours. Save a copy under **Exchange → Yours**. [How it works, and how to open one](docs/exchange.md).
+
+### Three machines, two musicians
+
+All of it in one session, to try by hand:
+
+1. In **Library**, press **Bring in** and choose a short recording of your own.
+2. In **Desk**, put **Caravan**, **Glass Eel** and **Rust** on the table. Drag a cable from Glass Eel to Rust. Under **⋯ → See its modules in Patch**, give a drum of Caravan your recording, and put a **Logic Lab** between the steps and the voice of Glass Eel.
+3. Under **⋯ → Open it large, or design it**, change the case and what its screen shows.
+4. Put two of them on the panel, keep two scenes under **Live**, press **REC** and play. In **Takes**, save the stems, the MIDI and a film.
+5. Cut a bar out under **New sound**, and give it to another drum.
+6. **Put on the shelf**, and **Make a package** in Library. Send the file, or publish it if there is an Exchange.
+7. In another browser: bring it in, turn off the net, play it, look inside, change a step, and send the whole desk back with **Export → Phase package**.
+
+`node ecosystem-test.mjs` does the same with two empty browsers and an Exchange of its own, except that the desk of the first one is put together beforehand. It needs a build that is served at `URL`; `node checks.mjs ecosystem-test` does both.
+
+### Older projects, and what is not there yet
+
+- Projects, portables and shelves from before are opened as they are. A `.portable.json` or a project file can be brought into the library in the same way as a package. A version of Phase that is older than a package says that it cannot read it, and changes nothing.
+- What you keep is in this browser. Clearing its data removes it, so make a package of what matters.
+- A package can be at most 300 MB, and 50 MB on an Exchange. Phase asks who made each recording before it lets it out, but it cannot know whether the answer is true.
+- No public Exchange has been opened. Files work without one.
+- Takes, and what was undone, are not in packages.
+- Chromium and WebKit are tested by themselves. A real iPad, Safari on a real Mac, a real MIDI controller and the MIDI files in other music programs are not.
+
 ## Panel: the instrument you want to play
 
 Open a project and choose **Panel**. **Make one from this patch** lays out pads, a keyboard, an XY pad, scenes and a picture from what is there. Or begin with one knob.
@@ -552,6 +660,38 @@ Choose **Space** and **Turn the room on**. Until then nothing in the sound is to
 * 16 sounds are placed in full, and 8 on a tablet or phone. The rest go from left to right only, and the list says so.
 
 Mute, solo, volume and the recording work as before. A Strudel export has no room in it. Player keeps it.
+
+## Takes: play it once, keep all of it
+
+Press **REC** and play. Press it again and the WAV is beside it, as always. The button with the list next to REC, or **Takes** at the top, opens what else is in the take: every track by itself, the notes, every movement you made, a film, and new sounds to play. A project keeps its last twelve takes. They are in this browser and in **Export → Project (.json)**. They are not in a package, a link or a Player, because a take also remembers how the piece was when it was played.
+
+What was played is saved with the project. The sound and the film are large, so they stay only until the page is closed. Save the ones you want.
+
+**Stems.** Untick **Every track by itself too** before you record if you only want the mix. Otherwise every track has a file, and all of them begin with the same sample and are equally long.
+
+* **As they were heard** has reverb, delay, ducking and volume in the file of the track they belong to, also when tracks share an orbit. When Space is on, each file has the track where it stood, and the echoes that all of them share are in **Room**. If something is heard that belongs to no track, it is in **Everything else**. Lay all of them on zero and they are the master again. The archive has the master and a note about this in it.
+* **Before effects** is the instrument alone, without reverb, delay, ducking, mixer or room. These do not add up to the master.
+* At most 24 tracks have files of their own.
+
+**Movements.** Below the take is a timeline in bars, with minutes under them: the sound, the scenes, the notes of every track, and one line for each thing that moved. Notes by hand have the colour of the theme. It writes down controls on Panel, Portables, MIDI and macros, walking in Space, mute and solo, tempo, scenes and glides.
+
+* Press the name of a line to open it. Drag a point to move it, press between two for a new one, and press **Delete** to take one away. With the keyboard, left and right choose a point, up and down turn it, Alt with left and right moves it and Enter adds one. Undo and redo are above.
+* **Replay** goes back to where the take began and moves everything again, in time with the music. A control that you touch stays where you put it until its line moves again. **Put back** brings back what was there before. A control that is gone is named, and the rest goes on.
+* **Replay and record** makes a new take of that, for instance after bending a line, or to film something you played without the picture. What happens by chance in a World or by a live rule can come out another way.
+
+**MIDI.** The notes that were heard, and not only the written pattern: how hard, how long, by whom, and every change of tempo. One bar in Phase is four beats. Drums are on channel 10, by the usual keys. **Compare with a file** reads a MIDI file and says what differs from the take. A note between two keys is moved to the nearest one, and it says how many there were. Glides in pitch are not written.
+
+**New sound.** Drag over the sound in the timeline to mark a piece, or write where it begins and ends in bars or seconds. Take it from the master or from any tracks, up to a minute. Let a part of it go round while a key is held, find its key, and **Play it in Patch**: it is a Sound Lab instrument that you can turn into anything, and it is among your own sounds. **Listen** goes straight to the speakers. It is never in a recording, and it is silent while you record.
+
+**Film.** Tick **The picture too**, or press **Film** above the picture. The page says plainly what this browser can make:
+
+* **MP4** by the browser itself, or put together here from its encoders when it has no recorder.
+* **WebM**, which plays in browsers and not in every other program.
+* **Pictures and WAV** in an archive, 24 a second, when there is nothing else. A film program or ffmpeg puts them together, and the archive says how.
+
+If the browser gives up in the middle, or there is no more room, what was filmed until then is kept, the sound and the log of the take too, and the next film is made another way.
+
+In the source, `takes/capture.ts` is the recorder, `scribe.ts` writes the log, `log.ts` cleans what is stored, `replay.ts` plays it, and `stems.ts`, `midi.ts`, `resample.ts` and `mp4.ts` make the files. Whoever wants to hear of every new sound adds a function to `onKeep` in `resample.ts`. `production-test.mjs` holds all of it: `node production-test.mjs maths` needs no browser.
 
 ## Player: let others play it
 

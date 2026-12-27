@@ -250,7 +250,7 @@
 <style>
   aside {
     position: fixed;
-    z-index: 7;
+    z-index: 31;
     right: 0;
     top: 0;
     bottom: 0;

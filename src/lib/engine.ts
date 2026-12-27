@@ -64,7 +64,21 @@ export function reset() {
 export let output: any;
 export let repl: any;
 const faders = new WeakMap<object, GainNode>(),
-  exits = new WeakMap<GainNode, GainNode>();
+  exits = new WeakMap<GainNode, GainNode>(),
+  drys = new WeakMap<GainNode, GainNode>();
+/** Where a recording can listen to the tracks one by one. */
+export const ways = {
+  /** What a room does with one track, by the fader of the track. */
+  strips: new Map<GainNode, GainNode>(),
+  /** What comes back from a room that all of them share. */
+  room: undefined as GainNode | undefined,
+  /** Somebody records, and wants to know of tracks before they sound. */
+  look: undefined as ((tracks?: { name: string; orbit: number }[]) => void) | undefined,
+  /** The volume of the whole mix, once more, for the tracks by themselves. */
+  loud: undefined as AudioParam | undefined,
+};
+/** Everything that is played, just before it sounds. */
+export const scheduled = new Set<(hap: any, time: number, cps: number, by?: "world") => void>();
 /** The volume of one orbit. It has a node of its own, since Strudel moves the
  *  orbit's own gain when something ducks it. */
 export function fader(orbit: number): GainNode {
@@ -78,12 +92,19 @@ export function fader(orbit: number): GainNode {
     node.connect(out);
     output.output.connectToDestination(out, [0, 1]);
     exits.set(node, out);
+    // The notes meet here, before the echo, the reverb and the fader of the track.
+    const sum = new GainNode(ctx, { channelCount: 2, channelCountMode: "explicit" });
+    sum.connect(o.summingNode);
+    o.connectToOutput = (voice: AudioNode) => voice.connect(sum);
+    drys.set(node, sum);
     faders.set(o, node);
   }
   return node;
 }
 /** Where one orbit leaves for the whole mix. A room can take the sound another way. */
 export const exit = (orbit: number): GainNode => exits.get(fader(orbit))!;
+/** The notes of one orbit, before anything is done to all of them. */
+export const dry = (orbit: number): GainNode => drys.get(fader(orbit))!;
 let voices: Promise<unknown> | undefined;
 /** Everything is loaded, and nothing has to wait. */
 export let inTune = false;
@@ -100,6 +121,7 @@ export async function init(report: (s: string) => void) {
     beforeEval: discover,
     editPattern: route,
     onSchedule: async (h: any, t: number, cps: number) => {
+      for (const tell of scheduled) tell(h, t, cps);
       try {
         await S.webaudioOutput(h, t, cps);
       } catch (e) {

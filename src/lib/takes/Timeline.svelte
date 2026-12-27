@@ -28,7 +28,7 @@
     open = $state(""),
     point = $state(-1),
     now = $state<number>(),
-    ink = $state({ accent: "#a88cff", ink: "#f3f0e9", line: "#2b2b30", sub: "#9c9a9f" });
+    ink = $state({ accent: "#a88cff", ink: "#f3f0e9", line: "#2b2b30", sub: "#9c9a9f", font: "monospace" });
   const first = $derived(Math.floor(beginOf(take) + 1e-6)),
     last = $derived(Math.max(first + 1, endOf(take))),
     room = $derived(Math.max(120, wide - LABEL)),
@@ -45,7 +45,7 @@
   $effect(() => {
     const css = getComputedStyle(scroller),
       v = (k: string, or: string) => css.getPropertyValue(k).trim() || or;
-    ink = { accent: v("--accent", "#a88cff"), ink: css.color, line: v("--line", "#2b2b30"), sub: v("--sub", "#9c9a9f") };
+    ink = { accent: v("--accent", "#a88cff"), ink: css.color, line: v("--line", "#2b2b30"), sub: v("--sub", "#9c9a9f"), font: css.fontFamily };
     let frame = 0;
     const loop = () => {
       frame = requestAnimationFrame(loop);
@@ -74,7 +74,7 @@
   }
   const ruler: Draw = (c, w, h) => {
     grid(c, w, h);
-    c.font = "11px " + getComputedStyle(scroller).fontFamily;
+    c.font = "11px " + ink.font;
     for (let b = Math.ceil(barOf(0) / step) * step; xOf(b) < w; b += step) {
       c.fillStyle = ink.ink;
       c.fillText(String(+(b + 1).toFixed(2)), xOf(b) + 5, 13);
@@ -125,7 +125,7 @@
   const marks = $derived(take.marks.filter((m) => m.kind !== "away"));
   const scenes: Draw = (c, w, h) => {
     grid(c, w, h);
-    c.font = "12px " + getComputedStyle(scroller).fontFamily;
+    c.font = "12px " + ink.font;
     marks.forEach((m, i) => {
       const x = xOf(m.b),
         end = marks[i + 1] ? xOf(marks[i + 1].b) : w;

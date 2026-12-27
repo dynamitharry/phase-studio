@@ -1,5 +1,9 @@
 // Takes: a performance recorded once, and everything that is made of it.
 // node production-test.mjs [parts] [--webkit]. The part "maths" needs no browser.
+// Parts can be named, so that they can run beside each other: maths stems room log replay midi sound film drift ways takes
+import { chromium, webkit } from "playwright";
+import { unzipSync } from "fflate";
+import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
@@ -16,6 +20,77 @@ async function pure() {
   });
   return import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
 }
+const url = process.env.URL || "http://localhost:5173",
+  failures = [];
+let b;
+const until = async (what, says, ms = 9000) => {
+  for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 80))) {
+    const got = await what();
+    if (got) return got;
+    assert.ok(Date.now() < end, says);
+  }
+};
+/** A page with one of the pieces open. */
+async function fresh(name = "Midnight Drift", size = { width: 1280, height: 820 }, before) {
+  const context = await b.newContext({ viewport: size, acceptDownloads: true }),
+    page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  page.on("pageerror", (e) => failures.push(e.message));
+  await page.addInitScript(() => localStorage.setItem("phase-met", "1"));
+  if (before) await page.addInitScript(before);
+  await page.goto(url);
+  await page.locator(".lane").first().waitFor({ timeout: 30000 });
+  if (name !== "Midnight Drift") {
+    await page.locator("button.project").click();
+    await page.locator(".menu button", { hasText: name }).click();
+    await page.locator("button.project", { hasText: name }).waitFor();
+  }
+  await page.waitForTimeout(300);
+  return page;
+}
+const play = (page) => page.locator("button.play").click(),
+  halt = (page) => page.locator('button[title="Stop"]').click(),
+  rec = (page) => page.locator("button.rec").click(),
+  takes = (page) => page.locator("button.totakes").click(),
+  out = (page, name) => page.locator(".outs button", { hasText: name }).click(),
+  cycle = (page) => page.locator(".transport .cycle").innerText().then((t) => +t.match(/\d+/)[0]);
+async function download(page, press) {
+  const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), press()]);
+  return { name: d.suggestedFilename(), data: await readFile(await d.path()) };
+}
+/** Everything that is saved of the piece that is open. */
+const stored = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done, fail) => {
+        const ask = indexedDB.open("keyval-store");
+        ask.onerror = fail;
+        ask.onsuccess = () => {
+          const get = ask.result.transaction("keyval").objectStore("keyval").get("phase-v1");
+          get.onsuccess = () => (ask.result.close(), done(JSON.parse(JSON.stringify(get.result.list.find((p) => p.id === get.result.id)))));
+        };
+      }),
+  );
+const lastTake = async (page, many = 1) => {
+  const p = await until(async () => { const p = await stored(page); return (p.takes?.length ?? 0) >= many && p; }, "The take is saved with the project");
+  return JSON.parse(p.takes.at(-1).data);
+};
+const buffer = (d) => d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength);
+const loudness = (c, a = 0, e = c.length) => { let s = 0; for (let i = a; i < e; i++) s += c[i] * c[i]; return Math.sqrt(s / (e - a)); };
+/** How far two sounds are from being the same, at the worst place, and moved by some samples. */
+function apart(a, b, by = 0) {
+  let worst = 0;
+  for (let i = Math.max(0, -by); i < Math.min(a.length, b.length - by); i++) worst = Math.max(worst, Math.abs(a[i] - b[i + by]));
+  return worst;
+}
+const part = async (name, run) => {
+  if (!wanted(name)) return;
+  b ??= await (wk
+    ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
+    : chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined), args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio"] }));
+  await run();
+  console.log("ok", name);
+};
 const near = (a, b, off, say) => assert.ok(Math.abs(a - b) <= off, `${say ?? "near"}: ${a} and ${b}`);
 
 if (wanted("maths")) {
@@ -174,3 +249,100 @@ if (wanted("maths")) {
   assert.ok(!wo.id.includes("/"));
   console.log("maths: WAV, MIDI and the log hold");
 }
+
+const api = await pure();
+try {
+  await part("stems", async () => {
+    const page = await fresh();
+    await play(page);
+    await page.waitForTimeout(1500);
+    await rec(page);
+    await page.locator("button.rec.recording").waitFor();
+    await page.waitForTimeout(2500);
+    // The volume of the mix and of a track move while it is recorded.
+    for (const v of [40, 55, 90, 70]) (await page.getByLabel("Master volume").fill(String(v)), await page.waitForTimeout(250));
+    await page.locator('.lane input[type="range"]').first().fill("30").catch(() => {});
+    await page.waitForTimeout(1200);
+    await rec(page);
+    // One press and one more, and the WAV is there, as before.
+    const wav = await download(page, () => page.locator('a.wav[title="Download last take"]').click());
+    await halt(page);
+    const quick = api.readWav(buffer(wav.data));
+    assert.equal(quick.bits, 16);
+    assert.ok(loudness(quick.channels[0]) > 0.01, "The WAV sounds");
+    await takes(page);
+    await out(page, "Stems");
+    await page.locator(".stems button").first().waitFor();
+    const names = await page.locator(".stems button").allInnerTexts();
+    assert.deepEqual(names.map((n) => n.trim()), ["Kick", "Hats", "Bass", "Chords", "Arp"], "Every track, and nothing left over");
+    const zip = await download(page, () => page.getByRole("button", { name: "Save all as a zip" }).click()),
+      files = unzipSync(zip.data),
+      list = Object.keys(files);
+    assert.match(zip.name, /Midnight Drift - Take 1 - stems\.zip/);
+    assert.ok(list.includes("Midnight Drift - Take 1 - 01 Kick.wav"), list.join());
+    const sounds = Object.fromEntries(list.filter((n) => n.endsWith(".wav")).map((n) => [n, api.readWav(buffer(files[n]))])),
+      master = sounds["Midnight Drift - Take 1 - 00 Master.wav"],
+      stems = Object.entries(sounds).filter(([n]) => !n.includes("Master"));
+    for (const [n, s] of stems) {
+      assert.equal(s.rate, master.rate, n);
+      assert.equal(s.channels[0].length, master.channels[0].length, n + " is as long as the master");
+      assert.ok(loudness(s.channels[0]) > 1e-4, n + " sounds");
+    }
+    for (const c of [0, 1]) {
+      const sum = new Float32Array(master.channels[c].length);
+      for (const [, s] of stems) for (let i = 0; i < sum.length; i++) sum[i] += s.channels[c][i];
+      const clear = sum.map((v) => Math.max(-1, Math.min(1, v))),
+        off = apart(clear, master.channels[c]);
+      assert.ok(off < 2e-3, "All of them together are the master, on the sample: " + off);
+      assert.ok(apart(clear, master.channels[c], 1) > off * 5, "And one sample beside it they are not");
+    }
+    assert.match(new TextDecoder().decode(files["Read me.txt"]), /Reverb and delay belong to one track each/);
+    // Before the effects: as long, from the same sample, and not the same sound.
+    await page.getByLabel("Before effects").check();
+    await page.locator(".stems button", { hasText: "Arp" }).waitFor();
+    const dry = api.readWav(buffer((await download(page, () => page.locator(".stems button", { hasText: "Arp" }).click())).data)),
+      wet = sounds["Midnight Drift - Take 1 - 05 Arp.wav"];
+    assert.equal(dry.channels[0].length, wet.channels[0].length);
+    assert.ok(loudness(dry.channels[0]) > 1e-3 && apart(dry.channels[0], wet.channels[0]) > 0.01, "Dry is another sound");
+    // The first strong wave of a kick is at the same place in both, so they line up.
+    const kick = api.readWav(buffer((await download(page, () => page.locator(".stems button", { hasText: "Kick" }).click())).data)).channels[0],
+      heard = sounds["Midnight Drift - Take 1 - 01 Kick.wav"].channels[0],
+      window_ = kick.slice(0, master.rate * 1.5),
+      match = (by) => { let s = 0; for (let i = 100; i < window_.length - 100; i++) s += window_[i] * heard[i + by]; return s; },
+      best = Array.from({ length: 81 }, (_, i) => i - 40).reduce((a, k) => (match(k) > match(a) ? k : a), 0);
+    assert.equal(best, 0, "Dry and processed begin together");
+    await page.context().close();
+  });
+  await part("room", async () => {
+    // With a room on, every track goes another way, and what they share has a file of its own.
+    const page = await fresh();
+    await page.getByRole("button", { name: "Space", exact: true }).click();
+    const on = page.locator("button.go", { hasText: "Turn the room on" });
+    await on.click();
+    await play(page);
+    await page.waitForTimeout(1500);
+    await rec(page);
+    await page.waitForTimeout(3500);
+    await rec(page);
+    await halt(page);
+    await takes(page);
+    await out(page, "Stems");
+    await page.locator(".stems button").first().waitFor();
+    const zip = await download(page, () => page.getByRole("button", { name: "Save all as a zip" }).click()),
+      files = Object.entries(unzipSync(zip.data)).filter(([n]) => n.endsWith(".wav")).map(([n, d]) => [n, api.readWav(buffer(d))]),
+      master = files.find(([n]) => n.includes("Master"))[1],
+      stems = files.filter(([n]) => !n.includes("Master"));
+    assert.ok(stems.some(([n, s]) => n.includes("Room") && loudness(s.channels[0]) > 1e-4), "The room is heard in its own file: " + stems.map(([n]) => n));
+    assert.ok(!stems.some(([n]) => n.includes("Everything else")), "Nothing is left over");
+    for (const c of [0, 1]) {
+      const sum = new Float32Array(master.channels[c].length);
+      for (const [, s] of stems) for (let i = 0; i < sum.length; i++) sum[i] += s.channels[c][i];
+      const off = apart(sum.map((v) => Math.max(-1, Math.min(1, v))), master.channels[c]);
+      assert.ok(off < 3e-3, "Still the master when it is put together: " + off);
+    }
+    await page.context().close();
+  });
+} finally {
+  await b?.close();
+}
+assert.deepEqual(failures, [], "No errors on the page");

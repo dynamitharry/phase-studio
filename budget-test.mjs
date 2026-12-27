@@ -10,7 +10,10 @@ const room = process.env.CI ? 6 : 1;
 const b = await (wk ? webkit.launch({ executablePath: process.env.WEBKIT_PATH }) : chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined), args: ["--enable-precise-memory-info"] }));
 async function open(met = true) {
   const context = await b.newContext({ viewport: { width: 1360, height: 860 } }), page = await context.newPage(); page.setDefaultTimeout(40000);
-  await page.addInitScript(() => { const A = window.AudioContext; window.made = []; window.AudioContext = class extends A { constructor(...a) { super(...a); window.made.push(this); } }; });
+  await page.addInitScript(() => { const A = window.AudioContext; window.made = []; window.AudioContext = class extends A { constructor(...a) { super(...a); window.made.push(this); } };
+    // An ear beside the way out, since the meter is not drawn in full screen.
+    const plain = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...more) { if (to instanceof AudioDestinationNode) { const c = this.context, ear = (c.ear ??= c.createAnalyser()); ear.fftSize = 2048; plain.call(this, ear); } return plain.call(this, to, ...more); };
+    window.loud = () => Math.max(0, ...window.made.map((c) => { if (!c.ear) return 0; const d = new Float32Array(2048); c.ear.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)); })); });
   if (met) await page.addInitScript(() => localStorage.setItem("phase-met", "1"));
   return page;
 }
@@ -19,10 +22,10 @@ const held = async (page) => { if (wk) return 0; const c = await page.context().
 const within = (name, got, most, unit) => { console.log(`   ${name}: ${got.toFixed(got < 10 ? 1 : 0)} ${unit}, at most ${most}`); assert.ok(got <= most, `${name}: ${got} ${unit} is more than ${most}`); };
 const tests = {
   async start() {
-    const page = await open(false); let bytes = 0; page.on("response", async (r) => { try { bytes += (await r.body()).length; } catch {} });
+    const page = await open(false); const coming = []; page.on("response", (r) => coming.push(r.body().then((d) => d.length, () => Number(r.headers()["content-length"]) || 0)));
     let t = Date.now(); await page.goto(url), await page.locator(".cue", { hasText: "Press" }).waitFor(); within("Opened for the first time, until it can be pressed", (Date.now() - t) / 1000, 4 * room, "s");
-    t = Date.now(), await page.locator(".mark").click(), await page.waitForFunction(() => parseFloat((document.querySelector(".db")?.textContent ?? "").replace("−∞", "-200")) > -60, undefined, { polling: 30 }); within("From the press to the first sound", (Date.now() - t) / 1000, 1.5 * room, "s");
-    within("Fetched, before it is packed for the way", bytes / 1e6, 16, "MB");
+    t = Date.now(), await page.locator(".mark").click(), await page.waitForFunction(() => window.loud() > 0.001, undefined, { polling: 30 }); within("From the press to the first sound", (Date.now() - t) / 1000, 1.5 * room, "s");
+    within("Fetched, before it is packed for the way", (await Promise.all(coming)).reduce((n, v) => n + v, 0) / 1e6, 16, "MB");
     await page.evaluate(() => localStorage.setItem("phase-met", "1")), t = Date.now(), await page.reload(), await ready(page), within("Opened again", (Date.now() - t) / 1000, 3 * room, "s"); await page.context().close();
   },
   async previews() {

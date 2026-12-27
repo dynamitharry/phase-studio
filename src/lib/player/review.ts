@@ -1,7 +1,7 @@
 // Everything that would leave this browser with a player, found before it does.
 // Nothing is guessed away: what cannot be told is said, by name.
 import { find, title, type Patch } from "../patch/graph";
-import { modules } from "../patch/modules";
+import { instrumentOf, modules } from "../patch/modules";
 import type { Project } from "../projects";
 import type { Right } from "./show";
 
@@ -74,6 +74,9 @@ export function review(p: Project, known: Known): Review {
       // Only what the module says, and not the pictures that were drawn in it.
       const { world: _w, lab: _l, ...rest } = v;
       seek(JSON.stringify(rest), by);
+      // Some are played under a friendlier name than the one they have in the library.
+      if (n.type === "sampler") seek(`"${instrumentOf(v)}"`, by);
+      if (n.type === "drums" && v.kit === "acoustic") seek('"bd sd cp hh oh"', by);
     }
   }
   const all = code + "\n" + hand,

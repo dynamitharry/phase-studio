@@ -1,0 +1,2153 @@
+{
+ "format": "phase-official",
+ "version": 1,
+ "name": "Phase official collection",
+ "made": "2026-12-27",
+ "by": "Phase",
+ "licence": "CC BY 4.0",
+ "counts": {
+  "D1": {
+   "title": "Portables",
+   "count": 12
+  },
+  "D2": {
+   "title": "Grooveboxes",
+   "count": 6
+  },
+  "D3": {
+   "title": "Sound Lab instruments",
+   "count": 10
+  },
+  "D4": {
+   "title": "Shaders",
+   "count": 10
+  },
+  "D5": {
+   "title": "Worlds",
+   "count": 5
+  },
+  "D6": {
+   "title": "Audiovisual compositions",
+   "count": 5
+  },
+  "D7": {
+   "title": "Virtual studios",
+   "count": 3
+  }
+ },
+ "items": [
+  {
+   "uid": "official-peat",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Peat",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Bass lines that wade. Every slide leaves a print.",
+   "controls": [
+    "Depth",
+    "Chew",
+    "Rust",
+    "Wade",
+    "Echo",
+    "Sink",
+    "Sixteen steps",
+    "Keys"
+   ],
+   "tags": [
+    "bass",
+    "mono",
+    "acid",
+    "dark"
+   ],
+   "file": "official-peat.phase",
+   "bytes": 55240,
+   "sha256": "541b8b3c048376e98f844576bb20b949c5dea1416f26655cc8758adf5648597c",
+   "preview": "previews/official-peat.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-matchbox",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Matchbox",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Five dry sticks to strike with your fingers.",
+   "controls": [
+    "Snap",
+    "Dry",
+    "Crumb",
+    "Strike",
+    "Five tiles",
+    "Five rows of steps"
+   ],
+   "tags": [
+    "drums",
+    "pocket",
+    "dry",
+    "lo-fi"
+   ],
+   "file": "official-matchbox.phase",
+   "bytes": 48018,
+   "sha256": "7d9cf9a54210e42b0ead0da0870bf63afe23d24aefa7ba69c4280f547f3061d1",
+   "preview": "previews/official-matchbox.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-lantern",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Lantern Fish",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Slow chords for the bottom of the sea.",
+   "controls": [
+    "Tide",
+    "Gleam",
+    "Current",
+    "Abyss",
+    "Hold",
+    "Octaves",
+    "Keys"
+   ],
+   "tags": [
+    "pad",
+    "chords",
+    "slow",
+    "ambient"
+   ],
+   "file": "official-lantern.phase",
+   "bytes": 55158,
+   "sha256": "ac5a109c69a0c38d721dc85a1d7e250638e2fa402297b68164218a5b1de809ec",
+   "preview": "previews/official-lantern.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-tooth",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Milk Tooth",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "A lead that bites and then grins about it.",
+   "controls": [
+    "Jaw",
+    "Gum",
+    "Nerve",
+    "Bite",
+    "Drill",
+    "Keys",
+    "Steps in a ring"
+   ],
+   "tags": [
+    "lead",
+    "distortion",
+    "mono",
+    "loud"
+   ],
+   "file": "official-tooth.phase",
+   "bytes": 57434,
+   "sha256": "bed383b707ddebc66e767b4fe8aad9296c0c26eb5342f16a3f73324611a04b56",
+   "preview": "previews/official-tooth.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-ribcage",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Ribcage Organ",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "A church for very small animals.",
+   "controls": [
+    "Flute",
+    "Reed",
+    "Twelfth",
+    "Lungs",
+    "Crypt",
+    "Tremor",
+    "Two rows of keys"
+   ],
+   "tags": [
+    "organ",
+    "chords",
+    "additive",
+    "wood"
+   ],
+   "file": "official-ribcage.phase",
+   "bytes": 60788,
+   "sha256": "6df3257c52cd37fd77360455730a1a904872548d3d36bf5515dd9f581ef71b4a",
+   "preview": "previews/official-ribcage.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-ferro",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Ferro",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Struck metal that remembers being liquid.",
+   "controls": [
+    "Alloy",
+    "Ring",
+    "Pull",
+    "Hall",
+    "Sixteen pads",
+    "Sixteen steps in a square"
+   ],
+   "tags": [
+    "bells",
+    "metal",
+    "percussion",
+    "fm"
+   ],
+   "file": "official-ferro.phase",
+   "bytes": 62049,
+   "sha256": "1fae81844a947f4bea052d9692bd60395a205d8de9e4b00cfe101ab5530bb2f0",
+   "preview": "previews/official-ferro.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-nightbus",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Night Bus",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Chords for the last seat on the upper deck.",
+   "controls": [
+    "Rain",
+    "Heater",
+    "Miles",
+    "Stop button",
+    "Four chord pads",
+    "Keys",
+    "Steps"
+   ],
+   "tags": [
+    "electric piano",
+    "chords",
+    "lo-fi",
+    "night"
+   ],
+   "file": "official-nightbus.phase",
+   "bytes": 58276,
+   "sha256": "bedb2c0a271f9503a7a47606f76a03db85362e2b14d24d50424b8ac3460eb88f",
+   "preview": "previews/official-nightbus.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-wasps",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Wasp Hotel",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Arpeggios with a sting in them.",
+   "controls": [
+    "Anger",
+    "Swarm",
+    "Wing",
+    "Attic",
+    "Nest",
+    "Smoke",
+    "Hold",
+    "Keys"
+   ],
+   "tags": [
+    "arpeggio",
+    "buzz",
+    "fast",
+    "synth"
+   ],
+   "file": "official-wasps.phase",
+   "bytes": 57199,
+   "sha256": "1381cfd97f13dbfe4720ec96f509356c88459f369769d4d03852339040de3ee1",
+   "preview": "previews/official-wasps.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-saltline",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Salt Line",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Weather you can play with one finger.",
+   "controls": [
+    "Wind",
+    "Salt",
+    "Sun",
+    "Hum",
+    "Still",
+    "Four large pads"
+   ],
+   "tags": [
+    "drone",
+    "noise",
+    "ambient",
+    "minimal"
+   ],
+   "file": "official-saltline.phase",
+   "bytes": 57713,
+   "sha256": "4a1f27989874380dfcfffe68837ee0a12bb9b5c5601569774a2e128171d70a90",
+   "preview": "previews/official-saltline.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-rubberchoir",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Rubber Choir",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Voices for those who cannot sing.",
+   "controls": [
+    "Mouth",
+    "Chest",
+    "Crowd",
+    "Lever with three places",
+    "Gasp",
+    "Keys"
+   ],
+   "tags": [
+    "choir",
+    "vowels",
+    "chords",
+    "odd"
+   ],
+   "file": "official-rubberchoir.phase",
+   "bytes": 61197,
+   "sha256": "0a298519ff5b0b1214ede4a615c492cbf45344e477f51799c41a33d46590e14f",
+   "preview": "previews/official-rubberchoir.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-slowtape",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Slow Tape",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Wooden bars on a tape that has been in the sun.",
+   "controls": [
+    "Warp",
+    "Wow",
+    "Dust",
+    "Two reels",
+    "Loop",
+    "Pads",
+    "Steps"
+   ],
+   "tags": [
+    "recorded",
+    "tape",
+    "wood",
+    "lo-fi"
+   ],
+   "file": "official-slowtape.phase",
+   "bytes": 1284394,
+   "sha256": "02ca6d830aaac202c2cdc2e20d5e760c793ce9a75552d93136d04537391ce976",
+   "preview": "previews/official-slowtape.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": [
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "balafon_soft",
+      "recordings": 6,
+      "included": true
+     }
+    ]
+   },
+   "dependencies": {
+    "works": [],
+    "library": [
+     "balafon_soft"
+    ],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-twomoths",
+   "group": "D1",
+   "kind": "portable",
+   "name": "Two Moths",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "One melody, and somebody who answers.",
+   "controls": [
+    "Porch",
+    "Night",
+    "Wings",
+    "Lamp",
+    "Two pages",
+    "Pads",
+    "Steps"
+   ],
+   "tags": [
+    "duet",
+    "canon",
+    "melody",
+    "soft"
+   ],
+   "file": "official-twomoths.phase",
+   "bytes": 58446,
+   "sha256": "d32d012e0d77d0493875bb3239b4b8e0ca5f821c3469b53d603b0285decd3763",
+   "preview": "previews/official-twomoths.jpg",
+   "source": "content/official/works/portables.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-kiln",
+   "group": "D2",
+   "kind": "portable",
+   "name": "Brick Kiln",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Warehouse techno, fired at a thousand degrees.",
+   "controls": [
+    "Coal and Ash",
+    "Door",
+    "Rumble",
+    "Soot",
+    "Bellows",
+    "Three mutes",
+    "Five rows of drums",
+    "Bass steps",
+    "Stab steps",
+    "Pads"
+   ],
+   "tags": [
+    "groovebox",
+    "techno",
+    "drums",
+    "bass"
+   ],
+   "file": "official-kiln.phase",
+   "bytes": 63438,
+   "sha256": "68662c1953db96b305202accbdfa24a9619737b89265c67814def5ba5b08be93",
+   "preview": "previews/official-kiln.jpg",
+   "source": "content/official/works/grooveboxes.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-paperround",
+   "group": "D2",
+   "kind": "portable",
+   "name": "Paper Round",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Two-step for five in the morning.",
+   "controls": [
+    "Morning and Evening",
+    "Street",
+    "Ink",
+    "Knock",
+    "Chop",
+    "Fold",
+    "Late",
+    "Drum rows",
+    "Bass steps",
+    "Chord steps",
+    "Tiles"
+   ],
+   "tags": [
+    "groovebox",
+    "garage",
+    "swing",
+    "house"
+   ],
+   "file": "official-paperround.phase",
+   "bytes": 58411,
+   "sha256": "95151b8b05f5b6fc0050901d3b1af2a8f334ce61334969c75ebd3f6124ebc6a4",
+   "preview": "previews/official-paperround.jpg",
+   "source": "content/official/works/grooveboxes.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-gutter",
+   "group": "D2",
+   "kind": "portable",
+   "name": "Gutter Orchestra",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Rain, pipes and lids, spread evenly around a circle.",
+   "controls": [
+    "Strikes for five pieces",
+    "Size and dent for five pieces",
+    "Downpour",
+    "Drain",
+    "Pipe",
+    "Sewer",
+    "Six pads"
+   ],
+   "tags": [
+    "groovebox",
+    "polyrhythm",
+    "metal",
+    "euclid"
+   ],
+   "file": "official-gutter.phase",
+   "bytes": 62094,
+   "sha256": "c50f15946aa228904c9832f43309e5b974168d048d3b85e3f65bce5f67cb6692",
+   "preview": "previews/official-gutter.jpg",
+   "source": "content/official/works/grooveboxes.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-dentist",
+   "group": "D2",
+   "kind": "portable",
+   "name": "Disco Dentist",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Italo from a very clean waiting room.",
+   "controls": [
+    "Next patient",
+    "Smile",
+    "Floss",
+    "Fluoride",
+    "Drill",
+    "Pump",
+    "Drum rows",
+    "Bass steps",
+    "Lead keys"
+   ],
+   "tags": [
+    "groovebox",
+    "disco",
+    "italo",
+    "strings"
+   ],
+   "file": "official-dentist.phase",
+   "bytes": 62570,
+   "sha256": "19478c9913c0dc288b102412c17384986bbad950e78f342648ad5b78f31acb23",
+   "preview": "previews/official-dentist.jpg",
+   "source": "content/official/works/grooveboxes.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-feverdub",
+   "group": "D2",
+   "kind": "portable",
+   "name": "Fever Dub",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "One chord, one bass, and an echo that will not go home.",
+   "controls": [
+    "Three throws",
+    "Heat",
+    "Tide",
+    "Bass",
+    "One drop and Steppers",
+    "Drum rows",
+    "Bass steps",
+    "Horn pads"
+   ],
+   "tags": [
+    "groovebox",
+    "dub",
+    "echo",
+    "bass"
+   ],
+   "file": "official-feverdub.phase",
+   "bytes": 60846,
+   "sha256": "7f294cc36588ebb6541388e18beaff166a4fc219ceb66fca51f21e1c75c4c6e7",
+   "preview": "previews/official-feverdub.jpg",
+   "source": "content/official/works/grooveboxes.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-loworbit",
+   "group": "D2",
+   "kind": "portable",
+   "name": "Low Orbit",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Fast drums, seen from very far above.",
+   "controls": [
+    "Burn and Coast",
+    "Re-entry",
+    "Drift",
+    "Weight",
+    "Stutter",
+    "Dock",
+    "Drum rows",
+    "Bass steps",
+    "Keys"
+   ],
+   "tags": [
+    "groovebox",
+    "breaks",
+    "fast",
+    "recorded"
+   ],
+   "file": "official-loworbit.phase",
+   "bytes": 12120277,
+   "sha256": "22d7fd28a2cb498d6b0d5b6fe9053ab06e263ecd2d9d147d38b7a84b84bef707",
+   "preview": "previews/official-loworbit.jpg",
+   "source": "content/official/works/grooveboxes.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": [
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "bd",
+      "recordings": 8,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "sd",
+      "recordings": 10,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "cp",
+      "recordings": 6,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "hh",
+      "recordings": 8,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "oh",
+      "recordings": 2,
+      "included": true
+     }
+    ]
+   },
+   "dependencies": {
+    "works": [],
+    "library": [
+     "bd",
+     "sd",
+     "cp",
+     "hh",
+     "oh"
+    ],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-lumen",
+   "group": "D3",
+   "kind": "instrument",
+   "name": "Lumen",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Bowed glass for long, open chords.",
+   "controls": [
+    "Rim",
+    "Bow",
+    "Tide"
+   ],
+   "tags": [
+    "glass",
+    "pad",
+    "drawn wave",
+    "slow"
+   ],
+   "file": "official-lumen.phase",
+   "bytes": 54155,
+   "sha256": "aee8cd812fcad92007ea97ad09a1750e2acfd149ce4dd632cb7185d0c3f7dabd",
+   "preview": "previews/official-lumen.jpg",
+   "source": "content/official/works/instruments.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-undertow",
+   "group": "D3",
+   "kind": "instrument",
+   "name": "Undertow",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "A bass you feel in the floor before you hear it.",
+   "controls": [
+    "Drag",
+    "Grain",
+    "Length"
+   ],
+   "tags": [
+    "bass",
+    "sub",
+    "mono",
+    "glide"
+   ],
+   "file": "official-undertow.phase",
+   "bytes": 27241,
+   "sha256": "56c359c62993d8961d2d27bd63c47e7e5bc252f51d31b012e03732a0446be3a2",
+   "preview": "previews/official-undertow.jpg",
+   "source": "content/official/works/instruments.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-kettle",
+   "group": "D3",
+   "kind": "instrument",
+   "name": "Kettle",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Dented tin that knows a tune.",
+   "controls": [
+    "Boil",
+    "Lid",
+    "Dent"
+   ],
+   "tags": [
+    "fm",
+    "percussion",
+    "metal",
+    "force"
+   ],
+   "file": "official-kettle.phase",
+   "bytes": 52101,
+   "sha256": "6934fb17b229a682006cc8a3bffae9a796c602530c6ab2d4a8a3f46503b8b11b",
+   "preview": "previews/official-kettle.jpg",
+   "source": "content/official/works/instruments.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-reedbed",
+   "group": "D3",
+   "kind": "instrument",
+   "name": "Reed Bed",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "A lead that has to breathe.",
+   "controls": [
+    "Throat",
+    "Air",
+    "Tremble"
+   ],
+   "tags": [
+    "lead",
+    "reed",
+    "breath",
+    "mono"
+   ],
+   "file": "official-reedbed.phase",
+   "bytes": 59041,
+   "sha256": "4cf7b64d181dbef04d831faba10a6cca2769d9fe72ac5f632d2eae83ac62695d",
+   "preview": "previews/official-reedbed.jpg",
+   "source": "content/official/works/instruments.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-staticgarden",
+   "group": "D3",
+   "kind": "instrument",
+   "name": "Static Garden",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Hiss with petals.",
+   "controls": [
+    "Squeeze",
+    "Height",
+    "Wilt"
+   ],
+   "tags": [
+    "noise",
+    "chimes",
+    "texture",
+    "short"
+   ],
+   "file": "official-staticgarden.phase",
+   "bytes": 58629,
+   "sha256": "dc0a19f86983fbd7e75fcee9df8c74f075ca26a880d77d4cfa7e2020b402c4f3",
+   "preview": "previews/official-staticgarden.jpg",
+   "source": "content/official/works/instruments.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-hinge",
+   "group": "D3",
+   "kind": "instrument",
+   "name": "Hinge",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Bass that opens and shuts in time.",
+   "controls": [
+    "Swing",
+    "Oil",
+    "Weight"
+   ],
+   "tags": [
+    "bass",
+    "wobble",
+    "tempo",
+    "saw"
+   ],
+   "file": "official-hinge.phase",
+   "bytes": 54461,
+   "sha256": "6f565c991acad3dbea7dbabd54c7a71143b4ac4d2c73f5d7914695d6407a1a9a",
+   "preview": "previews/official-hinge.jpg",
+   "source": "content/official/works/instruments.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-confetti",
+   "group": "D3",
+   "kind": "instrument",
+   "name": "Confetti Cannon",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Stabs that land before you have decided to play them.",
+   "controls": [
+    "Bang",
+    "Paper",
+    "Crowd"
+   ],
+   "tags": [
+    "stab",
+    "chords",
+    "supersaw",
+    "bright"
+   ],
+   "file": "official-confetti.phase",
+   "bytes": 53618,
+   "sha256": "1882db6dce640ec8c8cd4605252f85592838406f657694ab487b462267e83673",
+   "preview": "previews/official-confetti.jpg",
+   "source": "content/official/works/instruments.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-sleepwalker",
+   "group": "D3",
+   "kind": "instrument",
+   "name": "Sleepwalker",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Notes that arrive after you have left.",
+   "controls": [
+    "Doze",
+    "Lamp",
+    "Stairs"
+   ],
+   "tags": [
+    "swell",
+    "ambient",
+    "reverse",
+    "soft"
+   ],
+   "file": "official-sleepwalker.phase",
+   "bytes": 19170,
+   "sha256": "50d712f42334ba321ef4dc2bb87dc78d7636940b83ab68aad422874bf93e502c",
+   "preview": "previews/official-sleepwalker.jpg",
+   "source": "content/official/works/instruments.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-nailviolin",
+   "group": "D3",
+   "kind": "instrument",
+   "name": "Nail Violin",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "A thin line drawn over the top of everything.",
+   "controls": [
+    "Pressure",
+    "Shake",
+    "Rosin"
+   ],
+   "tags": [
+    "strings",
+    "lead",
+    "high",
+    "glide"
+   ],
+   "file": "official-nailviolin.phase",
+   "bytes": 57953,
+   "sha256": "28b3816847751d4b2167bc1509a297120e6ed99f06644e5b1620ed69dac84757",
+   "preview": "previews/official-nailviolin.jpg",
+   "source": "content/official/works/instruments.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-wirezither",
+   "group": "D3",
+   "kind": "instrument",
+   "name": "Wire Zither",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Fast fingers on thin wire.",
+   "controls": [
+    "Pick",
+    "Ring",
+    "Fifth"
+   ],
+   "tags": [
+    "plucked",
+    "string",
+    "arpeggio",
+    "bright"
+   ],
+   "file": "official-wirezither.phase",
+   "bytes": 57547,
+   "sha256": "97cd3beaae6c18b2859d8854962a7068e80558fd3a7085cd6b414679e7a3de63",
+   "preview": "previews/official-wirezither.jpg",
+   "source": "content/official/works/instruments.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-inkweather",
+   "group": "D4",
+   "kind": "shader",
+   "name": "Ink Weather",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Marbled paper that is never finished.",
+   "controls": [
+    "Rings",
+    "Comb",
+    "Drop",
+    "Pull"
+   ],
+   "tags": [
+    "marble",
+    "ink",
+    "pointer",
+    "slow"
+   ],
+   "file": "official-inkweather.phase",
+   "bytes": 50902,
+   "sha256": "9aae581b20890e6114ff29f75c139f6dd4f7948b6aa70d04d21c89d93fe92472",
+   "preview": "previews/official-inkweather.jpg",
+   "source": "content/official/works/shaders.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-loom",
+   "group": "D4",
+   "kind": "shader",
+   "name": "Loom",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Cloth woven from what you hear.",
+   "controls": [
+    "Threads",
+    "Lift",
+    "Pattern",
+    "Light"
+   ],
+   "tags": [
+    "textile",
+    "spectrum",
+    "pattern",
+    "calm"
+   ],
+   "file": "official-loom.phase",
+   "bytes": 49248,
+   "sha256": "df906b4cdccb1598af4d84b0d90e431812b732bd8835792c63048b288e47619b",
+   "preview": "previews/official-loom.jpg",
+   "source": "content/official/works/shaders.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-eyelid",
+   "group": "D4",
+   "kind": "shader",
+   "name": "Eyelid",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Somebody is looking at you.",
+   "controls": [
+    "Awake",
+    "Dilate",
+    "Blink",
+    "Hue"
+   ],
+   "tags": [
+    "eye",
+    "pointer",
+    "waveform",
+    "strange"
+   ],
+   "file": "official-eyelid.phase",
+   "bytes": 56523,
+   "sha256": "64c572002f9561e95cea5991703c39411cd2a51409eb619e6f1a4dac8299e29f",
+   "preview": "previews/official-eyelid.jpg",
+   "source": "content/official/works/shaders.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-misprint",
+   "group": "D4",
+   "kind": "shader",
+   "name": "Misprint",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "A poster that the press could not hold still.",
+   "controls": [
+    "Slip",
+    "Dots",
+    "Shape",
+    "Turn"
+   ],
+   "tags": [
+    "print",
+    "halftone",
+    "poster",
+    "graphic"
+   ],
+   "file": "official-misprint.phase",
+   "bytes": 60514,
+   "sha256": "5a5e2274c87564f009cec61f2ae6b5229d43fc8aa0329c7b82dce71f04d14db8",
+   "preview": "previews/official-misprint.jpg",
+   "source": "content/official/works/shaders.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-bruise",
+   "group": "D4",
+   "kind": "shader",
+   "name": "Bruise",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "A photograph that takes as long as the song.",
+   "controls": [
+    "Exposure",
+    "Forget",
+    "Turn",
+    "Wipe"
+   ],
+   "tags": [
+    "slow",
+    "memory",
+    "film",
+    "spectrum"
+   ],
+   "file": "official-bruise.phase",
+   "bytes": 60126,
+   "sha256": "3568cfbf9a72adeb510e89976f18b57efd868aaf9f1ca5ee208b076cbb404527",
+   "preview": "previews/official-bruise.jpg",
+   "source": "content/official/works/shaders.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-needles",
+   "group": "D4",
+   "kind": "shader",
+   "name": "Needles",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Nine hundred compasses that cannot agree.",
+   "controls": [
+    "Gale",
+    "Gather",
+    "Fine",
+    "Heat"
+   ],
+   "tags": [
+    "pointer",
+    "field",
+    "minimal",
+    "gesture"
+   ],
+   "file": "official-needles.phase",
+   "bytes": 53293,
+   "sha256": "edc45a33b7721806874a362d18166dd6940b302eb2166daaf659df4fff7c2e07",
+   "preview": "previews/official-needles.jpg",
+   "source": "content/official/works/shaders.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-marrow",
+   "group": "D4",
+   "kind": "shader",
+   "name": "Marrow",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Something that was alive, under a lamp.",
+   "controls": [
+    "Decay",
+    "Turn",
+    "Tilt",
+    "Grain"
+   ],
+   "tags": [
+    "3d",
+    "bone",
+    "sculpture",
+    "gyroid"
+   ],
+   "file": "official-marrow.phase",
+   "bytes": 59914,
+   "sha256": "f57d2d9a1b16c69ed3aef466af6e9b8362233d22217f0921dbcb8454478cd7f2",
+   "preview": "previews/official-marrow.jpg",
+   "source": "content/official/works/shaders.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-switchboard",
+   "group": "D4",
+   "kind": "shader",
+   "name": "Switchboard",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Pipes that are laid while you listen.",
+   "controls": [
+    "Tiles",
+    "Nerve",
+    "Pipe",
+    "Slide"
+   ],
+   "tags": [
+    "tiles",
+    "maze",
+    "graphic",
+    "spectrum"
+   ],
+   "file": "official-switchboard.phase",
+   "bytes": 55745,
+   "sha256": "0bcc2a7bffe3d1d50d6ca7baeedf38aac9e7b85b6416b9394c5109f201353025",
+   "preview": "previews/official-switchboard.jpg",
+   "source": "content/official/works/shaders.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-tidetable",
+   "group": "D4",
+   "kind": "shader",
+   "name": "Tide Table",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Lines of a coast that somebody measures all night.",
+   "controls": [
+    "Height",
+    "Lines",
+    "Slow",
+    "Night"
+   ],
+   "tags": [
+    "glsl",
+    "lines",
+    "landscape",
+    "spectrum"
+   ],
+   "file": "official-tidetable.phase",
+   "bytes": 58645,
+   "sha256": "9f0bc9d6bff3eb2201a8e5438ee23a40be8a3e7e8fc2b90da11574595646e569",
+   "preview": "previews/official-tidetable.jpg",
+   "source": "content/official/works/shaders.mjs",
+   "asks": "GLSL written for this work. Phase shows it and asks before it is run.",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-gossip",
+   "group": "D4",
+   "kind": "shader",
+   "name": "Gossip",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "A rumour that spreads from wherever you point.",
+   "controls": [
+    "Trust",
+    "Doubt",
+    "Crowd",
+    "Colour"
+   ],
+   "tags": [
+    "glsl",
+    "cellular",
+    "pointer",
+    "game"
+   ],
+   "file": "official-gossip.phase",
+   "bytes": 59515,
+   "sha256": "2413fa9af10432ad514ef0956171b401bc3fce65414ef7b5161b3d1b4f48619d",
+   "preview": "previews/official-gossip.jpg",
+   "source": "content/official/works/shaders.mjs",
+   "asks": "GLSL written for this work. Phase shows it and asks before it is run.",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-bellbuoy",
+   "group": "D5",
+   "kind": "world",
+   "name": "Bell Buoy",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Stand on the sea at night and make weather.",
+   "controls": [
+    "Storm",
+    "Lamp",
+    "Fog",
+    "Around",
+    "Stone",
+    "Weight",
+    "Strike the sea"
+   ],
+   "tags": [
+    "sea",
+    "night",
+    "physics",
+    "calm"
+   ],
+   "file": "official-bellbuoy.phase",
+   "bytes": 45755,
+   "sha256": "5b70ec7d6b9a0235372c848bbfb1172f7535e04c78ba5735548ede1b72e7b16b",
+   "preview": "previews/official-bellbuoy.jpg",
+   "source": "content/official/works/worlds.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-rootcellar",
+   "group": "D5",
+   "kind": "world",
+   "name": "Root Cellar",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Grow something in the dark that you may regret.",
+   "controls": [
+    "Appetite",
+    "Wander",
+    "Rot",
+    "Around",
+    "New branch",
+    "Spores"
+   ],
+   "tags": [
+    "growth",
+    "dark",
+    "organic",
+    "slow"
+   ],
+   "file": "official-rootcellar.phase",
+   "bytes": 50178,
+   "sha256": "1cb03ffed87bfc0c85ef12ab5b4bacb7b1af7166d1ec0a38f7a0a082aab0604f",
+   "preview": "previews/official-rootcellar.jpg",
+   "source": "content/official/works/worlds.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-softriot",
+   "group": "D5",
+   "kind": "world",
+   "name": "Soft Riot",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Build a wall. Knock it down. Again.",
+   "controls": [
+    "Force",
+    "Gravity",
+    "Oil",
+    "Around",
+    "Strike the blast",
+    "Strike the rebuild"
+   ],
+   "tags": [
+    "physics",
+    "bright",
+    "words",
+    "loud"
+   ],
+   "file": "official-softriot.phase",
+   "bytes": 49580,
+   "sha256": "95b7847f820f37a7d671e686afe6e80880e50fbce7ab27dd50ebe9716ac8b39c",
+   "preview": "previews/official-softriot.jpg",
+   "source": "content/official/works/worlds.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-lamproom",
+   "group": "D5",
+   "kind": "world",
+   "name": "Lamp Room",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Dust that wants to be near the light.",
+   "controls": [
+    "Hunger",
+    "Panic",
+    "Wick",
+    "Around",
+    "Strike the swarm"
+   ],
+   "tags": [
+    "dust",
+    "swarm",
+    "light",
+    "night"
+   ],
+   "file": "official-lamproom.phase",
+   "bytes": 55552,
+   "sha256": "110c2bfb6f60e9a1399331f84f358c321afb0c8dc987e546ddf7ceea438fde0a",
+   "preview": "previews/official-lamproom.jpg",
+   "source": "content/official/works/worlds.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-ribwalk",
+   "group": "D5",
+   "kind": "world",
+   "name": "Rib Walk",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Walk down the throat of something kind.",
+   "controls": [
+    "Walk",
+    "Swallow",
+    "Fever",
+    "Look",
+    "Grip",
+    "Strike the heart"
+   ],
+   "tags": [
+    "passage",
+    "endless",
+    "organic",
+    "strange"
+   ],
+   "file": "official-ribwalk.phase",
+   "bytes": 59491,
+   "sha256": "26a44dd42745a2e56b495e995f6b6ea238d8bab46c11d9f7dffa8e1d8623dbc5",
+   "preview": "previews/official-ribwalk.jpg",
+   "source": "content/official/works/worlds.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-lastferry",
+   "group": "D6",
+   "kind": "project",
+   "name": "Last Ferry",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Two minutes across black water, and somebody waiting with a lamp.",
+   "controls": [
+    "Swell",
+    "Fog",
+    "Engine",
+    "Bell",
+    "Hall",
+    "Lamp"
+   ],
+   "tags": [
+    "film",
+    "sea",
+    "slow",
+    "story"
+   ],
+   "file": "official-lastferry.phase",
+   "bytes": 12105496,
+   "sha256": "eab1e631dc655adf428336079e0fc8b92c4a266c1c29d353bb79e1fd4da8b68a",
+   "preview": "previews/official-lastferry.jpg",
+   "source": "content/official/works/compositions.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": [
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "bd",
+      "recordings": 8,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "sd",
+      "recordings": 10,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "cp",
+      "recordings": 6,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "hh",
+      "recordings": 8,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "oh",
+      "recordings": 2,
+      "included": true
+     }
+    ]
+   },
+   "dependencies": {
+    "works": [],
+    "library": [
+     "bd",
+     "sd",
+     "cp",
+     "hh",
+     "oh"
+    ],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-concretechoir",
+   "group": "D6",
+   "kind": "project",
+   "name": "Concrete Choir",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "A cathedral that was poured, and what happens to it.",
+   "controls": [
+    "Mouth",
+    "Hammer",
+    "Walk",
+    "Haze",
+    "Nave",
+    "Rust"
+   ],
+   "tags": [
+    "techno",
+    "choir",
+    "brutal",
+    "film"
+   ],
+   "file": "official-concretechoir.phase",
+   "bytes": 52496,
+   "sha256": "2b4673021114021fefb832dbb40629dc552ce6605e08fa1510943d654699c9ab",
+   "preview": "previews/official-concretechoir.jpg",
+   "source": "content/official/works/compositions.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-lighton",
+   "group": "D6",
+   "kind": "project",
+   "name": "You Left the Light On",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "A letter in four posters.",
+   "controls": [
+    "Ink",
+    "Tear",
+    "Tape",
+    "Bass",
+    "Room",
+    "Near"
+   ],
+   "tags": [
+    "posters",
+    "words",
+    "lo-fi",
+    "graphic"
+   ],
+   "file": "official-lighton.phase",
+   "bytes": 12121772,
+   "sha256": "6eb071b3fdacbca720493ee6b1a971ae85859995b1f3abee89c07866d422d8d4",
+   "preview": "previews/official-lighton.jpg",
+   "source": "content/official/works/compositions.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": [
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "bd",
+      "recordings": 8,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "sd",
+      "recordings": 10,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "cp",
+      "recordings": 6,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "hh",
+      "recordings": 8,
+      "included": true
+     },
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "oh",
+      "recordings": 2,
+      "included": true
+     }
+    ]
+   },
+   "dependencies": {
+    "works": [],
+    "library": [
+     "bd",
+     "sd",
+     "cp",
+     "hh",
+     "oh"
+    ],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-moulting",
+   "group": "D6",
+   "kind": "project",
+   "name": "Moulting",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "One cell, then too many, then a skin left behind.",
+   "controls": [
+    "Hunger",
+    "Dry",
+    "Bell",
+    "Depth",
+    "Room",
+    "Around"
+   ],
+   "tags": [
+    "organic",
+    "growing",
+    "ambient",
+    "pulse"
+   ],
+   "file": "official-moulting.phase",
+   "bytes": 47245,
+   "sha256": "2d1bcb779806f05c9b6ee899920f945c06b40c05b11d931159838efd37913ac8",
+   "preview": "previews/official-moulting.jpg",
+   "source": "content/official/works/compositions.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-powercut",
+   "group": "D6",
+   "kind": "project",
+   "name": "Power Cut",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "A whole block, seen from the building across the street.",
+   "controls": [
+    "Power",
+    "Late",
+    "Break",
+    "Bass",
+    "Stairs",
+    "Glow"
+   ],
+   "tags": [
+    "city",
+    "breaks",
+    "night",
+    "windows"
+   ],
+   "file": "official-powercut.phase",
+   "bytes": 63838,
+   "sha256": "45d49bd11dfd33521d24293fbcde92ca6138a960219c44674e71bdef03624609",
+   "preview": "previews/official-powercut.jpg",
+   "source": "content/official/works/compositions.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-blastfurnace",
+   "group": "D7",
+   "kind": "project",
+   "name": "Blast Furnace",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Four machines that make one warehouse.",
+   "controls": [
+    "Brick Kiln on the panel",
+    "Chimney pad",
+    "Three scenes",
+    "Glide",
+    "Alloy",
+    "Chew",
+    "Draught"
+   ],
+   "tags": [
+    "studio",
+    "techno",
+    "desk",
+    "cables"
+   ],
+   "file": "official-blastfurnace.phase",
+   "bytes": 111338,
+   "sha256": "1eb16a8d39fc2b993909f80a93e3ca2d611f39db1eeee27ce9261fc4c47ee391",
+   "preview": "previews/official-blastfurnace.jpg",
+   "source": "content/official/works/studios.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [
+     "official-kiln",
+     "official-ferro",
+     "official-peat"
+    ],
+    "library": [],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-slackwater",
+   "group": "D7",
+   "kind": "project",
+   "name": "Slack Water",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "The quarter of an hour when the tide does not know which way to go.",
+   "controls": [
+    "Lantern Fish on the panel",
+    "Pier pad",
+    "Three scenes",
+    "Glide",
+    "Rain",
+    "Wings"
+   ],
+   "tags": [
+    "studio",
+    "ambient",
+    "desk",
+    "cables"
+   ],
+   "file": "official-slackwater.phase",
+   "bytes": 1349453,
+   "sha256": "fd1e811e2815771d969b0c74510a25fbb60e02d9f9a9837264e2c50089ee9d26",
+   "preview": "previews/official-slackwater.jpg",
+   "source": "content/official/works/studios.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": [
+     {
+      "name": "Versilian Community Sample Library",
+      "by": "Versilian Studios LLC and contributors",
+      "licence": "CC0 1.0",
+      "url": "https://github.com/sgossner/VCSL",
+      "used": "balafon_soft",
+      "recordings": 6,
+      "included": true
+     }
+    ]
+   },
+   "dependencies": {
+    "works": [
+     "official-nightbus",
+     "official-twomoths",
+     "official-slowtape",
+     "official-lantern"
+    ],
+    "library": [
+     "balafon_soft"
+    ],
+    "files": []
+   }
+  },
+  {
+   "uid": "official-backkitchen",
+   "group": "D7",
+   "kind": "project",
+   "name": "Back Kitchen",
+   "version": "1.0",
+   "by": "Phase",
+   "licence": "CC BY 4.0",
+   "purpose": "Dub made of pots, teeth and rubber, all washed in one sink.",
+   "controls": [
+    "Fever Dub on the panel",
+    "Sink pad",
+    "Three scenes",
+    "Glide",
+    "Jaw",
+    "Mouth"
+   ],
+   "tags": [
+    "studio",
+    "dub",
+    "desk",
+    "cables"
+   ],
+   "file": "official-backkitchen.phase",
+   "bytes": 126136,
+   "sha256": "003c9ee3369f21cdd10317b5ba7c41ca1da616fc6d243189ade02598b719acec",
+   "preview": "previews/official-backkitchen.jpg",
+   "source": "content/official/works/studios.mjs",
+   "rights": {
+    "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
+    "sources": []
+   },
+   "dependencies": {
+    "works": [
+     "official-feverdub",
+     "official-gutter",
+     "official-tooth",
+     "official-rubberchoir"
+    ],
+    "library": [],
+    "files": []
+   }
+  }
+ ]
+}

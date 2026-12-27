@@ -815,9 +815,12 @@
     place-items: center;
     width: 100%;
     min-height: 0;
+    height: auto;
     padding: 0;
     color: var(--hand);
     background: none;
+    /* The face is the button. The buttons of a panel would give it a frame as well. */
+    border: 0;
     border-radius: 10px;
     opacity: 1;
     touch-action: none;

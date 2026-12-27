@@ -50,6 +50,7 @@ for (const f of [
   "arp-test.mjs",
   "pinch-test.mjs",
   "lab-test.mjs",
+  "production-test.mjs",
   "shader-test.mjs",
   "world-test.mjs",
   "tablet-scroll-test.mjs",

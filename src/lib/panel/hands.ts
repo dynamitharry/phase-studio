@@ -13,12 +13,18 @@ import { run } from "../patch/live";
 import { ORBIT, byHand, fade, type Handle } from "../patch/sound/preview";
 import { clock } from "../playback.svelte";
 
+/** A note by hand, when it begins to sound and when it is let go. A recording listens to this. */
+export type Finger = { id: string; node: string; key: number; row: number; force: number; track?: string; /** What the instrument made of it. */ values: any[]; at: number };
+export const fingers = { down: undefined as ((f: Finger) => void) | undefined, up: undefined as ((id: string, at: number) => void) | undefined };
+let many = 0;
+
 const LONGEST = 60,
   /** More fingers than anybody has. The oldest note gives way. */
   MOST = 24;
 type Held = { id: string; node: string; note: number; gone: boolean; handles: Handle[]; at: number };
 export function hands(project: () => Project, tracks: () => Track[]) {
-  const held = new Map<string, Held>(),
+  const mine_ = ++many + ":",
+    held = new Map<string, Held>(),
     /** Let go, and still fading. */
     fading = new Set<Handle>();
   type Known = { made?: Handed; pattern?: any; ready: Promise<unknown> };
@@ -142,6 +148,7 @@ export function hands(project: () => Project, tracks: () => Track[]) {
   }
   function close(h: Held, quick = 0) {
     h.gone = true;
+    fingers.up?.(mine_ + h.id, ctx.currentTime);
     const n = from && find(from, h.node);
     // A recording is damped and not cut.
     const rest = n?.type === "sampler" ? Math.min(2.5, 0.15 + 0.12 * (n.values.ring ?? 1)) : 0.01;
@@ -180,8 +187,10 @@ export function hands(project: () => Project, tracks: () => Track[]) {
     const track = tracks().find((t) => t.name === labels[s.made!.channel ?? ""]),
       orbit = track?.orbit ?? ORBIT,
       cps = repl?.scheduler?.cps || 0.5;
+    const notes = struck(s.pattern);
+    fingers.down?.({ id: mine_ + id, node, key: note, row, force, track: track?.name, values: notes.map((e) => ({ ...e.value, ...at(e.value, note) })), at: ctx.currentTime });
     await Promise.all(
-      struck(s.pattern).map(async (e: any) => {
+      notes.map(async (e: any) => {
         const { duckorbit, duckdepth, duckattack, duckonset, ...value } = e.value,
           plain = {
             ...value,

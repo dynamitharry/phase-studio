@@ -925,7 +925,15 @@ footer a:last-child {
 }
 .rec {
   border-left: 1px solid var(--line);
+}
+.totakes {
+  padding: 0 12px;
   margin-right: 14px;
+  border-right: 1px solid var(--line);
+}
+[aria-pressed="true"]:is(.totakes, .liblink) {
+  color: var(--ink);
+  box-shadow: inset 0 -3px var(--accent);
 }
 .wav {
   font: 600 13px var(--mono);
@@ -972,6 +980,9 @@ footer a:last-child {
   }
   .rec {
     padding: 0 13px;
+  }
+  .totakes {
+    padding: 0 10px;
     margin-right: 6px;
   }
   .bar .tabs button {
@@ -1213,6 +1224,15 @@ footer a:last-child {
 /* The panel and the room take the whole width. */
 .whole > :is(.code, .resize, .right) {
   display: none;
+}
+/* A film goes on when its picture is out of sight, so it still has a size. */
+.whole.filming > .right {
+  display: flex;
+  position: fixed;
+  left: -4000px;
+  top: 0;
+  width: 1280px;
+  height: 760px;
 }
 /* A name, what it is now, and something to pull. */
 .fields label:not(.tick):has(output) {
@@ -1471,11 +1491,17 @@ a {
 }
 
 /* Six places to be need the room that three words had. The signs stay, and so do their names. */
-@media (max-width: 1460px) {
+@media (max-width: 1560px) {
   header .liblink {
     font-size: 0;
     gap: 0;
     min-width: 40px;
+  }
+}
+/* Takes is beside REC as well, so it is not needed up here. */
+@media (max-width: 1340px) {
+  header .liblink[title="Takes"] {
+    display: none;
   }
 }
 @media (max-width: 1140px) {
@@ -1506,6 +1532,18 @@ a {
     padding: 0 5px;
   }
   .brand {
-    gap: 7px;
+    padding: 0 9px;
+  }
+  .play,
+  .play:hover:hover {
+    min-width: 96px;
+    padding: 0 10px;
+  }
+  .boxed[title="Stop"] {
+    flex: none;
+    width: 40px;
+  }
+  .wav {
+    padding: 8px 6px;
   }
 }

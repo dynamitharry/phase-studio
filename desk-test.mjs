@@ -53,9 +53,11 @@ if (wants("plain")) {
   const pedals = table("Rust", "Rust"), one = into(pedals.p, ...pedals.ids);
   assert.ok(one && !into(one, pedals.ids[1], pedals.ids[0]), "A pedal cannot be fed with what comes out of it");
   // The whole desk through a package.
-  const song = projects.patched("Table", 100, { ...only, desk: { at: desk.places(only), views: [{ name: "Left", x: 0, y: 0, z: 1 }] } }), said = stock.cleanedNotes({}),
-    zip = await pack.pack([{ kind: "project", id: "x", name: "Table", data: song, notes: said, shot: "", needs: needs.needsOf("project", song, "Table") }], { name: "Table", said, left: [], recordings: false }, { file: async () => undefined, recording: async () => undefined, recordings: () => [], notes: () => said }),
+  const played = { id: "t", name: "Secret", when: 1, seconds: 1, bars: 1, data: "{}" },
+    song = projects.patched("Table", 100, { ...only, desk: { at: desk.places(only), views: [{ name: "Left", x: 0, y: 0, z: 1 }] } }), said = stock.cleanedNotes({}),
+    zip = await pack.pack([{ kind: "project", id: "x", name: "Table", data: { ...song, takes: [played] }, notes: said, shot: "", needs: needs.needsOf("project", song, "Table") }], { name: "Table", said, left: [], recordings: false }, { file: async () => undefined, recording: async () => undefined, recordings: () => [], notes: () => said }),
     back = (await pack.open(zip)).items[0].data;
+  assert.equal(back.takes, undefined, "What was played stays at home");
   assert.deepEqual(plain(back.patch.desk), plain(song.patch.desk)), assert.equal(back.patch.code, song.patch.code);
   console.log("ok plain");
 }

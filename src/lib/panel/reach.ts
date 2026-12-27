@@ -23,6 +23,8 @@ export type Target = {
   show: (u: number) => string;
   /** Something else moves it, and wins over a hand. */
   moved?: string;
+  /** The slider that it turns. Without one the patch has to be written anew. */
+  key?: () => string | undefined;
 };
 const percent = (u: number) => Math.round(u * 100) + "%",
   metres = (u: number) => (u * 2 * REACH - REACH).toFixed(1) + " m";
@@ -42,7 +44,7 @@ export function targetsOf(p: Project, m: Session): Target[] {
   else
     dialNames(m.dials).forEach((name, i) => {
       const d = m.dials[i];
-      out.push({ to: "dial/" + name, name: d.label === "Slider" ? "Slider " + (i + 1) : d.label, of: "Code", group: "Music", get: () => (p.controls.values[d.key] - d.min) / (d.max - d.min), set: (u) => m.dial(d.key, d.min + (d.max - d.min) * u), show: (u) => String(+(d.min + (d.max - d.min) * u).toFixed(3)) });
+      out.push({ to: "dial/" + name, name: d.label === "Slider" ? "Slider " + (i + 1) : d.label, of: "Code", group: "Music", get: () => (p.controls.values[d.key] - d.min) / (d.max - d.min), set: (u) => m.dial(d.key, d.min + (d.max - d.min) * u), key: () => d.key, show: (u) => String(+(d.min + (d.max - d.min) * u).toFixed(3)) });
     });
   const ids = own ? sourceIds(patch) : {};
   for (const t of m.tracks) {
@@ -84,7 +86,7 @@ function nodeTargets(p: Project, m: Session, patch: Patch, id: string): Target[]
   if (n.off) return [];
   if (n.type === "macro") {
     const d = () => m.dials.find((k) => k.label === made?.macros[id]);
-    return [{ to: `node/${id}/value`, name: title(n), of: "Macro", group: "Music", get: () => (d() ? p.controls.values[d()!.key] : n.values.value), set: (u) => d() && m.dial(d()!.key, u), show: percent }];
+    return [{ to: `node/${id}/value`, name: title(n), of: "Macro", group: "Music", get: () => (d() ? p.controls.values[d()!.key] : n.values.value), set: (u) => d() && m.dial(d()!.key, u), key: () => d()?.key, show: percent }];
   }
   const image = moduleOf(n).out === "image" || n.type === "screen";
   return moduleOf(n)
@@ -108,6 +110,7 @@ function nodeTargets(p: Project, m: Session, patch: Patch, id: string): Target[]
           if (dial) m.dial(dial.key, u);
           else if (image) m.sight(key, u);
         },
+        key: () => d()?.key ?? (image ? key : undefined),
         show: (u) => shown(a, placed(a, u)),
         ...(c && !c.how ? { moved: title(find(patch, c.from)!) + " moves it" } : {}),
       };

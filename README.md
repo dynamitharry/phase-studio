@@ -76,6 +76,10 @@ See [the studio guide](GUIDE.md#panel-the-instrument-you-want-to-play).
 
 Several machines on one table, played together: cabled into each other, muted, soloed and moved about, and found again as you left them. It is the same patch as in Patch, seen from outside.
 
+## Takes
+
+Record once and keep all of it: the master, every track as a stem, the notes as MIDI, every movement on a timeline that can be edited and played again, a film with its sound, and pieces cut out to be played on the keys.
+
 ## Library and packages
 
 **Library** has everything you have kept in this browser, from whole projects to a single sample. Try a thing on its own, then drag it into the patch. **Make a package** turns it into one `.phase` file with its sounds and pictures, for somebody else to open, play and change. What comes from others is shown to you, with its code, before anything of it runs. Once opened, Phase works without a net.

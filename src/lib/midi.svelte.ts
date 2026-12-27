@@ -28,7 +28,10 @@ export const panel = { wheel: (_id: string, _v: number) => false, note: (_n: num
 const found = new Map<string, { last?: number; caught: boolean; set?: number }>();
 /** Who wants to know which notes are played, such as a melody being recorded. */
 export const played = new Set<(note: number, velocity: number) => void>();
+/** A recording listens to what is played on no instrument of the piece. */
+export const auditioned = { ask: undefined as ((note: number, velocity: number) => void) | undefined };
 export function audition(note: number, velocity: number) {
+  auditioned.ask?.(note, velocity);
   ctx.resume();
   return superdough(
     { s: midi.voice, note, gain: 0.45, velocity, orbit: 0, release: 0.18 },

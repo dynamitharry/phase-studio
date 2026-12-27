@@ -3,7 +3,8 @@
 import { askName, askSure } from "../question.svelte";
 import { uid } from "../patch/graph";
 import { kindOf, nameIn, renamedItem, type Made } from "./kinds";
-import { keep, restoreStock, stock } from "./stock.svelte";
+import { freeName, keep, restoreStock, say, stock } from "./stock.svelte";
+import type { KeptSound } from "../takes/resample";
 
 export async function keepFrom(kind: Made, data: any, name: string, shot = ""): Promise<string | undefined> {
   await restoreStock();
@@ -25,5 +26,18 @@ export async function keepFrom(kind: Made, data: any, name: string, shot = ""): 
     return next.name;
   } catch (e) {
     await askSure("It could not be kept", e instanceof Error ? e.message : String(e), "OK", false);
+  }
+}
+
+/** A sound that was cut out of a take, as an instrument beside the others. What has the same name stays. */
+export async function keepRecorded(k: KeptSound) {
+  try {
+    await restoreStock();
+    const { take, tracks, bars } = k.from,
+      about = `${tracks.join(", ")} in ${take}, bars ${bars.join(" to ")}`.slice(0, 1000);
+    await say("sound/" + k.name, { about });
+    await keep("instrument", renamedItem("instrument", k.voice, freeName("instrument", k.title)), { about });
+  } catch {
+    // It is still among the recordings, and in the patch.
   }
 }

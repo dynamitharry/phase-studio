@@ -167,8 +167,9 @@ export function alike(kind: Made, a: any, b: any): boolean {
   };
   return JSON.stringify(read(a)) === JSON.stringify(read(b));
 }
-/** What a project says to others: nothing about this browser, and nothing about how it was sent before. */
+/** What a project says to others: nothing about this browser, nothing about how it was sent before,
+ * and not what was played in its takes. A take holds older versions of the piece, which nobody asked for. */
 export function outward(p: Project): Record<string, unknown> {
-  const { id: _i, show, ...rest } = copy(p) as Project;
+  const { id: _i, show, takes: _t, ...rest } = copy(p) as Project;
   return { ...rest, ...(show ? { show: { ...show, rights: {}, left: [], read: "" } } : {}) };
 }

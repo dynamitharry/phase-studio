@@ -62,11 +62,16 @@ Keep Patch, Strudel, Sound Lab, Logic Lab, Shader Lab, World, Panel, Space and P
 
 ## 5. Production
 
-- [ ] **R1** Record multiple tracks simultaneously and export individual audio stems with a shared start, sample rate and duration. Name tracks and explain dry, processed and shared-effect routing. Verify alignment by reimporting the stems.
-- [ ] **R2** Capture automation from Panel, Portables, MIDI and macros. Inspect, edit and replay movements on the musical timeline. Record a complete live performance including scene changes, glides, manual notes, generated events and the audible master.
-- [ ] **R3** Resample a track, bus or master selection directly into Sound Lab. Trim, loop, map to keys and save the result to Library. Prevent accidental monitoring feedback.
-- [ ] **R4** Export actual generated notes as standard MIDI files with track identity, pitch, velocity, lengths and tempo changes. Compare a reimport with the captured performance, including rests and simultaneous notes.
-- [ ] **R5** Export synchronized video and audio of a performance with its visuals. Verify start and end sync over a sustained session. Show supported formats, progress, cancellation and recovery from resource limits. Provide a working export path when a browser lacks the preferred encoder.
+- [x] **R1** Record multiple tracks simultaneously and export individual audio stems with a shared start, sample rate and duration. Name tracks and explain dry, processed and shared-effect routing. Verify alignment by reimporting the stems.
+  Evidence: `src/lib/takes/capture.ts` and `stems.ts`; `production-test.mjs stems room` (the stems add up to the master within 0.002, also while volumes move).
+- [x] **R2** Capture automation from Panel, Portables, MIDI and macros. Inspect, edit and replay movements on the musical timeline. Record a complete live performance including scene changes, glides, manual notes, generated events and the audible master.
+  Evidence: `scribe.ts`, `log.ts`, `replay.ts`, `Timeline.svelte`; `production-test.mjs log edit kept onset`. A MIDI controller was a stand-in. Playing a Portable or a macro into a take has no test of its own.
+- [x] **R3** Resample a track, bus or master selection directly into Sound Lab. Trim, loop, map to keys and save the result to Library. Prevent accidental monitoring feedback.
+  Evidence: `resample.ts`, `NewSound.svelte`, `keepRecorded` in `src/lib/stock/keep.ts`; `production-test.mjs sound` (cut, looped, in tune, in the patch and in the Library).
+- [x] **R4** Export actual generated notes as standard MIDI files with track identity, pitch, velocity, lengths and tempo changes. Compare a reimport with the captured performance, including rests and simultaneous notes.
+  Evidence: `midi.ts`; `production-test.mjs maths edit`. Glides of pitch are not written. Not opened in another music program.
+- [x] **R5** Export synchronized video and audio of a performance with its visuals. Verify start and end sync over a sustained session. Show supported formats, progress, cancellation and recovery from resource limits. Provide a working export path when a browser lacks the preferred encoder.
+  Evidence: `src/lib/shoot.ts`, `takes/mp4.ts`; `production-test.mjs film frames broken drift` (66 s: at most 6 ms apart, once 33 ms in WebKit). A failing encoder was simulated.
 
 ## 6. Instrument desktop
 

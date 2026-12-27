@@ -48,6 +48,7 @@
     Workflow,
     ChevronUp,
     GripVertical,
+    ListMusic,
   } from "lucide-svelte";
   import { undo, redo } from "@codemirror/commands";
   import { editor, highlight } from "$lib/editor";
@@ -76,12 +77,12 @@
   import { own, restoreOwn } from "$lib/own.svelte";
   import { fittedPanel, notesOf, studio } from "$lib/stock/stock.svelte";
   import { linked } from "$lib/exchange/client.svelte";
-  import { keepFrom } from "$lib/stock/keep";
+  import { keepFrom, keepRecorded } from "$lib/stock/keep";
   import { lostInCode, type Way } from "$lib/stock/place";
   import type { Kind, Made } from "$lib/stock/kinds";
   import Rack from "$lib/Rack.svelte";
-  import { record } from "$lib/recorder";
-  import { canFilm, film } from "$lib/shoot";
+  import { onKeep, type KeptSound } from "$lib/takes/resample";
+  import { studio as takeStudio } from "$lib/takes/studio.svelte";
   import Intro from "$lib/Intro.svelte";
   import { examples as patches } from "$lib/patch/examples";
   import Glide from "$lib/Glide.svelte";
@@ -99,70 +100,14 @@
   let gallery = $state(false);
   let publishing = $state(false);
   let view = $state("Code");
-  let capture = $state.raw<Awaited<ReturnType<typeof record>>>(),
-    writing = $state(false),
-    take = $state(""),
-    takeName = $state(""),
-    duration = $state(0);
-  async function recording() {
-    if (writing) return;
-    const name = p.name;
-    writing = true;
-    try {
-      if (capture) {
-        const result = capture.stop();
-        capture = undefined;
-        const blob = await result;
-        if (take) URL.revokeObjectURL(take);
-        take = URL.createObjectURL(blob);
-        takeName =
-          name + "-" + new Date().toISOString().replaceAll(":", "-") + ".wav";
-      } else {
-        duration = 0;
-        capture = await record(() => recording());
-      }
-    } catch (e) {
-      message(e);
-    } finally {
-      writing = false;
-    }
-  }
-  let reel = $state.raw<Awaited<ReturnType<typeof film>>>(),
-    developing = $state(false),
-    filmed = $state(""),
-    filmName = $state(""),
-    filmTime = $state(0);
   /** The canvas that is seen now. What fades out over it lies above. */
   const onScreen = () =>
     screen?.width ? screen : [...monitor.querySelectorAll<HTMLCanvasElement>(".trace canvas:not(.veil)")].findLast((c) => c.width && c.style.opacity !== "0");
   function shoot() {
-    if (!reel) return;
-    const fading = veil.getAnimations()[0]?.playState === "running";
-    reel.shoot(onScreen(), fading ? veil : undefined, fading ? +getComputedStyle(veil).opacity : 0);
-  }
-  async function filming() {
-    if (developing) return;
-    const name = p.name;
-    developing = true;
-    try {
-      if (reel) {
-        const take = reel;
-        reel = undefined;
-        const blob = await take.stop();
-        if (filmed) URL.revokeObjectURL(filmed);
-        filmed = URL.createObjectURL(blob);
-        filmName = name + "-" + new Date().toISOString().replaceAll(":", "-") + "." + take.ending;
-      } else {
-        const first = onScreen();
-        if (!first) return;
-        filmTime = 0;
-        reel = await film(first, () => filming());
-      }
-    } catch (e) {
-      message(e);
-    } finally {
-      developing = false;
-    }
+    takes.tick(() => {
+      const fading = veil.getAnimations()[0]?.playState === "running";
+      return [onScreen(), fading ? veil : undefined, fading ? +getComputedStyle(veil).opacity : 0];
+    });
   }
   // Kept once opened, so undo and versions survive a visit to CODE or LIVE.
   let patchOpen = $state(false);
@@ -368,6 +313,7 @@
       ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: code } });
       silent = false;
     },
+    arrived: (name, glide, at) => takes.arrived(name, glide, at),
     halting: () => {
       grip.panic();
       // What hangs on something in a World is found where it was last.
@@ -375,8 +321,7 @@
         const on = p.space?.sources.find((s) => s.id === id)?.on;
         if (on) on.last = [...at];
       }
-      if (capture) recording();
-      reel?.stop().catch(() => {});
+      takes.halt();
       cancelPreview();
     },
   });
@@ -392,6 +337,17 @@
         if (on) on.last = [...at];
       },
     });
+  /** What is recorded, and everything that is made of it. */
+  const takes = takeStudio({
+    project: () => p,
+    music,
+    targets: () => desk.targets,
+    hands: grip,
+    picture: onScreen,
+    ready: () => p.patch && (patchOpen = true),
+    quiet: cancelPreview,
+    say: (e) => music.message(e),
+  });
   cable.wheel = desk.wheel;
   cable.note = desk.note;
   let screen = $state.raw<HTMLCanvasElement>(),
@@ -409,6 +365,19 @@
     pointing = false;
     link.shown = undefined;
     show("Panel");
+  }
+  // What is made in Takes is in the library too.
+  onMount(() => (onKeep.add(keepRecorded), () => void onKeep.delete(keepRecorded)));
+  /** A sound from a take, as an instrument that is ready to be played. */
+  function putIn(k: KeptSound) {
+    patchOpen = true;
+    show("Patch");
+    const go = (left: number) => {
+      if (link.put) link.put(k.voice, k.title);
+      else if (left) setTimeout(() => go(left - 1), 50);
+    };
+    setTimeout(() => go(40), 50);
+    return true;
   }
   const { apply, halt, toggle, tempo, launch, navigate, localCycle, message } = music;
   const ready = $derived(music.ready),
@@ -456,16 +425,16 @@
   function animate(now: number) {
     frame = requestAnimationFrame(animate);
     // Art scenes run at display rate up to 60 fps. The studio keeps its own pace.
-    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>((view==="Patch" || view==="Desk" || (view==="Panel" && !p.surface?.backdrop)) && !fullscreen && !expanded && !reel && !pressing() ? 30 : 12) &&
+    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>((view==="Patch" || view==="Desk" || (view==="Panel" && !p.surface?.backdrop)) && !fullscreen && !expanded && !takes.filming && !pressing() ? 30 : 12) &&
       (clock.status==="Playing" || (clock.status==="Stopped" && restless()))) {
       lastArt=now;
-      if(view!=="Space" && (view!=="Panel" || screen))waterfall(screen ?? fft,analyzer,accent());
+      if((takes.filming || (view!=="Space" && view!=="Takes" && view!=="Panel") || screen))waterfall(screen ?? fft,analyzer,accent());
       shoot();
     }
     if (
       !ready ||
       busy ||
-      now - lastPaint < (clock.status === "Playing" ? 30 : 125)
+      now - lastPaint < (clock.status === "Playing" || takes.running ? 30 : 125)
     )
       return;
     const passed=now-lastPaint;
@@ -473,8 +442,7 @@
     tick();
     music.pass();
     wander(passed);
-    if (capture) duration = capture.seconds;
-    if (reel) filmTime = reel.seconds;
+    takes.pass();
     start = move.at + Math.floor((clock.cycle-move.at) / p.zoom) * p.zoom;
     const key = [start, p.zoom, repl.scheduler.cps, music.fresh].join("/"),
       pattern = music.pattern;
@@ -517,7 +485,7 @@
     const ink=accent();
     visualPaint=now;
     if(!fullscreen||analyzer==="Waveform")peak = wave(analyzer==="Waveform"?scope:null,ink);
-    if(lastArt!==now && !(cinematic(analyzer) && now-lastArt<30) && view!=="Space" && (view!=="Panel" || screen))waterfall(screen ?? fft,unavailable?"Ink":analyzer,ink);
+    if(lastArt!==now && !(cinematic(analyzer) && now-lastArt<30) && (takes.filming || (view!=="Space" && view!=="Takes" && view!=="Panel") || screen))waterfall(screen ?? fft,unavailable?"Ink":analyzer,ink);
     if(analyzer==="Fluid"&&!unavailable)flow?.draw(spectrumFrame(),ctx.currentTime,ink,beatBoost);
     // The painted scenes were filmed as they were drawn.
     if(lastArt!==now)shoot();
@@ -600,7 +568,7 @@
       room.stop();
       cancelAnimationFrame(frame);
       disconnect();
-      if (take) URL.revokeObjectURL(take);
+      takes.close();
       ed?.destroy();
       if (repl) stop();
     };
@@ -926,7 +894,7 @@
       </div>{/if}
   </div>
   <nav class="workspaces" aria-label="Workspace">
-    <button aria-pressed={!["Patch", "Desk", "Perform", "Panel", "Space"].includes(view)} disabled={!!queued} onclick={() => show("Code")}>Code</button>
+    <button aria-pressed={!["Patch", "Desk", "Perform", "Panel", "Space", "Takes"].includes(view)} disabled={!!queued} onclick={() => show("Code")}>Code</button>
     <button aria-pressed={view === "Patch"} disabled={!ready} onclick={() => show("Patch")}>Patch</button>
     <button aria-pressed={view === "Desk"} disabled={!ready} onclick={() => show("Desk")}>Desk</button>
     <button aria-pressed={view === "Perform"} disabled={!ready} onclick={() => show("Perform")}>Live</button>
@@ -939,6 +907,9 @@
   </button>
   <button class="liblink" title="Reference" disabled={!ready} onclick={() => popup("Reference")}>
     <BookOpen />Reference
+  </button>
+  <button class="liblink" title="Takes" aria-pressed={view === "Takes"} disabled={!ready} onclick={() => show("Takes")}>
+    <ListMusic />Takes
   </button>
   <button class="liblink" title="Sounds" disabled={!ready} onclick={() => popup("Sounds")}>
     <AudioLines />Sounds
@@ -996,7 +967,7 @@
     <Square fill="currentColor" />
   </button>
   <button
-    hidden={view === "Patch" || view === "Desk" || ((view === "Panel" || view === "Space") && !dirty)}
+    hidden={view === "Patch" || view === "Desk" || ((view === "Panel" || view === "Space" || view === "Takes") && !dirty)}
     class={["boxed", { changed: dirty }]}
     disabled={!ready || busy || !!queued}
     onclick={() => apply()}
@@ -1044,19 +1015,20 @@
   </div>
   <div class="grow"></div>
   <button
-    class={["rec", { recording: !!capture }]}
-    title={capture ? "Finish WAV" : "Record WAV"}
-    disabled={writing || !ready || (!capture && clock.status === "Paused")}
-    onclick={recording}
+    class={["rec", { recording: !!takes.running }]}
+    title={takes.running ? "Finish WAV" : "Record WAV"}
+    disabled={takes.waiting || !ready || (!takes.running && clock.status === "Paused")}
+    onclick={takes.press}
   >
-    <Circle fill="currentColor" />{capture
-      ? pad(duration / 60) + ":" + pad(duration % 60)
+    <Circle fill="currentColor" />{takes.running
+      ? pad(takes.seconds / 60) + ":" + pad(takes.seconds % 60)
       : "REC"}
   </button>
-  {#if take}<a
+  <button class="totakes" title="Takes: stems, MIDI, movements, film and new sounds" aria-label="Takes" aria-pressed={view === "Takes"} disabled={!ready} onclick={() => show("Takes")}><ListMusic /></button>
+  {#if takes.wav}<a
       class="wav"
-      href={take}
-      download={takeName}
+      href={takes.wav.url}
+      download={takes.wav.name}
       title="Download last take"
     >
       WAV ↓
@@ -1073,7 +1045,7 @@
   </div>
 </section>
 <main
-  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch" || view === "Desk", whole: view === "Panel" || view === "Space", beside: library && view === "Patch" }]}
+  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch" || view === "Desk", whole: view === "Panel" || view === "Space" || view === "Takes", beside: library && view === "Patch", filming: !!takes.filming }]}
   style:--split={(view === "Perform" ? 43 : split) + "%"}
 >
   {#if patchOpen && ready}
@@ -1106,6 +1078,8 @@
     {#await import("$lib/panel/PanelLab.svelte") then { default: PanelLab }}<PanelLab {p} {music} {desk} hands={grip} {room} screen={(el) => (screen = el)} {point} visit={(id) => ((link.look = id), show("Patch"))} publish={() => (publishing = true)} />{/await}
   {:else if view === "Space" && ready}
     {#await import("$lib/space/SpaceLab.svelte") then { default: SpaceLab }}<SpaceLab {p} {music} {room} />{/await}
+  {:else if view === "Takes" && ready}
+    {#await import("$lib/takes/Takes.svelte") then { default: Takes }}<Takes {p} {takes} targets={() => desk.targets} stopped={clock.status === "Paused"} put={p.patch && p.patch.code === p.code ? putIn : undefined} code={(line) => insert(line, true)} />{/await}
   {/if}
   {#if pointing}<div class="pointing" role="status">Turn any value here, and the control is connected to it.<button class="bordered" onclick={unpoint}>Cancel</button></div>{/if}
   <section class="panel code">
@@ -1328,10 +1302,8 @@
           {/each}
         </select>
         <button bind:this={driftButton} title="Drift between visuals" aria-expanded={driftMenu} aria-pressed={drift.on} class={{chosen:drift.on}} onclick={openDrift}><Shuffle/><span class="drift-name">Drift</span></button>
-        {#if canFilm()}
-          <button class={["film",{chosen:!!reel}]} title={reel?"Finish the film":"Film the picture with its sound, up to 5 minutes"} aria-pressed={!!reel} disabled={developing||!ready||(!reel&&clock.status==="Paused")} onclick={filming}><Video/>{#if reel}{pad(filmTime/60)+":"+pad(filmTime%60)}{:else}<span class="drift-name">Film</span>{/if}</button>
-          {#if filmed&&!reel}<a class="wav" href={filmed} download={filmName} title="Download the last film">{filmName.split(".").at(-1)!.toUpperCase()} ↓</a>{/if}
-        {/if}
+        <button class={["film",{chosen:!!takes.filming}]} title={takes.filming?"Finish the film":"Film the picture with its sound, up to 10 minutes"} aria-pressed={!!takes.filming} disabled={takes.waiting||!ready||(!takes.running&&clock.status==="Paused")} onclick={takes.shoot}><Video/>{#if takes.filming}{pad(takes.seconds/60)+":"+pad(takes.seconds%60)}{:else}<span class="drift-name">Film</span>{/if}</button>
+        {#if takes.film&&!takes.filming}<a class="wav" href={takes.film.url} download={takes.film.name} title="Download the last film">{takes.film.ending.toUpperCase()} ↓</a>{/if}
         {#if fullscreen}
           {#if overlay}
             <button title="Apply code" class={{chosen:dirty}} disabled={busy||!!queued} onclick={() => apply()}>{busy?"Applying…":dirty?"Update •":"Update"}</button>
@@ -1496,9 +1468,9 @@
     <button class="bordered" disabled={!ready} onclick={welcome}><Play />Play the first minute again</button>
     <p>
       One cycle spans four beats. Name tracks with labels like Bass: or use $:
-      for anonymous tracks. REC captures up to 10 minutes. Finish recording and
-      download WAV before leaving. <b>Film</b>, above the picture, saves the picture
-      with its sound for up to 5 minutes.
+      for anonymous tracks. REC captures up to 10 minutes. Press it again and
+      save the WAV before leaving. <b>Takes</b>, beside it, has every track, the notes
+      and what you moved. <b>Film</b>, above the picture, saves the picture with its sound.
     </p>
     <p>
       Only run trusted JavaScript. Built-in synths are available offline after

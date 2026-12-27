@@ -1,5 +1,6 @@
 // How a portable looks: the case it is in, and who lives on its screen.
-export type Look = { body: string; critter: string };
+import { cleanedCase, type Case } from "./case";
+export type Look = { body: string; critter: string; /** A case that somebody has designed, in place of the ready-made one. */ case?: Case };
 export type Body = { title: string; /** The case, from light to shade. */ shell: [string, string]; /** Print and lines on it. */ print: string; keys: string; dark: string; /** Knobs and lamps. */ marks: [string, string, string, string]; /** The screen, and what is drawn on it. */ glass: string; ink: string; /** A step that is on, and a key that is held. */ lit: string };
 export const bodies: Record<string, Body> = {
   bone: { title: "Bone", shell: ["#efe9dc", "#d3cbb9"], print: "#2a2824", keys: "#fbf8f0", dark: "#35322d", marks: ["#ff5b2e", "#2f6df0", "#f2b705", "#3a3833"], glass: "#c9d3b2", ink: "#1d2616", lit: "#ff5b2e" },
@@ -47,6 +48,16 @@ export const critters: Record<string, { title: string; frames: [string[], string
     ],
   },
 };
-export const bodyOf = (l?: Look): Body => bodies[l?.body ?? ""] ?? bodies.bone;
+const shade = (hex: string, by: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * by).toString(16).padStart(2, "0")).join("");
+/** The colours to know it by. Those of a case of its own come first. */
+export const bodyOf = (l?: Look): Body => {
+  const b = bodies[l?.body ?? ""] ?? bodies.bone,
+    c = l?.case;
+  return c ? { ...b, title: "Its own", shell: [c.shell, shade(c.shell, 0.78)], print: c.print, keys: c.key, marks: [c.light, c.key, c.print, c.light], glass: c.glass, ink: c.ink, lit: c.light } : b;
+};
 export const critterOf = (l?: Look) => critters[l?.critter ?? ""] ?? critters.moth;
-export const cleanedLook = (raw: any): Look | undefined => (raw && typeof raw === "object" ? { body: Object.hasOwn(bodies, raw.body) ? raw.body : "bone", critter: Object.hasOwn(critters, raw.critter) ? raw.critter : "moth" } : undefined);
+export const cleanedLook = (raw: any): Look | undefined => {
+  if (!raw || typeof raw !== "object") return;
+  const own = cleanedCase(raw.case);
+  return { body: Object.hasOwn(bodies, raw.body) ? raw.body : "bone", critter: Object.hasOwn(critters, raw.critter) ? raw.critter : "moth", ...(own ? { case: own } : {}) };
+};

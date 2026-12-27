@@ -12,6 +12,7 @@ import { cleanedTake, lengths } from "./world/play";
 import { cleanedVoice, type Voice } from "./sound/voice";
 import { strung } from "./sound/module";
 import { cleanedLook, type Look } from "../portable/look";
+import { rewired } from "../portable/case";
 import { cleanedNotes, cleanedRules, minded, type Rules } from "./logic/rules";
 
 export type Key = { root: string; mode: string };
@@ -650,6 +651,7 @@ export function clone(nodes: Node[], cables: Cable[], dx: number, dy: number, gr
         y: g.y + dy,
         members: g.members.map((id) => ids.get(id)!),
         ...(g.plays ? { plays: ids.get(g.plays) } : {}),
+        ...(g.look?.case ? { look: { ...g.look, case: rewired(copy(g.look.case), ids) } } : {}),
         knobs: g.knobs.filter((k) => ids.has(k.node)).map((k) => ({ ...k, node: ids.get(k.node)! })),
       })),
   };
@@ -770,6 +772,10 @@ function restored(type: string, raw: any): Values {
     if (a?.options && !a.options.includes(v)) continue;
     if (typeof v === "number" && !Number.isFinite(v)) continue;
     if (Array.isArray(v) && !fits(base[key], v)) continue;
+    if ((type === "steps" || type === "drums") && (key === "beat" || (key === "swing" && !a))) {
+      base[key] = key === "swing" ? Math.max(0, Math.min(0.6, v)) : v < 1 ? base[key] : Math.min(64, Math.round(v));
+      continue;
+    }
     if (key === "ink" || key === "paper") {
       base[key] = hexes(v).slice(0, key === "paper" ? 1 : undefined).join(" ");
       continue;

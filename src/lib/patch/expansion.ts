@@ -301,6 +301,9 @@ export const additions: Record<string, Values> = {
     leading: 0,
   },
   steps: {
+    // Steps in a bar. Without a number they share the bars that were chosen.
+    beat: 0,
+    swing: 0,
     register: 0,
     poly: fill(64, 0),
     chance: fill(64, 1),
@@ -310,6 +313,7 @@ export const additions: Record<string, Values> = {
     slide: fill(64, 0),
   },
   drums: {
+    beat: 16,
     lengths: fill(5, 16),
     rotate: fill(5, 0),
     mute: fill(5, 0),
@@ -342,6 +346,10 @@ for (const type of ["own", "sampler"])
     sequence: Array.from({ length: 16 }, (_, i) => i),
     ...(type === "sampler" ? { start: 0, speed: 1, other: "" } : {}),
   };
+/** How many steps go by in one bar. */
+export const paceOf = (type: string, v: Values): number => (type === "drums" ? v.beat || 16 : v.beat || v.length / v.bars);
+/** Every other step comes late. */
+export const swung = (amount: number, pace: number) => (amount ? `.swingBy(${num(amount)}, ${num(pace / 2)})` : "");
 export function normalize(type: string, raw: Values) {
   const v = { ...additions[type], ...raw };
   if (type === "steps")
@@ -436,7 +444,7 @@ export function drum(v: Values, i: number, source: string, beat = false) {
       (v.chance[j] < 1 ? ".degradeBy(" + num(1 - v.chance[j]) + ")" : "")
     );
   });
-  const line = "fastcat(" + parts.join(",") + ").slow(" + length + "/16)" + (v.rotate[i] ? ".late(" + v.rotate[i] + "/16)" : "");
+  const line = "fastcat(" + parts.join(",") + ").slow(" + length + "/" + paceOf("drums", v) + ")" + (v.rotate[i] ? ".late(" + v.rotate[i] + "/" + paceOf("drums", v) + ")" : "");
   if (beat) return line;
   return (
     line +

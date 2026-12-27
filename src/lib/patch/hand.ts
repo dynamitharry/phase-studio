@@ -38,7 +38,7 @@ export function handed(p: Patch, id: string, force: number, row = 0): Handed | u
   const nodes: Node[] = p.nodes.map((k) => {
     if (k.id !== id || !drums) return k;
     const only = (r: number) => Array.from({ length: 16 }, (_, i) => (r === row && !i ? force : 0));
-    return { ...k, values: { ...k.values, rows: [0, 1, 2, 3, 4].map(only), lengths: Array(5).fill(16), rotate: Array(5).fill(0), mute: Array(5).fill(false), solo: Array(5).fill(false), chance: Array(80).fill(1), roll: Array(80).fill(1), swing: 0 } };
+    return { ...k, values: { ...k.values, rows: [0, 1, 2, 3, 4].map(only), lengths: Array(5).fill(16), rotate: Array(5).fill(0), mute: Array(5).fill(false), solo: Array(5).fill(false), chance: Array(80).fill(1), roll: Array(80).fill(1), swing: 0, beat: 16 } };
   });
   if (port && !drums) {
     nodes.push({ id: HAND, type: "code", x: 0, y: 0, values: { code: notes ? `note(48).velocity(${force})` : `"x".velocity(${force})` } });

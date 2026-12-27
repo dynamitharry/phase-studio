@@ -7,7 +7,7 @@
   import Colours from "$lib/Colours.svelte";
   import {visualGroups, modes as visualModes} from "$lib/visuals";
   import {companions,OWN, calm as calmed, cinematic, prepared, pressing, restless} from "$lib/cinema";
-  import {painted} from "$lib/patch/graph";
+  import {painted, blank as emptyPatch} from "$lib/patch/graph";
   import {dealer, intervals, loadDrift, saveDrift, suggested} from "$lib/drift";
   import {Fullscreen, Shrink, Shuffle, Video, HeartPulse} from "lucide-svelte";
   import Logo from "../lib/Logo.svelte";
@@ -17,6 +17,7 @@
   import { onMount } from "svelte";
   import {
     BookOpen,
+    LibraryBig,
     Maximize2,
     Minimize2,
     Play,
@@ -72,7 +73,11 @@
   import type { Track } from "$lib/tracks";
   import BrowserPanel from "$lib/Library.svelte";
   import { cancelPreview, registerLibrary } from "$lib/library";
-  import { restoreOwn } from "$lib/own.svelte";
+  import { own, restoreOwn } from "$lib/own.svelte";
+  import { fittedPanel, notesOf, studio } from "$lib/stock/stock.svelte";
+  import { keepFrom } from "$lib/stock/keep";
+  import { lostInCode, type Way } from "$lib/stock/place";
+  import type { Kind, Made } from "$lib/stock/kinds";
   import Rack from "$lib/Rack.svelte";
   import { record } from "$lib/recorder";
   import { canFilm, film } from "$lib/shoot";
@@ -652,6 +657,78 @@
     if (next.surface?.locked) show("Panel");
     open(next);
   }
+  // --- the library ------------------------------------------------------------------
+  let library = $state(false),
+    /** The one it shows from the start. */
+    wanted = $state(""),
+    sending = $state.raw<string[]>(),
+    arriving = $state.raw<File>(),
+    coding = $state(false);
+  studio.projects = () => (ready ? db.list : []);
+  studio.current = () => p;
+  studio.add = (next) => void db.list.push(next);
+  studio.swap = (id, next) => {
+    db.list = db.list.map((x) => (x.id === id ? { ...next, id } : x));
+    if (db.id === id) void open(db.list.find((x) => x.id === id)!);
+  };
+  studio.drop = (id) => {
+    if (db.list.length === 1) db.list.push(project("Untitled"));
+    if (db.id === id) void open(db.list.find((x) => x.id !== id)!);
+    db.list = db.list.filter((x) => x.id !== id);
+  };
+  link.keep = (kind, data, name, shot) => keepFrom(kind as Made, data, name, shot);
+  /** Show the library, and this one in it. */
+  function browse(key = "") {
+    menu = "";
+    wanted = key;
+    library = true;
+  }
+  /** Something from the library goes where it was sent. Answers with why it could not. */
+  async function place(way: Way["to"], it: { kind: Kind; data: any; name: string }): Promise<string | void> {
+    if (busy || queued) return "Something is on its way in. Try again when it is there.";
+    if (way === "open") {
+      const there = db.list.find((x) => x.id === it.data.id);
+      if (!there) return "It is not here any more.";
+      if (JSON.stringify($state.snapshot(there)) !== JSON.stringify(it.data)) studio.swap(it.data.id, it.data);
+      await open(db.list.find((x) => x.id === it.data.id)!);
+      library = false;
+      return;
+    }
+    if (way === "new") {
+      const { alone } = await import("$lib/stock/tryout");
+      const next = alone(it.kind, it.data, it.name);
+      if (db.list.some((x) => x.id === next.id)) next.id = crypto.randomUUID();
+      db.list.push(next);
+      await open(db.list.at(-1)!);
+      show(it.kind === "panel" ? "Panel" : "Patch");
+      library = false;
+      return;
+    }
+    if (way === "code") {
+      show("Code");
+      insert(`$: s("${it.name}")`, true);
+      return;
+    }
+    if (way === "panel") {
+      if (p.surface?.controls.length && !(await askSure("Put this panel in the place of yours?", `The panel of ${p.name} has ${p.surface.controls.length} controls. Keep it in the library first if you want it again.`, "Replace it"))) return;
+      const { surface, lost } = fittedPanel(it.data.surface, it.data.patch, p.patch && $state.snapshot(p.patch));
+      p.surface = { ...surface, locked: false };
+      show("Panel");
+      if (lost) return `${lost} ${lost === 1 ? "control finds" : "controls find"} nothing to move in this patch. Press ${lost === 1 ? "it" : "them"} in the panel to choose something.`;
+      return;
+    }
+    // A project with nothing in it yet gets a patch to put it in.
+    if (!p.patch) {
+      const made = patched(p.name, p.bpm, emptyPatch());
+      p.patch = made.patch;
+      p.code = made.code;
+      await open(p);
+    }
+    show("Patch");
+    for (let i = 0; i < 100 && !link.take; i++) await new Promise((done) => setTimeout(done, 30));
+    if (!link.take) return "The patch did not open. Try again.";
+    link.take(it.kind, it.data, it.name);
+  }
   async function create() {
     menu = "";
     const name = await askName("New project", "Untitled", { yes: "Create" });
@@ -693,8 +770,12 @@
   async function load() {
     const f = file.files?.[0];
     file.value = "";
+    if (!f) return;
+    if (/\.phase$/i.test(f.name) || (/\.json$/i.test(f.name) && f.size < 5e6 && /"kind"\s*:\s*"phase-portable"/.test(await f.text()))) {
+      arriving = f;
+      return;
+    }
     if (
-      !f ||
       !(await askSure(
         "Open " + f.name + "?",
         "A project is a program. It can reach everything Phase keeps in this browser, so open only files from people you trust.",
@@ -730,6 +811,7 @@
     if (e.key === "Escape") {
       if (coloursMenu) {coloursMenu=false;coloursButton.focus()}
       else if (driftMenu) {driftMenu=false;driftButton.focus()}
+      else if (sending || arriving || coding) return;
       else if (publishing) publishing=false;
       else if (menu) menu = "";
       else if(intro)enter();
@@ -737,7 +819,8 @@
       else expanded = false;
       return;
     }
-    if (!ready || e.target instanceof HTMLInputElement || e.repeat) return;
+    if (sending || arriving || coding) return;
+    if (!ready || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.repeat) return;
     if (e.target instanceof HTMLTextAreaElement && !(e.ctrlKey || e.metaKey)) return;
     // Shader Lab has an editor of its own.
     if ((e.target as HTMLElement).closest?.(".lab .cm-editor") && !(e.code === "Space" && (e.ctrlKey || e.metaKey))) return;
@@ -829,6 +912,9 @@
     <button aria-pressed={view === "Space"} disabled={!ready} onclick={() => show("Space")}>Space</button>
   </nav>
   <div class="grow"></div>
+  <button class="liblink" title="Library" aria-expanded={library} disabled={!ready} onclick={() => (library ? (library = false) : browse())}>
+    <LibraryBig />Library
+  </button>
   <button class="liblink" title="Reference" disabled={!ready} onclick={() => popup("Reference")}>
     <BookOpen />Reference
   </button>
@@ -848,7 +934,7 @@
   <input
     hidden
     type="file"
-    accept=".json,.js,.txt,.strudel"
+    accept=".phase,.json,.js,.txt,.strudel"
     bind:this={file}
     onchange={load}
   />
@@ -860,11 +946,10 @@
       <Download />Export<ChevronDown />
     </button>
     {#if menu === "export"}<div class="menu right-0 exports">
-        <button class="told" onclick={() => download(true)}>Project (.json)<small>Everything, to open in Phase again</small></button>
-        <button class="told" onclick={() => download(false)}>Strudel code (.js)<small>The music as text</small></button>
-        <button class="told" onclick={() => download(false, ".strudel")}>Strudel file (.strudel)<small>The same text, for programs that know the name</small></button>
+        <button class="told" onclick={() => ((menu = ""), (sending = ["project/" + p.id]))}>Phase package (.phase)<small>All of it, with its sounds and pictures, to play and change in Phase</small></button>
         <button class="told" onclick={() => ((menu = ""), (publishing = true))}>Player (.zip)<small>A small site where others can play it</small></button>
-        <a class="menulink told" href={strudelLink()} target="_blank" rel="noreferrer" onclick={() => (menu = "")}>Open in strudel.cc<small>The music in a new tab. The code goes along in the address</small></a>
+        <button class="told" onclick={() => ((menu = ""), (coding = true))}>Strudel code<small>The music as text. Says first what is not in it</small></button>
+        <button class="told" onclick={() => download(true)}>Project (.json)<small>Without your own sounds and pictures</small></button>
       </div>{/if}
   </div>
 </header>
@@ -966,7 +1051,7 @@
   </div>
 </section>
 <main
-  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch", whole: view === "Panel" || view === "Space" }]}
+  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch", whole: view === "Panel" || view === "Space", beside: library && view === "Patch" }]}
   style:--split={(view === "Perform" ? 43 : split) + "%"}
 >
   {#if patchOpen && ready}
@@ -1324,6 +1409,24 @@
 </footer>
 {#if publishing && ready}
   {#await import("$lib/player/Publish.svelte") then { default: Publish }}<Publish {p} visual={analyzer} still={!pulsing} close={() => (publishing = false)} quiet={halt} />{/await}
+{/if}
+{#if library && ready}
+  {#key wanted}{#await import("$lib/stock/Drawer.svelte") then { default: Drawer }}<Drawer {p} start={wanted} playing={clock.status === "Playing"} close={() => (library = false)} go={place} send={(keys) => (sending = keys)} arrive={(f) => (arriving = f)} quiet={halt} />{/await}{/key}
+{/if}
+{#if sending}
+  {#await import("$lib/stock/Send.svelte") then { default: Send }}<Send keys={sending!} close={() => (sending = undefined)} />{/await}
+{/if}
+{#if arriving}
+  {#await import("$lib/stock/Arrive.svelte") then { default: Arrive }}<Arrive file={arriving} playing={clock.status === "Playing"} close={() => (arriving = undefined)} quiet={halt} done={(l, now) => {
+    arriving = undefined;
+    const first = l.keys.find((k) => k.startsWith("project/"));
+    if (now && first && !notesOf(first).guest) return void open(db.list.find((x) => "project/" + x.id === first)!);
+    library = false;
+    browse(now && first ? first : l.keys.length === 1 ? l.keys[0] : "");
+  }} />{/await}
+{/if}
+{#if coding}
+  {#await import("$lib/stock/Code.svelte") then { default: Code }}<Code lost={lostInCode(p, own.names.filter((n) => p.code.includes(n)))} link={strudelLink()} save={(ending) => download(false, ending)} close={() => (coding = false)} />{/await}
 {/if}
 {#if question()}{#key question()}<Ask q={question()!} />{/key}{/if}
 {#if intro}<Intro {ready} playing={clock.status === "Playing"} {begin} {enter} />{/if}

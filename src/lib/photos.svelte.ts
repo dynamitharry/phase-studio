@@ -73,6 +73,23 @@ export async function adoptPhoto(file: File, taken: string[] = []): Promise<stri
   photos.names = Object.keys(kept);
   return name;
 }
+/** Keep a picture under this name, or the next one that is free. Answers with the name it got. */
+export async function keepPhoto(name: string, bytes: Uint8Array<ArrayBuffer>, taken: string[] = []): Promise<string> {
+  await restorePhotos();
+  let to = name;
+  for (let i = 2; kept[to] || taken.includes(to); i++) {
+    if (kept[to]?.length === bytes.length && kept[to].every((v, i) => v === bytes[i])) return to;
+    to = `${name} ${i}`;
+  }
+  const next = { ...kept, [to]: bytes };
+  await set(KEY, next).catch(() => {
+    throw Error("There is no room left in this browser for that file");
+  });
+  kept = next;
+  await unpack(to);
+  photos.names = Object.keys(kept);
+  return to;
+}
 export async function forgetPhoto(name: string) {
   const { [name]: _, ...rest } = kept;
   await set(KEY, rest);

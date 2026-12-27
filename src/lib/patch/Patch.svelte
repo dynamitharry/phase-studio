@@ -71,7 +71,8 @@
   import Tray from "$lib/portable/Tray.svelte";
   import { factory, shelf } from "$lib/portable/shelf";
   import { bodyOf, critterOf } from "$lib/portable/look";
-  import { carries, encased, fromFile, groupOf, handwritten, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
+  import { carries, encased, fromFile, groupOf, handwritten, packed, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
+  import { moduleFor } from "$lib/stock/kinds";
   import { EYE } from "$lib/world/engine";
 
   let {
@@ -1259,15 +1260,85 @@
       localStorage.setItem("phase-blocks", JSON.stringify(list));
     } catch {}
   }
-  async function store() {
-    const part = inside(picked);
-    const name = await askName("Keep as a building block", played ? played.name : chosen.length === 1 ? title(chosen[0]) : "My block", {
-      text: "It is found at the end of Add, in every patch in this browser.",
-      yes: "Keep",
-      says: (name) => (blocks.some((b) => b.name === name) ? "Replace " + name : undefined),
-    });
-    if (name && part.nodes.length) keep([...blocks.filter((b) => b.name !== name), { name, ...copy(part) }]);
+  /** The blocks may have been changed in the library since. */
+  function reread() {
+    try {
+      const list = JSON.parse(localStorage.getItem("phase-blocks") ?? "[]");
+      if (Array.isArray(list)) blocks = list.filter((b) => b?.name && Array.isArray(b.nodes));
+    } catch {}
   }
+  $effect(() => void (ask && reread()));
+  /** What is chosen, as the thing it would be in the library. */
+  function keepable(): { kind: string; data: any; name: string } | undefined {
+    const n = chosen.length === 1 && !played ? chosen[0] : undefined,
+      now = (list: { key: string; value: number }[]) => list.map((a) => ({ ...a, value: typeof n!.values[a.key] === "number" ? n!.values[a.key] : a.value }));
+    if (played?.look) {
+      const it = packed(graph, played.id);
+      return it && { kind: "portable", data: it, name: it.name };
+    }
+    if (n?.type === "tone") return { kind: "instrument", data: { ...n.values.voice, base: { ...n.values.voice.base, level: n.values.level }, macros: now(n.values.voice.macros) }, name: n.values.voice.name };
+    if (n?.type === "vShader") return { kind: "shader", data: { ...n.values.lab, params: now(n.values.lab.params) }, name: n.values.lab.name };
+    if (n?.type === "vWorld") return { kind: "world", data: { ...n.values.world, params: now(n.values.world.params) }, name: n.values.world.name };
+    if (n?.type === "rules") return { kind: "logic", data: n.values.rules, name: n.values.rules.name };
+    const part = inside(picked);
+    return part.nodes.length ? { kind: "preset", data: { name: "", ...copy(part) }, name: played ? played.name : chosen.length === 1 ? title(chosen[0]) : "My block" } : undefined;
+  }
+  async function store() {
+    const it = keepable();
+    if (!it) return;
+    const n = chosen.length === 1 && ["vShader", "vWorld"].includes(chosen[0].type) ? stage.querySelector<HTMLCanvasElement>(`[data-id="${chosen[0].id}"] canvas:not(.meters)`) : undefined;
+    let shot = "";
+    if (n?.width) {
+      const c = document.createElement("canvas"),
+        k = Math.max(320 / n.width, 180 / n.height);
+      (c.width = 320), (c.height = 180);
+      c.getContext("2d")!.drawImage(n, (320 - n.width * k) / 2, (180 - n.height * k) / 2, n.width * k, n.height * k);
+      shot = c.toDataURL("image/jpeg", 0.75);
+    }
+    const name = await link.keep?.(it.kind, copy(it.data), it.name, shot);
+    if (name) (reread(), tell(`${name} is in the library, for every project in this browser.`));
+  }
+  /** Something from the library comes in. */
+  function receive(kind: string, data: any, name: string, e?: PointerEvent) {
+    const q = e && local(e);
+    if (kind === "portable") return setDown(data, q);
+    const part = kind === "preset" ? (data as Block) : { nodes: [moduleFor(kind as "shader", data, name)!], cables: [], groups: [] };
+    const b = box(part.nodes.map((n) => ({ x: n.x, y: n.y, ...size(graph, n) }))),
+      to = q ? world(q) : undefined,
+      spot = to ? { x: to.x - b.w / 2, y: to.y - b.h / 2 } : (beside(b.w) ?? { x: 0, y: 0 }),
+      made = clone(part.nodes, part.cables, Math.round((spot.x - b.x) / 8) * 8, Math.round((spot.y - b.y) / 8) * 8, part.groups ?? []),
+      ids = made.nodes.map((n) => n.id);
+    let next: Patch = { ...graph, nodes: [...graph.nodes, ...made.nodes], cables: [...graph.cables, ...made.cables], ...(made.groups.length ? { groups: [...(graph.groups ?? []), ...made.groups] } : {}) },
+      heard = "";
+    // What makes a sound goes into the mixer, and a picture into the screen if that has none.
+    for (const id of ids) {
+      if (next.cables.some((c) => c.from === id)) continue;
+      const out = kindOf(next, id),
+        screen = pictured(next);
+      if (out === "sound") (next = connected(next, { from: id, to: MIXER, port: "in" }) ?? next), (heard = " It is heard in the mixer.");
+      else if (out === "image" && !screen) {
+        const s = { ...fresh("screen"), x: made.nodes[0].x + 420, y: made.nodes[0].y };
+        next = connected({ ...next, nodes: [...next.nodes, s] }, { from: id, to: s.id, port: "image" }) ?? next;
+      } else if (out === "image" && !inputs(next, screen!.id, "image").length) next = connected(next, { from: id, to: screen!.id, port: "image" }) ?? next;
+      else if (out === "image") heard = " Patch it into Picture to see it.";
+      else if (out === "notes") heard = " Patch it into an instrument to hear it.";
+    }
+    edit(next);
+    picked = ids;
+    if (!q) meet(ids);
+    stage?.focus({ preventScroll: true });
+    tell(`${name.replace(/^own_/, "").replaceAll("_", " ")} is in the patch.${heard}`);
+  }
+  $effect(() => {
+    if (headless || !p.patch || detached) return;
+    link.take = receive;
+    link.over = (e) => {
+      const b = stage?.getBoundingClientRect();
+      return (holding = !!b && visible && !inLab && !cased && !!e && e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom);
+    };
+    link.chosen = () => { const it = keepable(); return it && { name: it.name, keep: store }; };
+    return () => (link.take = link.over = link.chosen = undefined);
+  });
   async function renameGroup(g: Group) {
     const name = await askName("Rename the instrument", g.name, { yes: "Rename" });
     if (name) regroup(g, { name: name.slice(0, 40) });
@@ -2445,6 +2516,7 @@
             <div
               class={["module", n.type, { picked: picked.includes(n.id), off: n.off, silent: !awake.some((a) => a.has(n.id)) && n.id !== MIXER && kind !== "image" && !["listen", "motion"].includes(n.type) }]}
               data-module={n.type}
+              data-id={n.id}
               data-own={n.type === "own" || n.type === "vPhoto" ? n.id : undefined}
               style:left={n.x + "px"}
               style:top={n.y + "px"}
@@ -2780,7 +2852,7 @@
               <button title="Bypass" aria-pressed={chosen.every((n) => n.off)} onclick={() => { const on = !chosen.every((n) => n.off); tweak(picked, () => ({ off: on })); }}><Power /></button>
               {#if !played}<button title="Fold" aria-pressed={chosen.every((n) => n.fold)} onclick={() => { const on = !chosen.every((n) => n.fold); tweak(picked, () => ({ fold: on })); }}><ChevronsDownUp /></button>{/if}
               <button title="Duplicate" onclick={() => paste(inside(picked))}><CopyPlus /></button>
-              <button title="Keep as a building block" onclick={store}><Save /></button>
+              <button title="Keep it in the library" onclick={store}><Save /></button>
               <button title="Delete" onclick={remove}><Trash2 /></button>
             {/if}
           </div>

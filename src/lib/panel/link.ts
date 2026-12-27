@@ -12,6 +12,14 @@ export const link = {
   things: [] as { world: string; thing: string }[],
   /** The module that the patch should show when it is seen next. */
   look: undefined as string | undefined,
+  /** Something from the library is held over the patch. Says whether it can be let go there. */
+  over: undefined as ((e: PointerEvent | undefined) => boolean) | undefined,
+  /** Set it down in the patch, where it was let go or where there is room. */
+  take: undefined as ((kind: string, data: any, name: string, e?: PointerEvent) => void) | undefined,
+  /** Keep something from the patch or the panel in the library. Answers with the name it got. */
+  keep: undefined as ((kind: string, data: any, name: string, shot?: string) => Promise<string | undefined>) | undefined,
+  /** What is chosen in the patch, to be kept. */
+  chosen: undefined as (() => { name: string; keep: () => void } | undefined) | undefined,
   /** Somebody waits to be shown a value. The next one that is turned is the one. */
   shown: undefined as ((to: string) => void) | undefined,
 };

@@ -84,7 +84,7 @@ export const presets: Ready[] = [
 ];
 
 const KEY = "phase-sounds",
-  MOST = 60;
+  MOST = 200;
 /** What is kept in this browser. A patch has its own copy of everything it plays. */
 export function shelf(): Voice[] {
   try {

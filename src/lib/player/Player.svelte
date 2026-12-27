@@ -54,18 +54,21 @@
   const surface = $derived(show.with === "panel" && p.surface?.controls.length ? p.surface : undefined);
 
   // --- what it is made of ---------------------------------------------------------
+  /** In the library a thing is tried behind glass: it reaches nothing that Phase keeps. */
+  const shut = typeof self !== "undefined" && self.origin === "null";
   /** The studio shows how it will be met, before there is any folder. */
   const preview = () =>
-    window.parent !== window && new URLSearchParams(location.search).has("preview")
+    window.parent !== window && (shut || new URLSearchParams(location.search).has("preview"))
       ? new Promise<{ parcel: Parcel; files: Record<string, Uint8Array<ArrayBuffer>> }>((got) => {
           const hear = (e: MessageEvent) => {
-            // Only the page it lies in, and only from the same place.
-            if (e.source !== window.parent || e.origin !== location.origin || !e.data?.phaseParcel) return;
+            // Only the page it lies in, and only from the same place. Shut in, it has no place
+            // of its own and nothing to lose, so it may be given something by any page.
+            if (e.source !== window.parent || (!shut && e.origin !== location.origin) || !e.data?.phaseParcel) return;
             window.removeEventListener("message", hear);
             got(e.data);
           };
           window.addEventListener("message", hear);
-          window.parent.postMessage({ phasePlayer: "ready" }, location.origin);
+          window.parent.postMessage({ phasePlayer: "ready" }, shut ? "*" : location.origin);
         })
       : undefined;
   /** In the studio the notices lie beside the player, and not in it. */
@@ -107,7 +110,9 @@
       await samples({ [a.name]: [data ? URL.createObjectURL(new Blob([data], { type: a.type })) : quiet] } as any, "");
     }
     const { library } = parcel!;
-    if (library.map) await samples(library.map as any, new URL("./", location.href).href);
+    const local = (v: any): any => (typeof v === "string" ? URL.createObjectURL(new Blob([given![v] ?? new Uint8Array()])) : Array.isArray(v) ? v.map(local) : Object.fromEntries(Object.entries(v).map(([k, o]) => [k, local(o)])));
+    if (library.map && given) await samples(local(library.map), "");
+    else if (library.map) await samples(library.map as any, new URL("./", location.href).href);
     else if (library.names.length) await registerLibrary();
   }
   /** The project as it was saved, in the scene it opens in. */
@@ -185,6 +190,20 @@
     calmed.still = still || !!parcel?.look.still;
   });
   onMount(() => {
+    // The library may ask for a small picture of what is seen.
+    const pose = (e: MessageEvent) => {
+      if (!shut || e.source !== window.parent || !e.data?.phaseLook || !screen?.width) return;
+      requestAnimationFrame(() => {
+        if (!screen?.width) return;
+        const c = document.createElement("canvas"),
+          k = Math.max(480 / screen.width, 270 / screen.height);
+        (c.width = 480), (c.height = 270);
+        waterfall(screen, analyzer, ink());
+        c.getContext("2d")!.drawImage(screen, (480 - screen.width * k) / 2, (270 - screen.height * k) / 2, screen.width * k, screen.height * k);
+        window.parent.postMessage({ phaseShot: c.toDataURL("image/jpeg", 0.75) }, "*");
+      });
+    };
+    window.addEventListener("message", pose);
     let frame = 0,
       last = 0,
       art = 0,
@@ -245,6 +264,7 @@
     });
     return () => {
       off = true;
+      window.removeEventListener("message", pose);
       cancelAnimationFrame(frame);
       desk.stop();
       room.stop();
@@ -288,7 +308,7 @@
       {/if}
       <p role="status">{music.error || said || show.line}</p>
       <button aria-label="About" title="About" aria-expanded={about} onclick={() => (about = !about)}><Info /></button>
-      {#if typeof document !== "undefined" && document.fullscreenEnabled}<button aria-label={full ? "Leave fullscreen" : "Fullscreen"} onclick={() => (full ? document.exitFullscreen() : root.requestFullscreen()).catch(() => {})}>{#if full}<Shrink />{:else}<Fullscreen />{/if}</button>{/if}
+      {#if typeof document !== "undefined" && !shut && document.fullscreenEnabled}<button aria-label={full ? "Leave fullscreen" : "Fullscreen"} onclick={() => (full ? document.exitFullscreen() : root.requestFullscreen()).catch(() => {})}>{#if full}<Shrink />{:else}<Fullscreen />{/if}</button>{/if}
     </footer>
   {:else}
     <div class="cover" style:background-image={show.cover ? `linear-gradient(#0006, #000c), url(${show.cover})` : undefined}>

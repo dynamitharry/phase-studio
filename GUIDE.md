@@ -525,6 +525,35 @@ Filters use separate Strudel FX stages. Acoustic Ring multiplies the incoming ga
 
 A shared melody displays the first instrument branch's scale. Arp uses the largest chord in a progression for its grid, so shorter chords can wrap voice indices. Custom and extended voicings use chromatic degrees, where a one-degree shift moves one semitone. Voice leading is a local choice between adjacent chords. The waveform playheads estimate position from event timing and playback rate.
 
+## Library: everything you have kept
+
+Press Library at the top, in any workspace. Everything that lies in this browser is in one list: projects, portables, instruments, presets, samples, shaders, worlds, Logic, panels, pictures, films and models. Nothing has been moved. The shelves in Patch and in the labs show the same things as before.
+
+- Find by name, maker or tag, choose a sort, a folder or your favourites.
+- Press one to see what it is. **Try it** plays it on its own, behind glass: in a frame that reaches nothing Phase keeps. It ends when you go on. Logic and panels are also told in words, rule by rule and control by control.
+- Drag it into the patch, or press **Put it in the patch**. What makes a sound goes on to the mixer, and a picture to the screen if that has none. Where it cannot go you are told why, and can start a project with it instead.
+- **Keep** takes what is chosen in the patch, or the panel of the project. The mark in Patch does the same. With the name of one that is there the button says Update, and with another name you get another one.
+- A project has a copy of its own of what it plays. When you change or delete something in the library, the project sounds as before.
+- Your own sounds, pictures, films and models are the exception, since they are large and everything shares one copy. Before one goes you see who plays it. It leaves the list, and the file stays for as long as something needs it.
+
+Once Phase has been opened with a net it also opens without one. Sounds from the free library have to have been heard once, or come in a package that has its recordings along.
+
+### Packages: send it to somebody
+
+**Make a package** gives you one file, `.phase`, with everything in it: the thing itself, your own sounds and pictures, what you have said about it and how it is played. Choose several things for a collection. **Export** makes one of the whole project.
+
+Before there is a file you see what goes along, what is missing and who made it. You say for each file that it may be handed on, or leave it out and read what goes silent. Things that others made keep their terms: what may not be handed on stops here.
+
+**Bring in** and **Import** open one. It is only read to begin with. You see who made it, which code it has and what you have already, and can try it behind glass. Then you choose: keep both, replace yours, or leave it out. All of it comes in, or nothing. Code that somebody else wrote waits, and you are asked before it runs in your project. Portables and projects saved as JSON by an older Phase open in the same way. Their samples were never in the file, so find them in the library first and make a package.
+
+| You want | Choose | What it does not have |
+| --- | --- | --- |
+| Somebody to go on with it in Phase | Phase package | Nothing is lost |
+| Somebody to listen and play | Player | It cannot be taken apart |
+| The music in strudel.cc | Strudel code | The room, pictures, panel, scenes and your own sounds. You are told which |
+
+The format is described in [docs/phase-package.md](docs/phase-package.md).
+
 ## Panel: the instrument you want to play
 
 Open a project and choose **Panel**. **Make one from this patch** lays out pads, a keyboard, an XY pad, scenes and a picture from what is there. Or begin with one knob.

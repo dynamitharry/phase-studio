@@ -286,7 +286,7 @@ async function instrument() {
   await page.locator(".frame button").click();
   assert.equal(await t.count(), count - 2);
   // It is kept as a building block, and comes back whole.
-  await page.getByTitle("Keep as a building block").click();
+  await page.getByTitle("Keep it in the library").click();
   await agree(page, "Dust");
   await page.locator(".tools .add").click();
   await page.locator(".own button", { hasText: "Dust" }).first().click();

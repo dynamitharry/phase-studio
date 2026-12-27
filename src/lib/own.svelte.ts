@@ -57,6 +57,31 @@ export async function adopt(file: File): Promise<string> {
   own.names = Object.keys(kept);
   return name;
 }
+const same = (a: ArrayBuffer, b: ArrayBuffer) => {
+  const x = new Uint8Array(a),
+    y = new Uint8Array(b);
+  return x.length === y.length && x.every((v, i) => v === y[i]);
+};
+/** Whether a file from somebody else is a sound. Says so before anything is kept. */
+export async function soundTrouble(data: ArrayBuffer): Promise<string | undefined> {
+  if (data.byteLength > LIMIT) return "larger than 25 MB";
+  return ctx.decodeAudioData(data.slice(0)).then(() => undefined, () => "not a sound this browser can read");
+}
+/** Keep a sound under this name, or the next one that is free. Answers with the name it got. */
+export async function keepSound(name: string, type: string, data: ArrayBuffer, instead = false): Promise<string> {
+  const plain = /^own_[a-z0-9_]{1,40}$/.test(name) ? name : "own_" + (name.toLowerCase().replace(/^own_/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 36) || "sound");
+  let to = plain;
+  if (!instead) for (let i = 2; kept[to] && !same(kept[to].data, data); i++) to = plain + "_" + i;
+  if (kept[to] && same(kept[to].data, data)) return to;
+  const next = { ...kept, [to]: { type, data } };
+  await set(KEY, next).catch(() => {
+    throw Error("There is no room left in this browser for that file");
+  });
+  kept = next;
+  await register(to);
+  own.names = Object.keys(kept);
+  return to;
+}
 export async function forget(name: string) {
   const { [name]: _, ...rest } = kept;
   await set(KEY, rest);

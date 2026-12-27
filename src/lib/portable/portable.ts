@@ -14,7 +14,7 @@ import { bodies, critters, type Look } from "./look";
 
 export { bodies, critters, type Look };
 export const KNOBS = 6,
-  MOST = 80,
+  MOST = 200,
   /** Modules in one of them, at the most. */
   LARGE = 60;
 /** One on the shelf, or in a file. The patch in it holds nothing but the instrument. */

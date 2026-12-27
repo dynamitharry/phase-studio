@@ -2,7 +2,7 @@
 import { byHand, cleanedLab, type Lab } from "./shader";
 
 const KEY = "phase-shaders",
-  MOST = 40;
+  MOST = 120;
 export type Kept = { name: string; lab: Lab; shot: string };
 export function shelf(): Kept[] {
   try {

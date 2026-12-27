@@ -1483,3 +1483,15 @@ a {
     padding: 0 8px;
   }
 }
+@media (max-width: 880px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+}
+/* The patch steps aside for the library, so that there is always somewhere to put things down. */
+@media (min-width: 1100px) {
+  main.beside {
+    margin-left: 430px;
+  }
+}

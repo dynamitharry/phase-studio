@@ -45,8 +45,14 @@ const wk = process.argv.includes("--webkit");
       await p.waitForTimeout(330);
       assert.ok(a > 0 && a !== (await pixels()));
       await p.getByTitle("Pause visuals playback").click();
-      await p.waitForTimeout(350);
-      const frozen = await pixels();
+      // A picture that was already being painted may still come, on a slow computer much later.
+      let frozen = await pixels();
+      for (let i = 0; i < 20; i++) {
+        await p.waitForTimeout(350);
+        const next = await pixels();
+        if (next === frozen) break;
+        frozen = next;
+      }
       await p.waitForTimeout(350);
       assert.equal(await pixels(), frozen);
       await p.getByTitle("Start visuals playback").click();

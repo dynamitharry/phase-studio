@@ -12,9 +12,10 @@
 //
 // Nobody has to register a test. Every *-test.mjs in this folder is one, and so is any
 // other script here that opens a browser. Named parts are read out of the source, in the
-// two ways they are written here:
-//   part("name", async () => {…})   or   if (part("name")) {…}
+// three ways they are written here:
+//   part("name", async () => {…})   or   if (part("name")) {…}   whatever the function is called
 //   const list = [first, second].filter((f) => !only.length || only.includes(f.name))
+//   const tests = { async first() {…}, async second() {…} }   and   for (… of Object.entries(tests))
 // Each part is a process of its own. Afterwards Node tells which lines were reached, so a
 // part that was skipped, or that stopped half way without a word, counts as a failure.
 import { spawn } from "node:child_process";
@@ -61,38 +62,70 @@ const span = (body) => {
 };
 export function partsOf(file, text) {
   const tree = parse(text, { ecmaVersion: "latest", sourceType: "module", allowHashBang: true }),
-    parts = [],
+    all = [...walk(tree)],
+    found = new Map(),
     wrong = [],
-    functions = new Map();
-  let byName = false,
-    reads = false;
-  const all = [...walk(tree)];
+    functions = new Map(),
+    /** What holds the words after the file name, those that are not flags. */
+    asked = new Set(),
+    /** The functions that say whether one name was asked for: part and wants. */
+    askers = new Set();
+  const add = (name, body, more = {}) => {
+    const p = found.get(name) ?? { name, bodies: [], ...more };
+    p.bodies.push(span(body)), found.set(name, p);
+  };
+  const calls = (n, on) => n.type === "CallExpression" && (on ? n.callee.object?.name && n.callee.property?.name === on : n.callee.type === "Identifier");
+  let byName = false;
   for (const [n] of all) {
     if (n.type === "FunctionDeclaration") functions.set(n.id?.name, n);
-    if (n.type === "VariableDeclarator" && /^(Arrow)?Function/.test(n.init?.type ?? "")) functions.set(n.id.name, n.init);
-    if (n.type === "CallExpression" && n.callee.property?.name === "includes" && n.arguments[0]?.type === "MemberExpression" && n.arguments[0].property.name === "name") byName = true;
-    // Words after the file name that are not flags are names of parts.
-    if (n.type === "UnaryExpression" && n.operator === "!" && n.argument.type === "CallExpression" && n.argument.callee.property?.name === "startsWith" && n.argument.arguments[0]?.value === "--") reads = true;
+    if (n.type !== "VariableDeclarator" || !n.init) continue;
+    if (/Function/.test(n.init.type)) functions.set(n.id.name, n.init);
+    const says = text.slice(n.init.start, n.init.end);
+    if (/^[\w.]+(\.slice\(\d\))?\.filter\(/.test(says) && /filter\(.*!.*startsWith\("--"\)/.test(says)) asked.add(n.id.name);
   }
+  const about = (n) => (calls(n, "includes") && asked.has(n.callee.object.name)) || (calls(n) && askers.has(n.callee.name));
+  // One of them may ask another, so this goes on until no more are found.
+  for (let many = -1; many !== askers.size; ) {
+    many = askers.size;
+    for (const [name, f] of functions) {
+      const by = f.params[0]?.name;
+      if (by && [...walk(f.body)].some(([n]) => about(n) && n.arguments[0]?.name === by)) askers.add(name);
+    }
+  }
+  const inside = [...askers].map((a) => functions.get(a)),
+    loose = [];
   for (const [n, up] of all) {
-    if (n.type === "CallExpression" && n.callee.type === "Identifier" && n.callee.name === "part") {
-      const name = n.arguments[0];
-      if (name?.type !== "Literal" || typeof name.value !== "string") {
-        wrong.push(`${file}: a part has a name that is worked out while it runs. Write it out, so that it can be found`);
+    if (n.type !== "CallExpression") continue;
+    const name = n.arguments[0];
+    if (about(n) && !up.some((u) => inside.includes(u))) {
+      if (name?.type === "MemberExpression" && name.property.name === "name") byName = true;
+      if (name?.type !== "Literal") {
+        loose.push(n);
         continue;
       }
       const run = n.arguments[1],
-        when = up.findLast((u) => u.type === "IfStatement" && u.test.start <= n.start && u.test.end >= n.end);
-      const body = run ? (/Function/.test(run.type) ? run.body : functions.get(run.name)?.body) : when?.consequent;
-      if (body) parts.push({ name: name.value, ...span(body), ...(when && /&&\s*!wk\b/.test(text.slice(when.test.start, when.test.end)) ? { chromium: true } : {}) });
-      else wrong.push(`${file}: what the part ${name.value} does could not be found`);
+        when = up.findLast((u) => u.type === "IfStatement" && u.test.start <= n.start && u.test.end >= n.end),
+        body = run ? (/Function/.test(run.type) ? run.body : functions.get(run.name)?.body) : when?.consequent;
+      if (body) add(name.value, body, when && /&&\s*!wk\b/.test(text.slice(when.test.start, when.test.end)) ? { chromium: true } : {});
+      // Only a question about how to start, like which browser.
+      else if (calls(n)) wrong.push(`${file}: what the part ${name.value} does could not be found`);
     }
-    if (byName && n.type === "ArrayExpression" && n.elements.length && n.elements.every((e) => e?.type === "Identifier" && functions.has(e.name)))
-      for (const e of n.elements) parts.push({ name: e.name, ...span(functions.get(e.name).body) });
   }
-  for (const [i, p] of parts.entries()) if (parts.findIndex((q) => q.name === p.name) !== i) wrong.push(`${file}: two parts are called ${p.name}`);
-  if (reads && !parts.length) wrong.push(`${file}: it takes names of parts, but none could be found in it. See the top of checks.mjs for how they are written`);
-  return { parts, wrong };
+  const tables = new Set();
+  for (const [n] of all) {
+    // A table of tests, gone through by name.
+    if (asked.size && calls(n, "entries") && n.callee.object.name === "Object" && n.arguments[0]?.type === "Identifier" && !tables.has(n.arguments[0].name)) {
+      const table = all.find(([d]) => d.type === "VariableDeclarator" && d.id.name === n.arguments[0].name && d.init?.type === "ObjectExpression")?.[0].init.properties,
+        does = table?.map((p) => [p.key?.name ?? p.key?.value, /Function/.test(p.value?.type ?? "") ? p.value : functions.get(p.value?.name)]);
+      if (does?.length && does.every(([, f]) => f)) for (const [name, f] of (tables.add(n.arguments[0].name), does)) add(name, f.body);
+    }
+    // A list of functions, picked by their own names.
+    if (byName && n.type === "ArrayExpression" && n.elements.length && n.elements.every((e) => e?.type === "Identifier" && functions.has(e.name)))
+      for (const e of n.elements) add(e.name, functions.get(e.name).body), tables.add(e.name);
+  }
+  if (loose.length && !tables.size) wrong.push(`${file}: a part has a name that is worked out while it runs. Write it out, so that it can be found`);
+  if (asked.size && !found.size) wrong.push(`${file}: it takes names of parts, but none could be found in it. See the top of checks.mjs for how they are written`);
+  return { parts: [...found.values()], wrong };
 }
 /** About how long, from what is written in it. Only used to share the work out evenly. */
 const guess = (text) => 4 + text.length / 900 + [...text.matchAll(/waitForTimeout\((\d+)\)/g)].reduce((s, m) => s + m[1] / 1000, 0);
@@ -101,17 +134,17 @@ export function discover(dir = root) {
     wrong = [];
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".mjs") && !/^checks(-witness)?\.mjs$/.test(f)).sort()) {
     const text = readFileSync(join(dir, file), "utf8"),
-      opens = /from\s*"playwright"/.test(text);
+      opens = /(from\s*|import\()"playwright"/.test(text);
     if (!/(^|-)test\.mjs$/.test(file) && !opens) continue;
     const it = partsOf(file, text),
       id = file.slice(0, -4),
       common = { file, browser: opens, webkit: text.includes('"--webkit"') };
     wrong.push(...it.wrong);
     // What stands outside of the parts is for all of them.
-    const shared = it.parts.toSorted((a, b) => b.from - a.from).reduce((t, p) => t.slice(0, p.from) + t.slice(p.to), text),
+    const shared = it.parts.flatMap((p) => p.bodies).sort((a, b) => b.from - a.from).reduce((t, p) => t.slice(0, p.from) + t.slice(p.to), text),
       painted = (t) => opens && (PAINTED.test(shared) || PAINTED.test(t));
     if (it.parts.length) for (const p of it.parts) {
-      const own = text.slice(p.from, p.to);
+      const own = p.bodies.map((q) => text.slice(q.from, q.to)).join("\n");
       jobs.push({ id: `${id}/${p.name}`, part: p, long: guess(own), painted: painted(own), ...common });
     }
     else jobs.push({ id, long: guess(text), painted: painted(""), ...common });
@@ -192,12 +225,13 @@ if (!process.env.URL && jobs.some((j) => j.browser)) {
   server = createServer((q, a) => {
     const path = decodeURIComponent(new URL(q.url, "http://x").pathname),
       file = path.startsWith(base) && resolve(site, path.slice(base.length) || "index.html");
+    if (path + "/" === base) return void a.writeHead(301, { location: base }).end();
     if (!file || !(file + sep).startsWith(site + sep) || !extname(file) || !existsSync(file)) return void a.writeHead(404).end();
     a.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
   });
   await new Promise((r, no) => server.once("error", no).listen(+process.env.PORT || 0, "127.0.0.1", r));
 }
-const url = process.env.URL || (server && `http://localhost:${server.address().port}${base}`);
+const url = process.env.URL || (server && `http://localhost:${server.address().port}${base.slice(0, -1)}`);
 
 // --- running ------------------------------------------------------------------------
 const keep = resolve(flags.keep || join(root, "checks-out"));
@@ -242,8 +276,8 @@ async function once(job, attempt) {
   let why = "";
   if (slow) why = `It was not done after ${LONGEST} minutes`;
   else if (code !== 0) why = (text.match(/^(?:\w+\.\w+: |\w*(?:Error|Exception)\b).*$(?:\n(?!\s+at ).*){0,6}/m)?.[0] ?? text.slice(-400)).trim() || `It ended with ${signal ?? code} and said nothing`;
-  else if (job.part && !reached(count, job.file, job.part.first)) why = "It was never run, although the test says that all is well";
-  else if (job.part && !reached(count, job.file, job.part.last)) why = "It stopped half way, although the test says that all is well";
+  else if (job.part && !job.part.bodies.every((b) => reached(count, job.file, b.first))) why = "It was never run, although the test says that all is well";
+  else if (job.part && !job.part.bodies.every((b) => reached(count, job.file, b.last))) why = "It stopped half way, although the test says that all is well";
   rmSync(count, { recursive: true, force: true });
   // Two folders up when nothing went wrong in either try.
   if (!why && attempt === 1) rmSync(join(dir, ".."), { recursive: true, force: true });

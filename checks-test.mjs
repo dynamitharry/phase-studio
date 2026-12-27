@@ -23,11 +23,13 @@ try {
   writeFileSync(join(dir, "asks-test.mjs"), head + asks + `if (part("one")) {\n  await nap();\n  assert.ok(1);\n}\nif (part("two")) assert.ok(1);\n`);
   writeFileSync(join(dir, "runs-test.mjs"), head + runs + `await part("three", async () => {\n  await nap();\n  assert.ok(1);\n});\n`);
   writeFileSync(join(dir, "names-test.mjs"), head + `async function four() {\n  await nap();\n  return "4";\n}\nconst five = async () => {\n  await nap();\n  return "5";\n};\nfor (const f of [four, five].filter((f) => !only.length || only.includes(f.name))) await f();\n`);
+  writeFileSync(join(dir, "wants-test.mjs"), `import assert from "node:assert/strict";\nconst args = process.argv.slice(2),\n  asked = args.filter((a) => !a.startsWith("--")),\n  wants = (name) => !asked.length || asked.includes(name),\n  part = async (name, run) => wants(name) && (await run());\nconst loud = asked.includes("nine");\nif (wants("eight")) {\n  const other = { part: (what) => what };\n  assert.equal(other.part("x"), "x");\n}\nawait part("nine", async () => {\n  assert.ok(loud);\n});\n`);
+  writeFileSync(join(dir, "table-test.mjs"), head + `const part = 1;\nconst six = async () => {\n  await nap();\n};\nconst tests = {\n  six,\n  async seven() {\n    await nap();\n    assert.ok(part);\n  },\n};\nfor (const [name, run] of Object.entries(tests)) if (!only.length || only.includes(name)) await run();\n`);
   writeFileSync(join(dir, "plain-test.mjs"), `import assert from "node:assert/strict";\nassert.ok(1);\n`);
   writeFileSync(join(dir, "helper.mjs"), `throw Error("this is not a test");\n`);
   let r = checks();
   assert.equal(r.code, 0, r.says);
-  assert.deepEqual(Object.keys(states()).sort(), ["asks-test/one", "asks-test/two", "names-test/five", "names-test/four", "plain-test", "runs-test/three"], "all are found, and nothing else");
+  assert.deepEqual(Object.keys(states()).sort(), ["asks-test/one", "asks-test/two", "names-test/five", "names-test/four", "plain-test", "runs-test/three", "table-test/seven", "table-test/six", "wants-test/eight", "wants-test/nine"], "all are found, and nothing else");
 
   // Shares together are the whole, and one that is not there is missed.
   const all = join(dir, "all");
@@ -77,8 +79,8 @@ await part("loose", async () => {
   // Parts that cannot be found are said to be so, before anything runs.
   for (const [text, says] of [
     [`for (const w of ["a", "b"]) if (part(w)) assert.ok(1);`, /name that is worked out/],
-    [`if (only.includes("a")) assert.ok(1);`, /none could be found/],
-    [`if (part("a")) assert.ok(1);\nif (part("a")) assert.ok(1);`, /two parts are called a/],
+    [`if (process.argv.length > 3 && only[0] === "a") assert.ok(1);`, /none could be found/],
+    [`const yes = part("a");\nif (yes) assert.ok(1);`, /what the part a does could not be found/],
   ]) {
     writeFileSync(join(dir, "asks-test.mjs"), head + (text.includes("part(") ? asks : "") + text + "\n");
     r = checks();

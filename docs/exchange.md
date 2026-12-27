@@ -16,8 +16,25 @@ A public shelf for `.phase` packages. The studio works without it. Nothing is se
 | `exchange/` | The service as it was before it moved. It is here for the tests, and goes when the new one has run on the net for a while. **Do not deploy it** |
 | `src/lib/exchange/` | What the studio shows, and how it asks |
 | `exchange-test.mjs` | The service by itself, and two people in two browsers |
+| `handoff-test.mjs` | Publishing on the page of an Exchange with passkeys |
 
 ## Who somebody is
+
+There are two kinds of Exchange, and `GET /v1/status` tells which: `can` has `passkeys` or not.
+
+### With passkeys
+
+Nobody is ever signed in to Studio. **Publish it** opens `/publish` at the Exchange in a window of its own, and **Open your page** opens `/you`. Studio hands over the package with a message, and hears whether it was published. It is never told who is signed in, and makes no key.
+
+- The window gets a word made by chance after `#`. Studio only listens to the window it opened itself, at the address of the Exchange, when that word comes back (`src/lib/exchange/handoff.ts`). The messages are in `docs/api.md` in phase-exchange.
+- Nothing is sent before somebody presses Publish on that page. If they close it, what they wrote in Studio is still there.
+- A key from before goes on working. The page can ask for it to publish, and to link it to a passkey. Studio asks its owner first, signs one line that is good for nothing else, and never hands over the key.
+- If the window cannot reach Studio, for example because the browser cut the tie, the package can be saved and chosen at `/publish`.
+- Strudel puts a function called `open` on the window. `src/lib/opening.ts` keeps the browser's own.
+
+Code that somebody runs in Studio can do what Studio can, also use a key that lies here. It cannot reach a passkey. So a key is best retired, on the page of its owner, when the passkey is there.
+
+### With keys only
 
 There is no account, password or e-mail address. The first time somebody publishes, their browser makes a key (ECDSA, P-256). What changes something at the Exchange is signed with it: the method, the path, the time, a hash of all that is sent, and which Exchange it is for. A signature is good for five minutes, and once.
 

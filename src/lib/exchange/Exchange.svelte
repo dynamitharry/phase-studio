@@ -11,8 +11,9 @@
   import { open, type Coming, type Opened } from "../stock/package";
   import { restoreStock, stock, type Origin } from "../stock/stock.svelte";
   import { askName, askSure } from "../question.svelte";
-  import { appeal, browse, cameFrom, collectionOf, describe, entry, exchange, forgetMe, gathered, known, linkTo, me as whoAmI, mine, moderate, packageOf, pageOf, previewOf, report, reports, scatter, settle, settleNote, wish, withdraw, type Entry, type Me, type Told_, type Whole } from "./client.svelte";
+  import { appeal, browse, cameFrom, collectionOf, describe, entry, exchange, forgetMe, gathered, known, linkTo, me as whoAmI, mine, moderate, packageOf, pageOf, previewOf, report, reports, scatter, settle, settleNote, Told, wish, withdraw, type Entry, type Me, type Told_, type Whole } from "./client.svelte";
   import { keyFile, maker, useKey } from "./maker";
+  import { handOff } from "./handoff";
   let { start = "", playing, quiet, take, version }: {
     /** Show this one from the start. */
     start?: string;
@@ -125,11 +126,24 @@
   const can = (what: string) => exchange.can.includes(what);
   const showMine = () => ((side = "mine"), tried("Looking", async () => {
     // Asked for afresh, so that what is written there is not written over when the answer comes.
-    self = undefined;
+    self = own = undefined;
     await known();
-    own = await mine();
+    // Whoever only has a passkey has no key here, and needs none.
+    if (can("passkeys") && !me) return;
+    try {
+      own = await mine();
+    } catch (e) {
+      // Retired, on the page of its owner.
+      if (can("passkeys") && e instanceof Told && e.status === 403) return void (notice = e.message);
+      throw e;
+    }
     if (can("profiles")) await myself();
   }));
+  /** One's own page there, where the key that is here can be given a passkey. */
+  const there = () => {
+    wrong = "";
+    if (!handOff("/you", { closed: () => void showMine() })) wrong = `Your browser did not open the page. It is at ${exchange.at}/you`;
+  };
   async function myself() {
     self = await whoAmI();
     link = { name: self.links[0]?.name ?? "", url: self.links[0]?.url ?? "" };
@@ -251,13 +265,20 @@
     {#if it.tags.length}<div class="inside">{#each it.tags as t}<button onclick={() => { tag = t; it = undefined; side = "all"; }}>{t}</button>{/each}</div>{/if}
     <div class="tasks">
       {#if it.maker === me}{#if ours}<button onclick={() => version(ours!.key)}>Give it a new version</button>{/if}<button onclick={() => drop(it!)}><Trash2 />Take it back</button>
+      {:else if can("passkeys") && ours}<button onclick={() => version(ours!.key)}>Give it a new version</button><button onclick={there}>Take it back on your page</button>
       {:else}<button onclick={() => { from = { id: it!.maker, name: it!.by }; it = undefined; side = "all"; }}>More by {it.by}</button><button aria-expanded={telling} onclick={() => (telling = !telling)}><Flag />Something is wrong</button>{/if}
     </div>
-    {#if can("collections")}<div class="does"><select aria-label="Put it in a collection" value="" onchange={(e) => { const to = e.currentTarget.value; e.currentTarget.value = ""; if (to) void gather(to); }} onfocus={() => { if (!self) void tried("", myself); }}><option value="">Put it in a collection</option>{#each self?.collections ?? [] as c}<option value={c.id}>{c.title}</option>{/each}<option value="new">A new one</option></select></div>{/if}
+    {#if can("collections") && (me || !can("passkeys"))}<div class="does"><select aria-label="Put it in a collection" value="" onchange={(e) => { const to = e.currentTarget.value; e.currentTarget.value = ""; if (to) void gather(to); }} onfocus={() => { if (!self) void tried("", myself); }}><option value="">Put it in a collection</option>{#each self?.collections ?? [] as c}<option value={c.id}>{c.title}</option>{/each}<option value="new">A new one</option></select></div>{/if}
     {#if telling}<div class="telling"><select aria-label="What is wrong" bind:value={reason}>{#each Object.entries(reasons) as [k, v]}<option value={k}>{v}</option>{/each}</select><textarea rows="3" maxlength="1000" aria-label="Tell more" placeholder="What should we look at?" bind:value={words}></textarea><button class="bordered" disabled={!!busy} onclick={tell}>Send it</button></div>{/if}
   {:else if side === "mine"}
     <button class="up" onclick={() => (side = "all")}><ArrowLeft />Everything</button>
-    <h3>Given out by you</h3>
+    {#if can("passkeys")}
+      <h3>You, on the Exchange</h3>
+      <p>What you publish is looked after on a page there, with a passkey. {me ? "The key in this browser can be given one too, and everything stays yours." : "Nothing here needs you to sign in."}</p>
+      <div class="does"><button class="bordered strong" onclick={there}>Open your page</button></div>
+    {/if}
+    {#if me || !can("passkeys")}
+    <h3>{can("passkeys") ? "With the key in this browser" : "Given out by you"}</h3>
     {#if own && !own.items.length}<p>Nothing yet. Open something in your library and press <b>Make a package</b>.</p>{/if}
     <ul>{#each own?.items ?? [] as e (e.id)}{@render line(e)}{#if e.why}<li class="warn">{e.why}{#if can("appeals")} <button class="text" onclick={() => plead(e)}>Ask for it back</button>{/if}</li>{/if}{/each}</ul>
     {#if self && can("profiles")}
@@ -273,11 +294,13 @@
       {#if self.collections.length}<h4>Your collections</h4>{#each self.collections as c (c.id)}<div class="case"><b>{c.title}</b><small>{c.count} {c.count === 1 ? "thing" : "things"}</small><div class="does">{#if pageOf("/")}<a class="bordered" href={pageOf("/c/" + c.id)} target="_blank" rel="noreferrer">See it</a>{/if}<button onclick={() => undo(c)}>Take it away</button></div></div>{/each}{/if}
     {/if}
     <h4>Your key</h4>
-    <p>There is no account. What says that something is yours is a key in this browser. Save a copy: with it you can go on in another browser, and without it nobody can help you change what you have published.</p>
-    <div class="does"><button class="bordered" onclick={saveKey}><KeyRound />Save my key</button><label class="bordered file">Use a key from a file<input type="file" accept=".json" onchange={loadKey} /></label></div>
+    <p>{can("passkeys") ? "This is from before there were passkeys, and goes on working until you retire it on your page." : "There is no account. What says that something is yours is a key in this browser."} Save a copy: with it you can go on in another browser, and without it nobody can help you change what you have published.</p>
+    {/if}
+    {#if can("passkeys") && !me}<h4>A key from before</h4>{/if}
+    <div class="does">{#if me || !can("passkeys")}<button class="bordered" onclick={saveKey}><KeyRound />Save my key</button>{/if}<label class="bordered file">Use a key from a file<input type="file" accept=".json" onchange={loadKey} /></label></div>
     {#if own}<small>You are known here as {own.maker}</small>{/if}
     {#if self && own?.items.length}<div class="does"><button onclick={vanish}><Trash2 />Take back everything</button></div>{/if}
-    {#if own?.moderates}<div class="does"><button class="bordered" onclick={showTold}><Flag />What people have reported</button></div>{/if}
+    {#if own?.moderates}<div class="does">{#if can("guarded")}<a class="bordered" href={pageOf("/admin")} target="_blank" rel="noreferrer"><Flag />Look after the Exchange</a>{:else}<button class="bordered" onclick={showTold}><Flag />What people have reported</button>{/if}</div>{/if}
   {:else if side === "told"}
     <button class="up" onclick={() => (side = "mine")}><ArrowLeft />Yours</button>
     <h3>Reported</h3>

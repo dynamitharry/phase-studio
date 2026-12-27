@@ -33,6 +33,14 @@ export async function signature(method: string, host: string, path: string, body
     key = await crypto.subtle.importKey("jwk", me.secret, how, false, ["sign"]);
   return `Phase key=${me.key}, time=${time}, at=${host}, sign=${safe(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, text(said)))}`;
 }
+/** Shows an Exchange once that this key is here, so that it can be linked to a passkey there. The words
+ *  cannot be taken for a request, and are of no use at another Exchange or another time. */
+export async function proof(at: string, challenge: string): Promise<{ key: string; sign: string } | undefined> {
+  const me = await maker();
+  if (!me) return;
+  const key = await crypto.subtle.importKey("jwk", me.secret, how, false, ["sign"]);
+  return { key: me.key, sign: safe(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, text(["phase-exchange-link", "1", at, me.id, challenge].join("\n")))) };
+}
 export async function keyFile(): Promise<Blob> {
   return new Blob([JSON.stringify({ kind: "phase-maker-key", version: 1, about: "Whoever has this file can publish and take back in your name. Keep it to yourself.", secret: (await made()).secret }, null, 2)], { type: "application/json" });
 }

@@ -9,6 +9,7 @@
   import { askSure } from "../question.svelte";
   import { Told, entry, exchange, following, known, linkTo, pageOf, publish, type Whole } from "../exchange/client.svelte";
   import { maker } from "../exchange/maker";
+  import { handOff } from "../exchange/handoff";
   import Paper from "./Paper.svelte";
   import Glyph from "./Glyph.svelte";
   import { groupOf } from "../portable/portable";
@@ -94,7 +95,30 @@
     size = zip.length;
   });
   // --- for everybody ----------------------------------------------------------------
-  let link = $state("");
+  let link = $state(""),
+    asked = $state(false),
+    elsewhere = $state(false),
+    lost = $state(false);
+  onMount(() => void known().then(() => (asked = true)));
+  /** At an Exchange with passkeys the page there shows it once more, and nothing is sent before a yes. */
+  function onItsPage() {
+    wrong = "";
+    lost = false;
+    elsewhere = handOff("/publish", {
+      entry: before,
+      pack: packed,
+      published: (id) => {
+        link = pageOf("/i/" + id) || linkTo(id);
+        if (single) void say(keys[0], { shared: id });
+      },
+      closed: (reached) => {
+        elsewhere = false;
+        step = "";
+        lost = !reached;
+      },
+    });
+    lost = !elsewhere;
+  }
   const before = $derived(single?.notes.shared);
   const lacking = $derived([...(by.trim() ? [] : ["who made it"]), ...(licence ? [] : ["what others may do with it"])]);
   const forEverybody = () => tried(async () => {
@@ -157,7 +181,10 @@
         <h3>On the Exchange</h3>
         {#if link}<p role="status">It is there for everybody now. <a href={link} target="_blank" rel="noreferrer">{link}</a></p>
         {:else}<p>{before ? "It is there already. This gives it a new version, and those who have it can choose to get it." : "A shelf that everybody can see."}{lacking.length ? ` Say ${lacking.join(" and ")} first.` : ""}</p>
-          <button class="bordered" disabled={!!trouble.length || !!terms || !!step || !!lacking.length} onclick={forEverybody}>{before ? "Publish the new version" : "Publish it"}</button>{/if}
+          <button class="bordered" disabled={!!trouble.length || !!terms || !!step || !!lacking.length || !asked || elsewhere} onclick={() => (exchange.can.includes("passkeys") ? onItsPage() : void forEverybody())}>{before ? "Publish the new version" : "Publish it"}</button>
+          {#if elsewhere}<p role="status">Go on in the window that opened. Nothing is published until you say so there.</p>
+          {:else if lost}<p role="status">The page of the Exchange could not be reached from here. Make the file above, and choose it at <a href={exchange.at + "/publish"} target="_blank" rel="noreferrer">{exchange.at.replace("https://", "")}/publish</a>.</p>
+          {:else if exchange.can.includes("passkeys")}<small>It opens a page of the Exchange, where you see it once more and say who you are. That takes a passkey and any name, and no e-mail address.</small>{/if}{/if}
       {/if}
 </Paper>
 

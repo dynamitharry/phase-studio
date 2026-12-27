@@ -69,7 +69,7 @@ for (const f of [
   "sound-test.mjs",
   "stage-lab-test.mjs",
   "library-parts.mjs",
-  "library-test.mjs", "desk-test.mjs", "ecosystem-test.mjs", "exchange-test.mjs", "exchange", "recovery-test.mjs", "paths-test.mjs", "budget-test.mjs",
+  "library-test.mjs", "desk-test.mjs", "ecosystem-test.mjs", "exchange-test.mjs", "exchange", "recovery-test.mjs", "paths-test.mjs", "budget-test.mjs", "address-test.mjs", "wrangler.jsonc", "static/_headers",
   "package-test.mjs",
   "voices-test.mjs",
   "answer.mjs",

@@ -3,10 +3,13 @@
 import { transpiler } from "@strudel/web";
 import type { Compiled } from "./compile";
 import type { Decision } from "./logic/rules";
+import { readAt, type Flow } from "../song/model";
 
-export type Ev = { s: number; e: number; v: any };
+/** `up` is what a clip adds, in semitones. */
+export type Ev = { s: number; e: number; v: any; up?: number };
 /** How high something sounds, as a MIDI number. */
-export function height(e: Ev): number {
+export const height = (e: Ev): number => pitched(e) + (e.up ?? 0);
+function pitched(e: Ev): number {
   const v = e.v,
     n = v?.note ?? (typeof v === "number" || typeof v === "string" ? v : undefined);
   if (typeof n === "number") return n;
@@ -35,16 +38,21 @@ export async function trial(code: string): Promise<string> {
   }
 }
 
+// Knobs are known by the module they belong to, whichever patch of a song that is in.
+const macros = new Map<string, number>();
 export function listener() {
   let asked = new Map<string, Asked>(),
     known: Record<string, string> = {},
     turn = 0;
-  const macros = new Map<string, number>();
+  /** What the patterns here were last asked with. */
+  const told = new Map<string, number>();
   /** What a world has played lately, in playing time. No code could have told. */
   const landed = new Map<string, Ev[]>();
   (globalThis as any).phaseMacro = (id: string) => macros.get(id) ?? 0;
-  /** Scheduler cycle to place in the song, which differs after a jump. */
-  let place = (cycle: number) => cycle;
+  /** What a module reads between two times of the clock, which differs after a jump and in a clip. */
+  let route = (_id: string, from: number, to: number): Flow[] => [{ from, to, at: from, rate: 1 }];
+  /** Events in one cycle of the clock, for as long as nothing has moved. */
+  const met = new Map<string, Ev[]>();
 
   async function follow(next: Compiled) {
     const mine = ++turn,
@@ -64,6 +72,7 @@ export function listener() {
       if (mine !== turn) return;
     }
     asked = made;
+    met.clear();
     known = next.probes;
   }
   /** Events that begin in one cycle of the song. */
@@ -87,10 +96,22 @@ export function listener() {
   /** Events in one cycle of playing time, wherever in the song that is. */
   function during(id: string, cycle: number): Ev[] {
     if (cycle < 0) return [];
-    const at = Math.round(place(cycle));
-    const list = local(id, at),
-      moved = at === cycle ? list : list.map((n) => ({ ...n, s: n.s + cycle - at, e: n.e + cycle - at })),
-      own = landed.get(id)?.filter((e) => Math.floor(e.s) === cycle);
+    const key = id + " " + cycle;
+    let moved = met.get(key);
+    if (!moved) {
+      moved = route(id.split(".")[0], cycle, cycle + 1).flatMap((f) => {
+        const a = f.at,
+          b = readAt(f, f.to),
+          list: Ev[] = [];
+        for (let c = Math.floor(a + 1e-6); c < b - 1e-6; c++)
+          for (const n of local(id, c))
+            if (n.s >= a - 1e-6 && n.s < b - 1e-6) list.push({ v: n.v, s: f.from + (n.s - a) / f.rate, e: f.from + (n.e - a) / f.rate, ...(f.clip?.up ? { up: f.clip.up } : {}) });
+        return list;
+      });
+      if (met.size > 600) met.clear();
+      met.set(key, moved);
+    }
+    const own = landed.get(id)?.filter((e) => Math.floor(e.s) === cycle);
     return own?.length ? [...moved, ...own].sort((a, b) => a.s - b.s) : moved;
   }
   function around(id: string, now: number): Ev[] {
@@ -99,9 +120,8 @@ export function listener() {
   }
   /** A modulation's value, 0 to 1. */
   function level(id: string, now: number): number | undefined {
-    const c = Math.max(0, now),
-      whole = Math.floor(c);
-    return value(id, Math.round(place(whole)) + c - whole);
+    const f = route(id, Math.max(0, now), Math.max(0, now) + 1e-4)[0];
+    return f && value(id, f.at);
   }
   /** The same, at a place in the song. */
   function value(id: string, t: number): number | undefined {
@@ -140,8 +160,10 @@ export function listener() {
     level,
     value,
     knob(id: string, value: number) {
-      if (macros.get(id) === value) return;
       macros.set(id, value);
+      if (told.get(id) === value) return;
+      told.set(id, value);
+      met.clear();
       // Only what listens to this macro has to be asked again.
       for (const [other, a] of asked)
         if (known[other]?.includes(`phaseMacro('${id}')`)) {
@@ -149,8 +171,9 @@ export function listener() {
           a.cycles.clear();
         }
     },
-    placed: (fn: (cycle: number) => number) => (place = fn),
-    song: (cycle: number) => place(cycle),
+    routed: (fn: typeof route) => ((route = fn), met.clear()),
+    /** The clips or the place in the song have changed. */
+    moved: () => met.clear(),
   };
 }
 export type Listener = ReturnType<typeof listener>;

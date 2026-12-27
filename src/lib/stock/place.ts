@@ -1,5 +1,6 @@
 // Where a thing from the library can go in the project that is open, and why not
 // where it cannot.
+import { patchesIn } from "../song/model";
 import { copy, type Patch } from "../patch/graph";
 import type { Project } from "../projects";
 import { saysCond, moves, stateOf, type Rules } from "../patch/logic/rules";
@@ -44,7 +45,7 @@ export function projectInWords(p: Project): string[] {
   const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`,
     patch = p.patch && p.patch.code === p.code ? p.patch : undefined;
   return [
-    patch ? `${many(patch.nodes.length - 1, "module")} in a patch, ${p.bpm} BPM, ${patch.key.root} ${patch.key.mode}.` : `Written in code, ${p.bpm} BPM.`,
+    patch ? `${patch.song ? `A song of ${many(patch.song.sources.length, "patch").replace("patchs", "patches")}, ` : ""}${many(patchesIn(patch).reduce((n, k) => n + k.nodes.length - 1, 0), "module")} in a patch, ${p.bpm} BPM, ${patch.key.root} ${patch.key.mode}.` : `Written in code, ${p.bpm} BPM.`,
     ...(patch?.groups?.some((g) => g.look) ? [`Portables: ${patch.groups.filter((g) => g.look).map((g) => g.name).join(", ")}.`] : []),
     ...(p.scenes.length ? [`Scenes: ${p.scenes.map((s) => s.name).join(", ")}.`] : []),
     ...(p.surface?.controls.length ? [`A panel with ${many(p.surface.controls.length, "control")}.`] : []),
@@ -57,7 +58,8 @@ export function lostInCode(p: Project, own: string[]): string[] {
   return [
     ...(names.length ? [`Your own samples: ${names.join(", ")}. What plays them is silent anywhere else.`] : []),
     ...(p.space?.on ? ["The room. Everything is heard as plain stereo."] : []),
-    ...(p.patch?.nodes.some((n) => !n.off && moduleOf(n).out === "image") ? ["Pictures, shaders and Worlds."] : []),
+    ...(patchesIn(p.patch).some((g) => g.nodes.some((n) => !n.off && moduleOf(n).out === "image")) ? ["Pictures, shaders and Worlds."] : []),
+    ...([p.patch?.arrange, p.patch?.song, ...(p.patch?.song?.lanes.flatMap((l) => l.clips.map((c) => c.own)) ?? []), ...(p.patch?.song?.sources.map((s) => s.patch?.arrange) ?? [])].some((a) => a?.cues.some((c) => c.kind === "strike")) ? ["Cues that strike things in a World."] : []),
     ...(p.surface?.controls.length ? ["The panel. Values stand where they stand in the code."] : []),
     ...(p.scenes.length ? [`The ${p.scenes.length} scenes. Only what is open now goes along.`] : []),
     ...(p.patch && p.patch.code === p.code ? ["The patch itself. The code plays the same, and does not become modules again."] : []),

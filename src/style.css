@@ -431,6 +431,44 @@ i.warn {
 .zoom {
   color: var(--soft);
 }
+.switch {
+  display: flex;
+  margin-left: 14px;
+}
+.bar .switch button {
+  margin: 0;
+  padding: 5px 10px;
+  color: var(--sub);
+  border: 1px solid var(--line);
+}
+.bar .switch button + button {
+  border-left: 0;
+}
+.bar .switch button[aria-pressed="true"] {
+  background: var(--on);
+  color: var(--accent);
+}
+@media (max-width: 900px) {
+  .bar:has(.switch) > :is(strong, .badge) {
+    display: none;
+  }
+  .switch {
+    margin-left: 0;
+  }
+  .bar .switch button {
+    padding: 5px 7px;
+  }
+}
+.writtenby {
+  margin: auto;
+  max-width: 460px;
+  padding: 24px;
+  line-height: 1.6;
+  color: var(--sub);
+}
+.lanes[hidden] {
+  display: none;
+}
 .lanes {
   flex: 1;
   display: flex;
@@ -1286,7 +1324,7 @@ footer a:last-child {
 .patching > .right {
   position: fixed;
   right: 30px;
-  bottom: 48px;
+  bottom: calc(48px + var(--shelf, 0px));
   width: 300px;
   z-index: 4;
 }

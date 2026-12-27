@@ -551,6 +551,44 @@ Filters use separate Strudel FX stages. Acoustic Ring multiplies the incoming ga
 
 A shared melody displays the first instrument branch's scale. Arp uses the largest chord in a progression for its grid, so shorter chords can wrap voice indices. Custom and extended voicings use chromatic degrees, where a one-degree shift moves one semitone. Voice leading is a local choice between adjacent chords. The waveform playheads estimate position from event timing and playback rate.
 
+## Arrange: say when everything plays
+
+![Night Crossing in Arrange: four clips of three patches, with sections, a loop and a cue](docs/arrange.png)
+
+Open a patch and press **Arrange**. A drawer opens under the canvas, with a row for everything that sounds or shows a picture. Everything plays on as before until you draw something. Drag along a row, from cycle 5 to the start of 9, and that instrument plays there and nowhere else. The others are not touched. The same view is in **Timeline** under **Arrange**, beside **Events**, which shows the notes as before.
+
+Three examples to begin with are **Garden**, **Transit** and **Afterglow**. **Night Crossing** is a song made of them.
+
+**Always, Clips, Off.** Each row says which. A row with clips and none left is silent, and does not come back by itself. Choose Always to have it as it was.
+
+**Clips.** Drag one to move it and its edges to trim it. Trimming shows more or less of a pattern that runs on. **Stretch** makes the edges change how fast it plays instead. Under **Values** are exact times, transpose, rate, offset, gain, pan and fades, and any knob of the instrument can be set to something else for this clip only. **Follow song** plays the part of the pattern that belongs to that cycle, and **Restart here** begins from its first cycle. A note that is held over the edge rings out, unless the clip is told to cut it. Rules and chance give the same answer every time the same cycle of the song is played.
+
+**Sections and loops.** Drag in the ruler to mark a range, then **Loop** goes round it and **Section** gives it a name. A section can be moved or copied with all that is in it. The song goes on, plays once or repeats, as you choose.
+
+**Curves.** The curve sign on a row opens what can move over time: level, pan and the knobs along its cables. Press the line to give it a point. Take hold of a knob while its curve plays and your hand has it, until you press **Return**.
+
+**Cues** strike a thing in a World once, or tell Logic Lab which state to be in. A jump over a cue does not fire it.
+
+**A song.** **Make a song** turns the patch into one clip, and **Patch** brings in more, from your projects and the examples. Let two overlap and set a fade to cross from one to the other. Double-click a clip to work inside it. What you arrange there is for that time only, unless you choose **every time** at the top. **Make independent** gives it a patch of its own. All of them follow the tempo of the song, and **Rate** makes one go slower or faster. A song cannot hold another song.
+
+| Key | |
+|---|---|
+| arrows | move what is chosen, with Shift in smaller steps |
+| S | split at the mark |
+| L | loop what is chosen |
+| P | play from the mark |
+| F | fit the song, or what is chosen |
+| + and - | zoom |
+| ⌘C, ⌘V, ⌘D | copy, paste at the mark, duplicate |
+| ⌘A, Delete | choose all, take away |
+| Enter, Escape | work inside a clip, let go |
+
+With fingers, one edits and two move and zoom the view. Lift them in any order.
+
+**What goes along.** A package, a project file and a Player have all of it. The code that a patch writes has the clips, fades and curves, and plays in Strudel anywhere. Pictures and cues to a World are not in the code. A clip that struck a World in Phase is only heard there.
+
+**What it does not do yet.** A value on a curve is read when a note begins, so a note that is held keeps the level it had. Master cannot be moved by a curve. A panel reaches the patch that is open, and not the others in the song. After a jump the things in a World are where they are, and not where they would have been. A project written in code has its own strip, described under Arrange view.
+
 ## Desk: several machines on one table
 
 **Desk** in the top row shows the portables of a patch side by side, each ready to play. It is the same patch seen from outside: what you do here is there too, and on the panel. If you leave Phase at the desk, it opens there the next time.

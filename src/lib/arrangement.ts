@@ -8,7 +8,13 @@ export function position(cycle: number, move: Position) {
   const elapsed = cycle - move.at;
   return move.from + (move.loop ? elapsed % move.loop.length : elapsed);
 }
-export function transportPattern(base: any, move: Position) {
+/** `exact` is for what has been arranged: a note that was held when a loop began is not struck again. */
+export function transportPattern(base: any, move: Position, exact = false) {
+  if (move.loop && exact) {
+    const { start, length } = move.loop;
+    // Strudel gives a held note a new beginning at the edge of a ribbon. Those that began before are left out.
+    return base.filterHaps((h: any) => !h.whole || +h.whole.begin >= start - 1e-9).ribbon(start, length).late(move.at);
+  }
   if (move.loop)
     return base.ribbon(move.loop.start, move.loop.length).late(move.at);
   return move.from === move.at ? base : base.early(move.from - move.at);

@@ -14,6 +14,7 @@
     form,
     jump,
     repeat,
+    place,
   }: {
     graph: Patch;
     /** The section playing now, or -1. */
@@ -26,6 +27,8 @@
     form: (sections: Section[], moved?: (index: number) => number | undefined) => void;
     jump: (index: number) => void;
     repeat: (index: number) => void;
+    /** Say when a channel plays, on the timeline. */
+    place?: (id: string) => void;
   } = $props();
   const rows = $derived(inputs(graph, MIXER));
   let editing = $state(false);
@@ -57,7 +60,7 @@
   {const m = $derived(channel(graph, c.from))}
   {const name = $derived(graph.groups?.find((g) => g.members.includes(c.from))?.name ?? title(origin(graph, c.from)))}
   <div class={["row", { mute: m.mute }]} style:height={ROW + "px"}>
-    <span class="name" title={name}>{name}</span>
+    {#if place}<button class="name" title={name + " · press to say when it plays"} onclick={() => place(c.from)}>{name}</button>{:else}<span class="name" title={name}>{name}</span>{/if}
     <button aria-label={"Mute " + name} aria-pressed={!!m.mute} class={{ on: m.mute }} onclick={() => (begin(), set(c.from, { mute: !m.mute }), end())}>M</button>
     <button aria-label={"Solo " + name} aria-pressed={!!m.solo} class={{ on: m.solo }} onclick={() => (begin(), set(c.from, { solo: !m.solo }), end())}>S</button>
     <input
@@ -208,6 +211,19 @@
   }
   .cell:hover {
     background: color-mix(in srgb, var(--accent) 75%, transparent);
+  }
+  button.name {
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    padding: 0;
+    background: none;
+    border: 0;
+    display: block;
+    height: 100%;
+  }
+  button.name:hover {
+    color: var(--accent);
   }
   .mute .name,
   .mute .bars {

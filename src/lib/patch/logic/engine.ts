@@ -113,6 +113,11 @@ const ENGINE = `(phrase, heard, chords, control, r) => {
   pattern.trace = b => ({ bar: b, from: first(b), ...decide(b), hits: hits(b), notes: notes(b).map(e => [+e.at, +e.long, e.x, e.force]), root: root(b), size });
   return pattern;
 }`;
+/** Somebody arranged that it gives one answer for a while. The rest of the time it decides by itself. */
+const led = ENGINE.replace("const step = (b, from) => {\n", `const step = (b, from) => {
+    const now = r.forced.find(([s, e]) => b >= s && b < e), was = bars.get(b - 1);
+    if (now) return { to: now[2], why: 'forced', stay: was && was.to === now[2] ? was.stay + 1 : 1, seen: {}, cool: was ? was.cool : {} };
+`);
 /** Data as code, with single quotes. Everything in it has been through cleanedRules. */
 function said(v: unknown): string {
   if (typeof v === "string") return "'" + v.replace(/[^\w ]/g, "") + "'";
@@ -145,14 +150,16 @@ function recounted(notes: Note[], from: "scale" | "semitones", to: Count, scale:
 /** The rules as one Strudel pattern. */
 export function rulesCode(v: Values, o: { phrase?: string; heard?: string; chords?: string; control: string; parts: number[]; count: Count; phraseCount: Count; chordCount: Count; scale: number[]; root: number }): string {
   const r: Rules = v.rules;
+  const forced = (Array.isArray(v.forced) ? v.forced : []).filter((f: any) => r.states.some((s) => s.id === f[2]));
   const data = {
+    ...(forced.length ? { forced } : {}),
     seed: v.seed, every: r.every, reset: r.reset, start: r.start, otherwise: r.otherwise, force: r.force,
     parts: o.parts, count: o.count, phraseCount: o.phraseCount, chordCount: o.chordCount, scale: o.scale, root: o.root,
     states: Object.fromEntries(r.states.map((s) => [s.id, { plays: s.plays, snap: s.snap, octave: s.octave, force: s.force, stay: s.stay, long: s.long, back: s.back, kept: s.kept && recounted(s.kept, s.steps ?? "scale", o.count, o.scale) }])),
     rules: r.rules.filter((q) => !q.off).map((q) => ({ id: q.id, to: q.to, cool: q.cool, now: q.now, when: q.when.map((c) => ({ fact: c.fact, op: c.op === "at least" ? 1 : c.op === "at most" ? -1 : 0, value: against(v, c), of: c.of, since: c.since, bars: c.bars })) })),
   };
   const usesControl = r.rules.some((q) => q.when.some((c) => c.fact === "control"));
-  return `(${ENGINE})(\n  ${o.phrase ?? "null"},\n  ${o.heard ?? "null"},\n  ${o.chords ?? "null"},\n  ${usesControl ? `reify(${o.control})` : "null"},\n  ${said(data)}\n)`;
+  return `(${forced.length ? led : ENGINE})(\n  ${o.phrase ?? "null"},\n  ${o.heard ?? "null"},\n  ${o.chords ?? "null"},\n  ${usesControl ? `reify(${o.control})` : "null"},\n  ${said(data)}\n)`;
 }
 
 // --- notes that were kept ---------------------------------------------------------

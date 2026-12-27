@@ -291,6 +291,7 @@
       {#if tag}<button onclick={() => (tag = "")}>{tag} ×</button>{/if}{#if from}<button onclick={() => (from = undefined)}>by {from.name} ×</button>{/if}<span class="grow"></span><button onclick={showMine}>Yours</button></div>
     <ul>{#each list as e (e.id)}{@render line(e)}{/each}</ul>
     {#if after}<button class="bordered" onclick={() => search(true)}>Show more</button>{/if}
+    {#if pageOf("/")}<small><a href={pageOf("/")} target="_blank" rel="noreferrer">Collections, makers and all of it on pages of its own</a></small>{/if}
     {#if !list.length && !busy && !wrong}<p>{q || kind || tag || from ? "Nothing here answers to that." : "Nobody has given anything out yet. You could be the first."}</p>{/if}
   {/if}
   {#if busy}<p role="status">{busy}…</p>{/if}

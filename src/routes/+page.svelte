@@ -35,6 +35,7 @@
     Download,
     Upload,
     Undo2,
+    CircleAlert,
     Redo2,
     CodeXml,
     AudioLines,
@@ -76,6 +77,9 @@
   import { cancelPreview, registerLibrary } from "$lib/library";
   import { own, restoreOwn } from "$lib/own.svelte";
   import { fittedPanel, notesOf, studio } from "$lib/stock/stock.svelte";
+  import { keep } from "$lib/keep.svelte";
+  import Kept from "$lib/Kept.svelte";
+  import Paths, { type Path } from "$lib/Paths.svelte";
   import { asks, exchange, linked, settle, wish } from "$lib/exchange/client.svelte";
   import { keepFrom, keepRecorded } from "$lib/stock/keep";
   import { lostInCode, type Way } from "$lib/stock/place";
@@ -84,7 +88,8 @@
   import { onKeep, type KeptSound } from "$lib/takes/resample";
   import { studio as takeStudio } from "$lib/takes/studio.svelte";
   import Intro from "$lib/Intro.svelte";
-  import { examples as patches } from "$lib/patch/examples";
+  import { examples as patches, starter } from "$lib/patch/examples";
+  import { three } from "$lib/desk/three";
   import Glide from "$lib/Glide.svelte";
   import Arrange from "$lib/Arrange.svelte";
   import PatchView from "$lib/patch/Patch.svelte";
@@ -303,7 +308,9 @@
     // The panel and the room need the pictures and the values of the patch.
     if(p.patch && (p.surface || p.space || p.patch.nodes.some(n=>n.type==="screen")))patchOpen=true;
   });
-  let saved = $state("Loading");
+  let saved = $state("Loading"),
+    /** The trouble that has been read and folded away. */
+    folded = $state("");
   let silent = false;
   /** The music, which goes on whatever is shown here. */
   const music = session(() => p, {
@@ -546,7 +553,6 @@
       try {
         db = await restore();
       } catch {
-        saved = "Storage unavailable";
         db = { list: [project("Untitled")], id: "" };
       }
       if (disposed) return;
@@ -576,15 +582,13 @@
   $effect(() => {
     if (!ready) return;
     const data = $state.snapshot(db);
+    void keep.turn;
     saved = "Saving…";
     let current = true;
     const persist = () =>
       save(data)
-        .then(() => {
-          if (current) saved = "Saved locally";
-        })
-        .catch(() => {
-          if (current) saved = "Save failed";
+        .then((yes) => {
+          if (current) saved = yes ? "Saved locally" : "Not saved";
         });
     const timer = setTimeout(persist, 150);
     window.addEventListener("pagehide", persist);
@@ -621,6 +625,23 @@
     if (where === "Stay") return;
     exitStage();
     show(where ?? "Code");
+  }
+  /** Show how, in a project of its own when something is to be made, so that nothing of theirs is touched. */
+  let path = $state<Path>();
+  async function lead(to: Path) {
+    path = undefined;
+    menu = "";
+    library = false;
+    if (intro) enter("Stay");
+    exitStage();
+    if (to !== "share") {
+      const name = to === "play" ? "My first desk" : "My first patch",
+        next = to === "play" ? patched(name, 104, three()) : patched(name, 112, starter());
+      db.list.push(next);
+      await open(db.list.at(-1)!);
+      show(to === "play" ? "Desk" : "Patch");
+    }
+    path = to;
   }
   function add(next: Project) {
     db.list.push(next);
@@ -921,7 +942,7 @@
   <button class="liblink" title="Sounds" disabled={!ready} onclick={() => popup("Sounds")}>
     <AudioLines />Sounds
   </button>
-  <span class="save flex items-center gap-2"><Check />{saved}</span>
+  {#if saved === "Not saved"}<button class="save unsaved" title="Why it is not saved" onclick={() => (folded = "")}><CircleAlert />{saved}</button>{:else}<span class="save flex items-center gap-2"><Check />{saved}</span>{/if}
   <Themes open={menu === "themes"} toggle={() => popup("themes")} />
   <button
     title="Keyboard shortcuts"
@@ -1433,8 +1454,12 @@
 {#if coding}
   {#await import("$lib/stock/Code.svelte") then { default: Code }}<Code lost={lostInCode(p, own.names.filter((n) => p.code.includes(n)))} link={strudelLink()} save={(ending) => download(false, ending)} close={() => (coding = false)} />{/await}
 {/if}
+{#if keep.trouble && keep.trouble !== folded}
+  <Kept file={() => download(true)} room={() => ((folded = keep.trouble), browse())} close={() => (folded = keep.trouble)} />
+{/if}
 {#if question()}{#key question()}<Ask q={question()!} />{/key}{/if}
-{#if intro}<Intro {ready} playing={clock.status === "Playing"} {begin} {enter} />{/if}
+{#if intro}<Intro {ready} playing={clock.status === "Playing"} {begin} {enter} {lead} others={exchange.at} />{/if}
+{#if path}{#key path}<Paths {path} {p} playing={clock.status === "Playing"} recording={!!takes.running} go={lead} close={() => (path = undefined)} />{/key}{/if}
 {#snippet glide()}
   {#if away}
     <Glide
@@ -1472,7 +1497,10 @@
     <p>Duplicate {@render keycaps("Ctrl D")}</p>
     <p>Make an instrument {@render keycaps("G")}</p>
     <hr />
+    <h4>Show me how</h4>
+    <div class="ways">{#each [["play", "Play"], ["build", "Build"], ["share", "Share"]] as const as [k, name]}<button class="bordered" disabled={!ready} onclick={() => lead(k)}>{name}</button>{/each}</div>
     <button class="bordered" disabled={!ready} onclick={welcome}><Play />Play the first minute again</button>
+    <p><a href="https://github.com/dynamitharry/phase-studio/blob/main/docs/help.md" target="_blank" rel="noreferrer">When something does not work</a></p>
     <p>
       One cycle spans four beats. Name tracks with labels like Bass: or use $:
       for anonymous tracks. REC captures up to 10 minutes. Press it again and

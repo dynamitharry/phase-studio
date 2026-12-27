@@ -367,6 +367,7 @@
     {:else}
       <ul class="all">{#each found.slice(0, limit) as i (i.key)}{@render row(i)}{/each}</ul>
       {#if found.length > limit}<button class="further" onclick={() => (limit += 60)}>Show {Math.min(60, found.length - limit)} more</button>{/if}
+      {#if all.length > 1 && !query && !tag && !where && kind === "all"}<button class="further" title="One file with all of it, to keep somewhere else. Bring it in to have it back" onclick={() => send(all.map((i) => i.key))}>Save a copy of everything</button>{/if}
       {#if !found.length}<p class="none">{kind === "fav" && !query ? "Press the star on something, and it is here." : all.length && (query || tag || where || kind !== "all") ? "Nothing here answers to that." : "Nothing is kept yet."}</p>{/if}
     {/if}
   </div>

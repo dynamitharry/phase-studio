@@ -48,6 +48,8 @@ export function byHand(s: string): string {
 }
 type Held = { id: string; note: number; gone: boolean; handles: Handle[]; ready: Promise<unknown>; at: number };
 
+/** Seconds that a tap rings when it was over before its sound had begun. A slow instrument is barely heard in less. */
+export const BRIEF = 0.35;
 export function player() {
   let voice: Voice,
     values: Values = {},
@@ -99,8 +101,9 @@ export function player() {
     held.set(id, h);
     if (ctx.state !== "running") {
       await ctx.resume().catch(() => {});
-      // However long the sound took to wake, the tap that woke it is heard.
-      if (h.at !== -Infinity) h.at = performance.now();
+      // However long the sound took to wake, the tap that woke it is heard. The first sound has
+      // more to get ready than others, so on a slow device it is given more time as well.
+      if (h.at !== -Infinity) h.at = performance.now() + 2000;
     }
     const from = play.mono && play.glide && last && ctx.currentTime - last.at < 4 ? last.note - note : 0;
     last = { note, at: ctx.currentTime };
@@ -118,7 +121,7 @@ export function player() {
     );
     await h.ready;
     // It was let go before it had begun.
-    if (h.gone || mine !== turn) close(h, mine === turn ? 0.12 : 0.02);
+    if (h.gone || mine !== turn) close(h, mine === turn ? BRIEF : 0.02);
     else if (long !== undefined) setTimeout(() => held.get(id) === h && held.delete(id), long * 1000);
   }
   function lift(id: string) {

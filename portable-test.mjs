@@ -194,14 +194,17 @@ try {
     }
     // A tablet puts the sound to sleep when it likes. A tap that is over before it is awake
     // is heard, and does not stay on.
-    const { page, close } = await start("Fog Horn");
-    await page.waitForTimeout(600);
-    await page.evaluate(() => (made[0].suspend(), (window.sleepy = 600)));
-    await until(() => page.evaluate(() => made[0].state === "suspended"), "It sleeps");
-    await page.keyboard.press("d");
-    await heard(page, "A tap that wakes it");
-    await silent(page, "A tap that wakes it");
-    await close();
+    // The slow one is a tablet or a borrowed computer, where the first sound takes longest to get ready.
+    for (const slow of wk ? [1] : [1, 6]) {
+      const { page, close } = await start("Fog Horn", slow);
+      await page.waitForTimeout(600);
+      await page.evaluate(() => (made[0].suspend(), (window.sleepy = 600)));
+      await until(() => page.evaluate(() => made[0].state === "suspended"), "It sleeps");
+      await page.keyboard.press("d");
+      await heard(page, "A tap that wakes it");
+      await silent(page, "A tap that wakes it");
+      await close();
+    }
   });
   await part("shelf", async () => {
     const page = await fresh();

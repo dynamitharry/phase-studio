@@ -10,7 +10,7 @@ import { handed, playable, type Handed } from "../patch/hand";
 import { find, type Patch } from "../patch/graph";
 import { compile } from "../patch/compile";
 import { run } from "../patch/live";
-import { ORBIT, byHand, fade, type Handle } from "../patch/sound/preview";
+import { BRIEF, ORBIT, byHand, fade, type Handle } from "../patch/sound/preview";
 import { clock } from "../playback.svelte";
 
 /** A note by hand, when it begins to sound and when it is let go. A recording listens to this. */
@@ -190,8 +190,9 @@ export function hands(project: () => Project, tracks: () => Track[]) {
     held.set(id, h);
     if (ctx.state !== "running") {
       await ctx.resume().catch(() => {});
-      // However long the sound took to wake, the tap that woke it is heard.
-      if (h.at !== -Infinity) h.at = performance.now();
+      // However long the sound took to wake, the tap that woke it is heard. The first sound has
+      // more to get ready than others, so on a slow device it is given more time as well.
+      if (h.at !== -Infinity) h.at = performance.now() + 2000;
     }
     if (mine !== turn) return;
     const was = last.get(node),
@@ -229,7 +230,7 @@ export function hands(project: () => Project, tracks: () => Track[]) {
       }),
     );
     // It was let go before it had begun. A quick tap is still heard.
-    if (h.gone || mine !== turn) close(h, mine === turn ? 0.12 : 0.02);
+    if (h.gone || mine !== turn) close(h, mine === turn ? BRIEF : 0.02);
   }
   function lift(id: string) {
     const h = held.get(id);

@@ -11,10 +11,13 @@ name: Check and deploy to GitHub Pages
 # What it does not cover:
 # - What leaves a real sound card, and how long that takes. There is none here.
 # - Speed on a real graphics card, and pictures that only one maker of cards gets wrong.
-# - Safari. The job "safari" runs the same tests in WebKit on a Mac, but it only tells and does
-#   not stop anything, since WebKit has not been seen to be steady on these computers.
+# - The heaviest parts of World and Shader Lab, which cannot be painted fast enough without a
+#   graphics card. They are listed at the top of checks.mjs, each with its reason. The job
+#   "mac" tries them. Run them with --group=machine on a real computer before a release.
+# - Safari. The job "mac" runs the same tests in WebKit.
 # - A real tablet, with fingers on it.
-# - Tests listed as needing a real machine in checks.mjs. Run them with --group=machine.
+# The job "mac" only tells and does not stop anything, since nobody has seen yet whether the
+# tests are steady on the Macs that GitHub lends out.
 on:
   push:
     branches: [main]
@@ -141,8 +144,8 @@ jobs:
           path: reports
       - run: node checks.mjs --gather=reports
 
-  safari:
-    name: safari (tells, does not stop)
+  mac:
+    name: mac (tells, does not stop)
     needs: build
     runs-on: macos-latest
     timeout-minutes: 60
@@ -162,24 +165,26 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/Library/Caches/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-webkit-${{ steps.playwright.outputs.version }}
-      - run: npx playwright install webkit
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-webkit-chromium-${{ steps.playwright.outputs.version }}
+      - run: npx playwright install webkit chromium
       - uses: actions/download-artifact@v8
         with:
           name: site
           path: build
-      - run: node checks.mjs --group=webkit
+      - run: node checks.mjs --group=machine --keep=checks-out/machine
+      - if: ${{ !cancelled() }}
+        run: node checks.mjs --group=webkit --keep=checks-out/webkit
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: safari
+          name: mac
           path: checks-out
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
 
   deploy:
-    # Every one of these must be right. The one for Safari is left out on purpose.
+    # Every one of these must be right. The one on a Mac is left out on purpose.
     needs: [build, browser, all]
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

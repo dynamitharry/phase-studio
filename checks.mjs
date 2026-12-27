@@ -28,7 +28,25 @@ import { parse } from "acorn";
 
 /** Needs what a computer without a graphics card or a sound card does not have. These run
  *  with --group=machine, on a real computer, and are not part of what stops a release. */
-const machine = {};
+const slow = "Phase stops a picture that paints too slowly, and without a graphics card this one does",
+  late = "a world without a graphics card paints a few pictures in a second, too few for what it looks for";
+const machine = {
+  "shader-test/cell": slow,
+  "shader-test/lost": slow,
+  "shader-test/gallery": slow,
+  "world-test/strikes": late,
+  "world-test/title": late,
+  "world-test/tower": late,
+  "world-test/often": late,
+  "world-test/plays": late,
+  "world-test/material": late,
+  "world-test/copies": late,
+  "world-test/director": late,
+  "world-test/grows": late,
+  "world-test/follows": late,
+  "world-test/sea": late,
+  "world-test/round": late,
+};
 /** What a test speaks of when it looks at pictures that a graphics card paints. With --software
  *  these get a painter that works without one, one at a time since it takes the whole computer.
  *  All others get none, and Phase does without the pictures. They are about sound, hands and pages.
@@ -131,6 +149,8 @@ export function partsOf(file, text) {
   if (asked.size && !found.size) wrong.push(`${file}: it takes names of parts, but none could be found in it. See the top of checks.mjs for how they are written`);
   return { parts: [...found.values()], wrong };
 }
+/** What is painted runs by itself, and the others two at a time. */
+const cost = (text, painted) => (painted ? 15 + guess(text) : guess(text) / 2);
 /** About how long, from what is written in it. Only used to share the work out evenly. */
 const guess = (text) => 4 + text.length / 900 + [...text.matchAll(/waitForTimeout\((\d+)\)/g)].reduce((s, m) => s + m[1] / 1000, 0);
 export function discover(dir = root) {
@@ -149,9 +169,9 @@ export function discover(dir = root) {
       painted = (t) => opens && (PAINTED.test(shared) || PAINTED.test(t));
     if (it.parts.length) for (const p of it.parts) {
       const own = p.bodies.map((q) => text.slice(q.from, q.to)).join("\n");
-      jobs.push({ id: `${id}/${p.name}`, part: p, long: guess(own), painted: painted(own), ...common });
+      jobs.push({ id: `${id}/${p.name}`, part: p, long: cost(own, painted(own)), painted: painted(own), ...common });
     }
-    else jobs.push({ id, long: guess(text), painted: painted(""), ...common });
+    else jobs.push({ id, long: cost(text, painted("")), painted: painted(""), ...common });
   }
   if (dir === here) for (const name of [...Object.keys(machine), ...alone]) if (!jobs.some((j) => j.id === name)) wrong.push(`checks.mjs names ${name}, and there is no such test`);
   return { jobs, wrong };
@@ -167,7 +187,7 @@ const group = flags.group ?? "all",
     webkit: (j) => j.webkit && !j.part?.chromium,
   };
 if (!groups[group]) stop(`There is no group ${group}. There is: ${Object.keys(groups).join(" ")}`);
-let jobs = every.filter(names.length && !flags.group ? () => true : groups[group]);
+let jobs = every.filter((names.length || (flags.list && !flags.shard)) && !flags.group ? () => true : groups[group]);
 for (const n of names) if (!every.some((j) => j.id === n || j.file === n + ".mjs")) stop(`There is no test ${n}`);
 if (names.length) jobs = jobs.filter((j) => names.includes(j.id) || names.includes(j.file.slice(0, -4)));
 if (flags.shard) {

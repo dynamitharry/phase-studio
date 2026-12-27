@@ -30,8 +30,9 @@ import { parse } from "acorn";
 const machine = {};
 /** What a test speaks of when it looks at pictures that a graphics card paints. With --software
  *  these get a painter that works without one, one at a time since it takes the whole computer.
- *  All others get none, and Phase does without the pictures. They are about sound, hands and pages. */
-const PAINTED = /webgl|vShader|vWorld|vPhoto|vWords|Visualization/i;
+ *  All others get none, and Phase does without the pictures. They are about sound, hands and pages.
+ *  A test that is taken for one of those and is not can say "needs pictures" in a comment. */
+const PAINTED = /webgl|GL_INVALID|vShader|needs pictures/i;
 /** Measures milliseconds, so nothing else runs beside it. */
 const alone = ["portable-test/quick"];
 /** Minutes that a part may take at the most. */
@@ -83,7 +84,7 @@ export function partsOf(file, text) {
       const run = n.arguments[1],
         when = up.findLast((u) => u.type === "IfStatement" && u.test.start <= n.start && u.test.end >= n.end);
       const body = run ? (/Function/.test(run.type) ? run.body : functions.get(run.name)?.body) : when?.consequent;
-      if (body) parts.push({ name: name.value, ...span(body) });
+      if (body) parts.push({ name: name.value, ...span(body), ...(when && /&&\s*!wk\b/.test(text.slice(when.test.start, when.test.end)) ? { chromium: true } : {}) });
       else wrong.push(`${file}: what the part ${name.value} does could not be found`);
     }
     if (byName && n.type === "ArrayExpression" && n.elements.length && n.elements.every((e) => e?.type === "Identifier" && functions.has(e.name)))
@@ -125,7 +126,8 @@ const group = flags.group ?? "all",
     code: (j) => !j.browser,
     browser: (j) => j.browser && !machine[j.id],
     machine: (j) => !!machine[j.id],
-    webkit: (j) => j.webkit,
+    // Without the few that say themselves, with !wk, that they are for Chromium.
+    webkit: (j) => j.webkit && !j.part?.chromium,
   };
 if (!groups[group]) stop(`There is no group ${group}. There is: ${Object.keys(groups).join(" ")}`);
 let jobs = every.filter(names.length && !flags.group ? () => true : groups[group]);
@@ -225,7 +227,7 @@ async function once(job, attempt) {
     cwd: root,
     // A group of its own, so that no browser is left behind.
     detached: true,
-    env: { ...process.env, URL: url, CHECKS_KEEP: dir, CHECKS_ARGS: JSON.stringify(args(job.painted)), NODE_V8_COVERAGE: count },
+    env: { ...process.env, URL: url, CHECKS_KEEP: dir, CHECKS_PATIENCE: flags.software ? "3" : "1", CHECKS_ARGS: JSON.stringify(args(job.painted)), NODE_V8_COVERAGE: count },
   });
   running.add(child);
   for (const s of [child.stdout, child.stderr]) s.on("data", (d) => out.push(d));
@@ -279,6 +281,7 @@ async function run(job) {
   if (!r.why) return void results.push({ id: job.id, state: "passed", ms: r.ms });
   console.log(r.text.split("\n").slice(-40).join("\n").replace(/^/gm, "       | "));
   console.log("       " + r.why.split("\n")[0]);
+  if (flags.software && job.browser && !job.painted) console.log('       It ran without a painter. If it looks at pictures, write "needs pictures" in a comment in it');
   if (flags.once) results.push({ id: job.id, state: "failed", ms: r.ms, why: r.why });
   else again.push([job, r]);
 }

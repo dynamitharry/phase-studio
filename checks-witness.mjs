@@ -5,6 +5,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { chromium, webkit } from "playwright";
 const dir = process.env.CHECKS_KEEP,
   more = JSON.parse(process.env.CHECKS_ARGS || "[]"),
+  patience = +process.env.CHECKS_PATIENCE || 1,
   browsers = new Set(),
   pages = new Set();
 mkdirSync(dir, { recursive: true });
@@ -24,6 +25,9 @@ async function shots() {
 function follow(page) {
   if (pages.has(page)) return;
   pages.add(page);
+  // Waiting longer for a slow computer changes nothing about what is right.
+  const wait = page.setDefaultTimeout.bind(page);
+  page.setDefaultTimeout = (ms) => wait(ms * patience);
   page.on("console", (m) => (m.type() === "error" || m.type() === "warning") && note(`${m.type()}: ${m.text().slice(0, 600)}`));
   page.on("pageerror", (e) => note("page error: " + (e.stack ?? e.message)));
   page.on("crash", () => note("the page crashed"));

@@ -16,7 +16,7 @@
 
 Measured 2026-12-27 on an Apple M1 Max with Relay Club for 40 seconds, from a server on the same computer. So the net is not in the times. Memory is what JavaScript holds, and not what the graphics card or the decoded sounds take. Whether the sound broke is what Chrome itself counts, and not what is heard from the speakers.
 
-`SECONDS=600 node budget-test.mjs steady` plays for ten minutes.
+**Ten minutes** (`SECONDS=600 node budget-test.mjs steady`), the same day in Chrome: the sound broke 0 times, 60 pictures a second, the longest wait 17 ms, and 2.1 MB more held at the end.
 
 ## Not measured
 

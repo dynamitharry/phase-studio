@@ -117,7 +117,8 @@ async function tablet() {
   const page = await open({ viewport: { width: 744, height: 1133 }, hasTouch: true, isMobile: true });
   await page.locator(".lane").nth(3).waitFor({ timeout: 30000 });
   const fits = async (where) => {
-    const [wide, room] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    // Not innerWidth: Chromium lets that grow along with a page that is too wide.
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth), room = page.viewportSize().width;
     assert.ok(wide <= room, where + " is " + wide + " wide in " + room);
   };
   await fits("Code");

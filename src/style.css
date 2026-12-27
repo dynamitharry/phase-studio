@@ -1483,3 +1483,12 @@ a {
     padding: 0 8px;
   }
 }
+/* The smallest tablet, held upright. Export stood half outside. */
+@media (max-width: 780px) {
+  .workspaces button {
+    padding: 0 5px;
+  }
+  .brand {
+    gap: 7px;
+  }
+}

@@ -1,6 +1,7 @@
 // The previews, taken of the works themselves while they play, and told how loud they were.
 //   npm run build && npx vite preview --port 5330
 //   node content/official/shoot.mjs [D3, or part of a name, ...]
+// ARC=1 looks at the end of every part of a piece instead, and tells how loud each part was.
 // URL is where the studio is served, OUT where the pictures go. Look at them before they are kept.
 import { chromium } from "playwright";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -65,9 +66,19 @@ for (const w of all.filter((w) => !only.length || only.some((o) => w.uid.include
   if (["shader", "world"].includes(w.kind)) p.surface.controls = p.surface.controls.filter((k) => k.type === "monitor").map((k) => ({ ...k, x: 0, y: 0, w: 24, h: 16 }));
   if (shot.surface) p.surface = shot.surface(data);
   const page = await studio(p, machine ? { width: 1200, height: 900 } : { width: 1000, height: 780 });
-  await page.locator(".workspaces button", { hasText: shot.view ?? "Panel" }).click();
+  await page.locator(".workspaces button", { hasText: process.env.VIEW ?? shot.view ?? "Panel" }).click();
   await page.waitForTimeout(600);
   await page.getByTitle("Play", { exact: true }).click();
+  if (process.env.ARC) {
+    for (const [i, part] of p.patch.sections.entries()) {
+      const h = await page.evaluate((ms) => listen(ms), (part.length * 0.8 * 240000) / p.bpm);
+      console.log(w.uid.padEnd(26), part.name.padEnd(14), "db", h.db, "peak", h.peak);
+      await page.screenshot({ path: `${out}/${w.uid}-${i}.png` });
+      await page.waitForTimeout((part.length * 0.2 * 240000) / p.bpm - 300);
+    }
+    await page.context().close();
+    continue;
+  }
   const heard = await page.evaluate((ms) => listen(ms), (shot.after ?? 5) * 1000), text = await page.locator(".error, .oops").allTextContents().catch(() => []);
   console.log(w.uid.padEnd(26), "db", heard.db, "peak", heard.peak, text.join(" ").slice(0, 200));
   if (process.env.WHOLE) await page.screenshot({ path: `${out}/${w.uid}-whole.png` });
@@ -76,7 +87,7 @@ for (const w of all.filter((w) => !only.length || only.some((o) => w.uid.include
     await page.evaluate(() => document.fonts.ready);
     for (let quality = 0.85; !picture || (picture.length > MOST && quality > 0.2); quality -= 0.08) picture = Buffer.from((await poster(page, w.poster.scheme, w.poster.colours, heard, quality)).split(",")[1], "base64");
   } else {
-    const box = await page.evaluate((machine) => { const r = (machine ? document.querySelector(".case") : document.querySelector(".controls canvas, .controls")).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }, !!machine);
+    const box = await page.evaluate((what) => { const r = document.querySelector(what).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }, machine ? ".case" : process.env.VIEW ? "body" : shot.view === "Desk" ? ".floor" : w.kind === "project" ? ".controls canvas" : ".controls");
     picture = await small(page, shot.clip ?? (machine ? { x: box.x - 18, y: box.y - 14, width: box.width + 36, height: box.height + 34 } : box));
   }
   if (!process.env.LISTEN) writeFileSync(`${out}/${w.uid}.jpg`, picture);

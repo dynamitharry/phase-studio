@@ -31,6 +31,9 @@ export const kit = (...rows) => Array.from({ length: 5 }, (_, i) => { const r = 
 /** A melody as numbers with "." for a rest: "0 . 4 7". Letters a to c are 10 to 12. */
 export const tune = (text) => text.trim().split(/\s+/).map((c) => (c === "." ? null : c in { a: 1, b: 1, c: 1 } ? 10 + "abc".indexOf(c) : +c));
 export const steps = (text, more = {}) => { const notes = tune(text); return ["steps", { length: notes.length, notes, ...more }]; };
+/** Steps are kept in rows of 64. A shorter row would be put aside when the file is read. */
+const LONG = { poly: 0, chance: 1, gate: 1, roll: 1, shift: 0, slide: 0 };
+const whole = (nodes) => Object.fromEntries(Object.entries(nodes).map(([k, [type, v = {}, ...rest]]) => [k, [type, type === "steps" ? { ...v, ...Object.fromEntries(Object.entries(LONG).filter(([f]) => v[f]).map(([f, or]) => [f, Array.from({ length: 64 }, (_, i) => v[f][i] ?? or)])) } : v, ...rest]]));
 /** A list of sixteen, or more, where only these places are marked. */
 export const marked = (at, value = 1, or = 0, long = 16) => Array.from({ length: long }, (_, i) => (at.includes(i) ? value : or));
 /** Held on from the step before, from here to there. */
@@ -41,7 +44,7 @@ export const chord = (of, long = 16) => { const out = Array(long).fill(0); for (
 export const tone = (v, octave, level = 0.5) => ["tone", { voice: v, octave, level, ...Object.fromEntries(v.macros.map((m) => [m.key, m.value])) }];
 /** Modules and cables, and what each of them came to be called. */
 export function patch(key, nodes, cables, sections, channels) {
-  const p = build(key, nodes, cables, sections, channels), names = Object.keys(nodes), list = p.nodes.filter((n) => n.id !== graph.MIXER);
+  const p = build(key, whole(nodes), cables, sections, channels), names = Object.keys(nodes), list = p.nodes.filter((n) => n.id !== graph.MIXER);
   return { p, of: (n) => { const i = names.indexOf(n); if (i < 0) throw Error("No module is called " + n); return list[i].id; } };
 }
 export function voice(name, change) {
@@ -72,9 +75,12 @@ export function machine({ id, name, key = ["D", "minor"], nodes, cables, knobs, 
   checked(name, raw, out);
   return plain(out);
 }
+/** A value of a module that is not there any more, or is another one, when it has been read. */
+const kept = (was, is) => (Array.isArray(was) ? Array.isArray(is) && was.every((v, i) => kept(v, is[i])) : was && typeof was === "object" ? !!is && Object.entries(was).every(([k, v]) => kept(v, is[k])) : was === is || (typeof was === "number" && Math.abs(was - is) < 1e-6));
+const changed = (before, after) => before.nodes.flatMap((n) => { const q = after.nodes.find((k) => k.id === n.id); return q ? Object.entries(n.values).filter(([k, v]) => v !== undefined && !kept(v, q.values[k])).map(([k, v]) => `${n.name ?? n.type}.${k}: ${JSON.stringify(v)?.slice(0, 80)} becomes ${JSON.stringify(q.values[k])?.slice(0, 80)}`) : [n.type + " is lost"]; });
 /** Whatever would be moved, cut or lost when it is read is a mistake in the drawing. */
 function checked(name, raw, out) {
-  const a = raw.patch.groups[0].look.case, b = out.patch.groups[0].look.case, g = out.patch.groups[0], wrong = [];
+  const a = raw.patch.groups[0].look.case, b = out.patch.groups[0].look.case, g = out.patch.groups[0], wrong = changed(raw.patch, out.patch);
   for (const k of a.parts) {
     const q = b.parts.find((o) => o.id === k.id);
     if (!q) { wrong.push(`${k.type} ${k.label} is lost`); continue; }
@@ -173,6 +179,7 @@ export function piece(name, bpm, p, finish) {
   // As it is read from a file, so that what is packed is what comes out.
   const out = plain(projects.imported(plain(made)));
   out.id = made.id;
+  for (const [a, b] of [[made, out], ...made.scenes.map((s, i) => [s, out.scenes[i]])]) { const wrong = changed(plain(a.patch), b.patch); if (wrong.length) throw Error(`${name}:\n  ${wrong.join("\n  ")}`); }
   return out;
 }
 export { plain };

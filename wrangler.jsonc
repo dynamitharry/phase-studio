@@ -1,0 +1,12 @@
+{
+  // Studio on Cloudflare: the files in build/ and no program. docs/address.md has every step.
+  // Nothing here deploys by itself, and there are no keys here.
+  "name": "phase-studio",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "./build" },
+  // With a domain of one's own in the same account:
+  // "routes": [{ "pattern": "studio.example.org", "custom_domain": true }],
+  "env": {
+    "staging": { "name": "phase-studio-staging" }
+  }
+}

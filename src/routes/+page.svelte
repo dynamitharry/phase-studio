@@ -79,6 +79,7 @@
   import { fittedPanel, notesOf, studio } from "$lib/stock/stock.svelte";
   import { keep } from "$lib/keep.svelte";
   import Kept from "$lib/Kept.svelte";
+  import Moved from "$lib/Moved.svelte";
   import Paths, { type Path } from "$lib/Paths.svelte";
   import { asks, exchange, linked, settle, wish } from "$lib/exchange/client.svelte";
   import { keepFrom, keepRecorded } from "$lib/stock/keep";
@@ -310,7 +311,9 @@
   });
   let saved = $state("Loading"),
     /** The trouble that has been read and folded away. */
-    folded = $state("");
+    folded = $state(""),
+    /** Where Phase is now, when this is the old address. */
+    moved = $state((import.meta.env.VITE_MOVED as string | undefined) || "");
   let silent = false;
   /** The music, which goes on whatever is shown here. */
   const music = session(() => p, {
@@ -1456,6 +1459,8 @@
 {/if}
 {#if keep.trouble && keep.trouble !== folded}
   <Kept file={() => download(true)} room={() => ((folded = keep.trouble), browse())} close={() => (folded = keep.trouble)} />
+{:else if moved}
+  <Moved to={moved} room={() => ((moved = ""), browse())} close={() => (moved = "")} />
 {/if}
 {#if question()}{#key question()}<Ask q={question()!} />{/key}{/if}
 {#if intro}<Intro {ready} playing={clock.status === "Playing"} {begin} {enter} {lead} others={exchange.at} />{/if}

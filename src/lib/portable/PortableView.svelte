@@ -10,6 +10,8 @@
   import { scope } from "../patch/sound/preview";
   import { askSure } from "../question.svelte";
   import Device from "./Device.svelte";
+  import Mini from "./Mini.svelte";
+  import { far } from "../engine";
   import { bodies, critters, type Look } from "./look";
   import { KNOBS, dialsOf, fromFile, groupOf, handwritten, hollow, lacking, packed, players, says, stepsOf, toFile, turnedTo, valueOf, voiceOf, withSteps, type Dial, type Portable } from "./portable";
   import { factory, shelf, shelve, unshelve } from "./shelf";
@@ -61,6 +63,8 @@
     choosing = $state(false),
     notice = $state(""),
     noticed: ReturnType<typeof setTimeout>;
+  /** What the way to the ear adds, when that is what makes the keys slow. */
+  let away = $state(0);
   function tell(text: string) {
     notice = text;
     clearTimeout(noticed);
@@ -161,8 +165,10 @@
     const was = cable.note;
     cable.note = (n, force) => (device?.note(n, force), true);
     ear.on([]);
+    const listen = setInterval(() => (away = Math.round(far() * 100) * 10), 1000);
     return () => {
       cable.note = was;
+      clearInterval(listen);
       ear.off();
       silence();
       clearTimeout(noticed);
@@ -179,16 +185,6 @@
 </script>
 
 <svelte:window onkeydown={keys} />
-{#snippet mini(look: Look | undefined)}
-  {const b = $derived(bodies[look?.body ?? "bone"])}
-  <svg class="mini" viewBox="0 0 64 40" aria-hidden="true">
-    <rect x="1" y="1" width="62" height="38" rx="6" fill={b.shell[0]} /><rect x="1" y="30" width="62" height="9" rx="6" fill={b.shell[1]} /><rect x="1" y="26" width="62" height="8" fill={b.shell[0]} />
-    <rect x="6" y="6" width="26" height="13" rx="2" fill={b.glass} />
-    <g fill={b.ink} transform="translate(12.5 7.6) scale(.95)">{#each critters[look?.critter ?? "moth"].frames[0] as line, y}{#each [...line] as dot, x}{#if dot === "#"}<rect {x} {y} width="1.05" height="1.05" />{/if}{/each}{/each}</g>
-    {#each [0, 1, 2] as i}<circle cx={39 + i * 8.5} cy="12" r="3.2" fill={b.marks[i]} />{/each}
-    {#each Array(8) as _, i}<rect x={6 + i * 6.6} y="24" width="5.4" height="10" rx="1.8" fill={b.keys} />{/each}
-  </svg>
-{/snippet}
 
 <section class="view" aria-label="Portables">
   <header>
@@ -202,7 +198,7 @@
       <button title="Put it on the panel, to play it there and in Player" onclick={() => tell(toPanel(mine.id) ?? "")}><LayoutDashboard />To the panel</button>
       <button title="See the modules in it" onclick={() => inside(mine.id)}><PackageOpen />Look inside</button>
     {:else}
-      <button class="strong" onclick={() => put(trial)}><ArrowDownToLine />Put in this patch</button>
+      <button class="strong" onclick={() => put(trial)}><ArrowDownToLine />Add to patch</button>
       {#if !onShelf}<button title="Keep it in this browser, for every patch" onclick={() => keep(false)}><BookmarkPlus />Put on the shelf</button>{/if}
     {/if}
     <button title="Save it as a file, to give to somebody or to move it" onclick={save}><Download />Save a file</button>
@@ -217,18 +213,18 @@
     <aside aria-label="Shelf">
       {#if here.length}
         <h3>In this patch</h3>
-        {#each here as k (k.id)}<button class="item" aria-pressed={mine?.id === k.id} onclick={() => visit(k.id)}>{@render mini(k.look)}<b>{k.name}</b></button>{/each}
+        {#each here as k (k.id)}<button class="item" aria-pressed={mine?.id === k.id} onclick={() => visit(k.id)}><Mini look={k.look} /><b>{k.name}</b></button>{/each}
       {/if}
       <h3>Your shelf</h3>
       {#each kept as k (k.id)}
         <div class="own">
-          <button class="item" aria-pressed={!mine && trial.id === k.id} onclick={() => open(k)}>{@render mini(groupOf(k.patch).look)}<b>{k.name}</b></button>
+          <button class="item" aria-pressed={!mine && trial.id === k.id} onclick={() => open(k)}><Mini look={groupOf(k.patch).look} /><b>{k.name}</b></button>
           <button class="gone" title={"Take " + k.name + " off the shelf"} aria-label={"Take " + k.name + " off the shelf"} onclick={() => discard(k)}><Trash2 /></button>
         </div>
       {:else}<p>Empty so far. Portables you keep are here in every patch.</p>{/each}
       <button class="file" onclick={browse}><FolderOpen />Open a file</button>
       <h3>From Phase</h3>
-      {#each ready as r (r.it.id)}<button class="item" title={r.blurb} aria-pressed={!mine && trial.id === r.it.id} onclick={() => open(r.it)}>{@render mini(groupOf(r.it.patch).look)}<b>{r.it.name}</b></button>{/each}
+      {#each ready as r (r.it.id)}<button class="item" title={r.blurb} aria-pressed={!mine && trial.id === r.it.id} onclick={() => open(r.it)}><Mini look={groupOf(r.it.patch).look} /><b>{r.it.name}</b></button>{/each}
     </aside>
     <div class="table">
       <div class="spot">
@@ -253,6 +249,8 @@
         {/key}
       </div>
       {#if notice}<p class="notice" role="status">{notice}</p>
+      {:else if status === "Paused"}<p class="notice">The song is paused, and the keys with it. Press Play or Stop above.</p>
+      {:else if away >= 90}<p class="notice">Your headphones or speakers are about {away} ms late, as most are without a cable. The keys feel direct with a cable, or in the speakers of the computer.</p>
       {:else if !mine}<p class="notice">Try it on the keys. {steps() ? "Its steps play once it is in the patch." : ""}</p>
       {:else if status !== "Playing" && steps()}<p class="notice">Press Play above to hear the steps.</p>
       {:else}<p class="notice">Play it on A to P. Z and X change the octave.</p>{/if}
@@ -369,10 +367,6 @@
     background: var(--rail);
     box-shadow: inset 3px 0 0 var(--accent);
   }
-  .mini {
-    flex: none;
-    width: 62px;
-  }
   .own {
     display: flex;
   }
@@ -482,8 +476,8 @@
     aside {
       width: 168px;
     }
-    .mini {
-      width: 46px;
+    .item {
+      --mini: 46px;
     }
   }
 </style>

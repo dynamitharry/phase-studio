@@ -68,8 +68,10 @@
   import type { Hands } from "$lib/panel/hands";
   import { added, blank as emptyPanel, play as playsOn, type Surface } from "$lib/panel/panel";
   import PortableView from "$lib/portable/PortableView.svelte";
+  import Tray from "$lib/portable/Tray.svelte";
+  import { factory, shelf } from "$lib/portable/shelf";
   import { bodyOf, critterOf } from "$lib/portable/look";
-  import { carries, encased, fromFile, handwritten, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
+  import { carries, encased, fromFile, groupOf, handwritten, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
   import { EYE } from "$lib/world/engine";
 
   let {
@@ -399,12 +401,36 @@
     marking = false;
     carryOut(made.id);
   }
-  function setDown(it: Portable) {
-    const made = unpacked(graph, it);
+  /** The shelf stands beside the patch. */
+  let shelved = $state(false),
+    /** A portable is held over the patch, and can be let go. */
+    holding = $state(false),
+    /** The one that has just come in. */
+    landed = $state("");
+  /** Under what stands there already, where that ends highest and is not far from the mixer. */
+  function beside(w: number) {
+    const mixer = find(graph, MIXER);
+    if (!mixer) return;
+    const taken = pieces(graph).filter((k) => !k.ids.includes(MIXER)).map((k) => box([k])),
+      most = mixer.x - w - 96,
+      under = (x: number) => Math.max(mixer.y - 56, ...taken.filter((k) => k.x < x + w + 24 && k.x + k.w > x - 24).map((k) => k.y + k.h)) + 56,
+      places = [most, ...taken.map((k) => k.x).filter((x) => x < most)].map((x) => ({ x, y: under(x) }));
+    return places.reduce((a, q) => (q.y + (most - q.x) * 0.2 < a.y + (most - a.x) * 0.2 ? q : a));
+  }
+  /** Put one in the patch, ready to play and heard in the mixer. */
+  function setDown(it: Portable, q?: { x: number; y: number }) {
+    const own = outside(it.patch, groupOf(it.patch)),
+      to = q && world(q),
+      made = unpacked(graph, it, to ? { x: Math.round((to.x - own.w / 2) / 8) * 8, y: Math.round((to.y - own.h / 2) / 8) * 8 } : beside(own.w));
+    carrying = undefined;
+    ask = undefined;
     edit(made.patch);
     picked = made.ids;
-    fit(false);
-    carryOut(made.id);
+    landed = made.id;
+    setTimeout(() => landed === made.id && (landed = ""), 1400);
+    if (!q) meet(made.ids);
+    stage?.focus({ preventScroll: true });
+    tell(`${it.name} is in the patch, and in the mixer. Double-click it to play it by hand.`);
   }
   function ontoPanel(id: string) {
     const g = graph.groups?.find((k) => k.id === id);
@@ -553,6 +579,19 @@
     const area = bounds(ids?.length ? ids : undefined),
       z = Math.min(1.1, limit(Math.min((room.w - 56) / area.w, (room.h - 84) / area.h)));
     const goal = { z, x: (room.w - area.w * z) / 2 - area.x * z, y: Math.min(56, (room.h - area.h * z) / 2 + 8) - area.y * z };
+    glideTo(goal, smooth);
+  }
+  /** See everything, or what is new from near by when everything is far away or something stands before it. */
+  function meet(ids: string[]) {
+    if (stage?.clientWidth) room = { w: stage.clientWidth, h: stage.clientHeight };
+    const all = bounds(),
+      one = bounds(ids),
+      z = Math.min(1.1, (room.w - 56) / all.w, (room.h - 84) / all.h);
+    if (z > 0.55 && (one.y + one.h - all.y) * z + 56 < room.h - 210) return fit();
+    const near = 0.8;
+    glideTo({ z: near, x: room.w / 2 - (one.x + one.w / 2) * near, y: room.h * 0.42 - (one.y + one.h / 2) * near }, true);
+  }
+  function glideTo(goal: { x: number; y: number; z: number }, smooth: boolean) {
     cancelAnimationFrame(gliding);
     if (!smooth || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       view = goal;
@@ -928,7 +967,7 @@
   }
 
   // --- adding ------------------------------------------------------------
-  type Ask = { x: number; y: number; at: { x: number; y: number }; heading: string; lead?: (m: Module) => boolean; offer: (t: string) => boolean; done: (n: Node, g: Patch) => Patch };
+  type Ask = { /** Where somebody pointed, if they did. */ from?: { x: number; y: number }; x: number; y: number; at: { x: number; y: number }; heading: string; lead?: (m: Module) => boolean; offer: (t: string) => boolean; done: (n: Node, g: Patch) => Patch };
   let ask = $state.raw<Ask>();
   const fresh = (type: string, at = { x: 0, y: 0 }): Node => ({ id: uid(), type, x: Math.round(at.x / 8) * 8, y: Math.round(at.y / 8) * 8, values: starting(type, type === "quantizer" ? inKey() : {}) });
   /** A new Quantizer keeps to the key of the patch, where it has that scale. */
@@ -939,7 +978,7 @@
   function add(q?: { x: number; y: number }) {
     // Without a place of its own a new module goes below everything else.
     const area = bounds();
-    ask = { ...panel(q ?? { x: 0, y: 0 }), at: q ? world(q) : { x: area.x, y: area.y + area.h + 48 }, heading: "", offer: () => true, done: (_n, g) => g };
+    ask = { from: q, ...panel(q ?? { x: 0, y: 0 }), at: q ? world(q) : { x: area.x, y: area.y + area.h + 48 }, heading: "", offer: () => true, done: (_n, g) => g };
   }
   /** The first way a new module can join on to a socket, if there is one. */
   function join(g: Patch, n: Node, node: string, port: string, back: boolean): Patch | undefined {
@@ -1163,7 +1202,7 @@
       try {
         if (grip && /\.json$/i.test(file.name) && file.size < 2e6) {
           const it = fromFile(await file.text());
-          if (!handwritten(it).length || (await askSure(`${it.name} has code of its own`, "It runs in this browser when you play it. Go on only if you trust whoever made it.", "Open it"))) carryOut("", it);
+          if (!handwritten(it).length || (await askSure(`${it.name} has code of its own`, "It runs in this browser when you play it. Go on only if you trust whoever made it.", "Open it"))) setDown(it, q);
           return;
         }
         if (pictureFile(file) || clipFile(file)) {
@@ -2305,7 +2344,7 @@
     {#if gallery}<section class="welcome front" aria-label="Examples">{@render wall()}</section>{/if}
     <div class="tools" hidden={!!inLab || cased}>
       <button class="add" onclick={() => add()}><Plus />Add</button>
-      {#if grip}<button title="Portables: small instruments of your own, for every patch" aria-label="Portables" onclick={() => carryOut(played?.look ? played.id : "")}><KeyboardMusic /><span class="roomy">Portables</span></button>{/if}
+      {#if grip}<button title="Portables: small instruments of your own, for every patch" aria-label="Portables" aria-pressed={shelved} class={{ chosen: shelved }} onclick={() => (shelved = !shelved)}><KeyboardMusic /><span class="roomy">Portables</span></button>{/if}
       <button title="Undo" disabled={!past.length} onclick={() => back("past")}><Undo2 /></button>
       <button title="Redo" disabled={!future.length} onclick={() => back("future")}><Redo2 /></button>
       <span class="gap"></span>
@@ -2341,9 +2380,22 @@
       <button title="The code this patch writes" aria-pressed={drawer} class={{ chosen: drawer }} onclick={() => (drawer = !drawer)}><Braces /><span class="roomy">Code</span></button>
     </div>
     <div class="desk">
+      {#if shelved && grip && !cased && !inLab}
+        <Tray
+          add={setDown}
+          over={(e) => {
+            const b = stage.getBoundingClientRect();
+            return (holding = !!e && e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom);
+          }}
+          drop={(it, e) => setDown(it, local(e))}
+          attempt={(it) => carryOut("", it)}
+          close={() => (shelved = false)}
+          make={!played?.look && carries(graph, chosen.map((n) => n.id)) ? encase : undefined}
+        />
+      {/if}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div
-        class={["stage", { far, pulling: !!pull, marking }]}
+        class={["stage", { far, pulling: !!pull, marking, holding }]}
         role="application"
         aria-label="Patch"
         tabindex="0"
@@ -2630,7 +2682,7 @@
           {/snippet}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
-            class={["module", "instrument", { portable: !!g.look }, { picked: g.members.every((id) => picked.includes(id)), off: g.members.every((id) => find(graph, id)?.off), silent: !awake.some((a) => g.members.some((id) => a.has(id))) }]}
+            class={["module", "instrument", { portable: !!g.look, landed: landed === g.id }, { picked: g.members.every((id) => picked.includes(id)), off: g.members.every((id) => find(graph, id)?.off), silent: !awake.some((a) => g.members.some((id) => a.has(id))) }]}
             data-module="instrument"
             style:left={g.x + "px"}
             style:top={g.y + "px"}
@@ -2816,6 +2868,8 @@
             {choose}
             {ready}
             see={(s) => ready(s, withSight)}
+            cases={grip && !ask.heading ? [...shelf().map((it) => ({ name: it.name, blurb: "A portable from your shelf", it })), ...factory.map((k) => ({ blurb: k.blurb, it: k.make() })).map((k) => ({ ...k, name: k.it.name }))] : []}
+            carry={(it) => setDown(it, ask!.from)}
             insert={(b) => {
               const at = ask!.at,
                 first = (b as Block).groups?.[0] ?? b.nodes[0];
@@ -3183,6 +3237,23 @@
   }
   .instrument .face {
     cursor: move;
+  }
+  .stage.holding {
+    box-shadow: inset 0 0 0 3px var(--accent);
+  }
+  .landed {
+    animation: land 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+  @keyframes land {
+    from {
+      scale: 1.12;
+      translate: 0 -18px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .landed {
+      animation: none;
+    }
   }
   /* A portable is in its own case here as well. */
   .portable {
@@ -3905,12 +3976,14 @@
       position: static;
     }
   }
-  @media (max-width: 900px) {
+  @media (max-width: 1080px) {
     .roomy {
       display: none;
     }
+  }
+  @media (max-width: 900px) {
     .slots button {
-      min-width: 34px;
+      min-width: 31px;
     }
     .tools label small {
       display: none;
@@ -3920,6 +3993,16 @@
     }
     .tools .count {
       display: none;
+    }
+  }
+  @media (max-width: 760px) {
+    .tools {
+      gap: 0;
+      padding-right: 2px;
+    }
+    .tools .add {
+      padding: 0 13px 0 10px;
+      margin-right: 2px;
     }
   }
   @media (max-width: 1180px) {

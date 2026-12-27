@@ -1,5 +1,5 @@
 // Portables in a real browser: played by hand, kept and handed on, on a panel and in Player.
-// Parts can be named, so that they can run beside each other: play shelf panel fold
+// Parts can be named, so that they can run beside each other: play shelf add quick panel fold
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -16,7 +16,7 @@ const url = process.env.URL || "http://localhost:5173",
   failures = [];
 /** Listens to what goes to the speakers: how strong, and how bright. */
 const ears = () => {
-  const plain = AudioNode.prototype.connect, by = new Map();
+  const plain = AudioNode.prototype.connect, by = (window.heardBy = new Map());
   AudioNode.prototype.connect = function (to, ...rest) {
     if (to instanceof AudioDestinationNode) {
       if (!by.get(this.context)) by.set(this.context, new AnalyserNode(this.context, { fftSize: 4096 }));
@@ -48,7 +48,11 @@ async function fresh(size, context) {
   return page;
 }
 const begin = async (page) => { await page.locator("button", { hasText: "Start with one synth" }).click(); await page.locator('[data-module="mixer"]').waitFor({ state: "attached" }); await page.waitForTimeout(400); },
-  shelf = (page) => page.getByRole("button", { name: "Portables", exact: true }).click(),
+  tray = (page) => page.getByRole("button", { name: "Portables", exact: true }).click(),
+  /** The large view, with every portable at the side. */
+  shelf = async (page) => { if (!(await page.getByRole("button", { name: "Try Pip" }).count())) await tray(page); await page.getByRole("button", { name: "Try Pip" }).click(); },
+  /** What was just added, large and on its keys. */
+  large = (page, name) => page.locator(`.portable .title`, { hasText: name }).last().dblclick(),
   item = (page, name) => page.locator("aside .item", { hasText: name }),
   lit = (page) => page.locator(".key.lit, .pad.lit").count(),
   on = (page) => page.locator(".lamp.on").count(),
@@ -76,7 +80,8 @@ try {
     await page.keyboard.up("d"), await page.keyboard.up("g");
     await until(async () => (await lit(page)) === 0, "And let go");
     await item(page, "Kettle").click();
-    await page.getByRole("button", { name: "Put in this patch" }).click();
+    await page.getByRole("button", { name: "Add to patch" }).click();
+    await page.locator(".portable.picked").waitFor(), await large(page, "Kettle");
     await page.getByRole("button", { name: "To the panel" }).waitFor();
     await page.waitForTimeout(600);
     // Three fingers, let go in another order.
@@ -162,7 +167,8 @@ try {
     await shelf(page), await item(page, "Wasp").click();
     assert.equal(await page.locator(".dial").count(), knobs);
     assert.equal(await page.locator(".is-sand").count(), 1);
-    await page.getByRole("button", { name: "Put in this patch" }).click();
+    await page.getByRole("button", { name: "Add to patch" }).click();
+    await page.locator(".portable.picked").waitFor(), await large(page, "Wasp");
     await name.fill("Hornet"), await name.press("Enter");
     assert.equal(await page.locator(".own .item").innerText(), "Wasp", "The shelf is as it was");
     await page.getByRole("button", { name: "Update shelf" }).click();
@@ -194,11 +200,74 @@ try {
     assert.equal(await far.evaluate(() => window.ran), undefined);
     await far.context().close();
   });
+  await part("add", async () => {
+    // From the shelf beside the patch: pressed, dragged, found by name, or as a file.
+    const page = await fresh();
+    await begin(page), await tray(page);
+    const there = () => page.locator(".portable").count(), channels = () => page.locator('[data-module="mixer"]').innerText();
+    await page.getByRole("button", { name: "Add Kettle" }).click();
+    await page.locator(".portable.picked", { hasText: "Kettle" }).waitFor();
+    assert.match(await channels(), /Kettle/, "It is in the mixer at once");
+    await page.getByText("Kettle is in the patch").waitFor();
+    const one = await page.getByRole("button", { name: "Add Dune" }).boundingBox(), stage = await page.locator(".stage").boundingBox(), to = { x: stage.x + 420, y: stage.y + stage.height - 150 };
+    await page.mouse.move(one.x + 40, one.y + 20), await page.mouse.down(), await page.mouse.move(to.x, to.y, { steps: 6 });
+    await page.locator(".ghost.fits").waitFor();
+    await page.mouse.up();
+    await until(async () => (await there()) === 2, "It is let go in the patch, once");
+    await page.locator(".landed").waitFor({ state: "detached" });
+    const dune = await page.locator(".portable", { hasText: "Dune" }).boundingBox();
+    assert.ok(Math.abs(dune.x + dune.width / 2 - to.x) < 14 && Math.abs(dune.y + dune.height / 2 - to.y) < 14, "Where the finger was");
+    // Back over the shelf it is not wanted after all.
+    await page.mouse.move(one.x + 40, one.y + 20), await page.mouse.down(), await page.mouse.move(to.x, to.y, { steps: 4 }), await page.mouse.move(one.x + 60, one.y + 60, { steps: 4 }), await page.mouse.up();
+    await page.waitForTimeout(200);
+    assert.equal(await there(), 2);
+    await page.locator("button.add").click();
+    await page.getByLabel("Find a module").fill("knock"), await page.keyboard.press("Enter");
+    await until(async () => (await there()) === 3, "Add knows them too");
+    assert.match(await channels(), /Knock/);
+    await page.getByTitle("Undo").first().click();
+    await until(async () => (await there()) === 2, "One step back");
+    // What is chosen can become one from here.
+    await page.locator('[data-module="synth"] .title').click();
+    await page.getByRole("button", { name: "Make one of what is chosen" }).click();
+    await page.getByLabel("Name of the portable").waitFor();
+    await page.context().close();
+  });
+  await part("quick", async () => {
+    // From the key to the first sound, on the way out to the speakers. Nothing may be lost, the first strike least of all.
+    const page = await fresh();
+    await begin(page), await shelf(page);
+    await page.evaluate(async () => {
+      const code = `registerProcessor("first",class extends AudioWorkletProcessor{constructor(){super();this.port.onmessage=()=>(this.on=1)}process(i){const c=i[0][0];if(this.on&&c)for(let k=0;k<c.length;k++)if(Math.abs(c[k])>4e-4){this.port.postMessage(currentTime+k/sampleRate);this.on=0;break}return true}})`;
+      for (const [context, a] of heardBy) {
+        await context.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+        const tap = new AudioWorkletNode(context, "first");
+        a.connect(tap);
+        window.quick = () => new Promise((done) => {
+          let at, late;
+          addEventListener("keydown", (e) => { (at = context.currentTime), (late = performance.now() - e.timeStamp); }, { capture: true, once: true });
+          tap.port.onmessage = (e) => done((e.data - at) * 1000 + late), tap.port.postMessage(0);
+          setTimeout(() => done(null), 1500);
+        });
+      }
+    });
+    for (const [name, keys] of [["Pip", "adgadh"], ["Knock", "asdfgasdfg"]]) {
+      await item(page, name).click(), await page.waitForTimeout(1500);
+      const got = [];
+      for (const k of keys) { const w = page.evaluate(() => quick()); await page.waitForTimeout(40), await page.keyboard.down(k), got.push(await w), await page.waitForTimeout(50), await page.keyboard.up(k), await page.waitForTimeout(1100); }
+      assert.ok(!got.includes(null), `${name}: every key is heard: ${got}`);
+      const mid = got.toSorted((x, y) => x - y)[got.length >> 1];
+      assert.ok(mid < 25, `${name}: at once, and not after ${mid} ms`);
+      console.log("  ", name, mid.toFixed(1), "ms");
+    }
+    await page.context().close();
+  });
   await part("panel", async () => {
     const page = await fresh();
     await begin(page), await shelf(page);
     await item(page, "Kettle").click();
-    await page.getByRole("button", { name: "Put in this patch" }).click();
+    await page.getByRole("button", { name: "Add to patch" }).click();
+    await page.locator(".portable.picked").waitFor(), await large(page, "Kettle");
     await page.getByRole("button", { name: "To the panel" }).click();
     await page.getByText("is on the panel").waitFor();
     await page.waitForTimeout(500);

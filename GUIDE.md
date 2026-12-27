@@ -466,7 +466,9 @@ In the source, `patch/sound/voice.ts` describes an instrument and writes its cod
 A **portable** is an instrument in its own case, with keys, up to six knobs, a small screen and sixteen steps. It can be one synth, or a synth with everything after it. Keep it on the shelf and it is there in every patch.
 
 * **Make one.** Choose the modules of an instrument in Patch and press **Portable**. Give it a name, a case and somebody to live on the screen, and choose under **Knobs** what the knobs turn.
-* **Or begin with one.** **Portables** in the toolbar opens the shelf. Pip, Dune, Kettle, Fog Horn and Knock come with Phase. Try one on the keys first, and press **Put in this patch** when it fits.
+* **Add one to the patch.** **Portables** in the toolbar opens the shelf beside the patch. Press one and it is in the patch and in the mixer, or drag it to where you want it. **Add** finds them by name as well, and a portable in a file can be dropped on the patch. Pip, Dune, Kettle, Fog Horn and Knock come with Phase.
+* **Try it first.** **Try** opens it large, with its keys, before it is in the patch. **Add to patch** brings it back with you. One that is in the patch opens with a double-click.
+* **It sounds at once.** Everything is made ready before you press, so a key is heard as soon as the computer can. Headphones without a cable are often a fifth of a second late, and Phase says so when they are. Use a cable, or the speakers of the computer, to play by hand.
 * **Play it** with fingers, on A to P, or from a MIDI keyboard. Z and X change the octave. The pin holds the keys that you press.
 * **Steps.** Press one to turn it on or off. With the pencil on, every key you play is written on the next step. While the music plays it lands on the step that sounds.
 * **The shelf is yours.** **Put on the shelf** keeps a copy in this browser. A patch has a copy of its own, so what you change there stays there until you press **Update shelf**, and **Keep as new** makes one more.

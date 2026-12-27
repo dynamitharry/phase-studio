@@ -1,7 +1,7 @@
 // Plays an instrument by hand, beside the music. Its notes go through the same
 // code and the same sounds as in the patch, on a channel of their own.
 import { soundMap, superdough } from "@strudel/web";
-import { ctx, fader, repl, tuned } from "../../engine";
+import { atOnce, ctx, fader, repl, tuned } from "../../engine";
 import { run } from "../live";
 import { voiceCode, type Voice } from "./voice";
 import type { Values } from "../graph";
@@ -51,8 +51,8 @@ type Held = { id: string; note: number; gone: boolean; handles: Handle[]; ready:
 export function player() {
   let voice: Voice,
     values: Values = {},
-    known = "",
-    pattern: Promise<any>;
+    known = new Map<string, Promise<any>>(),
+    soon: ReturnType<typeof setTimeout> | undefined;
   const held = new Map<string, Held>();
   let last: { note: number; at: number } | undefined,
     turn = 0;
@@ -61,12 +61,19 @@ export function player() {
   function use(v: Voice, now: Values) {
     voice = v;
     values = now;
+    // Written out before the next key is pressed, and not when it is.
+    clearTimeout(soon);
+    soon = setTimeout(() => void notes(0.8).catch(() => {}), 40);
   }
   function notes(force: number): Promise<any> {
     const loose = { ...voice, play: { mono: false, glide: 0, voices: 0 } };
     const code = `note(48).velocity(${force})` + voiceCode(loose, { patched: () => false, value: (k) => String(values[k] ?? 0), v: values }).join("");
-    if (code !== known) (known = code), (pattern = run(code));
-    return pattern;
+    let made = known.get(code);
+    if (!made) {
+      if (known.size > 24) known.clear();
+      known.set(code, (made = run(code)));
+    }
+    return made;
   }
   function close(h: Held, quick = 0) {
     h.gone = true;
@@ -89,7 +96,7 @@ export function player() {
     await tuned();
     const p = await notes(force).catch(() => undefined);
     if (!p?.queryArc || mine !== turn || h.gone) return;
-    const at = ctx.currentTime + 0.012;
+    const at = atOnce();
     h.ready = Promise.all(
       p.queryArc(0, 1).filter((e: any) => e.hasOnset()).map(async (e: any) => {
         const v = { ...e.value, note: Number(e.value.note) + note - 48, orbit: ORBIT, s: byHand(e.value.s), phaseCatch: h.handles, ...(from ? { penv: from, pattack: 0.001, pdecay: play.glide, psustain: 0 } : {}) };

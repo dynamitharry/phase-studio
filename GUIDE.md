@@ -38,7 +38,7 @@ With a local server running, use `URL=http://localhost:3000 npm test` and `URL=h
 
 A new test needs no list. Any `*-test.mjs` in the top folder is found, and so are its named parts, when they are written in one of the ways shown at the top of `checks.mjs`. Afterwards Node tells which lines were reached. A part that was skipped, or that stopped half way without a word, counts as a failure. A test that fails is run once more by itself. If it passes then it is called unsteady, and what went wrong the first time is told and kept. For everything that failed there is a folder in `checks-out/`, with what the test said, what its pages said, and pictures of them.
 
-GitHub does the same for every pull request, and before every release. Nothing goes out to Pages unless the types, the build and all tests are right. The top of `.github/workflows/deploy.yml` says what is not covered: real sound cards and graphics cards, Safari, which is run but does not stop a release, and tablets in the hand. [The first sound](docs/first-sound.md) tells how a key that was sometimes silent was found, and what watches over it.
+GitHub does the same for every pull request, and before every release. Nothing goes out to Pages unless the types, the build and all tests are right. The top of `.github/workflows/deploy.yml` says what is not covered: real sound cards and graphics cards, the heaviest pictures, Safari, which is run but does not stop a release, and tablets in the hand. [The first sound](docs/first-sound.md) tells how a key that was sometimes silent was found, and what watches over it.
 
 ## License and corresponding source
 

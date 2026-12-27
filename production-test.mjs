@@ -1,6 +1,6 @@
 // Takes: a performance recorded once, and everything that is made of it.
 // node production-test.mjs [parts] [--webkit]. The part "maths" needs no browser.
-// Parts can be named, so that they can run beside each other: maths stems room log edit onset pause look sound film frames broken drift (mp4 or codecs)
+// Parts can be named, so that they can run beside each other: maths stems room log edit kept onset pause look sound film frames broken drift (mp4 or codecs)
 import { chromium, webkit } from "playwright";
 import { unzipSync } from "fflate";
 import { existsSync } from "node:fs";
@@ -556,6 +556,74 @@ try {
     await page.context().close();
   });
 
+  await part("kept", async () => {
+    // A controller turns a volume, a keyboard plays, a track is muted. It is in the log, and it comes along in a file.
+    const page = await fresh(undefined, undefined, () => {
+      const input = { name: "Keys", state: "connected" };
+      navigator.requestMIDIAccess = async () => ({ inputs: new Map([["a", input]]) });
+      window.send = (...data) => input.onmidimessage({ data: new Uint8Array(data) });
+    });
+    const tab = (name) => page.locator(".tabs button", { hasText: name }).click();
+    await tab("MIDI");
+    await page.getByRole("button", { name: "Connect MIDI" }).click();
+    await page.getByLabel("Knob or fader turns").selectOption({ label: "Hats volume" });
+    await page.getByRole("button", { name: "Connect a knob" }).click();
+    await page.evaluate(() => send(176, 20, 100));
+    await tab("Code");
+    await play(page);
+    await page.waitForTimeout(1000);
+    await rec(page);
+    await page.locator("button.rec.recording").waitFor();
+    await page.waitForTimeout(600);
+    for (let v = 100; v >= 40; v -= 5) (await page.evaluate((v) => send(176, 20, v), v), await page.waitForTimeout(40));
+    await page.evaluate(() => (send(144, 64, 100), send(144, 67, 60)));
+    await page.waitForTimeout(500);
+    await page.locator('button[title="Mute Bass"]').click();
+    await page.waitForTimeout(700);
+    await rec(page);
+    const take = await lastTake(page),
+      names = take.lanes.map((l) => l.name + " of " + l.of);
+    await halt(page);
+    const hats = take.lanes.find((l) => /hats/i.test(l.name + l.of)),
+      mute = take.lanes.find((l) => /^mute\//.test(l.to));
+    assert.ok(hats && hats.points.length > 1, "The controller: " + names);
+    assert.ok(mute?.step && mute.points.at(-1)[1] === 1, "The mute: " + names);
+    const keys = take.notes.filter((n) => n[5] === 1).map((n) => n[2]).sort();
+    assert.deepEqual(keys, [64, 67], "The two keys at once");
+    // Replayed, the bass is muted again.
+    await page.locator('button[title="Mute Bass"]').click();
+    await takes(page);
+    await page.getByRole("button", { name: "Replay", exact: true }).click();
+    await page.getByRole("button", { name: "Stop replay" }).waitFor();
+    await page.getByRole("button", { name: "Stop replay" }).waitFor({ state: "detached", timeout: 30000 });
+    await until(async () => Object.values((await stored(page)).mix).filter((m) => m.mute).length === 1, "The bass is muted by the replay");
+    // As a file, to somebody else, who has the take and not its sound.
+    await page.locator("button", { hasText: "Export" }).first().click();
+    const file = await download(page, () => page.locator(".menu button", { hasText: "Project (.json)" }).click());
+    await page.context().close();
+    const other = await fresh(),
+      bring = async (buffer) => {
+        await other.locator('input[type="file"][accept*=".strudel"]').setInputFiles({ name: "a.json", mimeType: "application/json", buffer });
+        await other.getByRole("button", { name: "Open", exact: true }).click();
+        await other.waitForTimeout(900);
+      };
+    await bring(file.data);
+    await until(async () => (await stored(other)).takes?.length === 1, "The take came along");
+    const there = await lastTake(other);
+    assert.deepEqual([there.notes.length, there.lanes.length, there.tempo], [take.notes.length, take.lanes.length, take.tempo]);
+    await other.locator("button.totakes:enabled").waitFor();
+    await takes(other);
+    await other.getByText("only what was played").waitFor();
+    // An old project, and one with nonsense in it, open as before.
+    const old = JSON.parse(file.data);
+    for (const wrong of [undefined, 5, [null, 3, { id: 1 }, { data: "{" }]]) {
+      await bring(Buffer.from(JSON.stringify({ ...old, name: "Old", takes: wrong })));
+      await other.locator("button.project", { hasText: "Old" }).waitFor();
+      await until(async () => (await stored(other)).name === "Old", "It opens");
+      assert.ok(!(await stored(other)).takes?.length, "No take is made of nonsense");
+    }
+    await other.context().close();
+  });
   await part("onset", async () => {
     // The log and the sound say the same: every kick in the log is where a kick is in the WAV.
     const page = await fresh();

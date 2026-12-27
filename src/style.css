@@ -139,6 +139,13 @@ footer,
   color: var(--good);
   width: 14px;
 }
+.save.unsaved,
+.save.unsaved svg {
+  color: var(--warn);
+}
+header .save.unsaved {
+  display: flex;
+}
 .divider {
   height: 20px;
   width: 1px;
@@ -700,6 +707,11 @@ footer a:last-child {
 .help h4 {
   padding: 12px 15px 5px;
   font-weight: 600;
+}
+.help .ways {
+  display: flex;
+  gap: 6px;
+  padding: 4px 15px 10px;
 }
 .help hr {
   margin: 9px 15px;

@@ -6,12 +6,18 @@
     playing,
     begin,
     enter,
+    lead,
+    others = "",
   }: {
     ready: boolean;
     playing: boolean;
     begin: () => void;
     /** Leave for a workspace, or stay where the music is. */
     enter: (view?: string) => void;
+    /** Be shown how. */
+    lead: (path: "play" | "build") => void;
+    /** Where there is an Exchange to look at, if there is one. */
+    others?: string;
   } = $props();
   let begun = $state(false),
     doors = $state(false),
@@ -45,8 +51,10 @@
   {#if doors}
     <div class="doors" role="group" aria-label="Where to go next">
       <p>All of this is a handful of small machines, writing code as they play.</p>
-      <button class="first" onclick={() => enter("Patch")}>Turn the knobs</button>
+      <button class="first" onclick={() => lead("play")}>Play a machine</button>
+      <button onclick={() => enter("Patch")}>Turn the knobs</button>
       <button onclick={() => enter("Code")}>Read the code</button>
+      {#if others}<a href={others}>Hear what others have made</a>{/if}
       <button onclick={() => enter("Stay")}>Keep watching</button>
     </div>
   {/if}
@@ -175,7 +183,9 @@
     text-align: center;
     font-size: 14px;
   }
-  .doors button {
+  .doors :is(button, a) {
+    color: inherit;
+    text-decoration: none;
     padding: 11px 16px;
     border: 1px solid var(--edge);
     font: 13px var(--ui);

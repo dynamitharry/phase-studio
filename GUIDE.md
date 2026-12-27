@@ -719,6 +719,14 @@ If the two scenes have the same code apart from the values in `slider()`, the kn
 
 A new visitor meets the logo and one instruction. One press starts the patch First Light and Rhizome in fullscreen, and after a while three ways in are offered. It is shown once per browser. **Play the first minute again** is under the keyboard symbol. Existing projects are never replaced.
 
+**Show me how** is there too, with three short ways in: **Play** puts machines on a desk and records them, **Build** makes a patch out of modules, and **Share** makes a package of something of yours. Each one points at the next thing to press and waits until you have done it. Play and Build are done in a project of their own.
+
+When something does not work: [docs/help.md](docs/help.md).
+
+### What keeps your projects
+
+They are saved in this browser with every change. What could not be read is never written over. A project that is damaged is taken from the copy of last time. When there is no room it is said, and tried again. Two windows never write over each other: one saves, and the other says that it does not. `recovery-test.mjs` does all of that on purpose. **Save a copy of everything** at the end of the library makes one file, and **Bring in** takes it back.
+
 ## Tablet
 
 On an iPad, choose Share → Add to Home Screen to open Phase without the browser around it. Buttons are larger under a finger, a value you drag is shown above it, and sound returns when you come back from another app. `first-test.mjs` covers the first minute, gliding and a tablet-sized touch screen in both browser engines. That is not the same as an iPad, where sound interruptions and the feel of the gestures still have to be tried by hand.

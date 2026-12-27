@@ -11,7 +11,7 @@ export type Scene = {
   patch?: Patch;
   space?: Space;
 };
-import { get, set } from "idb-keyval";
+import { kept, put } from "./keep.svelte";
 import { cleaned, held, placed, type Patch } from "./patch/graph";
 import { moduleOf } from "./patch/modules";
 import { compile } from "./patch/compile";
@@ -116,7 +116,7 @@ export type Library = {
 export let newcomer = false;
 export async function restore(): Promise<Library> {
   const list = examples();
-  const known: Library | undefined = await get("phase-v1");
+  const known = await kept();
   newcomer = !known;
   const db: Library = known ?? { list, id: list[0].id };
   if (!db.liveDemo) {
@@ -158,7 +158,7 @@ export function patched(name: string, bpm: number, patch: Patch, finish?: (p: Pr
   if (next.surface) ready(next);
   return next;
 }
-export const save = (data: Library) => set("phase-v1", data);
+export const save = (data: Library) => put(data, !newcomer);
 export function imported(raw: any) {
   if (typeof raw.code !== "string") throw Error("Missing project code");
   const p = project(String(raw.name || "Imported"), raw.code);

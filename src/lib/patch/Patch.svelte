@@ -69,8 +69,8 @@
   import { added, blank as emptyPanel, play as playsOn, type Surface } from "$lib/panel/panel";
   import PortableView from "$lib/portable/PortableView.svelte";
   import Tray from "$lib/portable/Tray.svelte";
-  import { plugged, portsOf } from "$lib/portable/ports";
   import Desk from "$lib/desk/Desk.svelte";
+  import { three } from "$lib/desk/three";
   import { places as stands, type Look as DeskLook } from "$lib/desk/desk";
   import { factory, shelf } from "$lib/portable/shelf";
   import { bodyOf, critterOf } from "$lib/portable/look";
@@ -2301,19 +2301,6 @@
         })
       : [],
   );
-  /** A drum machine, and a synth that goes through a pedal. */
-  function three(): Patch {
-    let next = blank();
-    const ids = ["Tin Shed", "Glass Eel", "Rust"].map((name) => {
-      const made = unpacked(next, factory.map((f) => f.make()).find((it) => it.name === name)!);
-      next = made.patch;
-      return made.id;
-    });
-    const [, eel, rust] = ids.map((id) => next.groups!.find((g) => g.id === id)!),
-      a = portsOf(next, eel).find((q) => q.io === "out" && q.kind === "sound"),
-      b = portsOf(next, rust).find((q) => q.io === "in" && q.kind === "sound");
-    return tidy((a && b && plugged(next, a, b)) || next);
-  }
   function start(make: () => Patch, name: string, bpm: number, finish?: Parameters<typeof patched>[3]) {
     open(patched(name, bpm, make(), finish));
   }

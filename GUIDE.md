@@ -4,7 +4,7 @@ A browser music workstation built with SvelteKit, Svelte 5, TypeScript, Tailwind
 
 ## Run and publish
 
-Use Node 22.12+ or 24, npm and a modern browser. Run `npm ci`, then `npm run dev`. For production run `npm run check` and `npm run build`. Serve the resulting `build/` directory from the root of a dedicated HTTPS origin. For GitHub Pages at /phase-studio/, run `BASE_PATH=/phase-studio npm run build` and include an empty `.nojekyll` file in the published directory to serve SvelteKit’s _app assets. Pushes to main publish automatically through `.github/workflows/deploy.yml`. [docs/address.md](docs/address.md) is about Cloudflare, and how to move there. This requires GitHub Actions as the source under Settings → Pages. Project pages under a single github.io hostname share an origin and IndexedDB. Only run trusted code. Cloudflare Pages can use the same build command and output directory. No server, worker, account or API keys are needed. Use `npm run preview` to test the build on port 3000.
+Use Node 22.12+ or 24, npm and a modern browser. Run `npm ci`, then `npm run dev`. For production run `npm run check` and `npm run build`. Serve the resulting `build/` directory from the root of a dedicated HTTPS origin. Use `npm run preview` to test the build on port 3000. Cloudflare Workers Builds publishes main to [Phase Studio](https://studio.openphase.app/). See [deployment and rollback](docs/address.md). Only run trusted code.
 
 The editor runs JavaScript using Strudel's evaluator. Only use trusted code and imports. Saved projects evaluate on opening, including after reload. A malicious program can read origin data or block the tab. Do not share an origin with sensitive services. A CSP must accommodate Strudel's dynamic evaluation and audio worklets. HTTPS or localhost is required for worklets and secure-context APIs.
 
@@ -38,7 +38,7 @@ With a local server running, use `URL=http://localhost:3000 npm test` and `URL=h
 
 A new test needs no list. Any `*-test.mjs` in the top folder is found, and so are its named parts, when they are written in one of the ways shown at the top of `checks.mjs`. Afterwards Node tells which lines were reached. A part that was skipped, or that stopped half way without a word, counts as a failure. A test that fails is run once more by itself. If it passes then it is called unsteady, and what went wrong the first time is told and kept. For everything that failed there is a folder in `checks-out/`, with what the test said, what its pages said, and pictures of them.
 
-GitHub does the same for every pull request, and before every release. Nothing goes out to Pages unless the types, the build and all tests are right. The top of `.github/workflows/deploy.yml` says what is not covered: real sound cards and graphics cards, the heaviest pictures, Safari, which is run but does not stop a release, and tablets in the hand. [The first sound](docs/first-sound.md) tells how a key that was sometimes silent was found, and what watches over it.
+GitHub Actions runs checks for pull requests and pushes to main. Cloudflare deploys independently. The top of `.github/workflows/deploy.yml` says what is not covered: real sound cards and graphics cards, the heaviest pictures, Safari, which is run but does not stop a release, and tablets in the hand. [The first sound](docs/first-sound.md) tells how a key that was sometimes silent was found, and what watches over it.
 
 ## License and corresponding source
 

@@ -47,6 +47,7 @@ const machine = {
   "world-test/sea": late,
   "world-test/round": late,
   "world-test/touches": late,
+  "world-test/models": late,
   "world-test/corners": late,
   "shader-test/buffer": slow,
   "world-test/touch": late,

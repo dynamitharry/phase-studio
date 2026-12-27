@@ -121,7 +121,7 @@ export default [
   work("tidetable", "Tide Table", {
     purpose: "Lines of a coast that somebody measures all night.",
     about: "Thirty lines on top of each other. The lowest ones are bent by what sounds right now, and the higher they lie the more they go their own slow way. Written by hand in GLSL.",
-    how: "Phase asks before it runs code that came in a file: read it, and say yes. Height is how tall a sound is drawn, Lines how close they lie. Press on the picture and the lines bend round your finger.",
+    how: "Its code came in a file, so the picture is dark until you let it run: open Shader Lab, read it, and press Run it. Height is how tall a sound is drawn, Lines how close they lie. Press on the picture and the lines bend round your finger.",
     maps: "The spectrum bends the lowest lines most, bass in the middle and treble at the sides. A press parts the lines round your finger.",
     controls: ["Height", "Lines", "Slow", "Night"], tags: ["glsl", "lines", "landscape", "spectrum"], written: true, shot: { after: 9 },
     make: () => written("Tide Table", [knob("height", "Height", 0.5), knob("lines", "Lines", 0.45), knob("slowly", "Slow", 0.4), knob("night", "Night", 0.8)], `// Rows of hills. The lowest follow the sound, the others mostly follow themselves.
@@ -159,7 +159,7 @@ vec4 image(vec2 p) {
   work("gossip", "Gossip", {
     purpose: "A rumour that spreads from wherever you point.",
     about: "A crowd of small squares. Each looks at its neighbours and believes what most of them say, a moment later. Written by hand in GLSL.",
-    how: "Phase asks before it runs code that came in a file: read it, and say yes. Press and draw to start a rumour of your own. Trust is how fast it spreads, Doubt how often somebody changes their mind. A strike drops a rumour in a random place.",
+    how: "Its code came in a file, so the picture is dark until you let it run: open Shader Lab, read it, and press Run it. Press and draw to start a rumour of your own. Trust is how fast it spreads, Doubt how often somebody changes their mind. A strike drops a rumour in a random place.",
     maps: "Strikes plant, the pointer plants, the treble makes the crowd doubt. What you see is what they told each other.",
     controls: ["Trust", "Doubt", "Crowd", "Colour"], tags: ["glsl", "cellular", "pointer", "game"], written: true, shot: { after: 9 },
     make: () => written("Gossip", [knob("trust", "Trust", 0.6), knob("doubt", "Doubt", 0.25), knob("crowd", "Crowd", 0.45), knob("colour", "Colour", 0.1)], `// Red holds what somebody believes, from 0 to 1. Green is how sure they are, and fades.

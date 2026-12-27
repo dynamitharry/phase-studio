@@ -1472,11 +1472,11 @@
     "spectrum"
    ],
    "file": "official-tidetable.phase",
-   "bytes": 58645,
-   "sha256": "9f0bc9d6bff3eb2201a8e5438ee23a40be8a3e7e8fc2b90da11574595646e569",
+   "bytes": 58668,
+   "sha256": "a33b69192239fb5d0cbab3a900a4d89773079501c2a6ff947303b9680c9a0f66",
    "preview": "previews/official-tidetable.jpg",
    "source": "content/official/works/shaders.mjs",
-   "asks": "GLSL written for this work. Phase shows it and asks before it is run.",
+   "asks": "GLSL written for this work. The picture is dark until somebody has pressed Run it in Shader Lab.",
    "rights": {
     "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
     "sources": []
@@ -1509,11 +1509,11 @@
     "game"
    ],
    "file": "official-gossip.phase",
-   "bytes": 59515,
-   "sha256": "2413fa9af10432ad514ef0956171b401bc3fce65414ef7b5161b3d1b4f48619d",
+   "bytes": 59542,
+   "sha256": "4ed30242fea5d9d3759bfef802985d49e19db5458af546854b6a057105910c1a",
    "preview": "previews/official-gossip.jpg",
    "source": "content/official/works/shaders.mjs",
-   "asks": "GLSL written for this work. Phase shows it and asks before it is run.",
+   "asks": "GLSL written for this work. The picture is dark until somebody has pressed Run it in Shader Lab.",
    "rights": {
     "made": "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.",
     "sources": []
@@ -1625,8 +1625,8 @@
     "loud"
    ],
    "file": "official-softriot.phase",
-   "bytes": 49580,
-   "sha256": "95b7847f820f37a7d671e686afe6e80880e50fbce7ab27dd50ebe9716ac8b39c",
+   "bytes": 49584,
+   "sha256": "a1bb476f554ea7b4f2565d382acb36fe3c9482ffda9c555aa936e86caa5c55d9",
    "preview": "previews/official-softriot.jpg",
    "source": "content/official/works/worlds.mjs",
    "rights": {

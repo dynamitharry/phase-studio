@@ -47,7 +47,7 @@ export async function packed(w) {
   return { bytes, entry: {
     uid: w.uid, group: w.group, kind: w.kind, name: w.name, version: w.version, by: BY, licence: LICENCE, purpose: w.purpose, controls: w.controls, tags: [...notes.tags],
     file: w.uid + ".phase", bytes: bytes.length, sha256: sha(bytes), preview: `previews/${w.uid}.jpg`, source: sourceOf(w),
-    ...(needs.written.length ? { asks: "GLSL written for this work. Phase shows it and asks before it is run." } : {}),
+    ...(needs.written.length ? { asks: "GLSL written for this work. The picture is dark until somebody has pressed Run it in Shader Lab." } : {}),
     rights: { made: "Original work by Phase. No samples, pictures, fonts or presets from anybody else, apart from what is listed under sources.", sources: needs.library.map((l) => ({ ...VCSL, used: l.name, recordings: l.files, included: true })) },
     dependencies: { works: w.uses ?? [], library: needs.library.map((l) => l.name), files: [] },
   } };

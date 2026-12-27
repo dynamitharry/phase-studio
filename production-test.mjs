@@ -1,6 +1,6 @@
 // Takes: a performance recorded once, and everything that is made of it.
 // node production-test.mjs [parts] [--webkit]. The part "maths" needs no browser.
-// Parts can be named, so that they can run beside each other: maths stems room log replay midi sound film drift ways takes
+// Parts can be named, so that they can run beside each other: maths stems room log edit onset sound film drift ways
 import { chromium, webkit } from "playwright";
 import { unzipSync } from "fflate";
 import { existsSync } from "node:fs";
@@ -82,6 +82,54 @@ function apart(a, b, by = 0) {
   let worst = 0;
   for (let i = Math.max(0, -by); i < Math.min(a.length, b.length - by); i++) worst = Math.max(worst, Math.abs(a[i] - b[i + by]));
   return worst;
+}
+/** A piece with a panel, a room and scenes. */
+async function garden(before) {
+  const page = await fresh(undefined, undefined, before);
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  await page.locator("button", { hasText: "Night Garden" }).first().click();
+  await page.locator('[data-module="mixer"]').waitFor({ state: "attached" });
+  await page.locator(".workspaces button", { hasText: "Panel" }).click();
+  await page.locator('[data-label="Walk"]').waitFor();
+  await page.waitForTimeout(600);
+  return page;
+}
+const spot = async (page, label, x = 0.5, y = 0.5) => {
+  const k = await page.locator(`[data-label="${label}"]`).boundingBox();
+  return [k.x + k.width * x, k.y + k.height * y];
+};
+/** Something of everything: a control that moves, notes by hand, another speed, a scene and a glide. */
+async function perform(page) {
+  const { mouse } = page;
+  await mouse.move(...(await spot(page, "Walk", 0.3, 0.4)));
+  await mouse.down();
+  for (let i = 0; i <= 12; i++) (await mouse.move(...(await spot(page, "Walk", 0.3 + 0.03 * i, 0.4 + 0.02 * i))), await page.waitForTimeout(60));
+  await mouse.up();
+  for (const y of [0.3, 0.6]) {
+    await mouse.move(...(await spot(page, "Bass", 0.5, y)));
+    await mouse.down();
+    await page.waitForTimeout(450);
+    await mouse.up();
+    await page.waitForTimeout(250);
+  }
+  // The scene comes in with a bar of its own, and the glide goes back by hand.
+  await page.locator('[data-label="Scenes"], .place').locator("button", { hasText: "Dawn" }).first().click();
+  await page.waitForTimeout(5200);
+  const [x, y] = await spot(page, "Dusk → Dawn", 0.02, 0.5),
+    [z] = await spot(page, "Dusk → Dawn", 0.99, 0.5);
+  await mouse.move(x, y);
+  await mouse.down();
+  for (let i = 1; i <= 25; i++) (await mouse.move(x + ((z - x) * i) / 25, y), await page.waitForTimeout(70));
+  await mouse.up();
+  await page.waitForTimeout(500);
+  await page.getByLabel("BPM").fill("84");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(900);
+  await mouse.move(...(await spot(page, "Dust", 0.5, 0.5)));
+  await mouse.down();
+  await page.waitForTimeout(300);
+  await mouse.up();
+  await page.waitForTimeout(400);
 }
 const part = async (name, run) => {
   if (!wanted(name)) return;
@@ -340,6 +388,163 @@ try {
       const off = apart(sum.map((v) => Math.max(-1, Math.min(1, v))), master.channels[c]);
       assert.ok(off < 3e-3, "Still the master when it is put together: " + off);
     }
+    await page.context().close();
+  });
+  await part("log", async () => {
+    // A whole performance, written down on the timeline, played again, and the same once more.
+    const page = await garden();
+    await page.getByLabel("BPM").fill("120");
+    await page.keyboard.press("Enter");
+    await play(page);
+    await until(async () => (await cycle(page)) >= 4, "Three bars have gone", 15000);
+    await rec(page);
+    await page.locator("button.rec.recording").waitFor();
+    await page.waitForTimeout(700);
+    await perform(page);
+    await rec(page);
+    const one = await lastTake(page);
+    await halt(page);
+    assert.ok(one.from.playing && one.from.past >= 3, "It began in the middle of the piece");
+    const kinds = one.marks.map((m) => m.kind + "/" + m.name + (m.glide ? "/glide" : ""));
+    assert.ok(kinds.includes("scene/Dawn") && kinds.includes("scene/Dusk/glide"), "A scene and a glide: " + kinds);
+    assert.ok(Number.isInteger(one.marks.find((m) => m.kind === "scene" && !m.glide).b), "The scene is on the bar line");
+    assert.deepEqual(one.tempo.map((t) => Math.round(t.cps * 240)), [120, 84], "The speed changed once");
+    const hand = one.notes.filter((n) => n[5] === 1);
+    assert.equal(hand.length, 5, "Two notes by one finger and three by another");
+    assert.ok(one.lanes.some((l) => l.to === "glide") && one.lanes.some((l) => l.to === "space/walk/x") && one.lanes.some((l) => /\/m_1$/.test(l.to)), "The movements are there");
+    assert.ok(one.notes.filter((n) => n[5] === 0).length > 40, "And the notes that the piece made itself");
+
+    await takes(page);
+    await page.getByRole("button", { name: "Replay and record" }).click();
+    await page.getByRole("button", { name: "Stop replay" }).waitFor();
+    await page.getByRole("button", { name: "Stop replay" }).waitFor({ state: "detached", timeout: 40000 });
+    const two = await lastTake(page, 2);
+    assert.equal(await page.locator(".note", { hasText: "Not here" }).count(), 0, "Everything it moved is still here");
+    const ONE = { ...one, lanes: one.lanes }, TWO = two,
+      // The second one begins at a bar line, and the first one somewhere in that bar.
+      from = one.tempo[0].b + 0.05,
+      // It was started from standing still, so its first bar is the one where Play is.
+      on = two.marks.find((m) => m.kind === "play").b,
+      till = Math.min(api.endOf(one), api.endOf(two) - on) - 0.05;
+    for (const l of ONE.lanes) {
+      const other = TWO.lanes.find((k) => k.to === l.to);
+      assert.ok(other, l.name + " moved again");
+      let off = 0;
+      // As far apart as they are when either may be 0.03 bars late.
+      for (let b = Math.max(from, l.points[0][0] + 0.03); b < till; b += 0.01) {
+        const v = api.valueAt(l, b);
+        off = Math.max(off, Math.min(...[-0.04, -0.03, -0.02, -0.01, 0, 0.01, 0.02, 0.03, 0.04].map((d) => Math.abs((l.to === "glide" && one.from.home !== two.from.home ? 1 - api.valueAt(other, b + on + d) : api.valueAt(other, b + on + d)) - v))));
+      }
+      assert.deepEqual(two.marks.filter((m) => m.kind === "scene").map((m) => m.name), one.marks.filter((m) => m.kind === "scene").map((m) => m.name));
+      assert.ok(off < 0.06, `${l.name} went the same way at the same time: ${off}`);
+    }
+    const again = two.notes.filter((n) => n[5] === 1);
+    assert.equal(again.length, hand.length, "The same notes by hand");
+    hand.forEach((n, i) => (assert.equal(again[i][2], n[2]), near(again[i][0] - on, n[0], 0.02, "in time")));
+    const code = (t, on) => new Set(t.notes.filter((n) => n[5] === 0 && n[0] - on > from && n[0] - on < till - 0.1).map((n) => [(n[0] - on).toFixed(3), n[2], t.tracks[n[4]]].join("/"))),
+      [a, c] = [code(one, 0), code(two, on)],
+      same = [...a].filter((k) => c.has(k)).length;
+    assert.ok(same > a.size * 0.97 && Math.abs(a.size - c.size) < a.size * 0.05, `The piece played the same notes: ${same} of ${a.size}, and ${c.size}`);
+    // What was open before can be put back.
+    await page.getByRole("button", { name: "Put back" }).click();
+    await page.getByRole("button", { name: "Put back" }).waitFor({ state: "detached" });
+    // It is saved: after a reload the take is there, and its sound is not.
+    await page.reload();
+    await page.locator("button.totakes:enabled").waitFor({ timeout: 30000 });
+    await takes(page);
+    await until(async () => (await page.locator(".list [role=option]").count()) === 2, "Both takes are there");
+    assert.equal(await page.getByText("only what was played").count(), 2);
+    await page.context().close();
+  });
+  await part("edit", async () => {
+    // A movement is bent by hand, undone, done again and played as it was bent. The notes go out as MIDI and are compared.
+    const page = await garden();
+    await play(page);
+    await page.waitForTimeout(900);
+    await rec(page);
+    await page.waitForTimeout(500);
+    const { mouse } = page;
+    await mouse.move(...(await spot(page, "Room", 0.5, 0.8)));
+    await mouse.down();
+    for (let i = 0; i <= 10; i++) (await mouse.move(...(await spot(page, "Room", 0.5, 0.8 - 0.05 * i))), await page.waitForTimeout(50));
+    await mouse.up();
+    await page.waitForTimeout(3000);
+    await rec(page);
+    const one = await lastTake(page);
+    await halt(page);
+    await takes(page);
+    const lane = page.locator('.lane[data-lane="space/room/amount"]');
+    await lane.locator("button.name").click();
+    const line = lane.locator("[role=application]"),
+      box = await line.boundingBox(),
+      was = one.lanes.find((l) => l.to === "space/room/amount").points;
+    // The far end has nothing yet. A tap there makes a point, and it can be dragged down.
+    await mouse.move(box.x + box.width * 0.8, box.y + 30);
+    await mouse.down();
+    await mouse.move(box.x + box.width * 0.8, box.y + box.height - 9, { steps: 5 });
+    await mouse.up();
+    const lanes = async () => JSON.parse((await stored(page)).takes.at(-1).data).lanes.find((l) => l.to === "space/room/amount").points;
+    await until(async () => (await lanes()).length === was.length + 1, "A point more");
+    const low = (await lanes()).at(-1);
+    assert.ok(low[1] < 0.03, "It was dragged to the bottom: " + low);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await until(async () => (await lanes()).length === was.length, "Undone");
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
+    await until(async () => (await lanes()).length === was.length + 1, "And there again");
+    // By keys: the point is moved and raised, one is added and one taken away.
+    await line.focus();
+    for (let i = 0; i < 40; i++) await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Shift+ArrowUp");
+    await until(async () => Math.abs((await lanes()).at(-1)[1] - low[1] - 0.05) < 0.002, "Raised");
+    await page.keyboard.press("Enter");
+    await until(async () => (await lanes()).length === was.length + 2, "Added by a key");
+    await page.keyboard.press("Delete");
+    await until(async () => (await lanes()).length === was.length + 1, "Taken away by a key");
+    // Played again, the room does what the line says now, and not what the hand did.
+    await page.getByRole("button", { name: "Replay", exact: true }).click();
+    await page.getByRole("button", { name: "Stop replay" }).waitFor();
+    await page.getByRole("button", { name: "Stop replay" }).waitFor({ state: "detached", timeout: 30000 });
+    near((await stored(page)).space.room.amount, (await lanes()).at(-1)[1], 0.03, "The bent line was played");
+
+    await out(page, "MIDI");
+    const mid = await download(page, () => page.getByRole("button", { name: "Save MIDI" }).click()),
+      song = api.readMidi(mid.data),
+      played = api.songOf(api.opened((await stored(page)).takes.at(-1)));
+    assert.match(mid.name, /Night Garden - Take 1\.mid/);
+    assert.ok(song.tracks.length >= 2 && song.tracks.every((t) => t.notes.length));
+    assert.deepEqual(api.compared(played, song).says, []);
+    await page.locator('.file input[type="file"]').setInputFiles({ name: "a.mid", mimeType: "audio/midi", buffer: mid.data });
+    await page.getByText(/All \d+ notes are the same/).waitFor();
+    song.tracks[0].notes.pop();
+    await page.locator('.file input[type="file"]').setInputFiles({ name: "b.mid", mimeType: "audio/midi", buffer: Buffer.from(api.writeMidi(song)) });
+    await page.getByText(/1 missing/).waitFor();
+    await page.context().close();
+  });
+
+  await part("onset", async () => {
+    // The log and the sound say the same: every kick in the log is where a kick is in the WAV.
+    const page = await fresh();
+    await page.getByLabel("BPM").fill("120");
+    await page.keyboard.press("Enter");
+    await play(page);
+    await page.waitForTimeout(1300);
+    await rec(page);
+    await page.waitForTimeout(5000);
+    await rec(page);
+    const take = await lastTake(page);
+    await halt(page);
+    await takes(page);
+    await out(page, "Stems");
+    const s = api.readWav(buffer((await download(page, () => page.locator(".stems button", { hasText: "Kick" }).click())).data)),
+      [l] = s.channels,
+      top = l.reduce((a, v) => Math.max(a, Math.abs(v)), 0),
+      hits = [];
+    for (let i = 1; i < l.length; i++) if (Math.abs(l[i]) > top * 0.15 && i - (hits.last ?? -9e9) > s.rate * 0.3) hits.push(i / s.rate), (hits.last = i);
+    const kicks = take.notes.filter((n) => take.tracks[n[4]] === "Kick").map((n) => api.secondAt(take, n[0]));
+    assert.ok(kicks.length >= 9, kicks.length + " kicks");
+    const late = kicks.map((k) => Math.min(...hits.map((h) => Math.abs(h - k))));
+    assert.ok(late.filter((d) => d < 0.012).length >= kicks.length - 1, "In the log and in the sound at the same time: " + late.map((d) => d.toFixed(3)));
+    assert.equal(take.notes.find((n) => take.tracks[n[4]] === "Kick")[2], 36, "A kick is a kick in MIDI too");
     await page.context().close();
   });
 } finally {

@@ -148,8 +148,9 @@ export function scribe(project: () => Project, music: Session, targets: () => Ma
     for (const o of everything()) {
       const v = o.get();
       if (v === undefined || !Number.isFinite(v)) continue;
+      // The glide has turned it on the way, which is not written, so the line jumps to where it is now.
       const l = say && lanes.get(o.to),
-        old = was.get(o.to);
+        old = l && l.points.at(-1);
       if (l && old && Math.abs(old.v - v) > 1e-4) l.points.push({ t, v: old.v }, { t, v });
       was.set(o.to, { v, t });
     }
@@ -265,6 +266,11 @@ export function scribe(project: () => Project, music: Session, targets: () => Ma
         }
       }
       if (!tempo.length) tempo.push({ s: 0, b: 0, cps: began.cps });
+      // The clock was set anew and goes on as before.
+      for (let i = tempo.length - 1; i > 0; i--) {
+        const [p, q] = [tempo[i - 1], tempo[i]];
+        if (p.cps === q.cps && Math.abs(p.b + (q.s - p.s) * p.cps - q.b) < 1e-3) tempo.splice(i, 1);
+      }
       const out = { tempo, seconds },
         inBars = (t: number) => {
           const s = t - zero;

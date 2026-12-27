@@ -66,7 +66,7 @@ export function replay(take: Take, o: { project: () => Project; music: Session; 
     if (Math.abs((last.get(to) ?? NaN) - v) < 5e-4) return;
     if (to === "glide") {
       last.set(to, v);
-      return music.nudge(music.home === homeAt() ? v : 1 - v);
+      return music.nudge(swapped ? 1 - v : v);
     }
     const t = was!.get(to) ?? switched.find((k) => k.to === to);
     if (!t) return void lost.add(name);
@@ -76,9 +76,8 @@ export function replay(take: Take, o: { project: () => Project; music: Session; 
       if (!link.turn(id, key, v)) lost.add(name);
     } else t.set(v);
   }
-  let flips = 0;
-  /** Which end of the glide was home at this place in the take. */
-  const homeAt = () => (take.from.home + flips) % 2;
+  /** The two ends of the glide lie the other way round than they did then. Every arrival turns both. */
+  const swapped = music.home !== take.from.home;
   function step() {
     if (done || clock.status === "Paused") return;
     if (began && clock.status === "Stopped") return stop();
@@ -121,11 +120,9 @@ export function replay(take: Take, o: { project: () => Project; music: Session; 
       was = targets;
       switched = switches(o.project(), music);
     }
-    while (glided[flips] <= b) flips++;
     for (const l of take.lanes) if (l.points.length && b >= l.points[0][0]) set(l.to, l.name + (l.of ? " of " + l.of : ""), valueAt(l, b));
     if (b >= end) stop(true);
   }
-  const glided = take.marks.filter((m) => m.kind === "scene" && m.glide).map((m) => m.b);
   function stop(ended = false) {
     if (done) return;
     done = true;

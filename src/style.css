@@ -1491,7 +1491,7 @@ a {
 }
 
 /* Five places to be need the room that two words had. The signs stay, and so do their names. */
-@media (max-width: 1240px) {
+@media (max-width: 1420px) {
   header .liblink {
     font-size: 0;
     gap: 0;

@@ -36,8 +36,10 @@
     xOf = $derived((b: number) => (b - first) * per - left),
     barOf = (x: number) => (x + left) / per + first;
   const lane = $derived(take.lanes.find((l) => l.to === open));
+  // Only another take starts afresh. A change in this one leaves the open line and the zoom alone.
+  const id = $derived(take.id);
   $effect(() => {
-    void take.id;
+    void id;
     open = "";
     point = -1;
     zoom = 1;

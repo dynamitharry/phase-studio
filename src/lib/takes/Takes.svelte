@@ -154,7 +154,7 @@
         <p>Press REC and play: turn knobs, press keys, change scenes. The take gives you the mix, every track as a file of its own, the notes as MIDI, every movement as a line that can be bent and played again, a film, and new sounds to play.</p>
       </div>
     {:else}
-      <div class="head">
+      <div class="titles">
         <h2>{take.name}</h2>
         <button aria-label="Rename the take" title="Rename the take" onclick={rename}><Pencil /></button>
         <span class="facts">{clock(take.seconds)}, {(endOf(take) - beginOf(take)).toFixed(1)} bars, {bpm.length > 3 ? `${Math.min(...bpm)} to ${Math.max(...bpm)}` : bpm.join(", ")} BPM</span>
@@ -291,6 +291,7 @@
   .list button {
     width: 100%;
     display: grid;
+    justify-content: stretch;
     justify-items: start;
     gap: 2px;
     padding: 9px 12px;
@@ -321,7 +322,7 @@
     min-width: 0;
     min-height: 0;
   }
-  .head,
+  .titles,
   .line,
   .job,
   .note {
@@ -329,13 +330,13 @@
     align-items: center;
     gap: 6px;
   }
-  .head {
+  .titles {
     flex-wrap: wrap;
     padding: 8px 10px 8px 16px;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
   }
-  .head h2 {
+  .titles h2 {
     max-width: 260px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -522,7 +523,7 @@
   }
   @media (pointer: coarse) {
     .tick,
-    .head button,
+    .titles button,
     .panel_ .line button,
     .stems button,
     .key {

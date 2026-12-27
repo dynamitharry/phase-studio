@@ -42,7 +42,7 @@ export default [
     how: "Connect a kick to Blast and a slow rhythm to Rebuild. Force is how angry it is, Gravity can be turned until things fall up. Oil gives the clay a skin that shines like petrol." + LIGHT,
     finds: "With Gravity below zero the wall leaves upwards, and only Rebuild can fetch it. The word is heavier than it looks.",
     controls: ["Force", "Gravity", "Oil", "Around", "Strike the blast", "Strike the rebuild"], tags: ["physics", "bright", "words", "loud"], shot: { after: 1.2 },
-    make: () => world("Soft Riot", { orbit: 22, tilt: 9, far: 8.4, lens: 38, aim: [0, 0.95, 0] }, { above: "#fff1de", below: "#ff8f70", strength: 1, back: "the sky", floor: "soft", level: -1.3, ground: "#ffb59a", contact: 0.6 }, [
+    make: () => world("Soft Riot", { orbit: 22, spin: 0.06, tilt: 9, far: 8.4, lens: 38, aim: [0, 0.95, 0] }, { above: "#fff1de", below: "#ff8f70", strength: 1, back: "the sky", floor: "soft", level: -1.3, ground: "#ffb59a", contact: 0.6 }, [
       ["wall", "box", "Blocks", { at: [0, 0.35, 0], turn: [90, 0, 0], size: 0.23, stretch: [1.2, 1, 1], round: 0.7, copies: 80, layout: "grid", gap: 0.58, moves: "falls when struck", weight: 0.7, bounce: 0.35, material: "matte", colour: "#ff3b6b", rough: 0.45, wax: 0.5, sounds: "a drum", loud: 0.25, falls: "stays there" }, [["tint", { colour: "#ffcf33", order: "by chance", amount: 1, seed: 7 }]]],
       ["word", "words", "Word", { text: "AGAIN", at: [-0.3, 2.75, 0], size: 0.5, material: "matte", colour: "#2436c9", rough: 0.25, moves: "falls when struck", weight: 5, bounce: 0.1 }],
       ["weight", "gravity", "Gravity", { strength: 7 }], ["blast", "burst", "Blast", { at: [0, -1.1, 0.2], force: 8, reach: 4, speed: 9 }], ["back", "rebuild", "Rebuild", { time: 0.7 }],

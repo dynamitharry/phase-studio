@@ -18,7 +18,7 @@
 
 The studios are made of machines from D1 and D2, and a few pedals that are only there. Each work is counted once.
 
-Tide Table and Gossip have GLSL that was written for them. Phase shows it and asks before it is put in a project. Everything else is settings and nothing more.
+Tide Table and Gossip have GLSL that was written for them. As with all code from a file, Phase keeps the picture dark, also behind glass, until somebody has opened Shader Lab and pressed **Run it**. Everything else is settings and nothing more.
 
 The worlds have a lower-cost mode: open World Lab and set quality to low.
 

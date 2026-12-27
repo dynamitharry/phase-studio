@@ -78,7 +78,7 @@ const level = async (frame, ms = 9000, enough = -50) => { let top = -200; for (c
 async function seen(page, frame, name) {
   let best = { spread: 0, moved: 0 };
   for (let i = 0; i < 6 && !(best.spread > 4 && best.moved > 0.15); i++) {
-    const at = await frame.evaluateHandle(() => [...document.querySelectorAll("canvas")].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]), shots = [];
+    const at = await frame.evaluateHandle(() => [...document.querySelectorAll("canvas:not(.behind, .touch)")].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]), shots = [];
     for (let k = 0; k < 2; k++) { shots.push((await at.asElement().screenshot()).toString("base64")); await page.waitForTimeout(700); }
     best = await page.evaluate(async (shots) => {
       const [a, b] = await Promise.all(shots.map(async (s) => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(96, 54).getContext("2d"); c.drawImage(i, 0, 0, 96, 54); return c.getImageData(0, 0, 96, 54).data; }));
@@ -120,7 +120,13 @@ async function group(g, how) {
 }
 const loud = (w, db, where = "") => { assert.ok(db > -50, `${w.name}${where} is heard, ${db.toFixed(1)} dB`); return db.toFixed(1) + " dB"; },
   sounds = async (page, w) => { const said = loud(w, await level(await tried(page, w))); await kept(page, w); return said; },
-  paints = async (page, w) => { const v = await seen(page, await tried(page, w), w.name); await kept(page, w); return `moves ${v.moved.toFixed(1)}`; };
+  paints = async (page, w) => {
+    if (!w.written) { const v = await seen(page, await tried(page, w), w.name); await kept(page, w); return `moves ${v.moved.toFixed(1)}`; }
+    // Code from a file is dark until somebody has let it run.
+    await kept(page, w), await page.getByRole("button", { name: "Start a project with it" }).click();
+    await page.getByRole("button", { name: "Open Lab" }).click(), await page.getByRole("button", { name: "Run it", exact: true }).click();
+    return `let in, moves ${(await seen(page, page, w.name)).moved.toFixed(1)}`;
+  };
 
 const tests = {
   // D8: the list, the packages and the rights, without a browser.

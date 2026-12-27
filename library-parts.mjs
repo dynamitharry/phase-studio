@@ -15,7 +15,7 @@ const out = await build({
       export * as shelves from "$lib/portable/shelf";
       export * as portable from "$lib/portable/portable";
       export * as projects from "$lib/projects";
-      export { examples } from "$lib/patch/examples";
+      export { examples, build } from "$lib/patch/examples";
       export { starter } from "$lib/panel/starter";
       export { blank } from "$lib/patch/graph";
       export * as graph from "$lib/patch/graph";
@@ -23,14 +23,24 @@ const out = await build({
       export * as ports from "$lib/portable/ports";
       export { answering } from "$lib/patch/logic/rules";
       export { compile } from "$lib/patch/compile";
+      export * as modules from "$lib/patch/modules";
+      export * as lab from "$lib/patch/lab/shader";
+      export * as worlds from "$lib/patch/world/world";
+      export * as director from "$lib/patch/world/director";
+      export * as voices from "$lib/patch/sound/voice";
+      export * as cases from "$lib/portable/case";
+      export { withPicture } from "$lib/portable/draft";
+      export * as panel from "$lib/panel/panel";
+      export { playable } from "$lib/stock/tryout";
+      export * as library from "$lib/library";
     `,
     resolveDir: here("."), loader: "ts",
   },
   bundle: true, write: false, format: "esm", platform: "neutral", mainFields: ["module", "main"], conditions: ["import"],
-  alias: { $lib: here("./src/lib") }, external: ["$app/paths", "$app/environment"], define: { "import.meta.env.DEV": "false" },
+  alias: { $lib: here("./src/lib") }, define: { "import.meta.env.DEV": "false" },
   banner: { js: "const $state = Object.assign((v) => v, { raw: (v) => v, snapshot: (v) => v }), $derived = Object.assign((v) => v, { by: (f) => f() }), $effect = () => {}; globalThis.localStorage = { d: {}, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = v; }, removeItem(k) { delete this.d[k]; } };" },
   plugins: [{ name: "no-studio", setup(b) {
-    b.onResolve({ filter: /^(@strudel\/web|idb-keyval)$/ }, (a) => ({ path: a.path, namespace: "none" }));
+    b.onResolve({ filter: /^(@strudel\/web|idb-keyval|\$app\/.*)$/ }, (a) => ({ path: a.path, namespace: "none" }));
     b.onResolve({ filter: /(^|\/)engine$/ }, (a) => {
       const full = a.path.startsWith("$lib/") ? here("./src/lib/" + a.path.slice(5)) : resolve(a.resolveDir, a.path);
       return full === here("./src/lib/engine") ? { path: "engine", namespace: "none" } : undefined;

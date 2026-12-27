@@ -12,6 +12,7 @@ import { cleanedTake, lengths } from "./world/play";
 import { cleanedVoice, type Voice } from "./sound/voice";
 import { strung } from "./sound/module";
 import { cleanedLook, type Look } from "../portable/look";
+import { asks, cleanedDesk, heardOnly, type Desk } from "../desk/desk";
 import { rewired } from "../portable/case";
 import { cleanedNotes, cleanedRules, minded, type Rules } from "./logic/rules";
 
@@ -55,6 +56,9 @@ export type Group = {
   plays?: string;
   /** The one on the shelf that it is a copy of. */
   from?: string;
+  /** Not heard, or the only one that is, where it goes into another machine. */
+  mute?: boolean;
+  solo?: boolean;
 };
 /** What a sound does to a value in a picture. */
 export type How = "strike" | "step" | "jump" | "pitch" | "loud";
@@ -89,6 +93,8 @@ export type Patch = {
   sections: Section[];
   channels: Record<string, Channel>;
   groups?: Group[];
+  /** Where its machines stand on the desk. */
+  desk?: Desk;
   /** Values that are played by hand on a panel, as "module/value". The code leaves them open. */
   played?: string[];
   /** The code this patch last wrote. If the project differs, someone edited it. */
@@ -232,6 +238,7 @@ export const apart = (p: Patch, id: string): number[] =>
 
 /** Every module whose signal ends up in the speakers, in one section or any. */
 export function heard(p: Patch, section?: number): Set<string> {
+  p = heardOnly(p);
   const found = new Set<string>();
   const solo = Object.entries(p.channels).some(
     ([id, c]) => c.solo && inputs(p, MIXER).some((a) => a.from === id),
@@ -644,7 +651,8 @@ export function clone(nodes: Node[], cables: Cable[], dx: number, dy: number, gr
       .map((c) => ({ ...c, from: ids.get(c.from)!, to: ids.get(c.to)! })),
     groups: groups
       .filter((g) => g.members.every((id) => ids.has(id)))
-      .map((g) => ({
+      // Whether the first one is heard is not a thing of the copy.
+      .map(({ mute: _m, solo: _s, ...g }) => ({
         ...g,
         id: uid(),
         x: g.x + dx,
@@ -706,6 +714,8 @@ export function cleaned(raw: any): Patch | undefined {
       };
   const groups = instruments(next, raw.groups);
   if (groups.length) next.groups = groups;
+  const desk = cleanedDesk(raw.desk, groups);
+  if (desk) next.desk = desk;
   // These become names in the code, so nothing but plain addresses is let through.
   const played = (Array.isArray(raw.played) ? raw.played : []).filter((k: any) => typeof k === "string" && /^[\w-]+\/[\w-]+$/.test(k)).slice(0, 200);
   if (played.length) next.played = played;
@@ -728,6 +738,8 @@ export function instruments(p: Patch, raw: any): Group[] {
       ...(g.open ? { open: true } : {}),
       members,
       ...(g.look ? { look: cleanedLook(g.look) } : {}),
+      ...(g.mute === true ? { mute: true } : {}),
+      ...(g.solo === true ? { solo: true } : {}),
       ...(members.includes(g.plays) ? { plays: g.plays } : {}),
       ...(typeof g.from === "string" && /^[\w-]{1,24}$/.test(g.from) ? { from: g.from } : {}),
       knobs: (Array.isArray(g.knobs) ? g.knobs : [])
@@ -886,3 +898,4 @@ export function held(p: Patch): Patch {
   for (const n of p.nodes) if (n.type === "vShader" && (n.values.lab.code !== undefined || n.values.lab.nodes.some((k: any) => k.type === "glsl"))) n.values.lab.guest = true;
   return p;
 }
+asks((p, id) => kindOf(p, id));

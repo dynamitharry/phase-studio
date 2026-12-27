@@ -168,8 +168,10 @@
   let patchOpen = $state(false);
   function show(next: string) {
     if (music.waiting && next === "Code") return;
-    if (next === "Patch") patchOpen = true;
+    if (next === "Patch" || next === "Desk") patchOpen = true;
     view = next;
+    // Whoever works at the desk finds it again the next time.
+    try { localStorage.setItem("phase-home", next === "Desk" ? "Desk" : ""); } catch {}
     if (view === "Code") requestAnimationFrame(() => ed?.requestMeasure());
   }
   async function addSlider(from: number, method: string) {
@@ -454,7 +456,7 @@
   function animate(now: number) {
     frame = requestAnimationFrame(animate);
     // Art scenes run at display rate up to 60 fps. The studio keeps its own pace.
-    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>((view==="Patch" || (view==="Panel" && !p.surface?.backdrop)) && !fullscreen && !expanded && !reel && !pressing() ? 30 : 12) &&
+    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>((view==="Patch" || view==="Desk" || (view==="Panel" && !p.surface?.backdrop)) && !fullscreen && !expanded && !reel && !pressing() ? 30 : 12) &&
       (clock.status==="Playing" || (clock.status==="Stopped" && restless()))) {
       lastArt=now;
       if(view!=="Space" && (view!=="Panel" || screen))waterfall(screen ?? fft,analyzer,accent());
@@ -492,7 +494,7 @@
     });
     const pos = clock.status === "Stopped" ? -1 : clock.cycle;
     if(now<editingUntil && now-visualPaint<95)return;
-    if(!fullscreen && !expanded && view!=="Patch")lanes.querySelectorAll("canvas").forEach((el, i) => {
+    if(!fullscreen && !expanded && view!=="Patch" && view!=="Desk")lanes.querySelectorAll("canvas").forEach((el, i) => {
       const t = tracks[i];
       if (t)
         draw(
@@ -506,7 +508,7 @@
           p.mix[t.id].expanded,
         );
     });
-    if(!fullscreen && !expanded && view!=="Patch")strike(pos);
+    if(!fullscreen && !expanded && view!=="Patch" && view!=="Desk")strike(pos);
     if(fullscreen ? overlay : view==="Code")highlight(
       ed,
       dirty ? [] : notes.filter((n) => n.start <= pos && pos < n.end),
@@ -697,7 +699,10 @@
     found = id;
     browse();
   }
-  $effect(() => void (ready && untrack(follow)));
+  $effect(() => void (ready && untrack(() => {
+    try { if (localStorage.getItem("phase-home") === "Desk" && !linked(location.hash) && !intro) show("Desk"); } catch {}
+    follow();
+  })));
   /** Something from the library goes where it was sent. Answers with why it could not. */
   async function place(way: Way["to"], it: { kind: Kind; data: any; name: string }): Promise<string | void> {
     if (busy || queued) return "Something is on its way in. Try again when it is there.";
@@ -839,7 +844,7 @@
     if (e.target instanceof HTMLTextAreaElement && !(e.ctrlKey || e.metaKey)) return;
     // Shader Lab has an editor of its own.
     if ((e.target as HTMLElement).closest?.(".lab .cm-editor") && !(e.code === "Space" && (e.ctrlKey || e.metaKey))) return;
-    if (view === "Patch" && e.key === "Enter") return;
+    if ((view === "Patch" || view === "Desk") && e.key === "Enter") return;
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
       e.stopPropagation();
@@ -921,8 +926,9 @@
       </div>{/if}
   </div>
   <nav class="workspaces" aria-label="Workspace">
-    <button aria-pressed={!["Patch", "Perform", "Panel", "Space"].includes(view)} disabled={!!queued} onclick={() => show("Code")}>Code</button>
+    <button aria-pressed={!["Patch", "Desk", "Perform", "Panel", "Space"].includes(view)} disabled={!!queued} onclick={() => show("Code")}>Code</button>
     <button aria-pressed={view === "Patch"} disabled={!ready} onclick={() => show("Patch")}>Patch</button>
+    <button aria-pressed={view === "Desk"} disabled={!ready} onclick={() => show("Desk")}>Desk</button>
     <button aria-pressed={view === "Perform"} disabled={!ready} onclick={() => show("Perform")}>Live</button>
     <button aria-pressed={view === "Panel"} disabled={!ready} onclick={() => show("Panel")}>Panel</button>
     <button aria-pressed={view === "Space"} disabled={!ready} onclick={() => show("Space")}>Space</button>
@@ -990,7 +996,7 @@
     <Square fill="currentColor" />
   </button>
   <button
-    hidden={view === "Patch" || ((view === "Panel" || view === "Space") && !dirty)}
+    hidden={view === "Patch" || view === "Desk" || ((view === "Panel" || view === "Space") && !dirty)}
     class={["boxed", { changed: dirty }]}
     disabled={!ready || busy || !!queued}
     onclick={() => apply()}
@@ -1067,12 +1073,16 @@
   </div>
 </section>
 <main
-  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch", whole: view === "Panel" || view === "Space", beside: library && view === "Patch" }]}
+  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch" || view === "Desk", whole: view === "Panel" || view === "Space", beside: library && view === "Patch" }]}
   style:--split={(view === "Perform" ? 43 : split) + "%"}
 >
   {#if patchOpen && ready}
     <PatchView
-      visible={view === "Patch"}
+      visible={view === "Patch" || view === "Desk"}
+      table={view === "Desk"}
+      onPatch={() => show("Patch")}
+      onDesk={() => show("Desk")}
+      {halt}
       covered={fullscreen || expanded}
       {p}
       {dials}

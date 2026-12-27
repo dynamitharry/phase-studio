@@ -66,7 +66,7 @@ for (const f of [
   "sound-test.mjs",
   "stage-lab-test.mjs",
   "library-parts.mjs",
-  "library-test.mjs", "exchange-test.mjs", "exchange",
+  "library-test.mjs", "desk-test.mjs", "exchange-test.mjs", "exchange",
   "package-test.mjs",
   "voices-test.mjs",
   "answer.mjs",

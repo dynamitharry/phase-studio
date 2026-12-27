@@ -25,8 +25,8 @@ Keep Patch, Strudel, Sound Lab, Logic Lab, Shader Lab, World, Panel, Space and P
 
 ## 2. Phase Packages
 
-- [ ] **K1** Define and document a versioned .phase format shared by Library, Portables, desktop and Exchange. Support single items, collections and complete projects. Include module graphs, mappings, nested dependencies, samples, artwork, shaders, previews, creator, version, license, attribution, description and playing instructions.
-  So far: the format is written down in [phase-package.md](phase-package.md) and used by the Library, Portables and Exchange. The desk remains.
+- [x] **K1** Define and document a versioned .phase format shared by Library, Portables, desktop and Exchange. Support single items, collections and complete projects. Include module graphs, mappings, nested dependencies, samples, artwork, shaders, previews, creator, version, license, attribution, description and playing instructions.
+  Evidence: [phase-package.md](phase-package.md), `src/lib/stock/box.ts` and `package.ts`; `package-test.mjs`, `exchange-test.mjs`, `desk-test.mjs plain places`. The Library, Portables, the desk and Exchange all use it.
 - [x] **K2** Reuse Player's dependency review where possible. Show included, missing, external and restricted files before download or publication. Offer relinking and removal with audible or visual consequences. Require permission to redistribute included assets. Keep unrelated projects, history and credentials private.
   Evidence: [Send.svelte](../src/lib/stock/Send.svelte), [needs.ts](../src/lib/stock/needs.ts), [licences.ts](../src/lib/stock/licences.ts). Test: `package-test.mjs`, `library-test.mjs journey upgrade`.
 - [x] **K3** Load a self-contained package on a clean device offline with Phase already installed or cached. Preserve identity and wiring across name collisions. Offer explicit replace or keep-both choices. Handle missing assets, corrupt archives and unsupported versions without partially overwriting local work.
@@ -70,9 +70,12 @@ Keep Patch, Strudel, Sound Lab, Logic Lab, Shader Lab, World, Panel, Space and P
 
 ## 6. Instrument desktop
 
-- [ ] **D1** Offer a persistent, directly accessible home workspace for playable machines. Arrange, move, zoom, focus and recall several instruments together. Keep the existing studio and code workflows directly accessible.
-- [ ] **D2** Cable audio, notes, clock and controls between compatible machines. Make signal direction and occupied connections visible. Support tap-to-edit, disconnect, mute, solo and panic. Guard against runaway feedback.
-- [ ] **D3** Play multiple machines in sync, open any machine in Patch or its lab, and return to the same desk. A change must propagate consistently to Panel, Player and the saved project. Restore desk layout, cabling, settings and sequences after reload and package transfer.
+- [x] **D1** Offer a persistent, directly accessible home workspace for playable machines. Arrange, move, zoom, focus and recall several instruments together. Keep the existing studio and code workflows directly accessible.
+  Evidence: `src/lib/desk/`, **Desk** in the top row; `desk-test.mjs plain table shut` (moving, sizes, closer and back, views, a reload that opens at the desk, 744 px).
+- [x] **D2** Cable audio, notes, clock and controls between compatible machines. Make signal direction and occupied connections visible. Support tap-to-edit, disconnect, mute, solo and panic. Guard against runaway feedback.
+  Evidence: `Desk.svelte`, `heardOnly` in `desk.ts`; `desk-test.mjs plain cables play` (cables by hand and by keyboard, what is in use, circles refused, mute and solo also through a pedal, panic).
+- [x] **D3** Play multiple machines in sync, open any machine in Patch or its lab, and return to the same desk. A change must propagate consistently to Panel, Player and the saved project. Restore desk layout, cabling, settings and sequences after reload and package transfer.
+  Evidence: `desk-test.mjs play places` (two machines at once in one song, the same knob on desk and panel, open and return, the whole desk through a package into an empty browser). Player plays the same patch, see `portable-design-test.mjs player`.
 
 ## 7. Release evidence
 

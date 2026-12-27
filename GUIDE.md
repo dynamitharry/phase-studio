@@ -543,6 +543,22 @@ Filters use separate Strudel FX stages. Acoustic Ring multiplies the incoming ga
 
 A shared melody displays the first instrument branch's scale. Arp uses the largest chord in a progression for its grid, so shorter chords can wrap voice indices. Custom and extended voicings use chromatic degrees, where a one-degree shift moves one semitone. Voice leading is a local choice between adjacent chords. The waveform playheads estimate position from event timing and playback rate.
 
+## Desk: several machines on one table
+
+**Desk** in the top row shows the portables of a patch side by side, each ready to play. It is the same patch seen from outside: what you do here is there too, and on the panel. If you leave Phase at the desk, it opens there the next time.
+
+- **Machine** puts one on the table: press it, or drag it in. A synth that has no case yet is offered one at the bottom.
+- **Move** a machine by the strip above it, and make it larger or smaller by its corner. **Line up** stands them side by side.
+- **Look around:** drag the table, scroll, or pinch. **Fit** (or 0) shows all. The arrows in the strip bring one machine close, and Escape goes back. **Keep this view** remembers a place, and the number keys go there.
+- **Cables:** drag from a socket to another machine. The colour says what goes through it, and the light runs the way the sound goes. A full ring is in use, and a dot in the middle goes to the mixer. The cable button in the strip shows every way in and out, also for notes, strikes and knobs. Press a socket for a list, or a cable to pull it out.
+- What would go round in a circle is refused, because it would only grow louder.
+- **M** and **S** mute and solo, also a machine that goes through a pedal that others use.
+- **Panic** stops the song and every note.
+- The keys of the computer and a MIDI keyboard play the machine you touched last.
+- **⋯** opens a machine large, shows its modules in Patch, or puts it on the panel. **Desk** at the top left takes you back.
+
+The places, sizes and views are kept in the project, and go along in a package.
+
 ## Library: everything you have kept
 
 Press Library at the top, in any workspace. Everything that lies in this browser is in one list: projects, portables, instruments, presets, samples, shaders, worlds, Logic, panels, pictures, films and models. Nothing has been moved. The shelves in Patch and in the labs show the same things as before.

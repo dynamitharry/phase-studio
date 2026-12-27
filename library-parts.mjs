@@ -18,6 +18,10 @@ const out = await build({
       export { examples } from "$lib/patch/examples";
       export { starter } from "$lib/panel/starter";
       export { blank } from "$lib/patch/graph";
+      export * as graph from "$lib/patch/graph";
+      export * as desk from "$lib/desk/desk";
+      export * as ports from "$lib/portable/ports";
+      export { compile } from "$lib/patch/compile";
     `,
     resolveDir: here("."), loader: "ts",
   },

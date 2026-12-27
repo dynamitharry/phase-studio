@@ -1,7 +1,7 @@
 <script lang="ts">
   import { askName, askSure } from "../question.svelte";
   import { onMount, untrack } from "svelte";
-  import {
+  import { ArrowLeft,
     Zap, Boxes, Braces, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen, KeyboardMusic,
   } from "lucide-svelte";
@@ -69,6 +69,9 @@
   import { added, blank as emptyPanel, play as playsOn, type Surface } from "$lib/panel/panel";
   import PortableView from "$lib/portable/PortableView.svelte";
   import Tray from "$lib/portable/Tray.svelte";
+  import { plugged, portsOf } from "$lib/portable/ports";
+  import Desk from "$lib/desk/Desk.svelte";
+  import { places as stands, type Look as DeskLook } from "$lib/desk/desk";
   import { factory, shelf } from "$lib/portable/shelf";
   import { bodyOf, critterOf } from "$lib/portable/look";
   import { allowed, carries, encased, exits, fromFile, groupOf, handwritten, pedal, packed, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
@@ -78,6 +81,10 @@
   let {
     p,
     visible,
+    table = false,
+    onPatch,
+    onDesk,
+    halt,
     covered,
     dials,
     move,
@@ -98,6 +105,12 @@
   }: {
     p: Project;
     visible: boolean;
+    /** The machines are seen on the desk, and not the modules. */
+    table?: boolean;
+    /** Ways between the two, and the stop button. For the desk. */
+    onPatch?: () => void;
+    onDesk?: () => void;
+    halt?: () => void;
     /** Something fills the screen in front of the patch. */
     covered: boolean;
     dials: Dial[];
@@ -220,7 +233,9 @@
     stale = true;
     if (tell) waiting = true;
   }
-  let owner = "";
+  let owner = "",
+    /** The project that the patch has been read from. */
+    read_ = $state("");
   $effect(() => {
     const id = p.id,
       patch = p.patch;
@@ -229,6 +244,7 @@
     untrack(() => {
       const fresh = id !== owner;
       owner = id;
+      read_ = id;
       seen = patch.code;
       const loaded = copy($state.snapshot(patch)) as Patch;
       for(const n of loaded.nodes) if(n.type === "arp") n.values = arpValues(n.values);
@@ -379,6 +395,27 @@
     /** The portable whose animation is in Shader Lab. It is opened again afterwards. */
     waiting_ = "";
   const cased = $derived(!!carrying && !!grip && !detached && visible);
+  const tabled = $derived(table && visible && !gallery && !!grip && !detached && !lab);
+  /** The machine that was opened from the desk to see its modules. */
+  let visiting = $state("");
+  function toDesk() {
+    if (visiting) edit(closed(graph, visiting));
+    visiting = "";
+    picked = [];
+    onDesk?.();
+  }
+  /** Where the desk is seen from goes along with the patch, and is nothing to undo. */
+  function lookFrom(look: DeskLook) {
+    if (detached || JSON.stringify(look) === JSON.stringify(graph.desk?.look)) return;
+    graph = { ...graph, desk: { ...graph.desk, at: graph.desk?.at ?? stands(graph), look } };
+    waiting = true;
+  }
+  const deskPut = (it: Portable) => {
+    const made = unpacked(graph, it);
+    // Those that nobody has moved stay where they are when another one comes.
+    edit({ ...made.patch, desk: { ...graph.desk, at: stands({ ...made.patch, desk: { ...graph.desk, at: stands(graph) } }) } });
+    return made.id;
+  };
   function carryOut(id = "", incoming?: Portable) {
     detail = "";
     lab = "";
@@ -434,6 +471,13 @@
     if (!q) meet(made.ids);
     stage?.focus({ preventScroll: true });
     tell(`${it.name} is in the patch, and in the mixer. ${pedal(made.patch, made.patch.groups!.find((g) => g.id === made.id)!) ? "Open it and press its sound input to send another machine through it." : "Double-click it to play it by hand."}`);
+  }
+  const songTime = () => (clock.status === "Stopped" ? -1 : position(cycleNow(), move));
+  function loudOf(id: string) {
+    const g = graph.groups?.find((k) => k.id === id),
+      // One that only treats sound is as strong as what comes out of it.
+      v = g && (voiceOf(graph, g)?.id ?? exits(graph, g)[0]);
+    return v ? wave(null, "", track(v)) : 0;
   }
   function ontoPanel(id: string) {
     const g = graph.groups?.find((k) => k.id === id);
@@ -1395,7 +1439,7 @@
       if (e.key === "Escape") gallery = false;
       return;
     }
-    if (inLab || cased) return;
+    if (inLab || cased || tabled) return;
     if(detail&&e.key==="Escape"){detail="";return}
     if (!visible) return;
     const target = e.target as HTMLElement;
@@ -2217,6 +2261,19 @@
         })
       : [],
   );
+  /** A drum machine, and a synth that goes through a pedal. */
+  function three(): Patch {
+    let next = blank();
+    const ids = ["Tin Shed", "Glass Eel", "Rust"].map((name) => {
+      const made = unpacked(next, factory.map((f) => f.make()).find((it) => it.name === name)!);
+      next = made.patch;
+      return made.id;
+    });
+    const [, eel, rust] = ids.map((id) => next.groups!.find((g) => g.id === id)!),
+      a = portsOf(next, eel).find((q) => q.io === "out" && q.kind === "sound"),
+      b = portsOf(next, rust).find((q) => q.io === "in" && q.kind === "sound");
+    return tidy((a && b && plugged(next, a, b)) || next);
+  }
   function start(make: () => Patch, name: string, bpm: number, finish?: Parameters<typeof patched>[3]) {
     open(patched(name, bpm, make(), finish));
   }
@@ -2282,7 +2339,7 @@
       }
       // A world that plays goes on wherever you are in the studio.
       if (yours.playing && now - faced > 45) (faced = now), paintFaces(spectrumFrame(), true, artAccent());
-      if (!visible) {
+      if (!visible || tabled) {
         // A panel may show some of the pictures, each in a window of its own.
         yours.faces = detached ? [] : link.faces.filter((id) => graph.nodes.some((n) => n.id === id && painters[n.type]));
         if (yours.faces.length && now - faced > 30) (faced = now), paintFaces(spectrumFrame(), clock.status === "Playing", artAccent());
@@ -2384,6 +2441,15 @@
     pull ? (pull.fits.some((c) => (back ? c.from === n.id && port === leaves(c)[0] : c.to === n.id && c.port === port) && pull!.back === back) ? "fits" : "dull") : "";
 </script>
 
+{#snippet table_()}
+  <div class="intro">
+    <h1>Desk</h1>
+    <p>A table for machines. Play several together, cable one into another, and mute and solo them. It is the same patch, seen from outside.</p>
+    <p class="note">{p.code.trim() ? `“${p.name}” is written in code and stays as it is. A desk opens as a project of its own.` : "Start with three that play together, or with an empty table."}</p>
+    <button class="begin" onclick={() => start(three, "Three machines", 104)}><Plus />Start with three machines</button>
+    <button class="chance" onclick={() => start(blank, "New desk", 112)}>An empty desk</button>
+  </div>
+{/snippet}
 {#snippet wall()}
   <div class="intro">
     <h1>Patch</h1>
@@ -2416,11 +2482,12 @@
 {#if headless}
   <!-- The patch works on, and is not shown. -->
 {:else if !p.patch}
-  <section class="welcome" hidden={!visible}>{@render wall()}</section>
+  <section class="welcome" hidden={!visible}>{#if table}{@render table_()}{:else}{@render wall()}{/if}</section>
 {:else}
   <section class="patch" hidden={!visible} data-played={heardLandings}>
     {#if gallery}<section class="welcome front" aria-label="Examples">{@render wall()}</section>{/if}
-    <div class="tools" hidden={!!inLab || cased}>
+    <div class="tools" hidden={!!inLab || cased || tabled}>
+      {#if visiting && graph.groups?.some((g) => g.id === visiting)}<button class="add" onclick={toDesk}><ArrowLeft />Desk</button>{/if}
       <button class="add" onclick={() => add()}><Plus />Add</button>
       {#if grip}<button title="Portables: small instruments of your own, for every patch" aria-label="Portables" aria-pressed={shelved} class={{ chosen: shelved }} onclick={() => (shelved = !shelved)}><KeyboardMusic /><span class="roomy">Portables</span></button>{/if}
       <button title="Undo" disabled={!past.length} onclick={() => back("past")}><Undo2 /></button>
@@ -2458,7 +2525,7 @@
       <button title="The code this patch writes" aria-pressed={drawer} class={{ chosen: drawer }} onclick={() => (drawer = !drawer)}><Braces /><span class="roomy">Code</span></button>
     </div>
     <div class="desk">
-      {#if shelved && grip && !cased && !inLab}
+      {#if shelved && grip && !cased && !inLab && !tabled}
         <Tray
           add={setDown}
           over={(e) => {
@@ -2476,6 +2543,7 @@
         class={["stage", { far, pulling: !!pull, marking, holding }]}
         role="application"
         aria-label="Patch"
+        style:display={tabled ? "none" : undefined}
         tabindex="0"
         inert={cased}
         bind:this={stage}
@@ -2982,13 +3050,8 @@
           {begin}
           {end}
           at={(d) => link.actual(d.node, d.key) ?? turnedTo(d)}
-          time={() => (clock.status === "Stopped" ? -1 : position(cycleNow(), move))}
-          loud={(id) => {
-            const g = graph.groups?.find((k) => k.id === id),
-              // One that only treats sound is as strong as what comes out of it.
-              v = g && (voiceOf(graph, g)?.id ?? exits(graph, g)[0]);
-            return v ? wave(null, "", track(v)) : 0;
-          }}
+          time={songTime}
+          loud={loudOf}
           status={clock.status}
           undoable={past.length > 0}
           redoable={future.length > 0}
@@ -2997,12 +3060,22 @@
           close={putBack}
           go={(id) => (carrying = { id })}
           put={setDown}
-          inside={(id) => (edit(opened(graph, id)), putBack(), fit())}
+          back={table ? "Desk" : "Patch"}
+          inside={(id) => (edit(opened(graph, id)), putBack(), table && ((visiting = id), onPatch?.()), fit())}
           toPanel={ontoPanel}
           designing={!!carrying.designing}
           openLab={(id) => { waiting_ = carrying!.id; carrying = undefined; openLab(id); }}
-          reveal={(node) => { const id = carrying!.id; edit(opened(graph, id)); putBack(); picked = [node]; meet([node]); }}
+          reveal={(node) => { const id = carrying!.id; edit(opened(graph, id)); putBack(); if (table) (visiting = id), onPatch?.(); picked = [node]; meet([node]); }}
         />
+      {:else if tabled && grip && read_ === p.id}
+        {#key p.id}
+        <Desk {graph} {grip} edit={(next) => (before ? show(next) : edit(next))} turn={values} {begin} {end}
+          at={(d) => link.actual(d.node, d.key) ?? turnedTo(d)} time={songTime} loud={loudOf} status={clock.status}
+          undoable={past.length > 0} redoable={future.length > 0} undo={() => back("past")} redo={() => back("future")}
+          look={graph.desk?.look} keep={lookFrom} open={(id) => carryOut(id)} attempt={(it) => carryOut("", it)} put={deskPut} toPanel={ontoPanel}
+          inside={(id) => { edit(opened(graph, id)); visiting = id; onPatch?.(); requestAnimationFrame(() => fit()); }}
+          panic={() => (grip.panic(), halt?.())} {hues} />
+        {/key}
       {:else if inLab?.type === "vWorld"}
         {const n = $derived(inLab)}
         {#key n.id}

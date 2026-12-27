@@ -72,6 +72,10 @@ Open **Night Garden** from the patch examples, hold a light and drag across the 
 
 See [the studio guide](GUIDE.md#panel-the-instrument-you-want-to-play).
 
+## Desk
+
+Several machines on one table, played together: cabled into each other, muted, soloed and moved about, and found again as you left them. It is the same patch as in Patch, seen from outside.
+
 ## Library and packages
 
 **Library** has everything you have kept in this browser, from whole projects to a single sample. Try a thing on its own, then drag it into the patch. **Make a package** turns it into one `.phase` file with its sounds and pictures, for somebody else to open, play and change. What comes from others is shown to you, with its code, before anything of it runs. Once opened, Phase works without a net.

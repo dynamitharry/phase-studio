@@ -15,6 +15,7 @@ import {
   type Node,
   type Patch,
 } from "./graph";
+import { heardOnly } from "../desk/desk";
 import { arpContext } from "./arp";
 import { merged } from "./expansion";
 import type { Live } from "./world/play";
@@ -89,6 +90,7 @@ export function origin(p: Patch, id: string): Node {
 }
 
 export function compile(p: Patch, heading = ""): Compiled {
+  p = heardOnly(p);
   const constant = naming(),
     label = naming();
   const macros: Record<string, string> = {},

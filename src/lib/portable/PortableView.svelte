@@ -20,7 +20,7 @@
   import { KNOBS, allowed, dialsOf, fromFile, groupOf, handwritten, hollow, lacking, packed, players, says, stepsOf, toFile, turnedTo, valueOf, voiceOf, withSteps, type Dial, type Portable } from "./portable";
   import { factory, shelf, shelve, unshelve } from "./shelf";
   let {
-    graph, id, grip, edit, turn, at, begin, end, time, loud, status, undoable, redoable, undo, redo, close, go, put, inside, toPanel, incoming, designing = $bindable(false), openLab, reveal,
+    graph, id, grip, edit, turn, at, begin, end, time, loud, status, undoable, redoable, undo, redo, close, go, put, inside, toPanel, incoming, back: home = "Patch", designing = $bindable(false), openLab, reveal,
   }: {
     graph: Patch;
     /** The one in the patch that is open. Without it the shelf is. */
@@ -48,6 +48,8 @@
     inside: (id: string) => void;
     /** Says how it went. */
     toPanel: (id: string) => string | undefined;
+    /** What it goes back to. */
+    back?: string;
     /** A file that was dropped on the patch. */
     incoming?: Portable;
     /** The case is being designed, and does not play. */
@@ -237,7 +239,7 @@
 
 <section class="view" aria-label="Portables">
   <header>
-    <button class="back" onclick={close}><ArrowLeft />Patch</button>
+    <button class="back" onclick={close}><ArrowLeft />{home}</button>
     <button class={["draw", { on: drawing }]} title={drawing ? "Nothing can be moved, and it plays" : "Lay out a case of your own: its shape, its parts and what they turn"} onclick={design}>{#if drawing}<Play />Play it{:else}<PencilRuler />Design{/if}</button>
     <input class="title" aria-label="Name of the portable" maxlength="40" value={g.name} onchange={(e) => { const name = e.currentTarget.value.trim(); if (name) regroup({ name }); else e.currentTarget.value = g.name; }} />
     {#if mine}

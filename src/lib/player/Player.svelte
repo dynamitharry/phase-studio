@@ -19,6 +19,7 @@
   import { hands } from "../panel/hands";
   import { panelist } from "../panel/runtime.svelte";
   import { clock, cycleNow, tick, wake } from "../playback.svelte";
+  import { patchesIn } from "../song/model";
   import { imported, project, ready as written, type Project } from "../projects";
   import { setScore } from "../score";
   import { session } from "../session.svelte";
@@ -131,7 +132,7 @@
     return next;
   }
   const lighten = (q: Project) => {
-    for (const patch of [q.patch, ...q.scenes.map((s) => s.patch)]) for (const n of patch?.nodes ?? []) if (n.values.world) n.values.world.quality = "low";
+    for (const patch of [q.patch, ...q.scenes.map((s) => s.patch)].flatMap(patchesIn)) for (const n of patch.nodes) if (n.values.world) n.values.world.quality = "low";
   };
   async function begin() {
     // The press itself has to wake the sound. After that there is time.

@@ -15,6 +15,7 @@ import { cleanedLook, type Look } from "../portable/look";
 import { asks, cleanedDesk, heardOnly, type Desk } from "../desk/desk";
 import { rewired } from "../portable/case";
 import { cleanedNotes, cleanedRules, minded, type Rules } from "./logic/rules";
+import { cleanedArrange, cleanedSong, patchesIn, type Arrange, type Clip, type Song } from "../song/model";
 
 export type Key = { root: string; mode: string };
 export type Values = Record<string, any>;
@@ -97,6 +98,10 @@ export type Patch = {
   desk?: Desk;
   /** Values that are played by hand on a panel, as "module/value". The code leaves them open. */
   played?: string[];
+  /** When its instruments play. Without it they always do, as the mixer says. */
+  arrange?: Arrange;
+  /** The song that this patch is one of. The others lie in it, and the code is that of the whole song. */
+  song?: Song;
   /** The code this patch last wrote. If the project differs, someone edited it. */
   code: string;
 };
@@ -173,7 +178,7 @@ export function outlet(p: Patch, id: string, seen: string[] = []): string | unde
       if (end) return end;
     }
 }
-function reaches(p: Patch, from: string, to: string): boolean {
+export function reaches(p: Patch, from: string, to: string): boolean {
   return (
     from === to ||
     p.cables.some((c) => c.from === from && reaches(p, c.to, to))
@@ -673,7 +678,8 @@ export function cleaned(raw: any): Patch | undefined {
   if (typeof raw.key?.root === "string" && /^[A-G]#?$/.test(raw.key.root) && raw.key.mode in modes)
     p.key = { root: raw.key.root, mode: raw.key.mode };
   p.nodes = raw.nodes
-    .filter((n: any) => typeof n?.id === "string" && Object.hasOwn(modules, n.type))
+    // The name of a module is written in the code, so nothing but plain names is let through.
+    .filter((n: any) => typeof n?.id === "string" && /^[\w-]+$/.test(n.id) && Object.hasOwn(modules, n.type))
     .map((n: any) => ({
       id: n.id,
       type: n.type,
@@ -719,6 +725,19 @@ export function cleaned(raw: any): Patch | undefined {
   // These become names in the code, so nothing but plain addresses is let through.
   const played = (Array.isArray(raw.played) ? raw.played : []).filter((k: any) => typeof k === "string" && /^[\w-]+\/[\w-]+$/.test(k)).slice(0, 200);
   if (played.length) next.played = played;
+  const arrange = cleanedArrange(raw.arrange),
+    song = raw.song ? cleanedSong(raw.song, cleaned) : undefined;
+  if (arrange) allowedIn(next, arrange);
+  if (song)
+    for (const l of song.lanes) {
+      const of = l.of === song.open ? next : song.sources.find((s) => s.id === l.of)?.patch;
+      for (const c of l.clips) {
+        if (of) (keptOf(of, c), c.own && allowedIn(of, c.own));
+        else delete c.over;
+      }
+    }
+  if (arrange) next.arrange = { ...arrange, lanes: arrange.lanes.filter((l) => find(next, l.of) || groups.some((g) => g.id === l.of)) };
+  if (song) next.song = song;
   next.code = typeof raw.code === "string" ? raw.code : "";
   return next;
 }
@@ -767,6 +786,16 @@ function extras(raw: any): Partial<Node> {
     out.looks = Array.from(raw.looks.slice(0, 16), (s: any) => (typeof s === "string" ? s.slice(0, 40) : ""));
   return out;
 }
+/** What a clip has of its own is a knob or a choice of a module, and never code, a file or a name. */
+function keptOf(p: Patch, c: Clip) {
+  const over = Object.fromEntries(Object.entries(c.over ?? {}).filter(([to, v]) => {
+    const [id, key] = to.split("/"), n = find(p, id), a = n && moduleOf(n).params.find((k) => k.key === key);
+    return a && (a.options ? a.options.includes(v as never) : typeof v === "number" && restored(n.type, { ...n.values, [key]: v })[key] === v);
+  }));
+  if (Object.keys(over).length) c.over = over;
+  else delete c.over;
+}
+const allowedIn = (p: Patch, a: Arrange) => a.lanes.forEach((l) => l.clips.forEach((c) => keptOf(p, c)));
 function restored(type: string, raw: any): Values {
   if(type==="steps" && Array.isArray(raw?.notes))raw=normalize(type,raw);
   if(type==="arp" && raw?.order?.length===8) raw=arpValues(raw);
@@ -895,7 +924,7 @@ export const starting = (type: string, values: Values = {}): Values =>
   type === "vShader" ? worn({ lab: copy(modules.vShader.defaults.lab), ...values }) : type === "vWorld" ? inhabited({ world: copy(modules.vWorld.defaults.world), ...values }) : type === "tone" ? strung(values.voice ? { octave: 3, ...values } : { ...copy(modules.tone.defaults), ...values }) : type === "rules" ? minded(values.rules ? values : { ...copy(modules.rules.defaults), ...values }) : { ...copy(modules[type].defaults), ...values };
 /** GLSL that came with a file is not run until someone says yes to it. */
 export function held(p: Patch): Patch {
-  for (const n of p.nodes) if (n.type === "vShader" && (n.values.lab.code !== undefined || n.values.lab.nodes.some((k: any) => k.type === "glsl"))) n.values.lab.guest = true;
+  for (const n of patchesIn(p).flatMap((k) => k.nodes)) if (n.type === "vShader" && (n.values.lab.code !== undefined || n.values.lab.nodes.some((k: any) => k.type === "glsl"))) n.values.lab.guest = true;
   return p;
 }
 asks((p, id) => kindOf(p, id));

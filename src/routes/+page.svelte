@@ -61,6 +61,8 @@
   import {fluid} from "$lib/fluid";
   import { connect, mix, waterfall, wave, spectrumFrame } from "$lib/audio";
   import { draw } from "$lib/timeline";
+  import Arranger from "$lib/song/Arranger.svelte";
+  import { type Hold, type Trip } from "$lib/song/hold.svelte";
   import {
     restore,
     project,
@@ -415,6 +417,19 @@
     split = $state(42),
     drag = $state(false),
     previous = 75;
+  /** The timeline shows what is heard now, or when everything plays. */
+  let arranging = $state(false),
+    hold = $state.raw<Hold>();
+  const trip: Trip = {
+    go: (from, loop, says) => music.travelTo(from, loop, says),
+    release: () => music.letLoop(),
+    play: () => void (clock.status !== "Playing" && toggle()),
+    get move() { return music.move; },
+    get queued() { return music.queued; },
+    get busy() { return music.busy || music.waiting; },
+    source: () => music.source(),
+    library: () => db.list.flatMap((k) => (k.patch && k.patch.code === k.code ? [{ id: k.id, name: k.name, bpm: k.bpm, patch: $state.snapshot(k.patch) as any }] : [])),
+  };
   const modes = ["Piano roll", "Steps", "Waveform"];
   const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
   let editingUntil=0,visualPaint=-Infinity;
@@ -472,7 +487,7 @@
     });
     const pos = clock.status === "Stopped" ? -1 : clock.cycle;
     if(now<editingUntil && now-visualPaint<95)return;
-    if(!fullscreen && !expanded && view!=="Patch" && view!=="Desk")lanes.querySelectorAll("canvas").forEach((el, i) => {
+    if(!arranging && !fullscreen && !expanded && view!=="Patch" && view!=="Desk")lanes.querySelectorAll("canvas").forEach((el, i) => {
       const t = tracks[i];
       if (t)
         draw(
@@ -1102,6 +1117,8 @@
       artAccent={accent}
       {grip}
       bind:gallery
+      bind:hold
+      {trip}
       exported={() => ({ code: portable(), save: () => download(false, ".strudel"), link: strudelLink })}
     />
   {/if}
@@ -1198,7 +1215,12 @@
         <strong>Timeline</strong><span class="badge">
           {tracks.length} tracks
         </span>
+        <div class="switch" role="group" aria-label="What the timeline shows">
+          <button aria-pressed={!arranging} onclick={() => (arranging = false)}>Events</button>
+          <button aria-pressed={arranging} disabled={!ready} title="Say when everything plays" onclick={() => ((arranging = true), p.patch && (patchOpen = true))}>Arrange</button>
+        </div>
         <div class="grow"></div>
+        {#if !arranging}
         <div class="relative">
           <button class="bordered mode" onclick={() => popup("mode")}>
             {p.mode}<ChevronDown />
@@ -1227,13 +1249,19 @@
         >
           <Plus />
         </button>
+        {/if}
       </div>
-      {#if parts.length}
+      {#if arranging}
+        {#if hold && p.patch}{#key p.id}<Arranger {hold} {trip} project={p.id} full />{/key}
+        {:else if !p.patch}<div class="writtenby"><p><strong>{p.name} is written in code.</strong> It stays exactly as it is. {parts.length ? "Its sections come from arrange(), and are shown over the events: press one to go there, or to loop it." : "Write arrange() in it to give it sections."} Regions are drawn for what is made in Patch.</p><button class="bordered" onclick={() => show("Patch")}>Open Patch</button></div>{/if}
+      {/if}
+      {#if parts.length && !arranging}
         <Arrange {parts} cycle={localCycle(clock.cycle)} loop={move.loop}
           locked={busy || !!queued} jump={(part)=>navigate(part)} toggle={(part)=>navigate(part,true)} />
       {/if}
       <div
         class="lanes"
+        hidden={arranging}
         bind:this={lanes}
         style:--cycles={p.zoom}
         style:--pos={p.mode === "Waveform"

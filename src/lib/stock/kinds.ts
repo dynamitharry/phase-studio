@@ -11,6 +11,7 @@ import { strung } from "../patch/sound/module";
 import { cleanedRules, minded, type Rules } from "../patch/logic/rules";
 import { cleanedSurface, type Surface } from "../panel/panel";
 import { cleanedPortable, type Portable } from "../portable/portable";
+import { patchesIn } from "../song/model";
 import { imported, visiting, type Project } from "../projects";
 
 export type Made = "project" | "portable" | "instrument" | "preset" | "shader" | "world" | "logic" | "panel";
@@ -105,7 +106,7 @@ function honest(p: Patch, code: string): boolean {
 export function writtenIn(kind: Kind, data: any, name: string): Written[] {
   const out: Written[] = [],
     look = (p: Patch | undefined) => {
-      for (const n of p?.nodes ?? []) {
+      for (const n of patchesIn(p).flatMap((k) => k.nodes)) {
         if (n.type === "code" && String(n.values.code ?? "").trim()) out.push({ by: n.name || "A Code module", text: String(n.values.code) });
         const lab = n.type === "vShader" ? (n.values.lab as Lab) : undefined;
         if (typeof lab?.code === "string" && lab.code) out.push({ by: `The shader ${lab.name}`, text: lab.code, glsl: true });
@@ -127,14 +128,14 @@ export function waiting<K extends Made>(kind: K, data: Data[K]): Data[K] {
     hold = (lab: Lab) => (lab.code !== undefined || lab.nodes.some((k) => k.type === "glsl")) && (lab.guest = true);
   if (kind === "shader") hold(next);
   else if (kind === "project") visiting(next);
-  else for (const n of (kind === "preset" ? next.nodes : next.patch?.nodes) ?? []) if (n.type === "vShader") hold(n.values.lab);
+  else for (const n of kind === "preset" ? next.nodes : patchesIn(next.patch).flatMap((k) => k.nodes)) if (n.type === "vShader") hold(n.values.lab);
   return next;
 }
 /** Somebody has read it and said yes. */
 export function welcomed<K extends Made>(kind: K, data: Data[K]): Data[K] {
   const next = copy(data) as any;
   if (kind === "shader") delete next.guest;
-  else for (const nodes of kind === "project" ? [next.patch?.nodes, ...next.scenes.map((s: any) => s.patch?.nodes)] : [kind === "preset" ? next.nodes : next.patch?.nodes]) for (const n of nodes ?? []) if (n.type === "vShader") delete n.values.lab.guest;
+  else for (const nodes of kind === "preset" ? [next.nodes] : [next.patch, ...(kind === "project" ? next.scenes.map((s: any) => s.patch) : [])].flatMap((g) => patchesIn(g).map((k) => k.nodes))) for (const n of nodes ?? []) if (n.type === "vShader") delete n.values.lab.guest;
   return next;
 }
 

@@ -15,6 +15,7 @@ import { arrangement, beginning, position, transportPattern, type Part, type Pos
 import { stage, type Dial } from "./performance";
 import { blend, type Space } from "./space/room";
 import { askSure } from "./question.svelte";
+import { arranged, lengthOf, topOf, whole } from "./song/model";
 import { stack } from "@strudel/web";
 
 export type Hooks = {
@@ -44,16 +45,57 @@ export function session(project: () => Project, hooks: Hooks = {}) {
   const dirty = $derived(active !== p.code);
   let sourcePattern:any;
   let move=$state.raw<Position>(beginning);
+  /** Somebody has said when things play. */
+  const timed=(patch?:Patch)=>!!patch && ((!!patch.song && !patch.song.off) || arranged(patch.arrange));
+  /** The arrangement that is heard now, if the patch wrote the code. */
+  const top=()=>p.patch && p.patch.code===active && timed(p.patch) ? topOf(p.patch) : undefined;
+  const read=(base:any,at:Position)=>transportPattern(base,at,!!top());
   // A patch knows its own sections. Written code is read for arrange().
   function partsOf(code:string, patch?:Patch):Part[]{
     if(!patch || patch.code!==code)return arrangement(code);
+    const top=topOf(patch);
+    if(timed(patch) && top!.parts.length)return top!.parts.map(({name,start,length})=>({name,start,length}));
     if(patch.sections.length<2)return [];
     let start=0;
     return patch.sections.map(({name,length})=>{const part={name,length,start} as Part;start+=length;return part});
   }
   let parts=$derived.by(()=>partsOf(active,p.patch));
   let total=$derived(parts.reduce((sum,part)=>sum+part.length,0));
-  const localCycle=(cycle:number)=>total?position(cycle,move)%total:cycle;
+  const localCycle=(cycle:number)=>{
+    const long=whole(top());
+    if(top())return position(cycle,move)%(long===Infinity?1e9:long);
+    return total?position(cycle,move)%total:cycle;
+  };
+  /** To any place in the song, and round a stretch of it if that is wanted. Nothing that sounds is started again:
+   *  what is ahead is exchanged at the next cycle, which is further than what has been scheduled. */
+  function travelTo(from:number, loop:Part|null, says:string){
+    if(pending||busy||!sourcePattern)return false;
+    if(!(from>=0) || (loop && !(loop.length>0)))return false;
+    letGo();
+    if(clock.status==="Stopped"){
+      seek(from,loop);
+      return true;
+    }
+    const at=Math.floor(repl.scheduler.lastEnd)+1;
+    // Inside a loop position counts from where it was entered.
+    const next:Position=loop?{at:at-(from-loop.start),from:loop.start,loop}:{at,from,loop:null};
+    const target=read(sourcePattern,next);
+    const commit=()=>{
+      move=next;pattern=target;repl.scheduler.pattern=target;
+      fresh++;queued="";pending=undefined;
+    };
+    repl.scheduler.pattern=stage(pattern,target,at);
+    pending={at,commit};
+    queued=says+" · next cycle";
+    return true;
+  }
+  /** Go on from here without the loop. */
+  function letLoop(){
+    if(!move.loop)return;
+    if(clock.status==="Stopped"){seek(move.from);return;}
+    const at=Math.floor(repl.scheduler.lastEnd)+1;
+    travelTo(position(at-1,move)+1,null,"Release loop");
+  }
 
   function navigate(part:Part, toggleLoop=false){
     if(pending||busy||!sourcePattern)return;
@@ -63,7 +105,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     const release=toggleLoop&&move.loop;
     const next:Position={at,from:release&&running?position(at-1,move)+1:part.start,
       loop:release?null:(toggleLoop||move.loop?part:null)};
-    const target=transportPattern(sourcePattern,next);
+    const target=read(sourcePattern,next);
     const commit=()=>{
       move=next;
       pattern=target;
@@ -85,8 +127,8 @@ export function session(project: () => Project, hooks: Hooks = {}) {
   function seek(from: number, loop: Part | null = null, past = 0) {
     if (clock.status !== "Stopped" || !sourcePattern) return;
     ahead = past;
-    move = { at: loop ? loop.start - from : 0, from, loop };
-    pattern = transportPattern(sourcePattern, move);
+    move = { at: loop ? loop.start - from : 0, from: loop ? loop.start : from, loop };
+    pattern = read(sourcePattern, move);
     repl.scheduler.pattern = pattern;
     fresh++;
   }
@@ -373,16 +415,16 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       if(p.patch?.code===code){
         // Reshaping a patch never moves the music. Only a loop can lose its section.
         const {loop}=move;
-        if(loop && !updated.some(part=>part.start===loop.start&&part.length===loop.length)){
+        if(loop && !timed(p.patch) && !updated.some(part=>part.start===loop.start&&part.length===loop.length)){
           const at=Math.floor(clock.cycle);
           move={at,from:position(at,move),loop:null};
         }
       }else if(!updated.length || updated.length!==parts.length || updated.some((part,i)=>part.length!==parts[i].length))move=beginning;
       sourcePattern=result.pattern;
-      pattern=transportPattern(sourcePattern,move);
+      active = code;
+      pattern=read(sourcePattern,move);
       repl.scheduler.pattern=pattern;
       tracks = result.tracks;
-      active = code;
       connect(tracks);
       mix(p, tracks);
       fresh++;
@@ -466,6 +508,9 @@ export function session(project: () => Project, hooks: Hooks = {}) {
   function pass() {
     carryOn();
     if (pending && clock.cycle >= pending.at) pending.commit();
+    // Played once: what rings gets a moment, and then everything stops.
+    const a = top();
+    if (a?.end === "once" && !move.loop && !pending && clock.status === "Playing" && position(clock.cycle, move) > whole(a) + Math.max(0.5, 2.5 * (repl.scheduler.cps || 0.5))) halt();
   }
   /** Turn a knob that lives in the code. Halfway between two scenes it is the same knob in both. */
   function dial(key: string, value: number) {
@@ -517,7 +562,8 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     holds: (key: string) => !!trip?.held.has(key),
     /** How far ahead of the clock the music is, after `seek`. */
     get ahead() { return ahead; },
-    localCycle, seek, navigate, launch, glideTo, ride, letGo, fromPatch, apply, halt, toggle, tempo, begin, opened, pass, dial, sight, made: () => wrote, room, sounding, message,
+    localCycle, seek, navigate, travelTo, letLoop, /** Everything as it plays in the song, before any jump. */ source: () => sourcePattern,
+    /** Where an arranged song ends, if it is arranged. */ long: () => (top() ? lengthOf(top()) : 0), launch, glideTo, ride, letGo, fromPatch, apply, halt, toggle, tempo, begin, opened, pass, dial, sight, made: () => wrote, room, sounding, message,
     choose: (name: string) => (farName = name),
     grab() {
       auto = undefined;

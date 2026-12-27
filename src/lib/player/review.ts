@@ -3,6 +3,7 @@
 import { find, title, type Patch } from "../patch/graph";
 import { instrumentOf, modules } from "../patch/modules";
 import type { Project } from "../projects";
+import { patchesIn } from "../song/model";
 import type { Right } from "./show";
 
 export type Kind = "sound" | "picture" | "film" | "model";
@@ -56,7 +57,7 @@ export function review(p: Project, known: Known): Review {
       seek(code, "the code");
       continue;
     }
-    for (const n of patch.nodes) {
+    for (const n of patchesIn(patch).flatMap((k) => k.nodes)) {
       const v = n.values,
         by = named(n);
       if (n.off) continue;
@@ -82,10 +83,11 @@ export function review(p: Project, known: Known): Review {
   const all = code + "\n" + hand,
     requests = uniq([...(all.match(/\b(?:https?|wss?):\/\/[^\s"'`)]+/g) ?? []), ...(all.match(/\bgithub:[^\s"'`)]+/g) ?? []), ...(hand.match(/\b(?:fetch|importScripts|WebSocket|XMLHttpRequest|import)\s*\(/g) ?? []).map((k) => "written code that calls " + k.replace(/\s*\($/, ""))]).filter((u) => !/^https?:\/\/www\.w3\.org\//.test(u));
   if (Object.keys(p.controls.bindings).length || p.surface?.controls.some((c) => c.midi || c.play?.midi)) unsupported.push("MIDI controllers and keyboards are not asked for in Player. Fingers and a mouse do the same things.");
-  const worlds = parts[0].patch?.nodes.filter((n) => n.type === "vWorld" && !n.off).length ?? 0,
-    labs = parts[0].patch?.nodes.filter((n) => n.type === "vShader" && !n.off).length ?? 0,
+  const inside = patchesIn(parts[0].patch).flatMap((k) => k.nodes),
+    worlds = inside.filter((n) => n.type === "vWorld" && !n.off).length,
+    labs = inside.filter((n) => n.type === "vShader" && !n.off).length,
     many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-  if (worlds && (p.patch?.nodes.some((n) => n.type === "vWorld" && n.values.world?.quality === "high") ?? false)) unsupported.push("A World is set to high quality. On a phone, press Lighter pictures if it stutters.");
+  if (worlds && inside.some((n) => n.type === "vWorld" && n.values.world?.quality === "high")) unsupported.push("A World is set to high quality. On a phone, press Lighter pictures if it stutters.");
   return {
     own: [...own.values()],
     library: [...library].map(([name, by]) => ({ name, by: [...by], files: known.library(name).length })),
@@ -93,7 +95,7 @@ export function review(p: Project, known: Known): Review {
     written: uniq(written),
     unsupported: uniq(unsupported),
     includes: [
-      p.patch && p.patch.code === p.code ? many(p.patch.nodes.length - 1, "module") : "written code",
+      p.patch && p.patch.code === p.code ? many(inside.length - patchesIn(p.patch).length, "module") : "written code",
       ...(p.surface?.controls.length ? [many(p.surface.controls.length, "control")] : []),
       ...(p.scenes.length ? [many(p.scenes.length, "scene")] : []),
       ...(p.space?.on ? ["a room"] : []),

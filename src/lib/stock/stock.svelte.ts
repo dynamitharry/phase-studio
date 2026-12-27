@@ -2,6 +2,7 @@
 // thing still lies where it always has, so the shelves in Patch and in the labs
 // show the same ones. What is kept here is what is said about them.
 import { get, set } from "idb-keyval";
+import { patchesIn } from "../song/model";
 import { clipBytes, clips, forgetClip, keepClip, restoreClips } from "../clips.svelte";
 import { forgetModel, keepModel, modelFile, models, restoreModels } from "../models.svelte";
 import { forget, keepSound, own, soundFile } from "../own.svelte";
@@ -286,7 +287,7 @@ export function uses(data: any, kind: FileKind, name: string): boolean {
 export const usersOf = (kind: FileKind, name: string): Use[] =>
   stock.items.filter((i) => !isFile(i.kind)).flatMap((i) => { const d = dataOf(i.key); return d && uses(d, kind, name) ? [{ key: i.key, name: i.name, kind: i.kind }] : []; });
 /** Projects with a copy of this portable. They keep it whatever happens here. */
-export const copiesOf = (id: string): Use[] => studio.projects().filter((p) => [p.patch, ...p.scenes.map((s) => s.patch)].some((g) => g?.groups?.some((k) => k.from === id))).map((p) => ({ key: "project/" + p.id, name: p.name, kind: "project" }));
+export const copiesOf = (id: string): Use[] => studio.projects().filter((p) => [p.patch, ...p.scenes.map((s) => s.patch)].flatMap(patchesIn).some((g) => g.groups?.some((k) => k.from === id))).map((p) => ({ key: "project/" + p.id, name: p.name, kind: "project" }));
 export async function remove(key: string, forGood = true) {
   const i = itemOf(key);
   if (!i) return;

@@ -47,7 +47,7 @@ export function handed(p: Patch, id: string, force: number, row = 0): Handed | u
     for (const [i, c] of cables.entries()) if (find(p, c.to)?.type === "velocity" && c.port === "in") cables[i] = { ...c, from: HAND };
   }
   if (!out) cables.push({ from: id, to: MIXER, port: "in" });
-  const made = compile({ ...p, nodes, cables, sections: [{ name: "A", length: 1 }], channels: out ? { [out]: { ...channel(p, out), mute: false, solo: false, rests: [] } } : {} }),
+  const made = compile({ ...p, arrange: undefined, song: undefined, nodes, cables, sections: [{ name: "A", length: 1 }], channels: out ? { [out]: { ...channel(p, out), mute: false, solo: false, rests: [] } } : {} }),
     end = out ?? id;
   if (!made.probes[end]) return;
   return { code: `(${made.probes[end]})${made.tails[end] ?? ""}`, channel: out, drums };

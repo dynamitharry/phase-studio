@@ -4,6 +4,7 @@ import { arpValues } from "./arp";
 import { copper, presets, slack } from "./sound/presets";
 import type { Project, snapshot } from "../projects";
 import { nightGarden } from "../player/garden";
+import { afterglow, garden as gardenPatch, nightCrossing, transit } from "../song/examples";
 import { answering } from "./logic/rules";
 import { cell, coral, liquid, metal } from "./lab/starts";
 import { garden, tide, lanterns, chrome, trampoline, urchin, division, eclipse, exposure, gravity, mycelium, second, softly, title, collapse, magnetic, passage, resonant } from "./world/starts";
@@ -93,6 +94,12 @@ export const examples: Example[] = [
         ],
         [{ name: "A", length: 16 }],
       ),
+  },
+  {
+    name: "Night Crossing",
+    blurb: "A song of three patches: a garden, a train, the garden again and the glow after it. Open Arrange to see how it is laid out",
+    bpm: 84,
+    make: () => nightCrossing(),
   },
   {
     name: "Answering Machine",
@@ -1609,6 +1616,9 @@ export const examples: Example[] = [
       synth: ["synth", {fm:0.6,release:0.35}],
     }, ["chords > arp > synth > mixer"]),
   },
+  { name: "Garden", blurb: "Sky, handchimes and ground. Three tracks to try Arrange on", bpm: 84, make: () => gardenPatch() },
+  { name: "Transit", blurb: "Wheels on a rail, and lights that pass", bpm: 112, make: () => transit() },
+  { name: "Afterglow", blurb: "What is left when the train has gone. A picture that fades into a world", bpm: 72, make: () => afterglow() },
 ];
 /** What a new, empty patch starts with: one thing that already makes a sound. */
 export function starter(): Patch {

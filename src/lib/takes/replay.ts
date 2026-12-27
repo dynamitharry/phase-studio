@@ -54,6 +54,7 @@ export function replay(take: Take, o: { project: () => Project; music: Session; 
     if (m.kind === "part") {
       const part = music.parts.find((k) => k.start === m.start && k.length === m.length);
       if (part) music.navigate(part, !!m.loop !== !!music.move.loop);
+      else if (m.start !== undefined && m.length && music.long()) music.travelTo(m.start, m.loop ? { name: m.name, start: m.start, length: m.length } : null, m.name);
       else lost.add("the part " + m.name);
       return;
     }
@@ -137,7 +138,7 @@ export function replay(take: Take, o: { project: () => Project; music: Session; 
     async start() {
       await ctx.resume();
       const { from } = take;
-      if (from.playing || playAt !== undefined) music.seek(Math.floor(from.song), from.loop && music.parts.length ? (music.parts.find((k) => k.start === from.loop!.start && k.length === from.loop!.length) ?? null) : null, from.past);
+      if (from.playing || playAt !== undefined) music.seek(Math.floor(from.song), from.loop && music.parts.length ? (music.parts.find((k) => k.start === from.loop!.start && k.length === from.loop!.length) ?? (music.long() ? from.loop : null)) : (music.long() && from.loop) || null, from.past);
       const away = marks.find((m) => m.kind === "away");
       if (away) music.choose(away.name);
       music.tempo(+(take.tempo[0].cps * 240).toFixed(4));

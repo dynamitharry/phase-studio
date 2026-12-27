@@ -608,7 +608,9 @@ The format is described in [docs/phase-package.md](docs/phase-package.md).
 - **Made from somebody else's?** It says so by itself, with a link to the first one, and only on terms that go together.
 - **Take it back** when you like. Copies that others have are theirs to keep.
 
-There is no account. A key in your browser says that something is yours. Save a copy under **Exchange → Yours**. [How it works, and how to open one](docs/exchange.md).
+**Who you are there.** Where the Exchange has passkeys, **Publish it** opens a page of the Exchange. You see the thing once more, choose any name, and your device makes a passkey: no password and no e-mail address. You look after what you have published on your own page there, under **Exchange → Yours → Open your page**. Make recovery codes there. If you published with a key in this browser before, it goes on working, and can be given a passkey on that page.
+
+Where it has none, a key in your browser says that something is yours. Save a copy under **Exchange → Yours**. Nothing else in Phase ever asks who you are. [How it works, and how to open one](docs/exchange.md).
 
 ### Three machines, two musicians
 

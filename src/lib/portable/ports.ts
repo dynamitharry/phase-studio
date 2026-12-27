@@ -13,15 +13,17 @@ export type Port = {
   label: string;
   /** Cables to and from the outside, the mixer left out. */
   cables: Cable[];
+  /** It goes straight to the mixer, so it is heard although no other machine takes it. */
+  mixed?: boolean;
 };
 export const portName = (q: Pick<Port, "io" | "node" | "key">) => [q.io, q.node, q.key].join("/");
 /** Every useful way in and out of a machine. */
 export function portsOf(p: Patch, g: Group): Port[] {
   const has = (id: string) => g.members.includes(id),
     out: Port[] = [],
-    add = (q: Omit<Port, "cables">) => {
+    add = (q: Omit<Port, "cables" | "mixed">) => {
       if (out.some((o) => portName(o) === portName(q))) return;
-      out.push({ ...q, cables: p.cables.filter((c) => (q.io === "in" ? c.to === q.node && c.port === q.key && !has(c.from) : c.from === q.node && !has(c.to) && c.to !== MIXER)) });
+      out.push({ ...q, cables: p.cables.filter((c) => (q.io === "in" ? c.to === q.node && c.port === q.key && !has(c.from) : c.from === q.node && !has(c.to) && c.to !== MIXER)) , ...(q.io === "out" && p.cables.some((c) => c.from === q.node && c.to === MIXER) ? { mixed: true } : {}) });
     };
   const effects = treats(p, g.members).map((n) => n.id),
     voices = players(p, g);

@@ -466,7 +466,7 @@ In the source, `patch/sound/voice.ts` describes an instrument and writes its cod
 A **portable** is an instrument in its own case, with keys, up to six knobs, a small screen and sixteen steps. It can be one synth, or a synth with everything after it. Keep it on the shelf and it is there in every patch.
 
 * **Make one.** Choose the modules of an instrument in Patch and press **Portable**. Give it a name, a case and somebody to live on the screen, and choose under **Knobs** what the knobs turn.
-* **Add one to the patch.** **Portables** in the toolbar opens the shelf beside the patch. Press one and it is in the patch and in the mixer, or drag it to where you want it. **Add** finds them by name as well, and a portable in a file can be dropped on the patch. Pip, Dune, Kettle, Fog Horn and Knock come with Phase.
+* **Add one to the patch.** **Portables** in the toolbar opens the shelf beside the patch. Press one and it is in the patch and in the mixer, or drag it to where you want it. **Add** finds them by name as well, and a portable in a file can be dropped on the patch. Pip, Dune, Kettle, Fog Horn and Knock come with Phase, and so do four with a case of their own: Tin Shed, Glass Eel, Rust and Caravan.
 * **Try it first.** **Try** opens it large, with its keys, before it is in the patch. **Add to patch** brings it back with you. One that is in the patch opens with a double-click.
 * **It sounds at once.** Everything is made ready before you press, so a key is heard as soon as the computer can. Headphones without a cable are often a fifth of a second late, and Phase says so when they are. Use a cable, or the speakers of the computer, to play by hand.
 * **Play it** with fingers, on A to P, or from a MIDI keyboard. Z and X change the octave. The pin holds the keys that you press.
@@ -476,6 +476,24 @@ A **portable** is an instrument in its own case, with keys, up to six knobs, a s
 * **To the panel** puts the whole machine on your panel, and it goes along when you export a Player.
 
 **Look inside** shows the modules, and they are ordinary modules: the music that comes out is the same Strudel as before. In the source, `portable/portable.ts` packs and unpacks, `portable/shelf.ts` has the shelf and the ready-made ones, `portable/Device.svelte` is the machine and `portable/PortableView.svelte` is the workshop.
+
+### Design a portable of your own
+
+Open a portable and press **Design**. The case you had becomes loose parts that you can move, and from there it can look and work any way you like. **Play it** locks everything again, so nothing moves while you play. A portable that you never design looks and plays as it always has.
+
+* **Parts.** Press **Knob**, **Fader**, **Button**, **Switch**, **Pads**, **Keys**, **Display**, **Sequencer**, **Label**, **Socket** or **Plate**, or drag it to its place. Drag to move, and pull a corner to resize. Parts stop at each other's edges and middles. Hold Alt and they do not. Arrows move a part a little, and with Shift further.
+* **Several at once.** Shift adds a part to what is chosen, and a drag on the empty case draws a square around many. They move and grow together, and can be lined up, spread out and laid over or under each other. Undo and Redo take back each step.
+* **The case.** Press the case itself for its shape, size, material, colours, letters and screws. It can be plastic, metal, wood or glass. **Another piece of the same** gives new grain and new scratches.
+* **Pages.** **New page** makes one more side of the machine. A part is on one page or on all of them, and a button can turn to a page. Turning the page lets go of the keys you hold.
+* **One control, several things.** Choose a control and press **Connect one more thing**. Each connection has its own **From**, **To** and **Curve**, and can be turned around, and it says what the value is now. If the module it moved is gone the part turns amber, and you connect it to something else right there.
+* **Displays** show the small screen, the wave, the level, the notes or a shader. A shader is an ordinary one: **Change it in Shader Lab** opens it, and going back brings you to the case. Choose which notes, steps, levels and controls move it. When many are seen at once they are painted less often, so the sound is left alone.
+* **Sequencer.** It lies in rows, in a ring or in a grid, and shows the steps of the modules inside. Draw along it to set many. The words above it choose what a press changes: on or off, the note, the force, the chance, how many times it strikes, the length of a row, and the time, which is steps in a bar and swing. Rows of different length go round at their own pace.
+* **Sockets** are ways in and out for sound, notes, strikes and movement. Press one to see what is plugged in and what else could be.
+* **Pedals.** One or more effects can be a portable without a synth. It makes no sound by itself. Plug another machine into its **in**, on the case or with a cable in Patch, and that machine is heard through it.
+
+**Look inside** opens the modules, and the case is as you left it when you close them again. The design goes along in the project, in the file and in Player. Tin Shed is a drum machine, Glass Eel a synth, Rust a pedal and Caravan drums, bass and lead on four pages. They are made with the same tools, so open one and change it.
+
+In the source, `portable/case.ts` describes a case and cleans it, `portable/Designer.svelte` is the workshop and `portable/arrange.ts` does its sums. `portable/Machine.svelte` draws and plays any portable, and `portable/ports.ts` lists its ways in and out and plugs them together. `portable/Built.svelte` is a designed case, `portable/Sequence.svelte` its steps, `portable/screens.ts` paints every display with one graphics context and `portable/machines.ts` has the four. `node portable-design-test.mjs data` checks the data without a browser, and `node portable-design-test.mjs [design play targets screens steps pedal player many] [--webkit]` the rest in one.
 
 ### Logic Lab: a part that listens and answers
 

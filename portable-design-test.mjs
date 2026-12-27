@@ -558,6 +558,7 @@ if (parts.length) {
       // It asks for no voice, and shows where sound goes in.
       assert.equal(await page.getByText("NO SOUND").count(), 0);
       const hole = page.locator('[data-port^="in/"]');
+      assert.match(await page.locator('.case [data-port^="out/"]').getAttribute("title"), /to the mixer/);
       await hole.click();
       const list = page.getByRole("dialog", { name: "sound in" });
       await list.getByRole("button", { name: /Pip/ }).click();

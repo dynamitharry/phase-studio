@@ -27,7 +27,8 @@
   {#each others as q (portName(q.port))}
     <button class="row" onclick={() => { const next = plugged(p, port, q.port); if (next) edit(next); }}><Plug /><span><b>{q.name}</b><small>{q.port.label}</small></span></button>
   {/each}
-  {#if !now.cables.length && !others.length}<p>There is nothing in the patch that goes in here yet. Put another portable in the patch first.</p>{/if}
+  {#if now.mixed}<p>It goes to the mixer.</p>{/if}
+  {#if !now.cables.length && !others.length}<p>{port.io === "in" ? "There is nothing in the patch that goes in here yet." : "There is nothing else in the patch that takes it yet."} Put another portable in the patch first.</p>{/if}
 </div>
 
 <style>

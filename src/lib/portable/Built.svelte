@@ -501,7 +501,7 @@
           </button>
         {:else if k.type === "socket"}
           {const port = $derived(ports.find((q) => k.port && portName(q) === portName(k.port)))}
-          <button class={["hole", { plugged: port?.cables.length, lost: !port }]} data-port={k.port ? portName(k.port) : ""} disabled={quiet || !socket || !port} title={port ? port.label + (port.cables.length ? ", connected" : ", nothing in it") : "What it led to is gone"} aria-label={(k.label || port?.label || "Socket") + (port?.cables.length ? ", connected" : "")} onclick={() => port && socket?.(port)}><span><i></i></span></button>
+          <button class={["hole", { plugged: port?.cables.length, lost: !port }]} data-port={k.port ? portName(k.port) : ""} disabled={quiet || !socket || !port} title={port ? port.label + (port.cables.length ? ", connected" : port.mixed ? ", to the mixer" : ", nothing in it") : "What it led to is gone"} aria-label={(k.label || port?.label || "Socket") + (port?.cables.length ? ", connected" : "")} onclick={() => port && socket?.(port)}><span><i></i></span></button>
         {:else}{@render dialling(k, k.type === "switch" ? stop(k, u) : u)}{/if}
         {#if k.label && ["below", "above"].includes(k.at) && k.type !== "label"}<span class="tag" style={typeface(k)}>{k.label}</span>{/if}
         {#if told?.k === k.id && reads(k).length}<span class="told" style:--s={1 / Math.max(0.5, scale)}>{#each reads(k) as r}<span>{r.label} <b>{r.text}</b></span>{/each}</span>{/if}

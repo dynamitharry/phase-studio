@@ -559,8 +559,10 @@ if (part("files")) {
   says(glb({ sides: [0, 1, 900] }), /./);
   says(glb({ more: { nodes: [{ mesh: 0, children: [0] }] } }), /./);
 }
-if (["model", "motion", "letters", "take", "living", "directs", "chain", "meets", "files"].some(part)) console.log("World without a browser: ok");
-if (only.length && only.every((o) => ["model", "motion", "letters", "take", "living", "directs", "chain", "meets", "files"].includes(o))) process.exit(0);
+// Only the parts above this line. One from below that is named here would never be run.
+const without = ["model", "motion", "letters", "take", "living", "soft", "water", "turns", "files"];
+if (without.some(part)) console.log("World without a browser: ok");
+if (only.length && only.every((o) => without.includes(o))) process.exit(0);
 
 // --- in a real browser -----------------------------------------------------------------
 const { compile, cleaned } = L;

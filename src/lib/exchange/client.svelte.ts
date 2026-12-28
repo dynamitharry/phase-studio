@@ -98,6 +98,8 @@ export const describe = (m: Pick<Me, "name" | "bio" | "links">) => json(ask("PUT
 /** Everything of theirs is taken back, and their name and lines are deleted. */
 export const forgetMe = () => json<{ withdrawn: number }>(ask("DELETE", "/v1/me", { signed: true }));
 export const gathered = (c: { title: string; about?: string; items: string[] }, id?: string) => json<Set_>(ask(id ? "PUT" : "POST", "/v1/collections" + (id ? "/" + id : ""), { body: said(c), signed: true }));
+/** What people have put together, for everybody to see. */
+export const collections = () => json<{ collections: Set_[] }>(ask("GET", "/v1/collections"));
 export const collectionOf = (id: string) => json<Set_ & { items: Entry[] }>(ask("GET", `/v1/collections/${id}`));
 export const scatter = (id: string) => json(ask("DELETE", `/v1/collections/${id}`, { signed: true }));
 

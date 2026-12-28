@@ -17,7 +17,7 @@
 </script>
 
 <section class="swap" aria-label={"Swap " + swap.name}>
-  <div class="head"><ArrowLeftRight /><b>{swap.name}</b><span class="grow"></span><button title="Leave everything as it was" aria-label="Close the swap" onclick={() => swap.cancel()}><X /></button></div>
+  <div class="whose"><ArrowLeftRight /><b>{swap.name}</b><span class="grow"></span><button title="Leave everything as it was" aria-label="Close the swap" onclick={() => swap.cancel()}><X /></button></div>
   <div class="pair">
     <span class={{ on: !swap.candidate || swap.comparing || swap.state !== "in" }}><small>Original</small><b>{swap.original}</b></span>
     <button aria-label="Previous one" title="Previous one" onclick={() => step(-1)}><ChevronLeft /></button>
@@ -59,14 +59,14 @@
     background: var(--lift);
     border-bottom: 2px solid var(--ink);
   }
-  .head,
+  .whose,
   .pair,
   .ends {
     display: flex;
     align-items: center;
     gap: 8px;
   }
-  .head b {
+  .whose b {
     font: 800 18px/1.1 var(--display);
     color: var(--ink);
   }
@@ -93,6 +93,11 @@
     white-space: nowrap;
     font: 700 14px/1.3 var(--display);
     color: var(--ink);
+  }
+  /* The iPad has its keyboard up, and there is only room for what is going on and a way out. */
+  :global(.stock.seeking) .whose,
+  :global(.stock.seeking) .pair {
+    display: none;
   }
   small {
     font: 11px/1.3 var(--ui);

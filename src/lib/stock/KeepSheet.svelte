@@ -44,7 +44,7 @@
     <label>Name<input maxlength="40" autocomplete="off" spellcheck="false" bind:value={name} {@attach input} /></label>
     <section aria-label="What goes along">
       <h4>What goes along</h4>
-      <ul class="mods">{#each [...taken.nodes, ...more] as n (n.id)}<li class={{ extra: more.includes(n) }}><b>{title(n)}</b><small>{moduleOf(n).title}{more.includes(n) ? ", taken along" : ""}</small></li>{/each}</ul>
+      <ul class="along">{#each [...taken.nodes, ...more] as n (n.id)}<li class={{ extra: more.includes(n) }}><b>{title(n)}</b><small>{[title(n) !== moduleOf(n).title && moduleOf(n).title, more.includes(n) && "taken along"].filter(Boolean).join(", ")}</small></li>{/each}</ul>
       <p>{block.cables.length} {block.cables.length === 1 ? "cable" : "cables"} between them, with every value, mapping, name, group and note.{taken.leads.length ? ` It leads to ${taken.leads.join(" and ")} here. That does not come along.` : ""}</p>
     </section>
     {#if taken.feeds.length}
@@ -117,22 +117,22 @@
     padding: 0 0 0 16px;
     list-style: square;
   }
-  .mods {
+  .keepsheet section ul.along {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     padding: 0;
     list-style: none;
   }
-  .mods li {
+  .along li {
     display: grid;
     padding: 7px 11px;
     border: 1px solid var(--ink);
   }
-  .mods .extra {
+  .along .extra {
     border-style: dashed;
   }
-  .mods b {
+  .along b {
     color: var(--ink);
   }
   small {

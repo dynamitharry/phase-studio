@@ -89,14 +89,30 @@ export const studio = {
 export const stock = $state({ items: [] as Item[], folders: [] as string[], ready: false, /** Something in it has changed. */ turn: 0 });
 
 // --- the shelves it is made of ------------------------------------------------------
-function blocks(): Block[] {
+/** A shelf is read once for each time it was written. One with a thousand things is asked for by every row. */
+function once<T>(key: string, shelf: () => T[]): () => T[] {
+  let raw: string | null | undefined, list: T[] = [];
+  return () => {
+    try {
+      const now = localStorage.getItem(key);
+      if (now !== raw) (list = shelf()), (raw = now);
+      return list;
+    } catch {
+      return shelf();
+    }
+  };
+}
+const blocks = once(BLOCKS, (): Block[] => {
   try {
     const list = JSON.parse(localStorage.getItem(BLOCKS) ?? "[]");
     return Array.isArray(list) ? list.flatMap((b) => cleanedItem("preset", b) ?? []) : [];
   } catch {
     return [];
   }
-}
+});
+const kits = once("phase-portables", portables),
+  sounds_ = once("phase-sounds", voices.shelf),
+  labs = once("phase-shaders", shaders.shelf);
 function putBlocks(list: Block[]): string | undefined {
   try {
     localStorage.setItem(BLOCKS, JSON.stringify(list));
@@ -104,11 +120,11 @@ function putBlocks(list: Block[]): string | undefined {
     return "This browser has no room left for it.";
   }
 }
-const named = { shader: () => shaders.shelf().map((k) => k.lab.name || k.name), instrument: () => voices.shelf().map((v) => v.name), preset: () => blocks().map((b) => b.name) };
+const named = { shader: () => labs().map((k) => k.lab.name || k.name), instrument: () => sounds_().map((v) => v.name), preset: () => blocks().map((b) => b.name) };
 function listed(): [Kind, string, string][] {
   const out: [Kind, string, string][] = [];
   for (const p of studio.projects()) out.push(["project", p.id, p.name]);
-  for (const k of portables()) out.push(["portable", k.id, k.name]);
+  for (const k of kits()) out.push(["portable", k.id, k.name]);
   for (const kind of ["instrument", "shader", "preset"] as const) for (const n of new Set(named[kind]())) out.push([kind, n, n]);
   for (const kind of ["world", "logic", "panel"] as const) for (const n of Object.keys(kept.made[kind])) out.push([kind, n, n]);
   for (const [kind, names] of [["sound", own.names], ["picture", photos.names], ["film", clips.names], ["model", models.names]] as [FileKind, string[]][]) for (const n of names) out.push([kind, n, n.replace(/^own_/, "").replaceAll("_", kind === "sound" ? " " : "_")]);
@@ -157,9 +173,9 @@ export function dataOf(key: string): any {
     id = key.slice(kind.length + 1);
   const found =
     kind === "project" ? studio.projects().find((p) => p.id === id)
-    : kind === "portable" ? portables().find((k) => k.id === id)
-    : kind === "instrument" ? voices.shelf().find((v) => v.name === id)
-    : kind === "shader" ? shaders.shelf().find((k) => (k.lab.name || k.name) === id)?.lab
+    : kind === "portable" ? kits().find((k) => k.id === id)
+    : kind === "instrument" ? sounds_().find((v) => v.name === id)
+    : kind === "shader" ? labs().find((k) => (k.lab.name || k.name) === id)?.lab
     : kind === "preset" ? blocks().find((b) => b.name === id)
     : kind === "world" || kind === "logic" || kind === "panel" ? kept.made[kind][id]
     : undefined;
@@ -174,7 +190,7 @@ export async function bytesOf(kind: FileKind, name: string): Promise<{ type: str
   const data = kind === "picture" ? photoFile(name) : modelFile(name);
   return data && { type: kind === "picture" ? "image/png" : "model/gltf-binary", data };
 }
-export const shotOf = (i: Item): string => i.notes.shot || (i.kind === "shader" ? (shaders.shelf().find((k) => (k.lab.name || k.name) === i.id)?.shot ?? "") : "");
+export const shotOf = (i: Item): string => i.notes.shot || (i.kind === "shader" ? (labs().find((k) => (k.lab.name || k.name) === i.id)?.shot ?? "") : "");
 /** Whether a name is taken among things of the same kind. A project can share its name with another one. */
 export const taken = (kind: Kind, name: string, but = "") => stock.items.some((i) => i.kind === kind && i.key !== but && (isFile(kind) ? i.id : i.name) === name);
 export function freeName(kind: Kind, name: string): string {

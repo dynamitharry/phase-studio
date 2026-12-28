@@ -130,7 +130,7 @@ Record once and keep all of it: the master, every track as a stem, the notes as 
 
 ## Library and packages
 
-**Library** has everything you have kept in this browser, from whole projects to a single sample. Try a thing on its own, then drag it into the patch. **Make a package** turns it into one `.phase` file with its sounds and pictures, for somebody else to open, play and change. What comes from others is shown to you, with its code, before anything of it runs. Once opened, Phase works without a net.
+**Library** has three places to look: what you have kept in this browser, what Phase comes with, and what others have made. Try a thing on its own and drag it into the patch, or choose a module and press **Swap** to hear others in its place while the music goes on. Nothing changes until you press **Apply**. Several modules can be kept as one thing and put into another project. **Make a package** turns it into one `.phase` file with its sounds and pictures, for somebody else to open, play and change. What comes from others is shown to you, with its code, before anything of it runs. Once opened, Phase works without a net.
 
 ![The library beside the desk](docs/library.png)
 

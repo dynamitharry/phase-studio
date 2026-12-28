@@ -51,7 +51,7 @@ export type Swapped = {
 export type Refused = { why: string };
 export const refused = (s: Swapped | Refused): s is Refused => "why" in s;
 /** What else holds on to modules, outside the patch. */
-export type Around = { surface?: Surface; /** The channels that have a place in the room. */ room?: string[] };
+export type Around = { surface?: Surface; /** The channels that have a place in the room. */ room?: string[]; /** The knobs that something with MIDI turns. */ midi?: string[] };
 
 export type Family = "voice" | "drum" | "kit" | "effect" | "pattern" | "movement" | "picture";
 export const families: Record<Family, string> = { voice: "an instrument", drum: "one drum", kit: "a drum kit", effect: "an effect", pattern: "a pattern", movement: "a movement", picture: "a picture" };
@@ -89,7 +89,7 @@ export const originalName = (p: Patch, t: Target): string => {
   const n = find(p, t.id);
   if (!n) return "";
   if (t.row !== undefined) return drumName(String(n.values["sample" + t.row] ?? "")) || (n.values.kit ? `${n.values.kit} ${drumRows[t.row]}` : drumRows[t.row]);
-  return moduleOf(n).called?.(n.values) || moduleOf(n).title;
+  return moduleOf(n).called?.(n.values) || n.name || moduleOf(n).title;
 };
 
 const wants: Record<Family, Kind[]> = { voice: ["sound"], drum: ["sound"], kit: ["sound"], effect: ["sound"], pattern: ["notes", "rhythm"], movement: ["mod"], picture: ["image"] };
@@ -255,26 +255,47 @@ export function exchanged(p: Patch, target: Target, part: Part, repairs: Repairs
     for (let i = 0; i < 80 && hit(by); i++) by += 56;
     if (by) for (const n of more) n.y += by;
   }
-  const own = cut.cables.map((c) => ({ ...c, from: ids.get(c.from)!, to: ids.get(c.to)! }));
+  let own = cut.cables.map((c) => ({ ...c, from: ids.get(c.from)!, to: ids.get(c.to)! }));
 
   // --- cables. In the order they were, since that is the order of the mixer.
+  // A place for one cable has room for one, and the cables that find their own place come first.
+  const taken = new Set<string>(),
+    same_ = (c: Cable) => {
+      const a = was.params.find((k) => k.key === c.port),
+        fits = is.params.filter((k) => turns_(k) && accepts(now, k.key).includes(kindOf(p, c.from) as Kind));
+      return (fits.find((k) => k.key === c.port) ?? (a && fits.find((k) => alike(label(k, k.key), label(a, c.port)))))?.key;
+    },
+    meant = new Set(inputs(p, old.id).filter((c) => !was.inputs.some((i) => i.port === c.port)).map(same_));
+  /** What it brought along to move this value gives way for what moves the value here. */
+  const claim = (c: Cable, port: string): string => {
+    taken.add(port);
+    const its = own.find((o) => o.to === main && o.port === port);
+    if (its) {
+      own = own.filter((o) => o !== its);
+      notes.push(`${title(find(p, c.from)!)} moves ${label(is.params.find((k) => k.key === port), port)}, and not what ${part.name} moves it with by itself.`);
+    }
+    return port;
+  };
   const socket = (c: Cable): string | undefined => {
     const kind = kindOf(p, c.from),
       takes = (port: string) => { const l = accepts(now, port); return kind === "any" ? l.some((k) => k !== "mod" && k !== "image") : l.includes(kind); },
       only = (port: string) => is.inputs.find((i) => i.port === port)?.only,
-      free = (port: string) => !own.some((o) => o.to === main && o.port === port) && (!only(port) || only(port) === find(p, c.from)?.type),
+      free = (port: string) => (is.inputs.find((i) => i.port === port)?.many || !taken.has(port)) && !own.some((o) => o.to === main && o.port === port) && (!only(port) || only(port) === find(p, c.from)?.type),
       open = is.inputs.filter((i) => takes(i.port) && free(i.port));
     if (!was.inputs.some((i) => i.port === c.port)) {
       const a = was.params.find((k) => k.key === c.port),
-        same = is.params.filter((k) => turns_(k) && takes(k.key)),
-        to = same.find((k) => k.key === c.port) ?? (a && same.find((k) => alike(label(k, k.key), label(a, c.port))));
-      return to?.key ?? lose({ id: `in/${c.from}/${c.port}`, says: `${title(find(p, c.from)!)} moves ${label(a, c.port)}`, why: `${part.name} has no ${label(a, c.port)}.`, choices: same.map((k) => ({ to: k.key, label: label(k, k.key) })) });
+        direct = same_(c),
+        same = is.params.filter((k) => turns_(k) && takes(k.key) && !taken.has(k.key) && !meant.has(k.key)),
+        to = direct && !taken.has(direct) ? direct : lose({ id: `in/${c.from}/${c.port}`, says: `${title(find(p, c.from)!)} moves ${label(a, c.port)}`, why: `${part.name} has no ${label(a, c.port)}.`, choices: same.map((k) => ({ to: k.key, label: label(k, k.key) })) });
+      return to && claim(c, to);
     }
-    return (open.find((i) => i.port === c.port) ?? (c.port === "in" || c.port === "rhythm" ? open.find((i) => i.port === "in" || i.port === "rhythm") : undefined))?.port ??
+    const to = (open.find((i) => i.port === c.port) ?? (c.port === "in" || c.port === "rhythm" ? open.find((i) => i.port === "in" || i.port === "rhythm") : undefined))?.port ??
       lose({ id: `in/${c.from}/${c.port}`, says: `${title(find(p, c.from)!)} goes into ${portName(old, c.port)}`, why: is.inputs.length ? `${part.name} has no place for ${wordOf(kind)} there.` : `Nothing goes into ${part.name}. It is where a chain begins.`, choices: open.map((i) => ({ to: i.port, label: i.label })) });
+    if (to) taken.add(to);
+    return to;
   };
   // Those that are inside first, so that what a module gives is known when it is asked.
-  let wired: Patch = { ...next, cables: own };
+  let wired: Patch;
   const cables: Cable[] = [],
     leaving: string[] = [];
   let out = 0;
@@ -286,6 +307,15 @@ export function exchanged(p: Patch, target: Target, part: Part, repairs: Repairs
       if (!cables.some((o) => o.from === k.from && o.to === k.to && o.port === k.port)) cables.push(k);
     } else cables.push(c.from === old.id ? { ...c, from: exit } : c);
   }
+  // What only moved a value that something here moves now has nothing left to do.
+  const needed = upstream(own, exit).add(main);
+  for (const n of [...more])
+    if (!needed.has(n.id)) {
+      more.splice(more.indexOf(n), 1);
+      next.nodes = next.nodes.filter((k) => k !== n);
+      own = own.filter((o) => o.to !== n.id && o.from !== n.id);
+      for (const [k, id] of ids) if (id === n.id) ids.delete(k);
+    }
   // Everything that goes out is laid once more, since the new one may give something else.
   const outs = p.cables.filter((c) => c.from === old.id);
   wired = { ...next, cables: [...cables.filter((c) => c.from !== exit || c.to === exit), ...own.filter((o) => !cables.some((c) => c.from === o.from && c.to === o.to && c.port === o.port))] };
@@ -411,13 +441,15 @@ export function exchanged(p: Patch, target: Target, part: Part, repairs: Repairs
 
   const lab = find(next, main);
   if (lab?.type === "vShader" && !next.cables.some((c) => c.to === main && ["a", "b", "in"].includes(c.port)) && lab.values.lab.nodes.some((k: any) => k.type === "picture")) notes.push(`${part.name} changes a picture that is connected to it. Nothing is yet, so it may be dark.`);
+  if (old.type === "macro" && now.type !== "macro" && around.midi?.includes(old.id)) losses.push({ id: "midi", says: `${title(old)} is turned with MIDI`, why: `${part.name} is not a knob, so there is nothing to turn.`, choices: [], rests: true });
   next = kept(next);
   const seen = new Set<string>(),
     each = losses.filter((l) => !seen.has(l.id) && !!seen.add(l.id));
   return {
     patch: next,
     losses: each,
-    open: each.filter((l) => !(l.id in repairs)),
+    // An answer that something else has taken since is asked for again.
+    open: each.filter((l) => !(l.id in repairs) || !!(repairs[l.id] && !l.choices.some((c) => c.to === repairs[l.id]))),
     notes,
     ids: [main, ...come],
     channels: [...new Set([...channelsAfter(p, old.id), ...channelsAfter(next, main), ...channelsAfter(next, exit)])],

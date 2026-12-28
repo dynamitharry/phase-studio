@@ -89,7 +89,7 @@ const parts = {
     assert.match(await page.locator(".card").innerText(), /Terms[\s\S]*Fetches/);
     await page.locator(".stock .back").click();
     assert.deepEqual(await names(page), left);
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.key?.startsWith("factory/")), true, "The one that was open has the focus");
+    await page.waitForFunction(() => document.activeElement?.dataset?.key?.startsWith("factory/"), undefined, { timeout: 3000 }).catch(() => assert.fail("The one that was open has the focus"));
     await go(page, "Mine");
     assert.equal(await page.getByLabel("Find in the library").inputValue(), "");
     await go(page, "Factory");
@@ -371,6 +371,35 @@ const parts = {
     await other.locator(".laying").getByLabel("What goes into Bass notes").waitFor();
     return "kept, set down twice, sent and set down again";
   },
+  // B6: what people have put together on an Exchange, and an Exchange that goes away.
+  async gathered() {
+    const context = await b.newContext({ viewport: { width: 1180, height: 820 } }),
+      at = "https://exchange.test";
+    let up = true;
+    await context.addInitScript((at) => { try { localStorage.setItem("phase-exchange", at); } catch {} }, at);
+    const entry = { id: "a".repeat(20), maker: "0".repeat(32), kind: "portable", kinds: ["portable"], name: "Slow Tide", by: "Mira", licence: "CC BY 4.0", tags: [], version: "1", revision: 1, bytes: 1000, made: 1, changed: 1 },
+      set = { id: "s1", title: "For the night", about: "Three slow ones", count: 1 };
+    await context.route(at + "/**", (r) => {
+      if (!up) return r.abort();
+      const way = new URL(r.request().url()).pathname,
+        json = way === "/v1/status" ? { name: "Phase Exchange", version: 1, publishing: false, can: ["collections"] } : way === "/v1/collections" ? { collections: [set] } : way === "/v1/collections/s1" ? { ...set, items: [entry] } : { items: [entry]};
+      return r.fulfill({ json, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" } });
+    });
+    const page = await open({ context });
+    await go(page, "Exchange");
+    await page.locator(".exchange").getByRole("button", { name: "Collections" }).click();
+    await page.locator(".exchange .entry", { hasText: "For the night" }).click();
+    await page.locator(".exchange h3", { hasText: "For the night" }).waitFor();
+    await page.locator(".exchange .entry", { hasText: "Slow Tide" }).waitFor();
+    await page.locator(".exchange .up").click();
+    await page.locator(".exchange .entry", { hasText: "For the night" }).waitFor();
+    up = false;
+    await page.locator(".exchange .entry", { hasText: "For the night" }).click();
+    await page.locator(".exchange [role=alert]").waitFor();
+    await go(page, "Factory");
+    assert.ok((await names(page)).length > 30, "What is here does not wait for it");
+    return "opened, and gone without harm";
+  },
   // E1: small screens, fingers, a keyboard on the screen, and less movement.
   async tablet() {
     for (const [w, h] of [[1024, 768], [1180, 820]]) {
@@ -393,6 +422,28 @@ const parts = {
       await page.close();
     }
     return "fits under a keyboard and a finger";
+  },
+  // C5: a chain is chosen, kept and set down again with fingers only.
+  async fingers() {
+    const page = await open({ touch: true, example: "First Light" });
+    await page.getByRole("button", { name: "Select", exact: true }).tap();
+    for (const name of ["Sky", "Filter", "Space"]) await page.touchscreen.tap(...(await corner(title(page, name))));
+    await page.getByTitle("Keep it in the library").tap();
+    const sheet = page.locator(".paper");
+    await sheet.waitFor();
+    assert.match(await sheet.innerText(), /2 cables/);
+    await sheet.getByLabel("Name", { exact: true }).fill("By hand");
+    await sheet.getByRole("button", { name: "Keep", exact: true }).tap();
+    await sheet.waitFor({ state: "detached" });
+    const n = (await kept(page)).patch.nodes.length;
+    await page.getByTitle("Library", { exact: true }).tap();
+    await page.locator(".stock .tab", { hasText: "Mine" }).tap();
+    await row(page, "By hand").tap();
+    await page.getByRole("button", { name: "Put it in the patch" }).tap();
+    await page.locator(".laying").getByRole("button", { name: "Put it in" }).tap();
+    await page.waitForTimeout(500);
+    assert.equal((await kept(page)).patch.nodes.length, n + 3);
+    return "chosen, kept and set down with fingers";
   },
   // E2: no room left, and a library from before.
   async room() {

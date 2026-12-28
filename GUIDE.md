@@ -669,12 +669,52 @@ The places, sizes and views are kept in the project, and go along in a package.
 
 ## Library: everything you have kept
 
-Press Library at the top, in any workspace. Everything that lies in this browser is in one list: projects, portables, instruments, presets, samples, shaders, worlds, Logic, panels, pictures, films and models. Nothing has been moved. The shelves in Patch and in the labs show the same things as before.
+Press Library at the top, in any workspace. It has three places to look, with one way to search them:
 
-- Find by name, maker or tag, choose a sort, a folder or your favourites.
-- Press one to see what it is. **Try it** plays it on its own, behind glass: in a frame that reaches nothing Phase keeps. It ends when you go on. Logic and panels are also told in words, rule by rule and control by control.
-- Drag it into the patch, or press **Put it in the patch**. What makes a sound goes on to the mixer, and a picture to the screen if that has none. Where it cannot go you are told why, and can start a project with it instead.
-- **Keep** takes what is chosen in the patch, or the panel of the project. The mark in Patch does the same. With the name of one that is there the button says Update, and with another name you get another one.
+| | What is there | Can it be changed |
+| --- | --- | --- |
+| **Mine** | Everything that lies in this browser: projects, portables, instruments, presets, samples, shaders, worlds, Logic, panels, pictures, films and models | Yes |
+| **Factory** | What Phase comes with, from drum recordings to whole projects. It is there without a net, except for recordings, which say so | No. **Make a copy in Mine** and change that |
+| **Exchange** | What others have made. See [Exchange](#exchange-what-others-have-made) | Not until it is in Mine |
+
+- Find by name, maker, tag or what it does. "Reverb", "room" and "hall" find the same things. A chain with a bass in it is found under Instruments, Effects and Chains.
+- Choose a kind, a tag, a maker, a folder and an order. They work together. The bookmark keeps a search, and it answers with what there is when you press it.
+- The squares show everything as pictures. The library is as you left it when you come back to it, and each place remembers its own search.
+- **Heard** is what you have tried lately. It is kept in this browser only, and **Forget these** empties it.
+
+### Try, Swap, Add and Keep
+
+| | What it does | What it changes |
+| --- | --- | --- |
+| **Try it** | Plays it on its own behind glass, in a frame that reaches nothing Phase keeps | Nothing |
+| **Swap** | Puts it in the place of what is chosen in the patch, while you listen | Nothing until **Apply** |
+| **Put it in the patch** | Adds a copy. You can drag it there as well | The patch, and Undo takes it out |
+| **Keep** | Puts what is chosen in the patch in the library | The library |
+
+**Trying.** Play a portable or an instrument with the keys, on the screen or on the computer. A recording shows its shape, and **Play it once** plays only that. An effect is heard on a small band, with and without it. Shaders and worlds move when you touch them. Logic and panels are also told in words. A strip at the bottom has **Stop** and a level of its own, for as long as something is heard.
+
+**In time.** While the project plays, **Hear it in time with the project** lets a pattern or a chain in at the next bar, beside your tracks. With a module chosen, **Hear Sky through it** does the same with an effect. Neither writes anything, and neither starts a project that stands still.
+
+### Swap: hear something else in its place
+
+1. Choose a module in Patch, such as Sky in First Light, and press **Swap**. It is in the row above what is chosen, and in the Inspector. For one drum, open the drums in the Inspector and choose it under **Swap one drum**.
+2. The library shows what fits. Press one. It takes over with the same notes, the same effects after it and the same place in the mixer. The arrows go to the one before and the next.
+3. A sound comes in at the next beat, a pattern at the next bar. Until then you hear what was there, and you are told what is waited for. The same goes for a recording that has to be fetched.
+4. **Compare** plays the original for a moment. The other one stays chosen.
+5. **Apply** makes it so, in one step that Undo takes back. **Cancel**, Escape, closing the library or opening another project leaves everything as it was.
+
+What goes into the module, out of it, turns it or plays it on a timeline goes over to the new one when that has the same thing. When it has not, you see which one it is and choose another place for it, or leave it out. **Apply** waits until you have. What does not fit at all is at the end of the list, with the reason.
+
+If you change something else in the patch meanwhile, the change is kept and the swap follows it. If you take away the module itself, the swap ends. When you have written the code yourself, the patch does not decide it any more, and there is no Swap.
+
+### Keep a chain
+
+Choose several modules: hold Shift, or press **Select** in the toolbar and then each of them. You can also draw around them. Then drag them to the library, or press **Keep**.
+
+You see which modules go along, the cables between them, and what comes from outside. For each of those you say whether its source comes along, or whether it is left as an open input with a name, such as "Bass notes". A name that is taken gives two buttons, **Update** and **Save as copy**.
+
+When you put it in a patch you are asked what goes into each open input, and told where it goes out. Nothing that is there is moved aside: a picture waits beside the one you have. Each one you put in is on its own. Changing or deleting the one in the library leaves them as they are.
+
 - A project has a copy of its own of what it plays. When you change or delete something in the library, the project sounds as before.
 - Your own sounds, pictures, films and models are the exception, since they are large and everything shares one copy. Before one goes you see who plays it. It leaves the list, and the file stays for as long as something needs it.
 
@@ -700,7 +740,7 @@ The format is described in [docs/phase-package.md](docs/phase-package.md).
 
 **Library → Exchange** is a shelf that everybody can see. The studio has one when whoever runs it has opened one; until then you can write the address of another. It needs a net. Everything else in Phase does not.
 
-- **Look around.** Search, or choose a kind. Press a thing to see who made it, on what terms, what it was made from and what it needs.
+- **Look around.** Search, choose a kind, or look in **Collections**, where people have put things together. Press a thing to see who made it, on what terms, what it was made from and what it needs.
 - **Try it** fetches it and plays it behind glass. Nothing of it is kept.
 - **Add to my library** shows the same sheet as a package from a file, and then it is yours to open, change and play without a net.
 - **Give something out:** open it in your library, press **Make a package**, say who made it and what others may do with it, and press **Publish it**. You get a link.

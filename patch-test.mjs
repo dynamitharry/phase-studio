@@ -294,7 +294,9 @@ async function instrument() {
   assert.equal(await t.count(), count - 2);
   // It is kept as a building block, and comes back whole.
   await page.getByTitle("Keep it in the library").click();
-  await agree(page, "Dust");
+  await page.locator(".paper").getByLabel("Name", { exact: true }).fill("Dust");
+  await page.locator(".paper").getByRole("button", { name: "Keep", exact: true }).click();
+  await page.locator(".paper").waitFor({ state: "detached" });
   await page.locator(".tools .add").click();
   await page.locator(".own button", { hasText: "Dust" }).first().click();
   assert.equal(await page.locator(".instrument").count(), 2);

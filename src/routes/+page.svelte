@@ -1539,6 +1539,7 @@
     <p>Mutate / bypass {@render keycaps("M / B")}</p>
     <p>Duplicate {@render keycaps("Ctrl D")}</p>
     <p>Make an instrument {@render keycaps("G")}</p>
+    <p>To hear something else in the place of a module, choose it and press <b>Swap</b>. Nothing changes until <b>Apply</b>.</p>
     <hr />
     <h4>Show me how</h4>
     <div class="ways">{#each [["play", "Play"], ["build", "Build"], ["share", "Share"]] as const as [k, name]}<button class="bordered" disabled={!ready} onclick={() => lead(k)}>{name}</button>{/each}</div>

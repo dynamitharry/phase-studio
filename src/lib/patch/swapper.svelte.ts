@@ -117,7 +117,7 @@ export function swapper(host: Host) {
     const mine = ++turn,
       it = near!;
     near = { ...it, state: "loading", why: "" };
-    const refuse = (why: string) => { near = { ...it, state: "wrong", why }; void back(); };
+    const refuse = (why: string) => { near = { ...near!, state: "wrong", why }; void back(); };
     await host.settled();
     if (mine !== turn) return;
     try {
@@ -131,11 +131,12 @@ export function swapper(host: Host) {
       if (made.code === host.made().code) return refuse("There is nothing to hear in it by itself.");
       const hit = it.after && was[it.after] ? ["track:" + was[it.after]] : [];
       altered = true;
-      const done = await host.hear({ code: made.code, kin, hit, step: "bar", level: it.level }, now);
+      const done = await host.hear({ code: made.code, kin, hit, step: "bar", level: near!.level }, now);
       if (mine !== turn || done.late) return;
       if (done.why) return refuse(done.why);
       host.over({ patch: set.patch, made, kin });
-      near = { ...it, state: "in", why: "" };
+      near = { ...near!, state: "in", why: "" };
+      host.louder(near.level);
     } catch (e) {
       if (mine === turn) refuse(e instanceof Error ? e.message : String(e));
     }
@@ -265,7 +266,8 @@ export function swapper(host: Host) {
     },
     /** The patch is another one than it was. What is tried follows, or ends when there is nothing left to try it for. */
     changed() {
-      if (near && near.state === "in") return void join(true);
+      // One that is still on its way begins again, with the patch as it is now.
+      if (near && near.state !== "wrong" && near.part.nodes.length) return void join(near.state === "in");
       if (!target || applying) return;
       const n = find(g(), target.id);
       if (!n || fixed(g(), target)) {
@@ -281,7 +283,7 @@ export function swapper(host: Host) {
     },
     /** Something larger has taken the music over. */
     ended() {
-      if (!target && !near) return;
+      if (!target && !near && !altered) return;
       const had = !!cand;
       altered = false;
       clear();

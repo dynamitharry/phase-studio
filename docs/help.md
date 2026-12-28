@@ -20,6 +20,14 @@
 
 In Patch, press **Inspect** and then the value. **What decides** lists everything that could turn it, and marks what does. A cable goes before your hand, a line in Arrange and the sections. Press **Pause it** to hear the patch without that cable. **Let it through** puts it back as it was.
 
+## I cannot press Apply
+
+- **Something has nowhere to go.** A knob or a cable moved a value that the new one does not have. Choose another place for it in the list, or **Leave it out**.
+- **It is not there yet.** It waits for the next beat or bar, or for a recording. You hear the original until then.
+- **It could not be fetched.** The original goes on. Choose another, or try again with a net.
+
+Press **Cancel** and everything is as it was.
+
 ## A cable does nothing
 
 Press the cable and then **Inspect**. **What passes** shows what goes through right now, or says why nothing does. Often the source is not connected to the mixer, so it does not play. There is a button for that.

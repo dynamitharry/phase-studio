@@ -335,7 +335,7 @@
   const swaps = untrack(() => !headless && !layer && music) ? swapper({
     graph: () => graph,
     made: () => made,
-    around: () => ({ surface: p.surface && ($state.snapshot(p.surface) as Surface), room: p.space?.sources.map((s) => s.id) }),
+    around: () => ({ surface: p.surface && ($state.snapshot(p.surface) as Surface), room: p.space?.sources.map((s) => s.id), midi: graph.nodes.filter((n) => n.type === "macro" && dials.some((d) => d.label === made.macros[n.id] && Object.values(p.controls.bindings).includes(d.key))).map((n) => n.id) }),
     async settled() {
       for (let i = 0; i < 400 && (waiting || sending) && !detached; i++) await new Promise((ok) => setTimeout(ok, 16));
     },

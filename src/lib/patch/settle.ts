@@ -44,7 +44,7 @@ export function packedUp(p: Patch, ids: string[], along: (f: Feed) => boolean, c
     cables: p.cables.filter((c) => has(c.from) && has(c.to)),
     ...(groups.length ? { groups } : {}),
     ...(areas.length ? { areas } : {}),
-    ...(opens.length ? { opens: opens.filter((o, i) => opens.findIndex((k) => k.node === o.node && k.port === o.port) === i) } : {}),
+    ...(opens.length ? { opens: opens.filter((o, i) => moduleOf(find(p, o.node)!).inputs.find((k) => k.port === o.port)?.many || opens.findIndex((k) => k.node === o.node && k.port === o.port) === i) } : {}),
   });
 }
 /** The sockets that wait for something. The ones that were given a name, or else the first of each beginning. */

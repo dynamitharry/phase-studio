@@ -405,6 +405,9 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       if (f) p.controls.fx[now] = f;
       else delete p.controls.fx[now];
     }
+    // So do the knobs of a controller that turn them.
+    for (const [control, key] of Object.entries(p.controls.bindings))
+      for (const [now, was] of Object.entries(kin)) if (key === was || key.startsWith(was + "/")) p.controls.bindings[control] = now + key.slice(was.length);
     if (aside?.code === patch.code) adopt(aside);
     else {
       renamed = kin;
@@ -460,6 +463,8 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       for (const t of routes) {
         const was = tracks.find((o) => o.id === (renamed[t.id] ?? t.id));
         if (was && (aside || was.orbit >= FIRST)) t.orbit = was.orbit;
+        // Its number in the list may be the place of another one while something is tried.
+        else if (aside) t.orbit = seat++;
       }
       tracks = shown(routes);
       connect(tracks);

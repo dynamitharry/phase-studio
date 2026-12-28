@@ -195,8 +195,9 @@
   }
   const rowOf = (key: string) => list?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
   // --- one place for each source ------------------------------------------------------------
-  function remember() {
-    if (list && !open && !out) view.at[source] = { top: list.scrollTop, key: (document.activeElement as HTMLElement | null)?.dataset?.key ?? view.at[source]?.key ?? "" };
+  /** Safari gives no focus to what is pressed, so the one that is opened is named. */
+  function remember(opened = "") {
+    if (list && !open && !out) view.at[source] = { top: list.scrollTop, key: (opened || undefined) ?? (document.activeElement as HTMLElement | null)?.dataset?.key ?? view.at[source]?.key ?? "" };
   }
   const back = async (focus = true) => {
     await tick();
@@ -227,6 +228,25 @@
     void back();
   }
   onMount(() => void back(false));
+  // The keyboard of an iPad lies over the page, and the page is pushed up behind it. The library
+  // keeps to what can be seen, and what is written in the field is answered right under it.
+  let eye = $state<{ top: number; height: number }>(),
+    seeking = $state(false);
+  $effect(() => {
+    const v = window.visualViewport;
+    if (!v) return;
+    const fit = () => {
+      const at = document.activeElement as HTMLInputElement | null,
+        mine = !!at && !!panelBox?.contains(at) && v.scale < 1.05 && innerHeight - v.height > 120;
+      eye = mine ? { top: Math.round(v.offsetTop), height: Math.round(v.height) } : undefined;
+      if (mine && !seeking && at.type !== "search") void tick().then(() => at.scrollIntoView({ block: "nearest" }));
+      seeking = mine && at.type === "search";
+    };
+    fit();
+    v.addEventListener("resize", fit);
+    v.addEventListener("scroll", fit);
+    return () => (v.removeEventListener("resize", fit), v.removeEventListener("scroll", fit));
+  });
   const entry = $derived(open ? (made.find((e) => e.key === open) ?? mine.find((e) => e.key === open)) : undefined);
   // --- what is heard --------------------------------------------------------------------------
   const beside = $derived(bench.swap?.beside);
@@ -334,7 +354,7 @@
   };
   $effect(() => void (playing && untrack(() => (trying = false))));
   function show(key: string) {
-    remember();
+    remember(key);
     stopHit();
     dry = false;
     open = key;
@@ -566,7 +586,7 @@
 
 <svelte:window onkeydowncapture={keys} onresize={settle} />
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside class="stock" aria-label="Library" bind:this={panelBox} style:top={from + "px"}>
+<aside class={["stock", { wide: view.gallery && !swap && !open && !out, seeking }]} aria-label="Library" bind:this={panelBox} style:top={(eye?.top ?? from) + "px"} style:height={eye && eye.height + "px"} style:bottom={eye && "auto"}>
   <div class="top">
     {#if open}<button class="back" onclick={leave}><ArrowLeft />{source === "factory" ? "Factory" : "Mine"}</button>{:else}<h2 class="sr">Library</h2><div class="tabs" role="group" aria-label="Where to look"><button class="tab" title="What you have made and kept, in this browser" aria-pressed={source === "mine"} onclick={() => turnTo("mine")}>Mine</button><button class="tab" title="What Phase comes with" aria-pressed={source === "factory"} onclick={() => turnTo("factory")}>Factory</button><button class="tab" title="What others have given out" aria-pressed={out} onclick={() => turnTo("exchange")}>Exchange</button></div>{/if}
     <span class="grow"></span>
@@ -736,6 +756,10 @@
   }
   .sorts.one button {
     flex: none;
+  }
+  /* There is room to look around while nothing in the patch is waited for. */
+  .stock.wide {
+    width: min(780px, 100vw);
   }
   .foot {
     display: flex;
@@ -1202,6 +1226,15 @@
     .bring {
       min-height: 38px;
     }
+  }
+  .seeking .top,
+  .seeking .sorts,
+  .seeking .places,
+  .seeking .foot {
+    display: none;
+  }
+  .seeking .seek {
+    margin-top: 8px;
   }
   /* With a keyboard on the screen, what was found comes first. */
   @media (max-height: 560px) {

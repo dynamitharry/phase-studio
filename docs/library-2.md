@@ -58,11 +58,75 @@ Reuse existing local data and migration paths. Verify older libraries, interrupt
 
 ## Definition of done
 
-- [ ] Record the original flow and demonstrate all three sources, saved searches, recent history and offline operation in a clean profile and an existing library.
-- [ ] Exercise every preview category above. Show actual audio or visual output and verify teardown after rapid switching.
-- [ ] Test all five swap journeys with Apply, Cancel, Compare, Undo and Redo during playback. Include incompatible mappings, out-of-order loads, network failure and closing while a change is pending. Assert graph, persisted project, timing and history behavior.
-- [ ] Round-trip Dirty Bass Chain through a second project and a package. Verify isolation between copies, external dependencies and deletion safety.
-- [ ] Test trusted local content and untrusted packages. Verify no unapproved execution, persistent import or publication from browsing.
-- [ ] Run relevant existing suites and add automated regression tests. Compare before and after with a large local collection and a playing audiovisual project. Report search latency, scrolling, resource usage after repeated previews and audio continuity.
-- [ ] Test Chromium, WebKit and physical iPad Safari. Distinguish hardware from emulation. Document any missing evidence or blocked checks.
-- [ ] Update GUIDE.md and contextual help. Deliver one PR against main with screenshots, a short hot swap walkthrough, performance results and a checklist linked to evidence. Keep unfinished requirements explicitly open.
+- [x] Record the original flow and demonstrate all three sources, saved searches, recent history and offline operation in a clean profile and an existing library. *[Before](library-2/before.png). `shelves-test` sources, memory and room, `library-test` journey for working without a net*
+- [x] Exercise every preview category above. Show actual audio or visual output and verify teardown after rapid switching. *`shelves-test` listening, along and memory. `library-test` trying and kinds*
+- [x] Test all five swap journeys with Apply, Cancel, Compare, Undo and Redo during playback. Include incompatible mappings, out-of-order loads, network failure and closing while a change is pending. Assert graph, persisted project, timing and history behavior. *`swap-test`: voice, drum, effect, pattern, shader, late, leaving, hands. `swap-model-test`: catalogue, mappings*
+- [x] Round-trip Dirty Bass Chain through a second project and a package. Verify isolation between copies, external dependencies and deletion safety. *`shelves-test` chain and fingers. `swap-model-test` chain and busy*
+- [x] Test trusted local content and untrusted packages. Verify no unapproved execution, persistent import or publication from browsing. *`library-test` refused, `package-test`, `exchange-test` and `shelves-test` sources*
+- [x] Run relevant existing suites and add automated regression tests. Compare before and after with a large local collection and a playing audiovisual project. Report search latency, scrolling, resource usage after repeated previews and audio continuity. *See "Speed, before and after" and "Tried"*
+- [ ] Test Chromium, WebKit and physical iPad Safari. Distinguish hardware from emulation. Document any missing evidence or blocked checks. *Open: nobody has held it on a physical iPad. Chrome, WebKit and an iPad in the simulator have been tried*
+- [x] Update GUIDE.md and contextual help. Deliver one PR against main with screenshots, a short hot swap walkthrough, performance results and a checklist linked to evidence. Keep unfinished requirements explicitly open. *[Guide](../GUIDE.md#library-everything-you-have-kept), [help](help.md)*
+
+## What was built, and how it was tried
+
+![Sky is swapped while First Light plays, compared, applied and taken back](library-2/swap.gif)
+
+| Before | Now |
+| --- | --- |
+| One list with 11 projects in it on the first day. What Phase comes with was spread over the labs | **Mine**, **Factory** with 220 things, and **Exchange**, with one way to search them |
+| To hear another sound in the patch you added it, moved the cables and took the old one away | **Swap** plays it in the same place. Nothing is written until **Apply** |
+| Trying was always on its own | Also in time with the project, beside it or on the module that is chosen |
+| Several modules became a preset, and what fed them was gone without a word | You see each thing that feeds them, and take it along or keep a named input open |
+| A chain landed in the patch, and you had to find out where it should go | You choose what goes into each input first. Nothing that is there is moved aside |
+
+![The Factory as pictures](library-2/gallery.png)
+
+![A swap in the patch](library-2/swap.png)
+
+![What goes along when three modules are kept](library-2/keep.png)
+
+![What goes into the open inputs, before anything is put in](library-2/inputs.png)
+
+### How a swap works
+
+- `patch/swap.ts` takes a patch and gives back another one. It has no state, and says what could not go over and where it could go instead.
+- `patch/swapper.svelte.ts` holds one swap. What is heard is a guest in the engine, so the project, its code and its undo know nothing of it. A candidate is fetched first and joins at a beat or a bar. A number on each choice makes the last one count.
+- **Apply** writes the patch once. If the patch was changed meanwhile, the swap is made again on top of that change, and Apply waits for it.
+- `stock/factory.ts` makes each thing anew when it is asked for, so nothing can change the first one.
+
+### Tried
+
+| | Chrome | WebKit | iPad Air in the simulator |
+| --- | --- | --- | --- |
+| Five swaps, last one counts, leaving, by finger and by key | Yes | Yes | Voice: chosen, heard as playing, searched with the keyboard up, applied |
+| Places, saved searches, history, previews, in time, chain, package, no room | Yes | Yes | Not tried |
+| The whole suite, 253 tests | Yes | Not run | Not run |
+
+The simulator found what the browsers did not: the keyboard of an iPad does not make the page smaller, it pushes it up. No answers were in sight while you wrote. The library now keeps to the part that can be seen.
+
+![Searching with the keyboard up](library-2/ipad-keyboard.png)
+
+WebKit found that a pressed button has no focus in Safari, so the library forgot which one had been open.
+
+### Speed, before and after
+
+A library with 1000 presets, opened while Living Cell plays with its picture. Chrome on a Mac with an M1 Max.
+
+| | Before | Now |
+| --- | --- | --- |
+| Open the library | 66 to 83 ms | 152 to 235 ms |
+| From a key to the answer, middle | 11 to 15 ms | 11 to 23 ms |
+| From a key to the answer, slowest | 24 ms | 36 to 48 ms |
+| Scrolling, 95 of 100 pictures within | 24 to 28 ms | 23 to 25 ms |
+| Memory of the page after 4 previews, and after 24 | | 33.2 to 33.6 MB, then 33.9 to 34.2 MB |
+| Parts of the page after 4 previews, and after 24 | | 11,190 both times |
+| Frames left after the previews | | None |
+| Gaps in the sound while 24 things were tried | | None in four runs. One of 2.6 ms in a fifth, with the test suite running beside it |
+
+It opens more slowly, since each row has a drawing now and everything is sorted by what it can do.
+
+### What is not there
+
+- A physical iPad has not been tried. Sound without gaps on one is not known.
+- Something from the Exchange has to be in Mine before it can be swapped in. It can be tried behind glass where it is, and the library says so.
+- A swap is for a module or one drum. Several modules cannot be swapped for one.

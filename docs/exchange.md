@@ -4,7 +4,7 @@ A public shelf for `.phase` packages. The studio works without it. Nothing is se
 
 **It has a repository of its own now**, phase-exchange, with the service, its pages, and how it is run. What Studio shows and how it asks is here.
 
-**State:** built and tested on one computer, with two people in two browsers, on addresses of their own, and in Cloudflare's local runtime. **It is not running on the net.** That takes an account, and a person who answers for the place.
+**State:** a preview is open at [exchange.openphase.app](https://exchange.openphase.app/), with [the works by Phase](official-collection.md) on the shelf. They can be tried and added to the library. Publishing is closed.
 
 ## What it is made of
 
@@ -82,4 +82,4 @@ In phase-exchange, `npm start`. Then open **Library → Exchange** in the studio
 
 ## Use one that is on the net
 
-In GitHub, under Settings → Secrets and variables → Actions → Variables, make `EXCHANGE` with its address. The next release of the studio uses it. Without it the studio says that there is none, and everything else works.
+Set `VITE_EXCHANGE` to its address before `npm run build`. For the studio on the net that is done where Cloudflare builds it ([address.md](address.md)). In GitHub, the variable `EXCHANGE` does the same for the build that is tested. Without it the studio says that there is none, and everything else works.

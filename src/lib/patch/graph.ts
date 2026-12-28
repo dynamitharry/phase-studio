@@ -15,6 +15,7 @@ import { cleanedLook, type Look } from "../portable/look";
 import { asks, cleanedDesk, heardOnly, type Desk } from "../desk/desk";
 import { rewired } from "../portable/case";
 import { cleanedNotes, cleanedRules, minded, type Rules } from "./logic/rules";
+import { tidy } from "./layout";
 import { cleanedArrange, cleanedSong, patchesIn, type Arrange, type Clip, type Song } from "../song/model";
 
 export type Key = { root: string; mode: string };
@@ -29,6 +30,8 @@ export type Node = {
   off?: boolean;
   lock?: boolean;
   fold?: boolean;
+  /** Tidy leaves it where somebody put it. */
+  still?: boolean;
   /** Values that Mutate leaves alone. "*" is whatever is drawn on the face. */
   pins?: string[];
   /** How far a value has moved from its setting at the start and the end of
@@ -61,6 +64,19 @@ export type Group = {
   mute?: boolean;
   solo?: boolean;
 };
+/** Modules with a frame, a name and a note around them. Only for the eye: nothing is
+ *  played, cabled or written differently because of it. */
+export type Area = {
+  id: string;
+  name: string;
+  /** One of `tints`. */
+  tint: string;
+  note?: string;
+  /** Put together to one small card. */
+  shut?: boolean;
+  members: string[];
+};
+export const tints = ["blue", "green", "amber", "rose", "grey"];
 /** What a sound does to a value in a picture. */
 export type How = "strike" | "step" | "jump" | "pitch" | "loud";
 export type Cable = {
@@ -73,6 +89,13 @@ export type Cable = {
   /** Set where a sound moves a value: how it does it, and for how many seconds. */
   how?: How;
   fall?: number;
+  /** Seconds on the way up, where a sound pushes a value. Without it, at once. */
+  rise?: number;
+  /** Where a movement begins in the range of the value, 0 to 1. `depth` is where it ends,
+   *  and if that is lower the movement is turned round. */
+  least?: number;
+  /** It lies there with all its settings, and nothing goes through it. */
+  off?: boolean;
 };
 export const hows: How[] = ["strike", "step", "jump", "pitch", "loud"];
 /** How far and for how long a new cable moves a value, before anyone has said. */
@@ -94,6 +117,7 @@ export type Patch = {
   sections: Section[];
   channels: Record<string, Channel>;
   groups?: Group[];
+  areas?: Area[];
   /** Where its machines stand on the desk. */
   desk?: Desk;
   /** Values that are played by hand on a panel, as "module/value". The code leaves them open. */
@@ -132,6 +156,9 @@ export const title = (n: Node) => n.name || moduleOf(n).called?.(n.values) || mo
 export const inputs = (p: Patch, id: string, port?: string) =>
   p.cables.filter((c) => c.to === id && (port === undefined || c.port === port));
 
+/** The patch without the cables that are paused. The same patch, when there are none. */
+export const flowing = (p: Patch): Patch => (p.cables.some((c) => c.off) ? { ...p, cables: p.cables.filter((c) => !c.off) } : p);
+
 /** What leaves a module. Transformations hand on whatever they were given. */
 export function kindOf(p: Patch, id: string, seen: string[] = []): Kind | "any" {
   const n = find(p, id);
@@ -156,15 +183,19 @@ const strikable = (n: Node, port: string) => seen(n.type) && accepts(n, port).in
 /** A cable with what belongs to it, and nothing that would mean nothing there. */
 function proper(p: Patch, c: Cable): Cable {
   const to = find(p, c.to)!,
-    { rows, how, fall, depth, ...plain } = c,
-    out: Cable = { ...plain };
+    { rows, how, fall, depth, rise, least, off, ...plain } = c,
+    out: Cable = { ...plain, ...(off ? { off: true } : {}) };
   if (rows?.length && find(p, c.from)!.type === "drums" && strikable(to, c.port)) out.rows = drumRows.filter((r) => rows.includes(r));
   const voiced = seen(to.type) && moduleOf(to).params.some((a) => a.key === c.port) && kindOf(p, c.from) !== "mod";
   if (voiced) {
     out.how = how ?? "strike";
     out.depth = Math.max(-1, Math.min(1, how && depth !== undefined ? depth : REACH));
     out.fall = Math.max(0.05, Math.min(4, fall ?? FALL));
-  } else if (depth !== undefined) out.depth = Math.max(0, Math.min(1, how ? 1 : depth));
+    if (rise) out.rise = Math.max(0, Math.min(2, rise));
+  } else {
+    if (depth !== undefined) out.depth = Math.max(0, Math.min(1, how ? 1 : depth));
+    if (least && !how) out.least = Math.max(0, Math.min(1, least));
+  }
   return out;
 }
 /** The sockets a cable leaves from: one for each drum it listens to. */
@@ -403,17 +434,46 @@ export function through(p: Patch, g: Group, id: string, port: string) {
   const k = o.knobs.findIndex((a) => a.node === id && a.key === port);
   return { x: ((Math.max(0, k) + 0.5) * o.w) / Math.max(1, o.knobs.length), y: o.h, dx: 0, dy: 1 };
 }
-export type Piece = { id: string; x: number; y: number; w: number; h: number; ids: string[]; node?: Node; group?: Group };
-/** Everything that can be seen: loose modules, and instruments that are closed. */
+export type Piece = { id: string; x: number; y: number; w: number; h: number; ids: string[]; node?: Node; group?: Group; area?: Area };
+/** The group a module is out of sight in. */
+export const under = (p: Patch, id: string) => p.areas?.find((a) => a.shut && a.members.includes(id));
+/** What crosses the edge of a group: the sockets that something outside goes into, and the modules that something outside listens to. */
+export function crossings(p: Patch, a: Area) {
+  const has = (id: string) => a.members.includes(id),
+    ins: { node: string; key: string }[] = [],
+    outs: string[] = [];
+  for (const c of p.cables) {
+    if (has(c.to) && !has(c.from) && !ins.some((k) => k.node === c.to && k.key === c.port)) ins.push({ node: c.to, key: c.port });
+    if (has(c.from) && !has(c.to) && !outs.includes(c.from)) outs.push(c.from);
+  }
+  return { ins, outs };
+}
+const CARD = { w: 216, h: 62, step: 22 };
+/** A closed group as a card, where the first of its modules stands. */
+export function card(p: Patch, a: Area) {
+  const own = p.nodes.filter((n) => a.members.includes(n.id)),
+    at = own.length ? { x: Math.min(...own.map((n) => shell(p, n.id)?.x ?? n.x)), y: Math.min(...own.map((n) => shell(p, n.id)?.y ?? n.y)) } : { x: 0, y: 0 },
+    { ins, outs } = crossings(p, a);
+  return { ...at, w: CARD.w, h: HEAD + Math.max(CARD.h, 18 + CARD.step * Math.max(ins.length, outs.length)) };
+}
+/** Where a socket comes out on the card of the group it is in. */
+export function edge(p: Patch, a: Area, id: string, port: string) {
+  const { ins, outs } = crossings(p, a),
+    out = port.startsWith("out"),
+    i = out ? outs.indexOf(id) : ins.findIndex((k) => k.node === id && k.key === port);
+  return { x: out ? CARD.w : 0, y: HEAD + 18 + Math.max(0, i) * CARD.step, dx: out ? 1 : -1, dy: 0 };
+}
+/** Everything that can be seen: loose modules, and instruments and groups that are closed. */
 export function pieces(p: Patch): Piece[] {
   return [
-    ...p.nodes.filter((n) => !shell(p, n.id)).map((n) => ({ id: n.id, x: n.x, y: n.y, ...size(p, n), ids: [n.id], node: n })),
+    ...p.nodes.filter((n) => !shell(p, n.id) && !under(p, n.id)).map((n) => ({ id: n.id, x: n.x, y: n.y, ...size(p, n), ids: [n.id], node: n })),
     ...(p.groups ?? [])
-      .filter((g) => !g.open)
+      .filter((g) => !g.open && !under(p, g.members[0]))
       .map((g) => {
         const { w, h } = outside(p, g);
         return { id: g.id, x: g.x, y: g.y, w, h, ids: g.members, group: g };
       }),
+    ...(p.areas ?? []).filter((a) => a.shut).map((a) => ({ id: a.id, ...card(p, a), ids: a.members, area: a })),
   ];
 }
 export function box(list: { x: number; y: number; w: number; h: number }[]) {
@@ -470,8 +530,43 @@ export function closed(p: Patch, id: string): Patch {
   const at = box(p.nodes.filter((n) => g.members.includes(n.id)).map((n) => ({ x: n.x, y: n.y, ...size(p, n) })));
   return { ...p, groups: p.groups!.map((a) => (a.id === id ? { ...a, open: false, x: at.x, y: at.y } : a)) };
 }
+/** A frame around these modules. One that is in a frame already leaves it, and an instrument comes whole. */
+export function framed(p: Patch, ids: string[], name: string, tint = tints[(p.areas ?? []).length % tints.length]): Patch {
+  const members = whole(p, ids);
+  if (!members.length) return p;
+  const rest = (p.areas ?? []).map((a) => ({ ...a, members: a.members.filter((id) => !members.includes(id)) })).filter((a) => a.members.length);
+  return { ...p, areas: [...rest, { id: uid(), name, tint, members }] };
+}
+const whole = (p: Patch, ids: string[]) => {
+  const more = new Set([...ids, ...(p.groups ?? []).filter((g) => g.members.some((id) => ids.includes(id))).flatMap((g) => g.members)]);
+  return p.nodes.filter((n) => more.has(n.id) && n.id !== MIXER).map((n) => n.id);
+};
+/** Take the frame away. What was in it stays as it is. */
+export function unframed(p: Patch, id: string): Patch {
+  const { areas, ...rest } = p,
+    left = (areas ?? []).filter((a) => a.id !== id);
+  return left.length ? { ...rest, areas: left } : rest;
+}
+/** Groups forget modules that are gone, and hold the whole of an instrument or none of it. */
+function framesKept(p: Patch): Patch {
+  if (!p.areas) return p;
+  const used = new Set<string>();
+  let changed = !p.areas.length;
+  const areas = p.areas.map((a) => {
+    const members = whole(p, a.members).filter((id) => !used.has(id));
+    members.forEach((id) => used.add(id));
+    if (members.length === a.members.length && members.every((id) => a.members.includes(id))) return a;
+    changed = true;
+    return { ...a, members };
+  });
+  if (!changed) return p;
+  const { areas: _, ...rest } = p,
+    left = areas.filter((a) => a.members.length);
+  return left.length ? { ...rest, areas: left } : rest;
+}
 /** Instruments forget modules that are gone, and disappear with the last one. */
-export function kept(p: Patch): Patch {
+export const kept = (p: Patch): Patch => framesKept(instrumentsKept(p));
+function instrumentsKept(p: Patch): Patch {
   if (!p.groups) return p;
   const whole = p.groups.every((g) => g.members.length && g.members.every((id) => find(p, id)) && g.knobs.every((k) => g.members.includes(k.node)));
   if (whole) return p;
@@ -532,117 +627,8 @@ export function socket(p: Patch, n: Node, port: string, from?: string) {
   };
 }
 
-/** Lay chains out left to right into the mixer, modulation beneath its target. */
-export function tidy(p: Patch): Patch {
-  const shut = (p.groups ?? []).filter((g) => !g.open);
-  if (!shut.length) return spread(p);
-  // A closed instrument takes part as one module of its own size.
-  const own = (id: string) => shell(p, id)?.id ?? id;
-  const cables: Cable[] = [];
-  for (const c of p.cables) {
-    const k = { from: own(c.from), to: own(c.to), port: c.port };
-    if (k.from !== k.to && !cables.some((a) => same(a, k))) cables.push(k);
-  }
-  const laid = spread({
-    ...p,
-    cables,
-    nodes: [
-      ...p.nodes.filter((n) => !shell(p, n.id)),
-      ...shut.map((g) => {
-        const o = outside(p, g);
-        return { ...find(p, o.outs[0] ?? g.members[0])!, id: g.id, x: g.x, y: g.y, box: { w: o.w, h: o.h } };
-      }),
-    ],
-  });
-  let next = { ...p, nodes: p.nodes.map((n) => find(laid, n.id) ?? n) };
-  for (const g of shut) {
-    const at = find(laid, g.id)!;
-    next = shifted(next, g.members, at.x - g.x, at.y - g.y) as typeof next;
-  }
-  return next;
-}
-function spread(p: Patch): Patch {
-  const next = copy(p),
-    done = new Set<string>(),
-    depth = new Map<string, number>();
-  const isMod = (n: Node) => moduleOf(n).out === "mod";
-  const measure = (id: string, d: number) => {
-    // Seen from outside, two instruments may feed each other.
-    if ((depth.get(id) ?? -1) >= d || d > next.nodes.length) return;
-    depth.set(id, d);
-    for (const c of inputs(next, id)) {
-      const n = find(next, c.from);
-      if (n && !isMod(n)) measure(c.from, d + 1);
-    }
-  };
-  const roots = [
-    MIXER,
-    ...next.nodes
-      .filter((n) => n.id !== MIXER && !isMod(n) && !next.cables.some((c) => c.from === n.id))
-      .map((n) => n.id),
-  ];
-  roots.forEach((id) => measure(id, id === MIXER ? 0 : 1));
-  const deepest = Math.max(0, ...depth.values()),
-    left: number[] = [0];
-  for (let d = 1; d <= deepest; d++) {
-    const width = Math.max(
-      0,
-      ...next.nodes.filter((n) => depth.get(n.id) === d).map((n) => size(next, n).w),
-    );
-    left[d] = left[d - 1] - width - 52;
-  }
-  const signals = (id: string) =>
-    inputs(next, id)
-      .map((c) => find(next, c.from)!)
-      .filter((n) => n && !isMod(n) && !done.has(n.id));
-  // How far down each column is taken. A chain sits as high as it can.
-  const taken: number[] = Array(deepest + 2).fill(0);
-  const place = (id: string, from: number) => {
-    const chain: Node[] = [];
-    for (let n = find(next, id); n && !done.has(n.id); n = signals(n.id)[0]) {
-      chain.push(n);
-      done.add(n.id);
-    }
-    const column = (n: Node) => depth.get(n.id) ?? 0;
-    const y = Math.max(from, ...chain.map((n) => taken[column(n)]));
-    // A cable that passes over a column needs that column free as well.
-    for (const n of chain) {
-      n.x = left[column(n)];
-      n.y = y;
-      const under = inputs(next, n.id)
-        .map((c) => find(next, c.from)!)
-        .filter((m) => m && isMod(m) && !done.has(m.id));
-      let low = y + size(next, n).h,
-        shift = 0;
-      const top = low + 44;
-      for (const m of under) {
-        done.add(m.id);
-        m.x = n.x + shift;
-        m.y = top;
-        shift += size(next, m).w + 20;
-        low = Math.max(low, m.y + size(next, m).h);
-      }
-      const wide = left[column(n) - 1] ?? Infinity;
-      taken[column(n)] = low + 36;
-      if (n.x + shift - 20 > wide)
-        taken[column(n) - 1] = Math.max(taken[column(n) - 1], low + 36);
-    }
-    for (const n of chain)
-      for (const more of signals(n.id)) if (!done.has(more.id)) place(more.id, n.y);
-  };
-  for (const id of roots) place(id, 0);
-  let y = Math.max(...taken);
-  for (const n of next.nodes)
-    if (!done.has(n.id)) {
-      n.x = left[deepest];
-      n.y = y;
-      y += size(next, n).h + 44;
-    }
-  return next;
-}
-
 /** Copies of some modules and the cables between them, with new identities. */
-export function clone(nodes: Node[], cables: Cable[], dx: number, dy: number, groups: Group[] = []) {
+export function clone(nodes: Node[], cables: Cable[], dx: number, dy: number, groups: Group[] = [], areas: Area[] = []) {
   const ids = new Map(nodes.map((n) => [n.id, uid()]));
   return {
     nodes: copy(nodes).map((n) => ({
@@ -667,6 +653,7 @@ export function clone(nodes: Node[], cables: Cable[], dx: number, dy: number, gr
         ...(g.look?.case ? { look: { ...g.look, case: rewired(copy(g.look.case), ids) } } : {}),
         knobs: g.knobs.filter((k) => ids.has(k.node)).map((k) => ({ ...k, node: ids.get(k.node)! })),
       })),
+    areas: areas.filter((a) => a.members.every((id) => ids.has(id))).map((a) => ({ ...a, id: uid(), members: a.members.map((id) => ids.get(id)!) })),
   };
 }
 
@@ -690,6 +677,7 @@ export function cleaned(raw: any): Patch | undefined {
       ...(n.off ? { off: true } : {}),
       ...(n.lock ? { lock: true } : {}),
       ...(n.fold ? { fold: true } : {}),
+      ...(n.still ? { still: true } : {}),
       ...extras({ ...n, values: restored(n.type, n.values) }),
     }));
   p.nodes = p.nodes.filter(
@@ -702,7 +690,8 @@ export function cleaned(raw: any): Patch | undefined {
   for (const c of Array.isArray(raw.cables) ? raw.cables : [])
     next = connected(next, { from: String(c?.from), to: String(c?.to), port: String(c?.port), depth: Math.max(-1, Math.min(1,number(c?.depth,1))),
       ...(Array.isArray(c?.rows) && c.rows.some((r: any) => drumRows.includes(r)) ? { rows: drumRows.filter((r) => c.rows.includes(r)) } : {}),
-      ...(hows.includes(c?.how) ? { how: c.how, fall: number(c?.fall, FALL) } : {}) }) ?? next;
+      ...(hows.includes(c?.how) ? { how: c.how, fall: number(c?.fall, FALL), rise: number(c?.rise, 0) } : { least: number(c?.least, 0) }),
+      ...(c?.off === true ? { off: true } : {}) }) ?? next;
   const sections = (Array.isArray(raw.sections) ? raw.sections : [])
     .slice(0, 16)
     .map((s: any) => ({
@@ -720,6 +709,9 @@ export function cleaned(raw: any): Patch | undefined {
       };
   const groups = instruments(next, raw.groups);
   if (groups.length) next.groups = groups;
+  const areas = frames(next, raw.areas);
+  if (areas.length) next.areas = areas;
+  next = framesKept(next);
   const desk = cleanedDesk(raw.desk, groups);
   if (desk) next.desk = desk;
   // These become names in the code, so nothing but plain addresses is let through.
@@ -740,6 +732,17 @@ export function cleaned(raw: any): Patch | undefined {
   if (song) next.song = song;
   next.code = typeof raw.code === "string" ? raw.code : "";
   return next;
+}
+/** Groups from a file. What is not known about them is left out. */
+export function frames(p: Patch, raw: any): Area[] {
+  const list: Area[] = [];
+  for (const a of Array.isArray(raw) ? raw.slice(0, 200) : []) {
+    if (typeof a?.id !== "string" || !/^[\w-]+$/.test(a.id) || find(p, a.id) || p.groups?.some((g) => g.id === a.id) || list.some((k) => k.id === a.id)) continue;
+    const members = (Array.isArray(a.members) ? a.members : []).filter((id: any, i: number, all: any[]) => id !== MIXER && find(p, id) && all.indexOf(id) === i && !list.some((k) => k.members.includes(id)));
+    if (members.length)
+      list.push({ id: a.id, name: String(a.name ?? "").slice(0, 40) || "Group", tint: tints.includes(a.tint) ? a.tint : tints[0], ...(typeof a.note === "string" && a.note ? { note: a.note.slice(0, 400) } : {}), ...(a.shut === true ? { shut: true } : {}), members });
+  }
+  return list;
 }
 export function instruments(p: Patch, raw: any): Group[] {
   const taken = new Set([MIXER]),
@@ -928,3 +931,5 @@ export function held(p: Patch): Patch {
   return p;
 }
 asks((p, id) => kindOf(p, id));
+
+export { tidy };

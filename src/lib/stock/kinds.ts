@@ -1,6 +1,6 @@
 // Everything that can lie in the library, and what may be done with it. Only
 // data: nothing in here plays, draws or keeps anything.
-import { MIXER, blank, cleaned, copy, starting, uid, type Cable, type Group, type Node, type Patch } from "../patch/graph";
+import { MIXER, blank, cleaned, copy, starting, uid, type Area, type Cable, type Group, type Node, type Patch } from "../patch/graph";
 import { compile } from "../patch/compile";
 import { cleanedLab, type Lab } from "../patch/lab/shader";
 import { worn } from "../patch/lab/module";
@@ -36,14 +36,14 @@ export const files: FileKind[] = ["sound", "picture", "film", "model"];
 export const isFile = (k: string): k is FileKind => (files as string[]).includes(k);
 
 /** Modules with their cables. */
-export type Block = { name: string; nodes: Node[]; cables: Cable[]; groups?: Group[] };
+export type Block = { name: string; nodes: Node[]; cables: Cable[]; groups?: Group[]; areas?: Area[] };
 /** A panel is kept with the patch it plays, so that its controls have something to hold on to. */
 export type Desk = { name: string; surface: Surface; patch?: Patch; bpm?: number };
 export type Data = { project: Project; portable: Portable; instrument: Voice; preset: Block; shader: Lab; world: World; logic: Rules; panel: Desk };
 
 const word = (v: any, most: number) => (typeof v === "string" ? v.slice(0, most) : "");
 /** The patch with only these modules in it. */
-export const around = (b: Omit<Block, "name">): Patch => ({ ...blank(), nodes: [...blank().nodes, ...copy(b.nodes)], cables: copy(b.cables), ...(b.groups?.length ? { groups: copy(b.groups) } : {}) });
+export const around = (b: Omit<Block, "name">): Patch => ({ ...blank(), nodes: [...blank().nodes, ...copy(b.nodes)], cables: copy(b.cables), ...(b.groups?.length ? { groups: copy(b.groups) } : {}), ...(b.areas?.length ? { areas: copy(b.areas) } : {}) });
 /** Read what somebody else may have written. Nothing is run, and what cannot be understood is refused. */
 export function cleanedItem<K extends Made>(kind: K, raw: any): Data[K] | undefined {
   const made = ((): unknown => {
@@ -58,9 +58,9 @@ export function cleanedItem<K extends Made>(kind: K, raw: any): Data[K] | undefi
       const surface = cleanedSurface(raw.surface);
       return surface && { name: word(raw.name, 40) || "Panel", surface, ...(raw.patch ? { patch: cleaned(raw.patch) } : {}), ...(Number.isFinite(raw.bpm) ? { bpm: Math.max(20, Math.min(400, raw.bpm)) } : {}) };
     }
-    const p = Array.isArray(raw.nodes) ? cleaned({ ...blank(), nodes: raw.nodes, cables: raw.cables, groups: raw.groups }) : undefined,
+    const p = Array.isArray(raw.nodes) ? cleaned({ ...blank(), nodes: raw.nodes, cables: raw.cables, groups: raw.groups, areas: raw.areas }) : undefined,
       nodes = p?.nodes.filter((n) => n.id !== MIXER);
-    return nodes?.length ? { name: word(raw.name, 40) || "Preset", nodes, cables: p!.cables.filter((c) => c.to !== MIXER), ...(p!.groups ? { groups: p!.groups } : {}) } : undefined;
+    return nodes?.length ? { name: word(raw.name, 40) || "Preset", nodes, cables: p!.cables.filter((c) => c.to !== MIXER), ...(p!.groups ? { groups: p!.groups } : {}), ...(p!.areas ? { areas: p!.areas } : {}) } : undefined;
   })();
   return made as Data[K] | undefined;
 }

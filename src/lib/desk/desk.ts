@@ -1,7 +1,7 @@
 // The desk: where the machines of a patch stand, and from where they are looked at.
 // It is kept in the patch, so it goes along wherever the project goes. The machines
 // and the cables are those of the patch. Nothing here has a sound of its own.
-import type { Cable, Group, Patch } from "../patch/graph";
+import { flowing, type Cable, type Group, type Patch } from "../patch/graph";
 
 export type Spot = { x: number; y: number; /** How large it stands there, 1 as it was made. */ s: number };
 export type Look = { x: number; y: number; z: number };
@@ -112,9 +112,10 @@ export function solo(p: Patch, g: Group, on: boolean): Patch {
     others = new Set(on ? [] : machinesOf(next).filter((k) => k.id !== g.id && k.solo).flatMap((k) => channelsOf(p, k.members)));
   return channelled(next, all.filter((id) => !others.has(id)), { solo: on });
 }
-/** The patch as it is heard: without the cables out of machines that are muted, and
+/** The patch as it is heard: without paused cables and those out of machines that are muted, and
  *  without what goes into the same pedal as one that is to be heard alone. */
 export function heardOnly(p: Patch): Patch {
+  p = flowing(p);
   const quiet = (p.groups ?? []).filter((g) => g.mute),
     alone = (p.groups ?? []).filter((g) => g.solo && channelsOf(p, g.members).some((id) => p.channels[id]?.solo));
   if (!quiet.length && !alone.length) return p;

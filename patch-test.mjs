@@ -60,6 +60,13 @@ async function open(size = { width: 1440, height: 900 }) {
       const box = await locator.boundingBox();
       return { x: box.x + box.width * x, y: box.y + box.height * y };
     },
+    // It is shown first what would move, and done after that.
+    async tidy() {
+      await page.getByTitle("Tidy up the layout").click();
+      const all = page.locator(".planned button", { hasText: "Whole patch" }), go = page.locator(".planned .strong");
+      await all.click();
+      await ((await go.isEnabled()) ? go : page.locator(".planned button", { hasText: "Cancel" })).click();
+    },
     choose: (name) => page.locator(".palette .list button", { has: page.locator("strong", { hasText: new RegExp(`^${name}$`) }) }).click(),
   };
   return api;
@@ -101,7 +108,7 @@ async function flow() {
   assert.equal(await t.count(), 4);
   await page.keyboard.press(meta + "+Shift+z");
   assert.equal(await t.count(), 5);
-  await page.getByTitle("Tidy up the layout").click();
+  await t.tidy();
   await t.wait(500);
   await t.drag(await t.at(t.module("filter").locator('[data-port="out"]')), await t.at(t.module("mixer").locator('[data-port="in"]').last()));
   assert.match(await t.code(), /\.lpf\(1200\)\.lpq\(4\)/);
@@ -148,7 +155,7 @@ async function flow() {
   assert.doesNotMatch(await t.code(), /c3 e3/);
   await box.fill('note("c3 e3").s("triangle").ply("<1 2>")');
   await box.press(meta + "+Enter");
-  await page.getByTitle("Tidy up the layout").click();
+  await t.tidy();
   await t.wait(500);
   await t.drag(await t.at(t.module("code").locator('[data-port="out"]')), await t.at(t.module("mixer").locator('[data-port="in"]').last()));
   assert.match(await t.code(), /code: note\("c3 e3"\)\.s\("triangle"\)\.ply\("<1 2>"\)/);
@@ -279,7 +286,7 @@ async function instrument() {
   await page.keyboard.press("ArrowDown");
   assert.equal(await t.code(), before);
   // Out and in again, by hand and by undo, and tidied on the way.
-  await page.getByTitle("Tidy up the layout").click();
+  await t.tidy();
   await t.wait(450);
   await face.locator(".title").dblclick();
   assert.equal(await t.count(), count);
@@ -608,7 +615,8 @@ async function clear() {
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + 40, from.y + 90, { steps: 4 });
-  assert.match(await note.innerText(), /Let go here/);
+  assert.match(await note.innerText(), /^Not here\. Nothing goes into Bass line/, "it is said why something does not fit");
+  await page.mouse.move(from.x + 60, from.y + 4, { steps: 2 });
   await page.mouse.move(to.x + 4, to.y, { steps: 6 });
   assert.equal(await note.innerText(), "strikes on Light");
   await page.mouse.up();

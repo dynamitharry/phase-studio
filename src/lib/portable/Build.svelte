@@ -151,7 +151,7 @@
     {:else}
       <input type="range" min="0" max="1" step="0.001" aria-label={name + " on " + title(d.n)} aria-valuetext={says(d)} value={at(d)} style:--v={at(d) * 100 + "%"} oninput={(e) => slid(e, d)} onchange={rest} onpointerup={rest} onpointercancel={rest} onblur={rest} />
     {/if}
-    {#if c && !c.how}<small>{title(find(p, c.from)!)} moves it{g.members.includes(c.from) ? "" : ", from outside"}. <button class="link" onclick={() => unplug(c)}>Take the cable away</button></small>{/if}
+    {#if c && !c.how}<small>{title(find(p, c.from)!)} {c.off ? "is paused and does not move it" : "moves it"}{g.members.includes(c.from) ? "" : ", from outside"}. <button class="link" onclick={() => unplug(c)}>Take the cable away</button></small>{/if}
     {#if learning}<button class="this" onclick={() => learned(d)}>This one</button>{/if}
   </div>
 {/snippet}

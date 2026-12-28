@@ -21,6 +21,13 @@ const out = await build({
       export * as graph from "$lib/patch/graph";
       export * as desk from "$lib/desk/desk";
       export * as ports from "$lib/portable/ports";
+      export * as signal from "$lib/portable/signal";
+      export * as wires from "$lib/portable/wires";
+      export * as propose from "$lib/portable/propose";
+      export * as templates from "$lib/portable/templates";
+      export * as drafts from "$lib/portable/drafts";
+      export * as check from "$lib/portable/check";
+      export { handed } from "$lib/patch/hand";
       export { answering } from "$lib/patch/logic/rules";
       export { compile } from "$lib/patch/compile";
       export * as modules from "$lib/patch/modules";

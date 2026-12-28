@@ -1,9 +1,10 @@
 <script lang="ts">
   // Find what a control should move: by its name, or by turning it where it is.
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { Check, MousePointerClick, X } from "lucide-svelte";
   import type { Target } from "./reach";
-  let { targets, choose, close, point, who, now, used = [] }: {
+  import { asked, meets } from "./words";
+  let { targets, choose, close, point, who, now, used = [], empty }: {
     targets: Target[];
     choose: (to: string) => void;
     close: () => void;
@@ -14,13 +15,15 @@
     now?: string;
     /** What the control moves already. */
     used?: string[];
+    /** What to say, and to do about it, when nothing is found. */
+    empty?: Snippet<[string]>;
   } = $props();
   let words = $state(""),
     box: HTMLInputElement,
     at = $state(0);
   const found = $derived.by(() => {
-    const w = words.toLowerCase().split(/\s+/).filter(Boolean);
-    return targets.filter((t) => w.every((k) => (t.of + " " + t.name + " " + t.group).toLowerCase().includes(k)));
+    const w = asked(words);
+    return targets.filter((t) => meets(w, [t.of, t.name, t.group, t.words ?? ""].join(" ")));
   });
   const groups = $derived([...new Set(found.map((t) => t.group))].map((g) => ({ g, list: found.filter((t) => t.group === g) })));
   const flat = $derived(groups.flatMap((g) => g.list));
@@ -60,6 +63,7 @@
         <button class={{ at: flat[at] === t }} data-at={flat.indexOf(t)} {@attach near} onclick={() => choose(t.to)}><b>{t.name}{#if t.to === now}<em><Check />now</em>{:else if used.includes(t.to)}<em><Check />connected</em>{/if}</b><span>{t.of}{t.moved ? " · " + t.moved : ""}</span></button>
       {/each}
     {:else}<p>Nothing is called that.</p>{/each}
+    {#if empty}{@render empty(words)}{/if}
   </div>
 </div>
 

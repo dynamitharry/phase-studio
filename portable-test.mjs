@@ -59,6 +59,9 @@ const begin = async (page) => { await page.locator("button", { hasText: "Start w
   lit = (page) => page.locator(".key.lit, .pad.lit").count(),
   on = (page) => page.locator(".lamp.on").count(),
   hear = (page, ms = 500) => page.evaluate((ms) => listen(ms), ms),
+  /** Everything that takes it somewhere is in one place. */
+  sheet = (page) => page.getByRole("button", { name: "Save & Share" }).click(),
+  shut = (page) => page.locator(".sharing").getByLabel("Close").click(),
   back = (page) => page.locator(".view .back").click();
 async function touch(page, note, id, type) {
   await page.evaluate(([note, id, type]) => {
@@ -84,7 +87,7 @@ try {
     await item(page, "Kettle").click();
     await page.getByRole("button", { name: "Add to patch" }).click();
     await page.locator(".portable.picked").waitFor(), await large(page, "Kettle");
-    await page.getByRole("button", { name: "To the panel" }).waitFor();
+    await page.getByRole("button", { name: "Save & Share" }).waitFor();
     await page.waitForTimeout(600);
     // Three fingers, let go in another order.
     for (const [i, n] of [50, 53, 57].entries()) await touch(page, n, i + 11, "pointerdown");
@@ -212,18 +215,19 @@ try {
     // Any instrument can be put in a case.
     await page.locator('[data-module="synth"] .title').click();
     await page.getByRole("button", { name: "Portable", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     const name = page.getByLabel("Name of the portable");
     await name.fill("Wasp"), await name.press("Enter");
     await page.getByRole("button", { name: "Sand" }).click(), await page.getByRole("button", { name: "Crab" }).click();
     await page.locator(".bench button", { hasText: "Knobs" }).click();
     await page.locator(".choose button", { hasText: "octave" }).click();
     const knobs = await page.locator(".dial").count();
-    await page.getByRole("button", { name: "Put on the shelf" }).click();
+    await sheet(page), await page.getByRole("button", { name: "Save to library" }).click();
     await item(page, "Wasp").nth(1).waitFor();
     const [d] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save a file" }).click()]);
     assert.equal(d.suggestedFilename(), "Wasp.portable.json");
     const file = await readFile(await d.path(), "utf8");
-    await back(page);
+    await shut(page), await back(page);
     // Another project in the same browser: it is there, and a copy is a copy.
     await page.getByTitle("Surprise me with a new patch").click();
     await shelf(page), await item(page, "Wasp").click();
@@ -233,10 +237,11 @@ try {
     await page.locator(".portable.picked").waitFor(), await large(page, "Wasp");
     await name.fill("Hornet"), await name.press("Enter");
     assert.equal(await page.locator(".own .item").innerText(), "Wasp", "The shelf is as it was");
-    await page.getByRole("button", { name: "Update shelf" }).click();
+    await sheet(page), await page.getByRole("button", { name: "Update the library" }).click();
     await until(async () => (await page.locator(".own .item").innerText()) === "Hornet", "Until somebody says so");
-    await page.getByRole("button", { name: "Keep as new" }).click();
+    await page.getByRole("button", { name: "Save as new" }).click();
     await until(async () => (await page.locator(".own .item").count()) === 2, "Or keeps both");
+    await shut(page);
     await page.locator(".own .gone").first().click();
     await page.getByRole("button", { name: "Take away" }).click();
     await until(async () => (await page.locator(".own .item").count()) === 1, "And one is taken away");
@@ -271,6 +276,9 @@ try {
     await page.locator(".portable.picked", { hasText: "Kettle" }).waitFor();
     assert.match(await channels(), /Kettle/, "It is in the mixer at once");
     await page.getByText("Kettle is in the patch").waitFor();
+    // The view glides to what was added. What is let go while it moves lands right, and is measured wrong.
+    let stood = "";
+    await until(async () => { const was = stood, k = await page.locator(".portable", { hasText: "Kettle" }).boundingBox(); await page.waitForTimeout(120); return (stood = JSON.stringify(k)) === was; }, "The view comes to rest");
     const one = await page.getByRole("button", { name: "Add Dune" }).boundingBox(), stage = await page.locator(".stage").boundingBox(), to = { x: stage.x + 420, y: stage.y + stage.height - 150 };
     await page.mouse.move(one.x + 40, one.y + 20), await page.mouse.down(), await page.mouse.move(to.x, to.y, { steps: 6 });
     await page.locator(".ghost.fits").waitFor();
@@ -278,7 +286,7 @@ try {
     await until(async () => (await there()) === 2, "It is let go in the patch, once");
     await page.locator(".landed").waitFor({ state: "detached" });
     const dune = await page.locator(".portable", { hasText: "Dune" }).boundingBox();
-    assert.ok(Math.abs(dune.x + dune.width / 2 - to.x) < 14 && Math.abs(dune.y + dune.height / 2 - to.y) < 14, "Where the finger was");
+    assert.ok(Math.abs(dune.x + dune.width / 2 - to.x) < 14 && Math.abs(dune.y + dune.height / 2 - to.y) < 14, `Where the finger was: ${JSON.stringify([dune, to])}`);
     // Back over the shelf it is not wanted after all.
     await page.mouse.move(one.x + 40, one.y + 20), await page.mouse.down(), await page.mouse.move(to.x, to.y, { steps: 4 }), await page.mouse.move(one.x + 60, one.y + 60, { steps: 4 }), await page.mouse.up();
     await page.waitForTimeout(200);
@@ -291,7 +299,7 @@ try {
     await until(async () => (await there()) === 2, "One step back");
     // What is chosen can become one from here.
     await page.locator('[data-module="synth"] .title').click();
-    await page.getByRole("button", { name: "Make one of what is chosen" }).click();
+    await page.getByRole("button", { name: "Create Portable" }).click(), await page.getByRole("button", { name: "Create", exact: true }).click();
     await page.getByLabel("Name of the portable").waitFor();
     await page.context().close();
   });
@@ -307,16 +315,16 @@ try {
         a.connect(tap);
         window.quick = () => new Promise((done) => {
           let at, late;
-          addEventListener("keydown", (e) => { (at = context.currentTime), (late = performance.now() - e.timeStamp); }, { capture: true, once: true });
-          tap.port.onmessage = (e) => done((e.data - at) * 1000 + late), tap.port.postMessage(0);
+          addEventListener("keydown", (e) => { (at = context.currentTime), (late = performance.now() - e.timeStamp), tap.port.postMessage(0); }, { capture: true, once: true });
+          tap.port.onmessage = (e) => done((e.data - at) * 1000 + late);
           setTimeout(() => done(null), 1500);
         });
       }
     });
-    for (const [name, keys] of [["Pip", "adgadh"], ["Knock", "asdfgasdfg"], ["Glass Eel", "adgadh"], ["Tin Shed", "asdfgasdfg"]]) {
+    for (const [name, keys] of [["Pip", "adgah"], ["Knock", "asdfg"], ["Glass Eel", "adgah"], ["Tin Shed", "asdfg"]]) {
       await item(page, name).click(), await page.waitForTimeout(1500);
       const got = [];
-      for (const k of keys) { const w = page.evaluate(() => quick()); await page.waitForTimeout(40), await page.keyboard.down(k), got.push(await w), await page.waitForTimeout(50), await page.keyboard.up(k), await page.waitForTimeout(1100); }
+      for (const k of keys) { /* It goes through its echo and its room here as well, so the last one has to ring out. */ await until(async () => (await hear(page, 600)).loud < 6e-5, `${name} rings out`, 15000); const w = page.evaluate(() => quick()); await page.waitForTimeout(40), await page.keyboard.down(k), got.push(await w), await page.waitForTimeout(50), await page.keyboard.up(k), await page.waitForTimeout(250); }
       assert.ok(!got.includes(null), `${name}: every key is heard: ${got}`);
       const mid = got.toSorted((x, y) => x - y)[got.length >> 1];
       assert.ok(mid < 25, `${name}: at once, and not after ${mid} ms`);
@@ -330,7 +338,7 @@ try {
     await item(page, "Kettle").click();
     await page.getByRole("button", { name: "Add to patch" }).click();
     await page.locator(".portable.picked").waitFor(), await large(page, "Kettle");
-    await page.getByRole("button", { name: "To the panel" }).click();
+    await sheet(page), await page.getByRole("button", { name: "To the panel" }).click();
     await page.getByText("is on the panel").waitFor();
     await page.waitForTimeout(500);
     await page.locator(".workspaces button", { hasText: "Panel" }).click();

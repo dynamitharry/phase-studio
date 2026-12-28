@@ -24,7 +24,7 @@ export function drafted(p: Patch, g: Group): Case {
     steps = voice && stepsOf(p, g, voice),
     dials = dialsOf(p, g),
     colours = { shell: b.shell[0], print: b.print, light: b.lit, key: b.keys, glass: b.glass, ink: b.ink },
-    knobs = (x: number, y: number, across: number, size: number) => dials.map((d, i): Part => part("knob", { x: x + (i % across) * (size + 20), y: y + Math.floor(i / across) * (size + 28), w: size, h: size + 20, label: d.label, colour: b.marks[i % 4], dests: [moves(d)] }));
+    knobs = (x: number, y: number, across: number, size: number) => dials.map((d, i): Part => part("knob", { x: x + (i % across) * (size + 20), y: y + Math.floor(i / across) * (size + 28), w: size, h: size + 20, label: d.label, size: Math.max(7, Math.min(12, Math.floor((size + 16) / (Math.max(1, d.label.length) * 0.95)))), colour: b.marks[i % 4], dests: [moves(d)] }));
   if (pedal(p, g)) {
     const [into, out] = (["in", "out"] as const).map((io) => portsOf(p, g).find((q) => q.io === io && q.kind === "sound"));
     return blankCase({

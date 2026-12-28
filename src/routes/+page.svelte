@@ -690,6 +690,7 @@
     db.list = db.list.filter((x) => x.id !== id);
   };
   link.keep = (kind, data, name, shot) => keepFrom(kind as Made, data, name, shot);
+  link.send = (keys) => (sending = keys);
   /** Show the library, and this one in it. */
   function browse(key = "") {
     menu = "";

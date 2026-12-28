@@ -205,13 +205,13 @@ if (parts.length) {
       const above = (sel) => page.locator(sel).last().evaluate((e) => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return e === t || e.contains(t); });
       const over = async () => { await page.locator("button", { hasText: "Export" }).first().click(), await page.locator(".exports button").last().waitFor(), assert.ok(await above(".exports button"), "The menu is on top"), await page.locator(".backdrop").click({ position: { x: 700, y: 600 } }); await page.getByTitle("Library", { exact: true }).click(), await page.locator(".stock .tab").last().waitFor(), await page.waitForTimeout(300), assert.ok(await above(".stock .tab"), "So is the library"), await page.getByTitle("Library", { exact: true }).click(), await page.locator(".stock").waitFor({ state: "detached" }); };
       await over();
-      await page.getByLabel("More about Glass Eel").click(), await page.getByRole("button", { name: "Open it large, or design it" }).click(), await page.getByRole("button", { name: "Look inside" }).waitFor();
+      await page.getByLabel("More about Glass Eel").click(), await page.getByRole("button", { name: "Open it large, or design it" }).click(), await page.getByRole("button", { name: "Save & Share" }).waitFor();
       await over(), await page.locator(".view .back", { hasText: "Desk" }).click();
       // Large and back, and its modules and back.
       const seen = () => page.locator(".machine").evaluateAll((l) => l.map((e) => e.style.cssText).join());
       await steady(page); const was = await seen();
       await page.getByLabel("More about Glass Eel").click(), await page.getByRole("button", { name: "Open it large, or design it" }).click();
-      await page.getByRole("button", { name: "Look inside" }).waitFor(), await page.locator(".view .back", { hasText: "Desk" }).click();
+      await page.getByRole("button", { name: "Save & Share" }).waitFor(), await page.locator(".view .back", { hasText: "Desk" }).click();
       await steady(page); assert.equal(await seen(), was);
       await page.getByLabel("More about Glass Eel").click(), await page.getByRole("button", { name: "See its modules in Patch" }).click();
       await page.locator('[data-module="steps"]').first().waitFor();

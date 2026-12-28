@@ -10,6 +10,7 @@ import { HIGH, REACH } from "../space/room";
 import { playable } from "../patch/hand";
 import { link } from "./link";
 import type { Control } from "./panel";
+import { wordsFor } from "./words";
 
 export type Target = {
   to: string;
@@ -23,6 +24,8 @@ export type Target = {
   show: (u: number) => string;
   /** Something else moves it, and wins over a hand. */
   moved?: string;
+  /** What else somebody could call it. */
+  words?: string;
   /** The slider that it turns. Without one the patch has to be written anew. */
   key?: () => string | undefined;
 };
@@ -99,6 +102,7 @@ function nodeTargets(p: Project, m: Session, patch: Patch, id: string): Target[]
         to: key,
         name: a.full ?? a.label,
         of: title(n),
+        words: wordsFor(n, a.key),
         group: image ? "Pictures" : "Music",
         get: () => {
           const dial = d();

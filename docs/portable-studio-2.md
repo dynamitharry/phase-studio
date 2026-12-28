@@ -64,11 +64,26 @@ Complete every core action on landscape iPad without a keyboard, hover, right-cl
 ## Acceptance and delivery
 
 - [ ] Time a fresh user journey from Create Portable to playing an edited synth in under 60 seconds. Record the steps and elapsed time. Check all templates, Blank and editing a factory copy.
-- [ ] Complete the First Light journey above using touch only. Include Filter, exclude Space, connect cutoff and hear the difference. Repeat by adding Filter after creation. Check cancellation, undo and a shared effect feeding two tracks.
-- [ ] Exercise all three assignment paths, two targets with opposing ranges, curve editing, deletion and repair. Verify the actual parameter values and audio response.
-- [ ] Switch all views during playback. Verify continuity and no stuck voices. Recover a draft after reload. Save, update and duplicate without modifying unrelated copies.
-- [ ] Export, import into a clean browser profile and play independently. Check a missing asset, an intentional effect input, a legacy Portable and a multi-page groovebox. Verify closed Exchange stays closed.
-- [ ] Run existing Portable, designer, library and package checks plus new browser regressions. Test desktop Chromium, WebKit and landscape iPad Safari. Distinguish real hardware from emulation and flag any unverified checks.
-- [ ] Update GUIDE.md and contextual help. Deliver one reviewable PR with before/after screenshots, a short end-to-end demo, test results and outstanding limitations. Report incomplete items explicitly. The handoff is complete only when every required flow works.
+  `portable-studio-test/minute`: Create Portable, Synth, Create, play a key, Build, turn the filter down, Play, play it again. Eight steps, 2.8 seconds for a script, and the second key is measurably darker. The same part opens every other template, Blank and a copy of Kettle, and hears each of them. Open: no person has been timed. A script knows where to press.
+- [x] Complete the First Light journey above using touch only. Include Filter, exclude Space, connect cutoff and hear the difference. Repeat by adding Filter after creation. Check cancellation, undo and a shared effect feeding two tracks.
+  `portable-studio-test/chain`, `later`, `paired`, by touch: the filter goes along, Space stays outside, "cut" finds tone, and the sound gets darker and brighter with the knob. The filter can be taken in afterwards with the panel as it was. Cancel changes nothing, one Undo brings the patch back, and an effect that two tracks share is never taken from the other one. `portable-model-test/shared` does the same on the graph.
+- [x] Exercise all three assignment paths, two targets with opposing ranges, curve editing, deletion and repair. Verify the actual parameter values and audio response.
+  `portable-studio-test/joined` (drag, tap and tap, search), `learn`, `mend`: two values that go against each other, each in its own range, a curve that is heard halfway, disconnect, and a module that goes and is replaced. The values are read from the patch and the level from what goes to the speakers.
+- [x] Switch all views during playback. Verify continuity and no stuck voices. Recover a draft after reload. Save, update and duplicate without modifying unrelated copies.
+  `portable-studio-test/views`, `held`, `draft`, `library`: the song goes on, a key held by the pin sounds once through every view until Silence ends it, a draft is there after a reload, and update and save as new leave the other copies alone.
+- [x] Export, import into a clean browser profile and play independently. Check a missing asset, an intentional effect input, a legacy Portable and a multi-page groovebox. Verify closed Exchange stays closed.
+  `portable-studio-test/sent`, `pedal`, `portable-test`, `portable-design-test`: out as a file, into a clean profile and played, a recording that is missing is named, an effect has its way in on purpose, one from before still opens, and a groovebox has its pages. With Exchange closed there is nothing to press that sends anything. `ecosystem-test` goes the whole way against a local Exchange.
+- [x] Run existing Portable, designer, library and package checks plus new browser regressions. Test desktop Chromium, WebKit and landscape iPad Safari. Distinguish real hardware from emulation and flag any unverified checks.
+  Every test in Chromium: 195 passed, one more on its second try. The same in WebKit: 174 passed, three more on their second try. Those four compare films or the level of a room on a Panel, and not portables. After the last two changes of style everything about portables, the library and packages ran again: 48 of 50 passed at once, and `portable-test/cold` and `library-test/journey`, which wait for sound, passed three times of three by themselves. Landscape Safari on an iPad Air 11-inch with iOS 27 was a simulator, driven by touch, and Test standalone heard the instrument there.
+- [x] Update GUIDE.md and contextual help. Deliver one reviewable PR with before/after screenshots, a short end-to-end demo, test results and outstanding limitations. Report incomplete items explicitly. The handoff is complete only when every required flow works.
+  GUIDE.md under Portables, help.md under "A knob on my portable does nothing", ![the journey](portable-studio.gif). Before and after are in the pull request. What is not done is under Open below.
+
+### Open
+
+- No real iPad. Landscape Safari was tried by touch in the simulator: create from Sky, leave Space out, search with the software keyboard, connect by tap and by drag, Build, Design, Play, Test standalone and a reload. Pinch, two fingers at once and how fast the sound answers a finger need a real one.
+- No person has been timed on the first minute.
+- WebKit was run through Playwright. Safari on a Mac was not opened.
+- Undo of the very first visit to Design, while the pin holds a key, lets that key go. Going forward it is kept.
+- Test standalone hears the instrument by itself with a phrase or a test sound. It cannot tell whether a part from outside, such as a chord sequence, was meant to come along. It says so and offers a socket.
 
 Start by reading src/lib/portable/PortableView.svelte, Tray.svelte, Designer.svelte, portable.ts and shelf.ts, the selection and encase flow in src/lib/patch/Patch.svelte, portable-test.mjs and portable-design-test.mjs. Extend the existing model and tests wherever possible.

@@ -11,6 +11,7 @@
   import { bodyOf, critterOf } from "./look";
   import { degreeOf, lamps, pedal, stepAt, stepsOf, turnedTo, voiceOf, written, type Dial } from "./portable";
   import { paintScreen } from "./screen";
+  import type { Kept } from "./machine";
   import { pace, painted } from "./screens";
   let {
     p, g, hands, dials, turn, at = (d) => turnedTo(d), says, begin = () => {}, end = () => {}, time, loud, write, addSteps, quiet = false, typing = false, still = false,
@@ -157,6 +158,11 @@
     fingers.delete(e.pointerId);
     if (id) lift(id);
   }
+  /** Keys are held by the pin, and sound without a finger. */
+  export const pinned = () => latch && hands.held().some((h) => h.id.startsWith(own));
+  let given: Kept | undefined;
+  /** Leave what the pin holds to the panel that comes instead. */
+  export const leaves = () => (pinned() ? (given = { own, shift, runs, down }) : undefined);
   const move = (by: number) => (release(), (shift = Math.max(-3, Math.min(3, shift + by))));
   function hold() {
     latch = !latch;
@@ -276,7 +282,7 @@
     };
     const stop = painted({ el: screen, paint, brisk: true });
     const hidden = () => document.hidden && gone(),
-      gone = () => (release(), fingers.clear());
+      gone = () => (given?.taken || release(), fingers.clear());
     addEventListener("blur", gone);
     document.addEventListener("visibilitychange", hidden);
     return () => {

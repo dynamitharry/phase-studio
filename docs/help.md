@@ -33,7 +33,18 @@ They are kept **in one browser, on one device**. Is it the same browser, the sam
 
 ## I took something away by mistake
 
-Ctrl / ⌘ + Z works in Code, Patch, Desk, Panel, Space, Takes, the portable designer and all the labs. Shift goes forward again. It lasts until the page is closed. A project that has been deleted cannot be brought back, so Phase asks first.
+Ctrl / ⌘ + Z works in Code, Patch, Desk, Panel, Space, Takes, every view of a portable and all the labs. Shift goes forward again. It lasts until the page is closed. A project that has been deleted cannot be brought back, so Phase asks first.
+
+## A knob on my portable does nothing
+
+Open the portable and press **Connect**, and then the knob.
+
+- **It moves nothing yet.** Press **Connect** beside a value, or **Learn** and move what it should turn.
+- **A cable moves it, and wins.** Something in the patch turns the same value. Take the cable away, or connect the knob to what moves it.
+- **It leads nowhere.** The module is not in the case any more. Press **Repair**, or Undo.
+- **I cannot find the value.** Its module may be outside the case. Search for it, and Phase says where it is and can take it in.
+
+**Save & Share → Test standalone** finds all of this at once.
 
 ## The Exchange does not answer
 

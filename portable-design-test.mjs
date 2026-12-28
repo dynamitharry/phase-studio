@@ -260,9 +260,10 @@ if (parts.length) {
   const shelf = async (page) => { if (!(await page.getByRole("button", { name: "Try Pip" }).count())) await page.getByRole("button", { name: "Portables", exact: true }).click(); await page.getByRole("button", { name: "Try Pip" }).click(); },
     item = (page, name) => page.locator("aside .item", { hasText: name }),
     /** Put it in the patch and open it large. */
-    own = async (page, name) => { await shelf(page), await item(page, name).last().click(), await page.getByRole("button", { name: "Add to patch" }).click(), await page.locator(".portable.picked").waitFor(), await page.locator(".portable .title", { hasText: name }).last().dblclick(), await page.getByRole("button", { name: "To the panel" }).waitFor(), await page.waitForTimeout(300); },
-    design = (page) => page.getByRole("button", { name: "Design", exact: true }).click(),
-    playing = (page) => page.getByRole("button", { name: "Play it", exact: true }).click(),
+    own = async (page, name) => { await shelf(page), await item(page, name).last().click(), await page.getByRole("button", { name: "Add to patch" }).click(), await page.locator(".portable.picked").waitFor(), await page.locator(".portable .title", { hasText: name }).last().dblclick(), await page.getByRole("button", { name: "Save & Share" }).waitFor(), await page.waitForTimeout(300); },
+    sheet = (page) => page.getByRole("button", { name: "Save & Share" }).click(),
+    design = (page) => page.locator(".views button", { hasText: "Design" }).click(),
+    playing = (page) => page.locator(".views button", { hasText: "Play" }).click(),
     control = (page, name) => page.locator(".case").getByRole("slider", { name, exact: true }),
     at = async (page, name) => +(await control(page, name).getAttribute("aria-valuenow")),
     lit = (page) => page.locator(".key.lit, .pad.lit").count(),
@@ -320,7 +321,7 @@ if (parts.length) {
       await side.getByRole("button", { name: "Choose what it moves" }).click();
       await page.getByLabel("Search for a value").fill("amount"), await page.keyboard.press("Enter");
       await side.locator(".dest").waitFor();
-      assert.equal(await page.locator('.over.on').getAttribute("title"), "amount", "It is called what it moves");
+      assert.equal(await page.locator('.over.on').getAttribute("title"), "snap", "It is called what it moves");
       // From the list onto the case.
       const chip = await page.getByRole("toolbar", { name: "Parts to add" }).getByText("Label").boundingBox(), mid = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 };
       await page.mouse.move(chip.x + 20, chip.y + 10), await page.mouse.down(), await page.mouse.move(mid.x, mid.y, { steps: 6 }), await page.mouse.up();
@@ -349,6 +350,7 @@ if (parts.length) {
       await page.locator(".case .words", { hasText: "MY OWN BOX" }).waitFor();
       await page.keyboard.down("a"), await until(async () => (await lit(page)) === 1, "Its keys play"), await page.keyboard.up("a");
       // Out in a file, in by another browser, and still there after a reload.
+      await sheet(page);
       const [d] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save a file" }).click()]), file = await readFile(await d.path());
       await page.waitForTimeout(1300), await page.reload();
       await page.locator(".lane").nth(0).waitFor({ timeout: 30000 });
@@ -440,7 +442,7 @@ if (parts.length) {
       await drag(page, dirt, 0, -260);
       await until(async () => (await at(page, "dirt")) === 100 && (await at(page, "tone")) === 0, "And the other way");
       // The module it moved goes away in the patch. It is seen, and mended where it is.
-      await page.getByRole("button", { name: "Look inside" }).click();
+      await sheet(page), await page.getByRole("button", { name: "Look inside" }).click();
       await page.locator('[data-module="filter"] .title').last().click();
       await page.waitForTimeout(200), await page.keyboard.press("Delete");
       await page.getByRole("button", { name: "Close Tin Shed" }).or(page.locator("button", { hasText: "Close Tin Shed" })).first().click().catch(async () => { await page.locator('[data-module="drums"] .title').last().click(); await page.locator("button", { hasText: "Close Tin Shed" }).first().click(); });
@@ -488,7 +490,9 @@ if (parts.length) {
       // Somebody else's code waits for a yes.
       const far = await fresh();
       await shelf(far), await item(far, "Glass Eel").click();
+      await sheet(far);
       const [d] = await Promise.all([far.waitForEvent("download"), far.getByRole("button", { name: "Save a file" }).click()]), it = JSON.parse(await readFile(await d.path(), "utf8")), n = it.patch.nodes.find((k) => k.type === "vShader");
+      await far.locator(".sharing").getByLabel("Close").click();
       Object.assign(n.values.lab, { mode: "code", code: "vec4 image(vec2 p) { return vec4(0.9, 0.1, 0.2, 1); }" }), (it.id = "red"), (it.name = it.patch.groups[0].name = "Red");
       const send = async () => { const [c] = await Promise.all([far.waitForEvent("filechooser"), far.getByRole("button", { name: "Open a file" }).click()]); await c.setFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(it)) }); await far.getByText("has code of its own").waitFor(); };
       await send();
@@ -580,7 +584,7 @@ if (parts.length) {
       await foot.click();
       await until(async () => (await foot.getAttribute("aria-pressed")) !== was, "It stays where it is put");
       // Inside, changed, and closed again: the case is as it was.
-      await page.getByRole("button", { name: "Look inside" }).click();
+      await sheet(page), await page.getByRole("button", { name: "Look inside" }).click();
       await page.locator('[data-module="delay"] .title').last().click();
       await page.locator("button", { hasText: "Close Rust" }).first().click();
       await page.locator(".portable .title", { hasText: "Rust" }).dblclick();
@@ -598,7 +602,7 @@ if (parts.length) {
       const solo = await fresh();
       await solo.locator("button.add").click(), await solo.getByLabel("Find a module").fill("delay"), await solo.keyboard.press("Enter");
       await solo.locator('[data-module="delay"] .title').first().click();
-      await solo.getByRole("button", { name: "Portable", exact: true }).click();
+      await solo.getByRole("button", { name: "Portable", exact: true }).click(), await solo.getByRole("button", { name: "Create", exact: true }).click();
       await solo.getByLabel("Name of the portable").waitFor();
       await design(solo);
       assert.ok((await solo.locator(".sheet .over").count()) >= 3);
@@ -634,7 +638,7 @@ if (parts.length) {
     await part("player", async () => {
       // On a panel, and out in a site of its own: the same case, pages, keys and animation.
       const page = await fresh({ width: 1180, height: 820 });
-      await own(page, "Caravan"), await page.getByRole("button", { name: "To the panel" }).click(), await page.getByText("is on the panel").waitFor(), await page.waitForTimeout(500);
+      await own(page, "Caravan"), await sheet(page), await page.getByRole("button", { name: "To the panel" }).click(), await page.getByText("is on the panel").waitFor(), await page.waitForTimeout(500);
       await page.locator(".workspaces button", { hasText: "Panel" }).click();
       const works = async (page) => {
         await page.locator('.case[data-page="drums"]').waitFor();
@@ -682,7 +686,7 @@ if (parts.length) {
       // Six machines on one panel, all of them playing. The screens slow down, and the sound does not.
       const page = await fresh({ width: 1440, height: 900 });
       for (const name of ["Glass Eel", "Glass Eel", "Glass Eel", "Glass Eel", "Glass Eel", "Tin Shed"]) {
-        await own(page, name), await page.getByRole("button", { name: "To the panel" }).click(), await page.getByText(/is on the panel/).first().waitFor(), await page.locator(".view .back").click(), await page.waitForTimeout(200);
+        await own(page, name), await sheet(page), await page.getByRole("button", { name: "To the panel" }).click(), await page.getByText(/is on the panel/).first().waitFor(), await page.locator(".view .back").click(), await page.waitForTimeout(200);
       }
       await page.locator(".workspaces button", { hasText: "Panel" }).click();
       await until(async () => (await page.locator(".control .case").count()) === 6, "Six machines on the panel");

@@ -116,7 +116,7 @@ function nodeTargets(p: Project, m: Session, patch: Patch, id: string): Target[]
         },
         key: () => d()?.key ?? (image ? key : undefined),
         show: (u) => shown(a, placed(a, u)),
-        ...(c && !c.how ? { moved: title(find(patch, c.from)!) + " moves it" } : {}),
+        ...(c && !c.how && !c.off ? { moved: title(find(patch, c.from)!) + " moves it" } : {}),
       };
     });
 }

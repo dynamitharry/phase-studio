@@ -262,9 +262,12 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
     const cable = (key: string) => {
       const c = inputs(p, n.id, key)[0];
       const move = c ? sweep(c.from, probe) : hand(key);
-      if (!move || !c || c.depth === undefined || c.depth === 1) return move;
-      const depth = c.depth;
-      return (lo: number, hi: number, log?: boolean) => move(lo, log ? lo * (hi / lo) ** depth : lo + (hi - lo) * depth, log);
+      if (!move || !c || ((c.depth ?? 1) === 1 && !c.least)) return move;
+      const { depth = 1, least = 0 } = c;
+      return (lo: number, hi: number, log?: boolean) => {
+        const at = (u: number) => (log ? lo * (hi / lo) ** u : lo + (hi - lo) * u);
+        return move(least ? at(least) : lo, at(depth), log);
+      };
     };
     return {
       patched: (key) => {
@@ -490,8 +493,9 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
     }
   }
   // A cable from one drum carries the hits of that drum, however it sounds.
+  // One that moves a picture has them all, so that it can be seen what is let through and what is not.
   for (const c of p.cables)
-    for (const row of c.rows ?? [])
+    for (const row of c.how && find(p, c.from)!.type === "drums" ? drumRows : (c.rows ?? []))
       if (!probes[c.from + "." + row]) {
         const out = line(c.from, true, [drumRows.indexOf(row)], true);
         if (out) probes[c.from + "." + row] = out.force ? `(${print(out)}).velocity(${out.force.code})` : print(out);

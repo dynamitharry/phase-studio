@@ -195,9 +195,13 @@ The visualization selector groups displays under Worlds, Cosmos, Organic, Motion
 
 **Code**, **Patch** and **Live** in the header are three views of one project with one transport. A patch opens as a project of its own, so code you have written is never replaced.
 
-Cables carry five kinds of signal: rhythm (amber), notes (blue), movement (green), sound (the theme colour) and pictures (pink). Music runs from left to right and ends in the mixer. Movement enters from below, under the value it moves. While you drag a cable, only ports that can take it respond. Drop it on empty space to choose among the modules that fit. The lights on modules and cables are the notes Strudel is about to play, read from the same patterns.
+Cables carry five kinds of signal: rhythm (amber), notes (blue), movement (green), sound (the theme colour) and pictures (pink). Music runs from left to right and ends in the mixer. Movement enters from below, under the value it moves. While you drag a cable, only ports that can take it respond. Drop it on empty space, or just press a socket, to choose among what fits. The lights on modules and cables are the notes Strudel is about to play, read from the same patterns.
 
-**Every way in has a name.** Modules with more than one, and all picture modules, show the names beside the sockets. Where there is only one, the name appears when you point at it. On a touch screen, tap a module to see the names from far away. Hold the pointer still to read what a socket takes and what is connected to it. A bolt marks a socket that is struck. While you drag a cable, a note beside it says where it would land.
+**Every way in has a name.** Modules with more than one, and all picture modules, show the names beside the sockets. Where there is only one, the name appears when you point at it. On a touch screen, tap a module to see the names from far away. Hold the pointer still to read what a socket takes and what is connected to it. A bolt marks a socket that is struck. While you drag a cable, a note beside it says where it would land, or why it cannot. Each kind of signal has a shape of its own as well as a colour: a square for rhythm, a diamond for notes, a ring for movement, a double ring for sound and a flat box for pictures.
+
+**Connect without dragging.** Press a socket. First comes what is in the patch already, then new modules that fit. If a cable has to go, it says which one before anything is done. If a module could take the cable in several places, you are asked which. Search by the name you know: *cutoff*, *LPF* and *frequency* all find Filter. What does not fit is listed too, with the reason and what to put between. Esc leaves everything as it was.
+
+**Put something in a cable.** Press the cable and then **Insert**, or drop a module that is not connected on it. What the cable was set to stays, and if something cannot stay it is said first. One Undo takes it all back.
 
 Each module is played on its own picture: turn the ring, draw the melody, pull the filter curve. Drag a value under the picture for exact settings. The key in the toolbar applies to the whole patch, and a **Scale** module overrides it for one chain.
 
@@ -223,6 +227,30 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 * Selected modules can be saved as a building block and used in other patches.
 * Select two or more modules and press **Instrument** (or G) to play them as one. Choose under **Knobs** which values stay on the outside. **Open**, or a double-click on the title, shows the modules again. The code is the same either way. Save an instrument as a building block to use it in every patch.
 
+### What does this do, and why does it move?
+
+![A walk through the Inspector: why the filter moves, and how the snare alone makes a shape grow](docs/patch-inspector.gif)
+
+Press **Inspect** in the toolbar, or **I**, and then press anything: a module, a value, a socket or a cable. Looking changes nothing. With the Inspector open, a tap on a value asks about it, and dragging still turns it. **←** goes back to what you looked at before, and the pin keeps one thing there while you work on something else. What you look at is traced on the canvas, all the way from where it begins to where it is heard.
+
+* **A module** says what it does, what comes in, where it leads and what can be set, and opens its own editor.
+* **A value** shows what is applied right now and a few seconds of history, and below it everything that could decide, in the order the engine goes by: a cable, a hand on a knob, a line in Arrange, Director, the sections, and last what you set. The one that decides is marked. A cable that is in charge makes the others wait, and nothing of them is lost. Write an exact number, go one small step at a time, or reset it. Each section can be set there too.
+* **A cable** shows what passes. From drums there is a row for each drum, bright for those that get through. **Pause** stops a cable without losing its settings, so you can hear the difference and let it through again. A movement can be given a range with **begins at** and **goes to**, and be turned round. A sound that pushes a value has how far, how fast it comes and how fast it falls back.
+* **A socket** says what it takes, what is connected and where it leads.
+
+If nothing comes through, the Inspector says why: the source is bypassed, muted, resting in this section or not connected to the mixer. Movements and hits are read from the pattern that plays. Loudness is measured in the sound.
+
+**To make only the snare move a shape:** press the output of **Drums**, choose **Shape** and then **size**. In the Inspector, choose **snare** and take away **kick**.
+
+### When a patch gets large
+
+![A group in First Light, with its name, note and colour in the Inspector](docs/patch-groups.png)
+
+* **Group** puts a frame with a name, a colour and a note round what is selected. Drag the frame to move all of it, or fold it to a small card that keeps its sockets. **Ungroup** takes the frame away and leaves the rest. A group is only there to see by. It is not an **Instrument**, and it changes nothing in the sound or the code.
+* **Tidy** first shows where everything would go. Choose the whole patch or only what is selected, and press **Tidy**. The pin above a module keeps it where it is.
+* **Find** (Ctrl / ⌘ + F) looks for modules, values and groups, also inside groups that are folded.
+* The **overview** in the corner takes you where you press. Beside it are buttons that hide it, fit the selection and go back to the view you had.
+
 **Patch examples**, in the project menu, brings back the examples at any time, sorted into Music, Sound Lab, Logic Lab, Pictures, Shader Lab and World. The patch you have goes on playing behind them, and an example opens as a project of its own.
 
 **Values**, above a selected module, shows every value in it with its whole name, and they can be changed there too. When the song has more than one section, each value can go its own way through them: drag the middle of a section to move it, or one end to let it rise or fall. Turning the knob afterwards moves the whole journey. A value with a cable follows the cable instead. The lock beside a value keeps it from **Mutate**. The Picture can also have a scene of its own for each section.
@@ -231,21 +259,25 @@ Each module is played on its own picture: turn the ring, draw the melody, pull t
 | :--- | :--- |
 | A or / | Add a module |
 | F | Show the selection, or everything |
+| I | Open or close the Inspector. On a value, ask about it |
+| Ctrl / ⌘ + F | Find in the patch |
+| 0 | Back to the view before |
 | M | Mutate |
 | B | Bypass the selection |
 | H | Hide or show the picture modules |
 | Esc | Close what is open, then clear the selection |
 | G | Make an instrument of the selection |
+| Shift + G | Put a group round the selection |
 | Delete | Remove the selection and join the chain around it |
 | Arrows, with Shift for longer steps | Move the selection |
 | Ctrl / ⌘ + C, V, D, A | Copy, paste, duplicate, select all |
 | Ctrl / ⌘ + Z, with Shift to redo | Undo |
 
-On a touch screen, pinch to zoom, drag the background to move and hold on it to add a module. Tap the dashed square in the toolbar to select several modules, one tap each. Double-tap a value to reset it.
+On a touch screen, pinch to zoom, drag the background to move and hold on it to add a module. Tap the dashed square in the toolbar to select several modules, one tap each. Double-tap a value to reset it, and hold on it to ask about it. A second finger always means the view: what the first one had begun is taken back.
 
 If you edit the code of a patch by hand, Phase plays your code and asks whether to stay with it or go back to the patch. Edited code cannot be turned back into modules.
 
-The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. `Sheet.svelte` is the Values panel, and `own.svelte.ts` keeps your own sounds. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit. Name one or more parts, such as `pump`, to run only those. `ideas.ts` holds the ready-made parts and Surprise me, and `node ideas-test.mjs` checks them without a browser. `node drums-test.mjs` checks drums that are taken out of their kit, and `node voices-test.mjs` One voice, Master and Listen.
+The patch is plain data in `src/lib/patch/graph.ts`, `modules.ts` describes each module and `compile.ts` writes the Strudel. `faces.ts` draws the modules, and `live.ts` finds the notes that light them. `Sheet.svelte` is the Values panel, `Inspector.svelte` the Inspector, `explain.ts` its words and what decides a value, `wiring.ts` says what fits where and `layout.ts` tidies, and `own.svelte.ts` keeps your own sounds. With a server running, use `URL=http://localhost:5173 node patch-test.mjs`, and add `--webkit` for WebKit. Name one or more parts, such as `pump`, to run only those. `ideas.ts` holds the ready-made parts and Surprise me, and `node ideas-test.mjs` checks them without a browser. `patch-inspector-test.mjs` does the same for the Inspector, connecting, groups and Tidy, and `node inspector-model-test.mjs` checks what they know without a browser. `node drums-test.mjs` checks drums that are taken out of their kit, and `node voices-test.mjs` One voice, Master and Listen.
 
 Recordings are fetched from jsDelivr instead of GitHub, because Chrome refuses GitHub's reply for files with a comma in their name, such as the piano.
 

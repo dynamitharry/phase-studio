@@ -3,7 +3,7 @@
   import { onMount, untrack } from "svelte";
   import { Blocks, ArrowLeft,
     Zap, Boxes, Braces, ChartGantt, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
-    Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen, KeyboardMusic,
+    Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, FoldVertical, UnfoldVertical, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen, KeyboardMusic, Info, Pause, Pin, Play, Search, Group as Frame, Map as MapIcon, History, Focus, PanelRight, StickyNote,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
   import { beginning, position } from "$lib/arrangement";
@@ -23,7 +23,7 @@
   import {
     FOOT, HEAD, MIXER, ROW, STRIP, accepts, blank, channel, clone, connected, copy, find, forShow, heard, inputs, kindOf,
     modes, painted, pictured, pinned, placeIn, reformed, roots, turnable, turned, turnsOf, same, size, socket, tidy, title, uid,
-    box, closed, grouped, instruments, kept, knob, leaves, opened, outlet, outside, pieces, place, placed, refitted, reshaped, starting, shell, shifted, through,
+    box, card, closed, crossings, edge, flowing, framed, under, unframed, type Area, grouped, instruments, kept, knob, leaves, opened, outlet, outside, pieces, place, placed, refitted, reshaped, starting, shell, shifted, through,
     type Cable, type Group, type Knob, type Node, type Patch, type Piece, type Values,
   } from "./graph";
   import { compile, groupsOf, type Compiled } from "./compile";
@@ -67,6 +67,12 @@
   import Readout from "./Readout.svelte";
   import Mixer from "./Mixer.svelte";
   import Palette from "./Palette.svelte";
+  import Inspector, { type Api, type Spot } from "./Inspector.svelte";
+  import Find from "./Find.svelte";
+  import Kind_ from "./Kind.svelte";
+  import { drumOf, fitsCable, fresh as freshly, isValue, joined, kinds, openings, portName, ports, replaces, spliced, traced, ways, whyNot, type More, type Way } from "./wiring";
+  import { frameOf, freeSpot, noteTall, planned, roomBefore } from "./layout";
+  import { longName, purpose, type Facts, type Found } from "./explain";
   import { played as playedHere } from "$lib/panel/panel";
   import { link } from "$lib/panel/link";
   import type { Hands } from "$lib/panel/hands";
@@ -90,6 +96,7 @@
     table = false,
     onPatch,
     onDesk,
+    onPanel,
     halt,
     covered,
     dials,
@@ -119,6 +126,7 @@
     /** Ways between the two, and the stop button. For the desk. */
     onPatch?: () => void;
     onDesk?: () => void;
+    onPanel?: () => void;
     halt?: () => void;
     /** Something fills the screen in front of the patch. */
     covered: boolean;
@@ -163,6 +171,11 @@
   let lab = $state("");
   let graph = $state.raw<Patch>(blank());
   let made: Compiled = compile(blank());
+  /** The patch without the cables that are paused: what plays, and what is painted. */
+  const flow = $derived(flowing(graph));
+  /** A group that is folded together and was looked into, without unfolding it for good. */
+  let peeking = $state("");
+  const viewed = $derived(peeking && graph.areas?.some((a) => a.id === peeking && a.shut) ? { ...graph, areas: graph.areas.map((a) => (a.id === peeking ? { ...a, shut: undefined } : a)) } : graph);
   /** While the pictures are put away: the movement that was only there for them. */
   let away = $state.raw<Set<string>>();
   /** The modules that are out of sight. What moves a sound as well always stays. */
@@ -172,7 +185,7 @@
     return new Set([...forShow(graph)].filter((id) => moduleOf(find(graph, id)!).out !== "mod" || kept.has(id)));
   });
   const shows = $derived(graph.nodes.filter((n) => n.type === "screen" || moduleOf(n).out === "image").length);
-  const seenPieces = $derived(pieces(graph).filter((k) => !hidden.size || !k.ids.every((id) => hidden.has(id))));
+  const seenPieces = $derived(pieces(viewed).filter((k) => !hidden.size || !k.ids.every((id) => hidden.has(id))));
   /** Loose modules, and whole instruments, without the ones that are put away. */
   const inSight = $derived(new Set(seenPieces.flatMap((k) => k.ids)));
   function putAway(on: boolean) {
@@ -209,9 +222,9 @@
   }
   /** The channels that a module is heard in, worked out once for each patch. */
   const outlets_ = $derived.by(() => {
-    const channels = new Set(inputs(graph, MIXER).map((c) => c.from)),
+    const channels = new Set(inputs(flow, MIXER).map((c) => c.from)),
       to = new Map<string, string[]>();
-    for (const c of graph.cables) to.set(c.from, [...(to.get(c.from) ?? []), c.to]);
+    for (const c of flow.cables) to.set(c.from, [...(to.get(c.from) ?? []), c.to]);
     const found = new Map<string, string[]>();
     for (const n of graph.nodes) {
       const seen = new Set([n.id]),
@@ -324,6 +337,12 @@
         picked = [];
         slots = {};
         slot = "A";
+        spot_ = undefined;
+        trail = [];
+        held_ = false;
+        peeking = "";
+        tidying = undefined;
+        earlier = undefined;
         dialSeen.clear();
         requestAnimationFrame(() => fit(false));
       }
@@ -373,7 +392,17 @@
     const ids = (graph.groups?.find((g) => g.id === id)?.members ?? graph.groups?.find((g) => !g.open && g.members.includes(id))?.members ?? [id]).filter((k) => find(graph, k));
     if (!ids.length) return;
     picked = ids;
+    bring(ids);
+  }
+  /** What lies in a group that is folded together is shown for as long as it is looked at. */
+  function lookInto(ids: string[]) {
+    const hides = ids.length ? under(graph, ids[0]) : undefined;
+    if (hides && ids.length < hides.members.length) peeking = hides.id;
+  }
+  /** It is brought into sight if it is not there, without coming closer or going away. */
+  function bring(ids: string[]) {
     if (!visible || !stage?.clientWidth) return;
+    lookInto(ids);
     const b = bounds(ids),
       x = b.x * view.z + view.x,
       y = b.y * view.z + view.y;
@@ -455,6 +484,7 @@
     }
   }
   const values = (id: string, change: Values) => {
+    tidying = undefined;
     takeOver(id, change);
     // Turned here, so what was left from the panel no longer counts.
     for (const k of Object.keys(change)) delete p.controls.values[`node/${id}/${k}`];
@@ -793,13 +823,14 @@
     stale = true;
   }
   let gliding = 0;
-  function fit(smooth = true, ids?: string[]) {
+  function fit(smooth = true, ids?: string[], free = 0) {
     if (!graph.nodes.length || !stage) return;
     if (stage.clientWidth) room = { w: stage.clientWidth, h: stage.clientHeight };
     const area = bounds(ids?.length ? ids : undefined),
-      z = Math.min(1.1, limit(Math.min((room.w - 56) / area.w, (room.h - 84) / area.h)));
-    const goal = { z, x: (room.w - area.w * z) / 2 - area.x * z, y: Math.min(56, (room.h - area.h * z) / 2 + 8) - area.y * z };
+      z = Math.min(1.1, limit(Math.min((room.w - 56 - free) / area.w, (room.h - 84) / area.h)));
+    const goal = { z, x: (room.w + free - area.w * z) / 2 - area.x * z, y: 62 - area.y * z };
     glideTo(goal, smooth);
+    return goal;
   }
   /** See everything, or what is new from near by when everything is far away or something stands before it. */
   function meet(ids: string[]) {
@@ -811,8 +842,15 @@
     const near = 0.8;
     glideTo({ z: near, x: room.w / 2 - (one.x + one.w / 2) * near, y: room.h * 0.42 - (one.y + one.h / 2) * near }, true);
   }
+  /** Where the view was before the last jump, and after it. */
+  let earlier = $state.raw<{ x: number; y: number; z: number }>();
+  function lookBack() {
+    if (!earlier) return;
+    glideTo(earlier, true);
+  }
   function glideTo(goal: { x: number; y: number; z: number }, smooth: boolean) {
     cancelAnimationFrame(gliding);
+    if (smooth && Math.hypot(goal.x - view.x, goal.y - view.y) + 400 * Math.abs(goal.z - view.z) > 24) earlier = view;
     if (!smooth || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       view = goal;
       stale = true;
@@ -848,6 +886,22 @@
   let pinched = false;
   let pinch = 0,
     press: ReturnType<typeof setTimeout>;
+  /** Breaks off whatever a hand is in the middle of. */
+  let halted: (() => void) | undefined;
+  /** Everything as it was when the gesture began. */
+  function undone() {
+    const old = before;
+    if (old && old !== graph) {
+      for (const n of old.nodes) {
+        const now = find(graph, n.id);
+        // What is played live has to hear of it at once.
+        if (now && now.type === "macro" && now.values !== n.values) values(n.id, n.values);
+      }
+      before = undefined;
+      show(old);
+    }
+    before = undefined;
+  }
   function drag(e: PointerEvent, moved: (dx: number, dy: number, e: PointerEvent) => void, done?: (moved: boolean, cancelled: boolean) => void) {
     const x = e.clientX,
       y = e.clientY,
@@ -865,8 +919,11 @@
       window.removeEventListener("pointermove", go);
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
+      if (halted === halt) halted = undefined;
       done?.(went, interrupted() || m.type === "pointercancel");
     };
+    const halt = () => stop({ pointerId: id, type: "pointercancel" } as PointerEvent);
+    halted = halt;
     window.addEventListener("pointermove", go);
     window.addEventListener("pointerup", stop);
     window.addEventListener("pointercancel", stop);
@@ -902,9 +959,10 @@
             ]),
           ];
         },
-        () => {
+        (_went, cancelled) => {
           marquee = undefined;
-          marking = false;
+          if (cancelled) picked = kept;
+          else marking = false;
         },
       );
       return;
@@ -951,6 +1009,9 @@
     pinched = touches.size > 1;
     if (pinched) {
       clearTimeout(press);
+      // Two fingers mean the view. What the first one had begun is taken back.
+      halted?.();
+      window.dispatchEvent(new Event("phase-pinch"));
       e.stopPropagation();
     }
   }
@@ -993,7 +1054,10 @@
       return;
     }
     if (!had) picked = ids;
-    const from = graph;
+    const from = graph,
+      one = picked.length === 1 ? find(graph, picked[0]) : undefined,
+      // One that is not connected to anything can be let go in a cable.
+      free = !!one && one.id !== MIXER && !graph.cables.some((c) => c.from === one.id || (c.to === one.id && !isValue(one, c.port)));
     begin();
     drag(
       e,
@@ -1002,13 +1066,45 @@
           y = Math.round((n.y + dy / view.z) / 8) * 8 - n.y;
         graph = shifted(from, picked, x, y);
         stale = true;
+        if (free) over_(one!.id);
       },
-      (went) => {
+      (went, cancelled) => {
+        const into = slot_;
+        slot_ = undefined;
+        if (cancelled) {
+          graph = from;
+          before = undefined;
+          stale = true;
+          return;
+        }
         if (went) waiting = true;
         else if (had) picked = ids;
+        if (went && into?.ok) {
+          if (into.ports.length > 1) {
+            // It is asked where, and nothing is done until that is answered.
+            end();
+            return splice(into.c, one!.id);
+          }
+          const made = spliced(graph, into.c, find(graph, one!.id)!);
+          if (made) show(made.next), into.lost && tell(into.lost);
+        }
         end();
       },
     );
+  }
+
+  /** The cable that a loose module is held over, and what would happen there. */
+  type Slot = { c: Cable; ok: boolean; text: string; ports: string[]; lost: string; x: number; y: number };
+  let slot_ = $state.raw<Slot>();
+  function over_(id: string) {
+    const n = find(graph, id)!,
+      s = size(graph, n),
+      q = { x: (n.x + s.w / 2) * view.z + view.x, y: (n.y + s.h / 2) * view.z + view.y },
+      c = nearCable(q, Math.max(18, Math.min(44, (s.h / 2) * view.z)));
+    if (!c) return void (slot_ = undefined);
+    if (slot_ && same(slot_.c, c)) return void (slot_ = { ...slot_, ...q });
+    const { ok, text, ports: list } = fitsCable(graph, c, n);
+    slot_ = { c, ok, text, ports: list, ...q, lost: ok ? (spliced(graph, c, n)?.lost.join(" ") ?? "") : "" };
   }
 
   // --- faces -------------------------------------------------------------
@@ -1044,29 +1140,33 @@
       e,
       (_dx, _dy, m) => put(at(m, false)),
       (went, cancelled) => {
-        if (!went && !cancelled) put(at(e, true));
+        if (cancelled) return undone();
+        if (!went) put(at(e, true));
         end();
       },
     );
   }
 
   // --- cables ------------------------------------------------------------
-  /** What a cable needs to know beside its ends: the drum it left, or how it was set. */
-  type More = Partial<Cable>;
-  const drumOf = (port: string): More => (port.startsWith("out.") ? { rows: [port.slice(4)] } : {});
-  type Pull = { node: string; port: string; back: boolean; x: number; y: number; fits: Cable[]; to?: Cable; lost?: Cable };
+  type Pull = { node: string; port: string; back: boolean; x: number; y: number; fits: Cable[]; to?: Cable; lost?: Cable; /** Why it cannot go where it is held. */ no?: string; over?: string };
   let pull = $state.raw<Pull>();
   const spot = (id: string, port: string, from?: string) => {
+    const a = under(viewed, id);
+    if (a) {
+      const at = card(viewed, a),
+        s = edge(viewed, a, id, port);
+      return { x: (at.x + s.x) * view.z + view.x, y: (at.y + s.y) * view.z + view.y, dx: s.dx, dy: s.dy };
+    }
     const g = shell(graph, id),
       n = g ?? find(graph, id)!,
       s = g ? through(graph, g, id, port) : socket(graph, n as Node, port, from);
     return { x: (n.x + s.x) * view.z + view.x, y: (n.y + s.y) * view.z + view.y, dx: s.dx, dy: s.dy };
   };
-  const ports = (n: Node) => [...moduleOf(n).inputs.map((i) => i.port), ...moduleOf(n).params.filter((a) => a.mod).map((a) => a.key)];
   function options(g: Patch, node: string, port: string, back: boolean, more: More = {}): Cable[] {
     // Inside a closed instrument only what it brings out can be reached.
     const plain = (id: string, k: string) => {
       if (hidden.size && !inSight.has(id)) return false;
+      if (under(viewed, id)) return false;
       const s = shell(g, id);
       if (!s) return true;
       const o = outside(g, s);
@@ -1102,7 +1202,7 @@
             side = "out";
             back = false;
           }
-          pull = { node, port: side, back, x: q.x, y: q.y, fits: options(g, node, side, back, lost && { rows: lost.rows, how: lost.how, depth: lost.depth, fall: lost.fall }), lost };
+          pull = { node, port: side, back, x: q.x, y: q.y, fits: options(g, node, side, back, lost && { rows: lost.rows, how: lost.how, depth: lost.depth, fall: lost.fall, rise: lost.rise, least: lost.least, off: lost.off }), lost };
         }
         const a = local(m);
         let to: Cable | undefined,
@@ -1121,7 +1221,11 @@
           const w = world(a),
             over = seenPieces.findLast((k) => w.x > k.x && w.x < k.x + k.w && w.y > k.y && w.y < k.y + k.h);
           if (over) to = pull.fits.find((c) => over.ids.includes(back ? c.from : c.to));
+          // It does not fit. Say why while it can still be taken somewhere else.
+          const id = !to && over?.node && over.id !== node ? over.id : "";
+          if (id !== (pull.over ?? "")) pull = { ...pull, over: id, no: id ? whyNot(graph, node, side, back, find(graph, id)!)?.why : undefined };
         }
+        if (to) pull = { ...pull, over: "", no: undefined };
         pull = { ...pull, x: a.x, y: a.y, to };
         stale = true;
       },
@@ -1136,7 +1240,7 @@
         }
         if (!went) {
           before = undefined;
-          if (!lost) suggest(node, side, back, q);
+          suggest(node, side, back, q, true);
           return;
         }
         if (held?.to) {
@@ -1147,6 +1251,7 @@
         }
         else if (held?.lost) show(graph);
         end();
+        if (held?.no && !held.lost) tell(held.no);
         const box = { x: held!.x, y: held!.y };
         const over = document.elementFromPoint(box.x + stage.getBoundingClientRect().left, box.y + stage.getBoundingClientRect().top);
         if (!held?.to && !held?.lost && over?.closest(".ground, .stage") && !over.closest(".module")) suggest(node, side, back, box);
@@ -1170,11 +1275,13 @@
   /** Cables inside a closed instrument are out of sight. */
   const plainCables = $derived(graph.cables.filter((c) => {
     if (hidden.size && !(inSight.has(c.from) && inSight.has(c.to))) return false;
-    const g = shell(graph, c.from);
-    return !g || !g.members.includes(c.to);
+    const g = shell(graph, c.from) ?? under(viewed, c.from);
+    if (g?.members.includes(c.to)) return false;
+    const a = under(viewed, c.from);
+    return !a || !a.members.includes(c.to);
   }));
-  function nearCable(q: { x: number; y: number }) {
-    let best = matchMedia("(pointer: coarse)").matches ? 16 : 8,
+  function nearCable(q: { x: number; y: number }, within?: number) {
+    let best = within ?? (matchMedia("(pointer: coarse)").matches ? 16 : 8),
       hit: Cable | undefined;
     for (const c of plainCables) for (const s of strands(c)) {
       for (let i = 0; i <= 40; i++) {
@@ -1187,9 +1294,24 @@
   }
 
   // --- adding ------------------------------------------------------------
-  type Ask = { /** Where somebody pointed, if they did. */ from?: { x: number; y: number }; x: number; y: number; at: { x: number; y: number }; heading: string; lead?: (m: Module) => boolean; offer: (t: string) => boolean; done: (n: Node, g: Patch) => Patch };
+  type Step = NonNullable<import("svelte").ComponentProps<typeof Palette>["step"]>;
+  type Ask = {
+    /** Where somebody pointed, if they did. */ from?: { x: number; y: number };
+    x: number; y: number; at: { x: number; y: number }; heading: string; says?: string;
+    lead?: (m: Module) => boolean; offer: (t: string) => boolean;
+    /** The sockets of a new module that would fit. More than one, and it is asked which. */
+    open?: (n: Node) => string[];
+    done: (n: Node, g: Patch, into?: string) => Patch;
+    /** The socket that something is looked for to. */
+    of?: { node: string; port: string; back: boolean };
+    /** The cable that something is put in. */
+    cable?: Cable;
+    step?: Step & { node: Node };
+    /** The module that is there already, and only has to say where. */
+    moving?: string;
+  };
   let ask = $state.raw<Ask>();
-  const fresh = (type: string, at = { x: 0, y: 0 }): Node => ({ id: uid(), type, x: Math.round(at.x / 8) * 8, y: Math.round(at.y / 8) * 8, values: starting(type, type === "quantizer" ? inKey() : {}) });
+  const fresh = (type: string, at = { x: 0, y: 0 }): Node => freshly(type, at, type === "quantizer" ? inKey() : {});
   /** A new Quantizer keeps to the key of the patch, where it has that scale. */
   const inKey = () => ({ root: graph.key.root, ...(modules.quantizer.params[1].options!.includes(graph.key.mode) ? { mode: graph.key.mode } : graph.key.mode.includes("minor") || graph.key.mode === "phrygian" ? { mode: "minor" } : {}) });
   function panel(q: { x: number; y: number }) {
@@ -1200,40 +1322,110 @@
     const area = bounds();
     ask = { from: q, ...panel(q ?? { x: 0, y: 0 }), at: q ? world(q) : { x: area.x, y: area.y + area.h + 48 }, heading: "", offer: () => true, done: (_n, g) => g };
   }
-  /** The first way a new module can join on to a socket, if there is one. */
-  function join(g: Patch, n: Node, node: string, port: string, back: boolean): Patch | undefined {
-    if (back) return connected(g, { from: n.id, to: node, port });
-    const only = drumOf(port);
-    // These take one drum out of a kit, and this is the one.
-    if (only.rows && (n.type === "trigger" || n.type === "pick")) g = { ...g, nodes: g.nodes.map((k) => (k.id === n.id ? { ...k, values: { ...k.values, row: only.rows![0] } } : k)) };
-    else if (only.rows) return ports(n).map((k) => connected(g, { ...only, from: node, to: n.id, port: k })).find(Boolean);
-    for (const k of ports(n)) {
-      const next = connected(g, { from: node, to: n.id, port: k });
-      if (next) return next;
-    }
-  }
-  function suggest(node: string, port: string, back: boolean, q: { x: number; y: number }) {
-    const n = find(graph, node)!;
+  /** What can go in a socket, or where what comes out of one can go. Nothing is changed until something is chosen. */
+  function suggest(node: string, port: string, back: boolean, q: { x: number; y: number }, tapped = false) {
+    const n = find(graph, node)!,
+      kind = back ? "" : port.startsWith("out.") ? "rhythm" : kindOf(graph, node);
+    if (tapped && inspecting && !held_) inspect({ kind: "socket", id: node, port });
+    wire = undefined;
     ask = {
       ...panel(q),
       at: world(q),
-      heading: back ? `Goes into ${title(n)}` : `Follows ${title(n)}`,
+      of: { node, port, back },
+      heading: back ? `Into ${portName(n, port)} on ${title(n)}` : port === "out" ? `Out of ${title(n)}` : `The ${port.slice(4)} of ${title(n)}`,
+      says: back ? (isValue(n, port) ? `${purpose(n, port)} Something that moves can turn it for you.` : `Takes ${takes(n, port)}.`) : kind && kind !== "any" ? `Carries ${kinds[kind as Kind].word}: ${kinds[kind as Kind].carries}.` : undefined,
       // A value wants movement first of all, and what lies behind a picture a background.
       lead: !back ? undefined : port === "back" ? (m) => m.type === "vBack" : moduleOf(n).params.some((a) => a.key === port) ? (m) => m.out === "mod" : undefined,
-      offer: (type) => {
-        const m = fresh(type);
-        return !!join({ ...graph, nodes: [...graph.nodes, m] }, m, node, port, back);
-      },
-      done: (m, g) => {
+      offer: (type) => openings(graph, fresh(type), node, port, back).length > 0,
+      open: (m) => (back ? ["out"] : openings(graph, m, node, port, back)),
+      done: (m, g, into) => {
         const s = size(g, m),
           mod = moduleOf(m).out === "mod";
         const placed = { ...m, x: back ? m.x - (mod ? s.w / 2 : s.w) : m.x, y: m.y - (mod && back ? 0 : HEAD + 24) };
+        // Nobody pointed at a place, so it gets one of its own beside what it belongs to.
+        if (tapped) {
+          if (!mod || !back) placed.x += back ? -56 : 56;
+          else placed.y += 40;
+          placed.y = freeSpot(pieces(viewed), { x: placed.x, y: placed.y, w: s.w, h: s.h });
+        }
         const next = { ...g, nodes: g.nodes.map((k) => (k.id === m.id ? placed : k)) };
-        return join(next, placed, node, port, back) ?? next;
+        return joined(next, placed, node, port, back, into) ?? next;
       },
     };
   }
+  const without = (g: Patch, c: Cable): Patch => ({ ...g, cables: g.cables.filter((k) => !same(k, c)) });
+  /** Why something that was looked for cannot go here, and what can go between. */
+  function refused(type: string) {
+    if (!ask) return;
+    const m = fresh(type);
+    if (ask.cable) return { why: fitsCable(graph, ask.cable, m).text };
+    return ask.of && whyNot(graph, ask.of.node, ask.of.port, ask.of.back, m);
+  }
+  /** The other end is in the patch already. */
+  function link_(w: Way) {
+    ask = undefined;
+    edit(connected(graph, w.c));
+    const c = graph.cables.find((k) => same(k, w.c));
+    if (c) (picked = []), (wire = c), (detail = "");
+    stage.focus({ preventScroll: true });
+  }
+  /** The cables that are in a socket now, as the chooser shows them. */
+  const there = (of: NonNullable<Ask["of"]>): Way[] =>
+    (of.back ? inputs(graph, of.node, of.port) : graph.cables.filter((c) => c.from === of.node && (of.port === "out" || c.rows?.includes(of.port.slice(4))))).map((c) => {
+      const other = find(graph, of.back ? c.from : c.to)!;
+      return { c, id: other.id, name: title(other), socket: of.back ? (c.rows?.join(", ") ?? kinds[kindOf(graph, c.from) as Kind]?.word ?? "") : portName(other, c.port), kind: c.rows ? "rhythm" : kindOf(graph, c.from), instead: [], beside: 0 };
+    });
+  /** What was just added is in sight, together with what it is connected to. The view moves
+   *  no more than it has to, and only goes further away when both do not fit. */
+  function show_(id: string) {
+    const near = graph.cables.flatMap((c) => (c.from === id ? [c.to] : c.to === id ? [c.from] : [])).filter((k) => k !== MIXER),
+      within = (b: { x: number; y: number; w: number; h: number }, v: typeof view) => b.x * v.z + v.x >= 0 && b.y * v.z + v.y >= 0 && (b.x + b.w) * v.z + v.x <= room.w && (b.y + b.h) * v.z + v.y <= room.h && !(mapped && b.x * v.z + v.x < 184 && (b.y + b.h) * v.z + v.y > room.h - 120),
+      one = bounds([id]);
+    if (within(one, view)) return;
+    const slip = (at: number, long: number, off: number, wide: number) => { const a = at * view.z + off, b = a + long * view.z; return b > wide - 24 ? Math.max(wide - 24 - b, 24 - a) : a < 24 ? 24 - a : 0; },
+      next = { z: view.z, x: view.x + slip(one.x, one.w, view.x, room.w), y: view.y + slip(one.y, one.h, view.y, room.h) };
+    if (within(one, next) && within(bounds([id, ...near]), next)) glideTo(next, true);
+    else {
+      const goal = fit();
+      // It must not lie under the overview.
+      if (goal && !within(one, goal)) fit(true, undefined, 176);
+    }
+  }
+  function choose(type: string, into?: string) {
+    if (!ask) return;
+    const g = graph,
+      n = ask.step?.node ?? (ask.moving ? find(graph, ask.moving) : undefined) ?? fresh(type, ask.at),
+      list = into || !ask.open ? [] : ask.open(n),
+      c = ask.cable,
+      loses = c && list.length === 1 ? (spliced({ ...g, nodes: [...g.nodes.filter((k) => k.id !== n.id), n] }, c, n, list[0])?.lost ?? []) : [];
+    if (list.length > 1 || loses.length) {
+      // It fits in more than one place, or something is lost. The most likely place comes first.
+      ask = {
+        ...ask,
+        step: {
+          node: n, title: title(n),
+          list: list.map((port) => ({ port, name: portName(n, port), says: isValue(n, port) ? purpose(n, port) : port === "hit" || port === "flash" ? "Every hit strikes it." : `Takes ${takes(n, port)}.`, kind: isValue(n, port) ? "mod" : accepts(n, port)[0], lost: c ? (spliced({ ...g, nodes: [...g.nodes.filter((k) => k.id !== n.id), n] }, c, n, port)?.lost.join(" ") ?? "") : "" })),
+        },
+      };
+      return;
+    }
+    // One that was dropped here has its step in the history already, and this belongs to it.
+    if (ask.moving) show(ask.done(n, graph, into ?? list[0]));
+    else edit(ask.done(n, { ...graph, nodes: [...graph.nodes, n] }, into ?? list[0]));
+    ask = undefined;
+    wire = undefined;
+    picked = [n.id];
+    stage.focus({ preventScroll: true });
+    show_(n.id);
+    // How a sound pushes a value can be set in many ways, so they are shown at once.
+    const pushed = graph.cables.find((k) => k.to === n.id && k.how);
+    if (pushed) (picked = []), (wire = pushed);
+  }
   const spoken: Record<string, string> = { image: "a picture", sound: "sound", notes: "notes", rhythm: "rhythm", mod: "movement" };
+  function takes(n: Node, port: string) {
+    const only = moduleOf(n).inputs.find((i) => i.port === port)?.only;
+    return only ? modules[only].title : accepts(n, port).map((k) => spoken[k]).join(", ").replace(/, ([^,]*)$/, " or $1");
+  }
   const nameOf = (n: Node, port: string) => {
     const m = moduleOf(n),
       a = m.params.find((k) => k.key === port);
@@ -1242,59 +1434,45 @@
   const triggerOf = (n: Node, port: string) => (port.startsWith("hit_") ? "strike " + moduleOf(n).inputs.find((i) => i.port === port)?.label : undefined);
   /** What a socket is, what fits in it, and what is there now. */
   function about(n: Node, port: string) {
-    const only = moduleOf(n).inputs.find((i) => i.port === port)?.only,
-      takes = only ? modules[only].title : accepts(n, port).map((k) => spoken[k]).join(", ").replace(/, ([^,]*)$/, " or $1"),
-      from = inputs(graph, n.id, port).map((c) => title(find(graph, c.from)!) + (c.rows ? " (" + c.rows.join(", ") + ")" : ""));
-    return ` · takes ${takes}` + (from.length ? " · from " + from.join(" and ") : " · drag a cable here, or press to choose");
+    const from = inputs(graph, n.id, port).map((c) => title(find(graph, c.from)!) + (c.rows ? " (" + c.rows.join(", ") + ")" : ""));
+    return ` · takes ${takes(n, port)}` + (from.length ? " · from " + from.join(" and ") : " · drag a cable here, or press to choose");
   }
   /** Where the way in is not given by itself, its name is always there. */
   const named = (n: Node) => moduleOf(n).inputs.length > 1 || n.type === "screen" || moduleOf(n).out === "image";
-  /** A channel has another module at its end now. Its clips and curves go along. */
-  function renamed(g: Patch, from: string, to: string) {
-    const one = (a: Arrange | undefined): Arrange | undefined => a && { ...a, lanes: a.lanes.map((l) => (l.of === from ? { ...l, of: to } : l)), curves: a.curves.map((c) => (c.to === "level/" + from || c.to === "pan/" + from ? { ...c, to: c.to.split("/")[0] + "/" + to } : c)) };
-    if (g.arrange) g.arrange = one(g.arrange);
-    if (g.song) g.song = { ...g.song, lanes: g.song.lanes.map((l) => (l.of === g.song!.open ? { ...l, clips: l.clips.map((c) => (c.own ? { ...c, own: one(c.own) } : c)) } : l)) };
-  }
-  /** Put a module in the middle of a cable. */
-  function splice(c: Cable) {
-    const q = along(shape(c), 0.5);
-    const into = (g: Patch, m: Node) => {
-      const cut = { ...g, cables: g.cables.filter((k) => !same(k, c)) };
-      const first = join(cut, m, c.from, "out", false);
-      const next = first && connected(first, { from: m.id, to: c.to, port: c.port });
-      if (next && c.to === MIXER) {
-        // Keep the channel, its level and its rests in the same place.
-        next.cables = next.cables.filter((k) => k.from !== m.id);
-        next.cables.splice(g.cables.findIndex((k) => same(k, c)), 0, { ...c, from: m.id });
-        next.channels = { ...next.channels, [m.id]: channel(g, c.from) };
-        renamed(next, c.from, m.id);
-      }
-      return next;
-    };
+  /** Put a module in the middle of a cable: a new one, or one that lies there already. */
+  function splice(c: Cable, moving = "") {
+    const q = along(shape(c), 0.5),
+      a = find(graph, c.from)!,
+      b = find(graph, c.to)!,
+      put = (g: Patch, m: Node, into?: string) => {
+        const made = spliced(g, c, m, into);
+        if (!made || moving) return made?.next ?? g;
+        // Room is made where it goes in. Everything else keeps its place.
+        const s = size(made.next, m),
+          t = find(made.next, c.to)!,
+          along_ = !isValue(b, c.port) && !under(g, c.to) && !shell(g, c.to);
+        if (!along_) return made.next;
+        const f = find(g, c.from)!,
+          gap = t.x - (f.x + size(g, f).w),
+          next = gap < s.w + 72 && f.x < t.x ? roomBefore(made.next, c.to, s.w + 104 - Math.max(0, gap), [m.id]) : made.next;
+        const x = t.x - s.w - 52,
+          y = c.to === MIXER ? find(next, c.from)!.y : t.y;
+        return { ...next, nodes: next.nodes.map((k) => (k.id === m.id ? { ...k, x, y } : k)) };
+      },
+      with_ = (m: Node) => ({ ...graph, nodes: [...graph.nodes.filter((k) => k.id !== m.id), m] });
     ask = {
       ...panel(q),
       at: world(q),
-      heading: `Between ${title(find(graph, c.from)!)} and ${title(find(graph, c.to)!)}`,
-      offer: (type) => {
-        const m = fresh(type);
-        return !!into({ ...graph, nodes: [...graph.nodes, m] }, m);
-      },
-      done: (m, g) => tidy(into(g, m) ?? g),
+      cable: c,
+      moving,
+      heading: `Between ${title(a)} and ${title(b)}`,
+      says: c.how || c.rows ? "What the cable was set to stays where it can. If something cannot stay, it is said before anything is changed." : "The sound, the notes or the movement goes through it from now on.",
+      offer: (type) => { const m = fresh(type); return ports(m).some((k) => spliced(with_(m), c, m, k)); },
+      open: (m) => { const g = with_(m), list = ports(m).filter((k) => spliced(g, c, m, k)); return list; },
+      done: (m, g, into) => put(g, m, into),
     };
-  }
-  function choose(type: string) {
-    if (!ask) return;
-    const n = fresh(type, ask.at);
-    edit(ask.done(n, { ...graph, nodes: [...graph.nodes, n] }));
-    ask = undefined;
-    wire = undefined;
-    picked = [n.id];
-    stage.focus({ preventScroll: true });
-    const put = find(graph, n.id)!,
-      s = size(graph, put),
-      x = put.x * view.z + view.x,
-      y = put.y * view.z + view.y;
-    if (x < 0 || y < 0 || x + s.w * view.z > room.w || y + s.h * view.z > room.h) fit();
+    const n = moving && find(graph, moving);
+    if (n) choose(n.type);
   }
 
   // --- editing the selection ---------------------------------------------
@@ -1303,6 +1481,7 @@
     nodes: graph.nodes.filter((n) => ids.includes(n.id) && n.id !== MIXER),
     cables: graph.cables.filter((c) => ids.includes(c.from) && ids.includes(c.to) && c.to !== MIXER),
     groups: (graph.groups ?? []).filter((g) => g.members.every((id) => ids.includes(id))),
+    areas: (graph.areas ?? []).filter((a) => a.members.every((id) => ids.includes(id))),
   });
   function remove() {
     if (wire) {
@@ -1358,11 +1537,11 @@
     const a = knob(graph, k)!;
     return list.filter((b) => knob(graph, b)?.label === a.label).length > 1 && find(graph, k.node)!.type !== "macro" ? title(find(graph, k.node)!) + " " + a.label : a.label;
   };
-  let clip: { nodes: Node[]; cables: Cable[]; groups?: Group[] } | undefined;
+  let clip: { nodes: Node[]; cables: Cable[]; groups?: Group[]; areas?: Area[] } | undefined;
   function paste(from = clip, dx = 32, dy = 32) {
     if (!from?.nodes.length) return;
-    const made = clone(from.nodes, from.cables, dx, dy, from.groups);
-    edit({ ...graph, nodes: [...graph.nodes, ...made.nodes], cables: [...graph.cables, ...made.cables], groups: [...(graph.groups ?? []), ...made.groups] });
+    const made = clone(from.nodes, from.cables, dx, dy, from.groups, from.areas);
+    edit({ ...graph, nodes: [...graph.nodes, ...made.nodes], cables: [...graph.cables, ...made.cables], groups: [...(graph.groups ?? []), ...made.groups], ...(made.areas.length ? { areas: [...(graph.areas ?? []), ...made.areas] } : {}) });
     picked = made.nodes.map((n) => n.id);
   }
   /** Something that already plays, straight into the mixer. */
@@ -1480,7 +1659,7 @@
     stale = true;
   }
 
-  type Block = { name: string; nodes: Node[]; cables: Cable[]; groups?: Group[] };
+  type Block = { name: string; nodes: Node[]; cables: Cable[]; groups?: Group[]; areas?: Area[] };
   let blocks = $state.raw<Block[]>([]);
   function keep(list: Block[]) {
     blocks = list;
@@ -1534,9 +1713,9 @@
     const b = box(part.nodes.map((n) => ({ x: n.x, y: n.y, ...size(graph, n) }))),
       to = q ? world(q) : undefined,
       spot = to ? { x: to.x - b.w / 2, y: to.y - b.h / 2 } : (beside(b.w) ?? { x: 0, y: 0 }),
-      made = clone(part.nodes, part.cables, Math.round((spot.x - b.x) / 8) * 8, Math.round((spot.y - b.y) / 8) * 8, part.groups ?? []),
+      made = clone(part.nodes, part.cables, Math.round((spot.x - b.x) / 8) * 8, Math.round((spot.y - b.y) / 8) * 8, part.groups ?? [], (part as Block).areas ?? []),
       ids = made.nodes.map((n) => n.id);
-    let next: Patch = { ...graph, nodes: [...graph.nodes, ...made.nodes], cables: [...graph.cables, ...made.cables], ...(made.groups.length ? { groups: [...(graph.groups ?? []), ...made.groups] } : {}) },
+    let next: Patch = { ...graph, nodes: [...graph.nodes, ...made.nodes], cables: [...graph.cables, ...made.cables], ...(made.groups.length ? { groups: [...(graph.groups ?? []), ...made.groups] } : {}), ...(made.areas.length ? { areas: [...(graph.areas ?? []), ...made.areas] } : {}) },
       heard = "";
     // What makes a sound goes into the mixer, and a picture into the screen if that has none.
     for (const id of ids) {
@@ -1615,6 +1794,7 @@
   }
 
   function keys(e: KeyboardEvent) {
+    if (e.key === "Escape" && halted) return e.preventDefault(), halted();
     if (gallery) {
       if (e.key === "Escape") gallery = false;
       return;
@@ -1635,15 +1815,20 @@
     else if (mod && key === "c" && chosen.length) (act(), (clip = copy(inside(picked))));
     else if (mod && key === "v") (act(), paste());
     else if (mod && key === "a") (act(), (picked = graph.nodes.map((n) => n.id).filter((id) => inSight.has(id))));
+    else if (mod && key === "f") (act(), (finding = true));
     else if (mod) return;
     else if (key === "delete" || key === "backspace") (act(), remove());
     else if (key === "a" || key === "/") (act(), add());
+    else if (key === "i") (act(), inspecting ? shut() : ask_());
+    else if (key === "0") (act(), lookBack());
     else if (key === "h" && (shows || away)) (act(), putAway(!away));
     else if (key === "f") (act(), fit(true, picked));
     else if (key === "b" && chosen.length) (act(), tweak(picked, (n) => ({ off: !n.off })));
     else if (key === "m") (act(), mutate(picked));
+    else if (key === "g" && e.shiftKey && chosen.length) (act(), frame());
     else if (key === "g" && mergeable) (act(), merge());
     else if (key === "escape" && tuning && chosen.length) tuning = false;
+    else if (key === "escape" && tidying) tidying = undefined;
     else if (key === "escape") ((picked = []), (wire = undefined), (marking = false));
     else if (key.startsWith("arrow") && chosen.length) {
       act();
@@ -1661,7 +1846,7 @@
     if (n?.type !== "listen") return live.level(id, cycle);
     const now = performance.now(),
       old = calm.get(id),
-      only = inputs(graph, id, "sound")[0],
+      only = inputs(flow, id, "sound")[0],
       goal = Math.min(1, hearing(n.values.to, only && track(only.from)) * n.values.reach);
     if (!old || now - old.at > 500) return calm.set(id, { at: now, v: goal }), goal;
     // Asked many times in a frame, it answers the same.
@@ -1679,7 +1864,7 @@
     if ((camera.on || camera.waiting) && !(p.patch && graph.nodes.some((n) => n.type === "vCamera" || (n.type === "vShader" && n.values.lab.nodes.some((k: any) => k.type === "camera"))))) stopLooking();
   });
   /** The channel of the mixer where a module is heard. */
-  const track = (id: string) => "track:" + (made.labels[outlet(graph, id) ?? ""] ?? "");
+  const track = (id: string) => "track:" + (made.labels[outlet(flow, id) ?? ""] ?? "");
   const signals = follower();
   const cableKey = (c: Cable) => c.from + ">" + c.to + "." + c.port;
   /** What a cable from something that sounds amounts to right now, 0 to 1. */
@@ -1687,6 +1872,7 @@
     signals.read(cableKey(c) + "/" + c.how, {
       how: c.how!,
       fall: c.fall ?? 0.3,
+      rise: c.rise,
       round,
       now: performance.now(),
       cycle,
@@ -1771,14 +1957,15 @@
       const own = automated(n.id, a, cycle);
       if (own !== undefined) (n = { ...n, values: { ...n.values, [a.key]: own }, turns: undefined }), (led = undefined);
     }
-    const c = inputs(graph, n.id, a.key)[0],
-      level = c && !c.how && !find(graph, c.from)?.off ? moving(c.from, cycle) : undefined,
-      u = level === undefined ? undefined : level * (c.depth ?? 1);
+    // A source that is bypassed gives nothing, so the value is its own again. The code does the same.
+    const wired = inputs(flow, n.id, a.key)[0],
+      c = wired && !find(graph, wired.from)?.off ? wired : undefined,
+      level = c && !c.how ? moving(c.from, cycle) : undefined,
+      u = level === undefined ? undefined : (c!.least ?? 0) + level * ((c!.depth ?? 1) - (c!.least ?? 0));
     if (c?.how) {
       // A sound moves it from where its knob stands, up or down.
       const at = placeIn(graph.sections, song).index,
         rest = led ?? (turnable(a) ? turned(graph, n, a, song) : n.values[a.key]);
-      if (find(graph, c.from)?.off) return rest;
       const to = place(a, rest) + sound(c, cycle, at, a.round) * (c.depth ?? 0);
       return placed(a, a.round ? to - Math.floor(to) : to);
     }
@@ -1795,7 +1982,7 @@
   function blow(id: string, port: string, cycle: number, index: number) {
     let hard = 0;
     if (cycle > 0 && cycle > struck && cycle - struck < 0.5)
-      for (const c of inputs(graph, id, port)) {
+      for (const c of inputs(flow, id, port)) {
         if (!awake[index]?.has(c.from)) continue;
         for (const e of hits(c, cycle, port !== "hit"))
           if (e.s > struck && e.s <= cycle) hard = Math.max(hard, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1)));
@@ -1837,7 +2024,7 @@
   function gather(id: string, port: string, cycle: number, index: number, cps: number) {
     if (cycle <= 0 || cycle <= struck || cycle - struck > 1) return;
     const list = new Map<number, number>();
-    for (const c of inputs(graph, id, port)) {
+    for (const c of inputs(flow, id, port)) {
       if (!awake[index]?.has(c.from)) continue;
       // Notes that begin together are one strike, as hard as the hardest.
       for (const e of hits(c, cycle)) if (e.s > struck && e.s <= cycle) list.set(Math.round(e.s * 4096), Math.max(list.get(Math.round(e.s * 4096)) ?? 0, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1))));
@@ -1898,7 +2085,7 @@
   let spent = 0,
     spentAt = 0,
     heardLandings = $state(0);
-  const wired = (id: string, type: string) => graph.nodes.filter((n) => n.type === type && !n.off && inputs(graph, n.id, "world").some((c) => c.from === id));
+  const wired = (id: string, type: string) => graph.nodes.filter((n) => n.type === type && !n.off && inputs(flow, n.id, "world").some((c) => c.from === id));
   /** Something landed. Every Landings that listens to it passes it on, once. */
   function pass(world: string, l: NonNullable<Landing["who"]>, force: number, cps: number) {
     if (clock.status !== "Playing" || detached) return;
@@ -1928,7 +2115,7 @@
     live.add(n.id, shown);
     // Pictures and other worlds that listen further on see it too.
     for (let next = [n.id], seen = new Set(next); next.length; ) {
-      next = graph.cables.filter((c) => next.includes(c.from) && c.port !== "world" && !seen.has(c.to) && c.to !== MIXER && moduleOf(find(graph, c.to)!).out !== "image").map((c) => c.to);
+      next = flow.cables.filter((c) => next.includes(c.from) && c.port !== "world" && !seen.has(c.to) && c.to !== MIXER && moduleOf(find(graph, c.to)!).out !== "image").map((c) => c.to);
       for (const id of new Set(next)) if (!seen.has(id)) (seen.add(id), live.add(id, shown));
       if (seen.size > 80) break;
     }
@@ -1959,7 +2146,7 @@
   function record(n: Node) {
     if (taking?.id === n.id) return stopTaking(false);
     if (clock.status !== "Playing") return tell("Press Play first. The take begins with the next bar.");
-    if (!inputs(graph, n.id, "world").length) return tell("Patch a World into it first.");
+    if (!inputs(flow, n.id, "world").length) return tell("Patch a World into it first.");
     const was = n.values;
     if (was.from === "take") values(n.id, { from: "live" });
     taking = { id: n.id, from: Math.floor(cycleNow()) + 1, bars: was.bars, list: [], was };
@@ -2003,7 +2190,7 @@
     if (!detached)
       for (const n of list) {
         const { v } = { v: n.values },
-          world = inputs(graph, n.id, "world")[0]?.from,
+          world = inputs(flow, n.id, "world")[0]?.from,
           seen = seenIn.get(world ?? ""),
           a = seen?.get(v.source),
           b = seen?.get(v.to);
@@ -2139,17 +2326,17 @@
       if (k <= 0) t.off = true;
       else if (k < 0.999) dims.set(n.id, k);
       const idle = n.off || k <= 0;
-      for (const c of inputs(graph, n.id)) if (m.inputs.some((i) => i.port === c.port && i.kinds.includes("image"))) t.from[c.port] = c.from;
+      for (const c of inputs(flow, n.id)) if (m.inputs.some((i) => i.port === c.port && i.kinds.includes("image"))) t.from[c.port] = c.from;
       const cues = n.type === "vWorld" ? direct_(n, stopped, song) : undefined;
       for (const a of m.params) t.values[a.key] = a.options ? a.options.indexOf(n.values[a.key]) : Number(current(n, a, cycle, song, cues?.knobs[a.key]));
       if (strokes.has(n.id) && n.type !== "vWorld") for (const k of strokes.get(n.id)!.splice(0)) t.strike = Math.max(t.strike ?? 0, k.force);
-      if (inputs(graph, n.id, "hit").length) t.strike = stopped ? 0 : Math.max(old?.strike ?? 0, blow(n.id, "hit", cycle, index));
+      if (inputs(flow, n.id, "hit").length) t.strike = stopped ? 0 : Math.max(old?.strike ?? 0, blow(n.id, "hit", cycle, index));
       if (n.values.ink) t.inks = inksOf(n.values.ink);
-      const only = inputs(graph, n.id, "sound")[0];
+      const only = inputs(flow, n.id, "sound")[0];
       if (only) t.sound = track(only.from);
       if (n.type === "vNotes") {
         const stay = t.values.stay * 1.8 + 0.2;
-        t.notes = (stopped ? [] : inputs(graph, n.id, "notes").filter((c) => awake[index]?.has(c.from)).flatMap((c) => hits(c, cycle, true)))
+        t.notes = (stopped ? [] : inputs(flow, n.id, "notes").filter((c) => awake[index]?.has(c.from)).flatMap((c) => hits(c, cycle, true)))
           .filter((e) => e.s <= cycle && (cycle - e.s) / cps < stay)
           .sort((a, b) => b.s - a.s)
           .slice(0, 24)
@@ -2209,11 +2396,11 @@
       return t;
     });
     spun.push(...inner);
-    let out = painted(graph) ?? "";
+    let out = painted(flow) ?? "";
     // With a background as well, one more pass lays the picture over it.
     const shown = p.patch && !detached && out ? pictured(graph) : undefined,
-      front = shown && inputs(graph, shown.id, "image")[0]?.from,
-      behind = shown && inputs(graph, shown.id, "back")[0]?.from;
+      front = shown && inputs(flow, shown.id, "image")[0]?.from,
+      behind = shown && inputs(flow, shown.id, "back")[0]?.from;
     if (front && behind) {
       const id = BEHIND + (layer ? " " + layer : "");
       spun.push({ id, type: "vBlend", from: { in: behind, b: front }, values: { way: 0, amount: 1 } });
@@ -2252,9 +2439,9 @@
       mine.screen = Object.fromEntries(modules.screen.params.map((a) => [a.key, current(n, a, cycle, song)]));
       mine.ink = n.values.ink;
       mine.paper = n.values.paper;
-      mine.led = inputs(graph, n.id, "flash").length > 0;
+      mine.led = inputs(flow, n.id, "flash").length > 0;
       if (!stopped) mine.strike = blow(n.id, "flash", cycle, index);
-      mine.look = (graph.sections.length > 1 && n.looks?.[index]) || (painted(graph) ? OWN : n.values.scene);
+      mine.look = (graph.sections.length > 1 && n.looks?.[index]) || (painted(flow) ? OWN : n.values.scene);
     }
     struck = halted ? -1e-3 : now;
     if (layer) return void layers.set(layer, mine);
@@ -2316,6 +2503,330 @@
     if (n) for (const name of new Set(n.looks)) if (pictures.includes(name) && !prepared(name)) return;
   }
 
+
+  // --- the Inspector --------------------------------------------------------
+  let inspecting = $state(false),
+    spot_ = $state.raw<Spot>(),
+    /** What was looked at before, the last one at the end. */
+    trail = $state.raw<Spot[]>([]),
+    held_ = $state(false);
+  const alive = (k: Spot | undefined): k is Spot => !!k && (k.kind === "cable" ? graph.cables.some((c) => same(c, k.c)) : k.kind === "group" ? !!graph.areas?.some((a) => a.id === k.id) : !!find(graph, k.id));
+  /** What is gone from the patch is not looked at any more. What was before it is. */
+  const spotted = $derived(alive(spot_) ? spot_ : trail.findLast(alive));
+  const eyed = $derived(spotted?.kind === "value" ? spotted : undefined);
+  const alike = (a: Spot | undefined, b: Spot | undefined) => JSON.stringify(a?.kind === "cable" ? [a.c.from, a.c.to, a.c.port] : a) === JSON.stringify(b?.kind === "cable" ? [b.c.from, b.c.to, b.c.port] : b);
+  function remember(next: Spot) {
+    if (alike(spot_, next)) return;
+    if (spot_) trail = [...trail.slice(-39), spot_];
+    spot_ = next;
+  }
+  /** What the canvas shows as chosen goes along with what is looked at. */
+  function choose_(k: Spot) {
+    if (k.kind === "cable") (picked = []), (wire = graph.cables.find((c) => same(c, k.c)));
+    else {
+      wire = undefined;
+      const ids = k.kind === "group" ? (graph.areas?.find((a) => a.id === k.id)?.members ?? []) : (graph.groups?.find((g) => !g.open && g.members.includes(k.id))?.members ?? [k.id]);
+      picked = ids.filter((id) => id !== MIXER || ids.length === 1);
+      lookInto(picked);
+    }
+  }
+  function inspect(k: Spot, show_ = true) {
+    remember(k);
+    choose_(k);
+    if (detail && !(k.kind !== "cable" && detail === k.id)) detail = "";
+    tuning = false;
+    if (show_) {
+      const was = inspecting;
+      inspecting = true;
+      if (room.w < 1200) drawer = false;
+      // The Inspector takes some of the room. What it is about has to stay in sight.
+      if (!was || k.kind !== "cable") requestAnimationFrame(() => requestAnimationFrame(() => bring(k.kind === "cable" ? [k.c.to] : k.kind === "group" ? picked : [k.id])));
+    }
+  }
+  /** The Inspector for whatever is chosen. */
+  function ask_() {
+    if (wire) return inspect({ kind: "cable", c: wire });
+    const a = areaChosen;
+    if (a) return inspect({ kind: "group", id: a.id });
+    if (eyed && (picked.includes(eyed.id) || !picked.length)) return inspect(eyed);
+    if (chosen.length) return inspect({ kind: "module", id: chosen[0].id });
+    inspecting = true;
+    if (room.w < 1200) drawer = false;
+  }
+  function shut() {
+    inspecting = false;
+    held_ = false;
+    stage.focus({ preventScroll: true });
+  }
+  function stepBack() {
+    const next = trail.findLast((k) => alive(k) && !alike(k, spotted));
+    if (!next) return;
+    trail = trail.slice(0, trail.lastIndexOf(next));
+    spot_ = next;
+    choose_(next);
+    bring(next.kind === "cable" ? [next.c.to] : next.kind === "group" ? picked : [next.id]);
+  }
+  /** A tap on a value: what is it? It is not turned. */
+  function lookAt(id: string, key: string, open = false) {
+    if (held_ && inspecting) return choose_({ kind: "value", id, key });
+    inspect({ kind: "value", id, key }, open || inspecting);
+  }
+  // What is chosen in the patch is what the Inspector shows, unless it was told to stay.
+  $effect(() => {
+    const c = wire,
+      ids = picked;
+    if (!inspecting) return;
+    untrack(() => {
+      if (held_) return;
+      if (c) return remember({ kind: "cable", c });
+      const a = areaChosen;
+      if (a && ids.length > 1) return remember({ kind: "group", id: a.id });
+      const g = graph.groups?.find((k) => !k.open && k.members.includes(ids[0]));
+      const now = spotted && spotted.kind !== "cable" && spotted.kind !== "group" ? spotted.id : "";
+      if (ids.length && !ids.includes(now) && (ids.length === 1 || g)) remember({ kind: "module", id: g ? (outside(graph, g).outs[0] ?? ids[0]) : ids[0] });
+    });
+  });
+  /** The cables on the way through what is looked at. */
+  const path = $derived.by(() => {
+    const k: Spot | undefined = inspecting ? spotted : wire ? { kind: "cable", c: wire } : undefined;
+    if (!k || k.kind === "group") return new Set<Cable>();
+    if (k.kind === "cable") return new Set(traced(graph, { cable: k.c }));
+    if (k.kind === "value" || (k.kind === "socket" && !k.port.startsWith("out"))) {
+      const own = inputs(graph, k.id, k.kind === "value" ? k.key : k.port);
+      return new Set([...own, ...traced(graph, { up: own.map((c) => c.from), ...(k.kind === "value" ? { down: [k.id] } : {}) })]);
+    }
+    return new Set(traced(graph, k.kind === "module" ? { up: [k.id], down: [k.id] } : { down: [k.id] }));
+  });
+  function timeNow() {
+    const halted = clock.status === "Stopped",
+      cycle = halted ? 0 : cycleNow(),
+      w = halted ? undefined : where(cycle);
+    return { halted, cycle, w, song: w?.at ?? 0, index: placeIn(graph.sections, w?.at ?? 0).index };
+  }
+  /** What the engine goes by at this moment, for one value. The same things that `current` looks at. */
+  function factsOf(n: Node, key: string): Facts {
+    const { halted, cycle, w, song, index } = timeNow(),
+      a = moduleOf(n).params.find((k) => k.key === key);
+    if (!a) return { playing: false };
+    const open = made.open[n.id + "/" + key],
+      dial = open && dials.find((d) => d.label === open),
+      // A slider in the code stands where the value stands, until a hand has moved it.
+      at = dial ? p.controls.values[dial.key] : p.controls.values[`node/${n.id}/${key}`],
+      hand = at !== undefined && Number.isFinite(at) && Math.abs(at - (typeof n.values[key] === "number" ? place(a, n.values[key]) : 0)) > 0.0006 ? at : undefined,
+      c = inputs(flow, n.id, key)[0],
+      playing = !halted && !!w && clock.status === "Playing";
+    return {
+      hand, playing,
+      curve: automated(n.id, a, cycle),
+      held: allCurves(graph.arrange).some((k) => k.to === n.id + "/" + key && k.held),
+      led: n.type === "vWorld" ? direct_(n, halted, song)?.knobs[key] : undefined,
+      section: turnsOf(graph, n, key) ? { name: graph.sections[index].name, value: turned(graph, n, a, song) } : undefined,
+      level: c && !c.how && !find(graph, c.from)?.off ? moving(c.from, cycle) : undefined,
+    };
+  }
+  const api: Api = {
+    status: () => (detached ? "Stopped" : clock.status),
+    facts: factsOf,
+    now: (id, key) => {
+      const n = find(graph, id),
+        a = n && moduleOf(n).params.find((k) => k.key === key);
+      if (!n || !a || a.options || detached) return;
+      const { halted, cycle, song } = timeNow(),
+        v = Number(current(n, a, cycle, song, n.type === "vWorld" ? direct_(n, halted, song)?.knobs[key] : undefined));
+      return Number.isFinite(v) ? place(a, v) : undefined;
+    },
+    level: (c) => {
+      const from = find(graph, c.from);
+      if (c.off || !from || from.off || detached || clock.status === "Stopped") return;
+      const { cycle, index } = timeNow(),
+        a = moduleOf(find(graph, c.to)!).params.find((k) => k.key === c.port);
+      if (c.how) return sound(c, cycle, index, a?.round);
+      return kindOf(graph, c.from) === "mod" ? moving(c.from, cycle) : undefined;
+    },
+    loud: (c) => {
+      if (c.off || c.how || clock.status === "Stopped" || !made.labels[c.from] || kindOf(graph, c.from) !== "sound") return;
+      return Math.max(0, Math.min(1, 1 + (20 * Math.log10(wave(null, "", "track:" + made.labels[c.from]) || 1e-6)) / 48));
+    },
+    beat: (c) => {
+      if (c.off || !soundsAt(c.from, cycleNow())) return;
+      const cycle = cycleNow(),
+        from = find(graph, c.from)!,
+        kit = from.type === "drums" && (c.how || c.rows);
+      if (from.off) return;
+      return {
+        cycle, cps: repl.scheduler.cps || 0.5,
+        lanes: kit ? drumRows.map((r) => ({ name: r, through: c.how === "loud" || (c.rows?.length ? c.rows : ["kick"]).includes(r), list: live.around(c.from + "." + r, cycle) })) : [{ name: title(from), through: true, list: live.around(c.from, cycle) }],
+      };
+    },
+    quiet: (c) => {
+      const from = find(graph, c.from);
+      if (c.off) return "Paused. Nothing goes through, and the settings are kept.";
+      if (!from || from.off) return "The source is bypassed, so nothing comes.";
+      if (clock.status !== "Playing" || kindOf(graph, c.from) === "mod" || kindOf(graph, c.from) === "image") return "";
+      if (soundsAt(c.from, cycleNow())) return "";
+      const name = title(from),
+        end_ = outlet(flow, c.from);
+      if (!end_) return `${name} is not connected to the mixer, so it does not play and sends no hits.`;
+      if (channel(graph, end_).mute) return `${name} is muted in the mixer, so it sends no hits.`;
+      if (channel(graph, end_).rests.includes(timeNow().index)) return `${name} rests in this section.`;
+      return `${name} is silent now. Something else plays alone, or its machine is muted.`;
+    },
+    mend: (c) => {
+      const from = find(graph, c.from);
+      if (!from || c.off) return;
+      if (from.off) return { name: "Turn it on again", run: () => tweak([from.id], () => ({ off: undefined })) };
+      const end_ = outlet(flow, c.from);
+      if (end_) return channel(graph, end_).mute ? { name: "Unmute it", run: () => edit({ ...graph, channels: { ...graph.channels, [end_]: { ...channel(graph, end_), mute: false } } }) } : undefined;
+      return moduleOf(from).out === "sound" ? { name: "Connect it to the mixer", run: () => edit(connected(graph, { from: from.id, to: MIXER, port: "in" })) } : undefined;
+    },
+    go: (k) => inspect(k),
+    back: stepBack,
+    hold: () => (held_ = !held_),
+    close: shut,
+    begin: () => begin(),
+    end: () => end(),
+    cancel: undone,
+    set: (id, key, v) => values(id, { [key]: v }),
+    reset: (id, key) => (begin(), values(id, { [key]: copy(moduleOf(find(graph, id)!).defaults[key]) }), end()),
+    node: (id, change) => show({ ...graph, nodes: graph.nodes.map((k) => (k.id === id ? { ...k, ...change } : k)) }),
+    cable: (c, change) => setCable(c, change),
+    area: (id, change) => reframe(id, change),
+    cut: (c) => {
+      wire = graph.cables.find((k) => same(k, c));
+      const to = c;
+      remove();
+      inspect(isValue(find(graph, to.to)!, to.port) ? { kind: "value", id: to.to, key: to.port } : { kind: "module", id: to.to });
+      tell("The cable is gone. Undo brings it back as it was.");
+    },
+    insert: (c) => { const k = graph.cables.find((o) => same(o, c)); if (k) splice(k); },
+    connect: (id, port) => { bring([id]); suggest(id, port, !port.startsWith("out"), spot(id, port), true); },
+    deeper: (n) => {
+      if (labs.includes(n.type)) return { name: n.type === "vWorld" ? "Open World" : "Open Lab", open: () => openLab(n.id) };
+      if (additions[n.type]) return { name: "Open the editor", open: () => ((detail = n.id), (tuning = false)) };
+      return;
+    },
+    sheet: (id) => ((picked = [id]), (detail = ""), (tuning = true)),
+    rename: (n) => rename(n),
+    places: (id, key) => {
+      const to = `node/${id}/${key}`,
+        n = find(graph, id)!;
+      return [
+        ...(p.surface?.controls ?? []).filter((c) => c.dests.some((d) => d.to === to)).map((c) => ({ name: c.label || c.type, of: c.midi ? "on Panel, and on MIDI" : "on Panel", open: onPanel })),
+        ...(graph.groups ?? []).filter((g) => g.members.includes(id) && (g.knobs.some((k) => k.node === id && k.key === key) || (g.look && JSON.stringify(g.look).includes(`"${to}"`)))).map((g) => ({ name: g.name, of: g.look ? "Portable that turns it" : "Instrument with it as a knob", open: g.look && grip ? () => carryOut(g.id) : () => reveal(g.id) })),
+        ...(n.type === "macro" ? graph.cables.filter((c) => c.from === id).map((c) => ({ name: portName(find(graph, c.to)!, c.port), of: "on " + title(find(graph, c.to)!), open: () => inspect({ kind: "value", id: c.to, key: c.port }) })) : []),
+        ...inputs(graph, id, key).flatMap((c) => { const from = find(graph, c.from)!, rules = from.type === "rules" ? from : ["while", "cue"].includes(from.type) ? find(graph, inputs(graph, from.id, "in")[0]?.from ?? "") : undefined; return rules ? [{ name: title(rules), of: "Logic Lab that decides", open: () => openLab(rules.id) }] : []; }),
+      ];
+    },
+    arrange: (id) => arrangeThis(outlets_.get(id)?.[0] ?? id),
+    code: () => (drawer = true),
+    tidy: (ids) => planTidy(ids),
+    pick: (ids) => (picked = ids),
+    grow: () => addSection(),
+  };
+  const addSection = () => edit({ ...graph, sections: [...graph.sections, { name: "ABCDEFGHIJKLMNOP"[graph.sections.length] ?? "Part", length: graph.sections.at(-1)!.length }] });
+  /** One step in the history, or a part of the one that a hand is in the middle of. */
+  function setCable(c: Cable, change: Partial<Cable>) {
+    const next = { ...graph, cables: graph.cables.map((k) => { if (!same(k, c)) return k; const one = { ...k, ...change }; for (const key of Object.keys(one) as (keyof Cable)[]) if (one[key] === undefined) delete one[key]; return one; }) };
+    (before ? show : edit)(next);
+    if (wire && same(wire, c)) wire = graph.cables.find((k) => same(k, c));
+  }
+
+  // --- groups to see by ------------------------------------------------------
+  const areaChosen = $derived(graph.areas?.find((a) => a.members.length === picked.filter((id) => id !== MIXER).length && a.members.every((id) => picked.includes(id))));
+  /** What only changes how it looks. It is saved, and nothing is written anew or heard differently. */
+  function drawnAs(next: Patch) {
+    if (next === graph) return;
+    begin();
+    graph = next;
+    waiting = true;
+    stale = true;
+    end();
+  }
+  function pin(ids: string[]) {
+    const on = !graph.nodes.filter((n) => ids.includes(n.id) && n.id !== MIXER).every((n) => n.still);
+    drawnAs({ ...graph, nodes: graph.nodes.map((n) => { if (!ids.includes(n.id) || n.id === MIXER) return n; const { still: _, ...rest } = n; return on ? { ...rest, still: true } : rest; }) });
+  }
+  async function frame() {
+    const ids = chosen.map((n) => n.id);
+    if (!ids.length) return;
+    const name = (await askName("Make a group", "", { yes: "Make it" }))?.trim().slice(0, 40);
+    if (!name) return;
+    drawnAs(framed(graph, ids, name));
+    marking = false;
+    const a = graph.areas?.at(-1);
+    if (a) (picked = a.members), inspecting && remember({ kind: "group", id: a.id });
+  }
+  function reframe(id: string, change: Record<string, any> | undefined) {
+    const a = graph.areas?.find((k) => k.id === id);
+    if (!a) return;
+    if (!change) {
+      const ids = a.members;
+      drawnAs(unframed(graph, id));
+      picked = ids;
+      return tell("The frame is gone. The modules and their cables are as they were.");
+    }
+    if (peeking === id) peeking = "";
+    let next: Patch = { ...graph, areas: graph.areas!.map((k) => { if (k.id !== id) return k; const one: any = { ...k, ...change }; for (const key in one) if (one[key] === undefined) delete one[key]; return one; }) };
+    if ("shut" in change && !change.shut) {
+      // It needs its room back. If something stands there now, the whole group goes beside it.
+      const b = frameOf(next, next.areas!.find((k) => k.id === id)!),
+        y = freeSpot(pieces(next).filter((k) => !k.ids.some((i) => a.members.includes(i))), b);
+      if (y !== b.y) next = shifted(next, a.members, 0, y - b.y);
+    }
+    drawnAs(next);
+    if ("shut" in change) picked = a.members;
+  }
+  // A group that was only looked into folds again when something else is chosen.
+  $effect(() => {
+    const ids = picked,
+      c = wire;
+    if (!peeking) return;
+    const a = untrack(() => graph.areas?.find((k) => k.id === peeking));
+    if (!a || (ids.length && !ids.some((id) => a.members.includes(id))) || (c && !a.members.includes(c.from) && !a.members.includes(c.to))) peeking = "";
+  });
+
+  // --- tidying, seen before it is done ------------------------------------------
+  let tidying = $state.raw<{ ids?: string[]; from: Patch; next: Patch; moves: Piece[]; stays: number }>();
+  function planTidy(ids?: string[]) {
+    const made = planned(graph, ids);
+    tidying = { ids, from: graph, ...made };
+    ask = undefined;
+  }
+  function doTidy() {
+    const t = tidying;
+    tidying = undefined;
+    if (!t) return;
+    // The patch may have changed since it was planned.
+    const next = t.from === graph ? t.next : tidy(graph, t.ids);
+    drawnAs(next);
+    fit(true, t.ids);
+  }
+  $effect(() => {
+    if (tidying && tidying.from !== graph) untrack(() => planTidy(tidying!.ids));
+  });
+  const chosenLoose = $derived(seenPieces.filter((k) => k.ids.some((id) => picked.includes(id)) && !k.ids.includes(MIXER)).length);
+
+  // --- finding, and the map -------------------------------------------------------
+  let finding = $state(false),
+    mapped = $state(true);
+  function found(k: Found) {
+    finding = false;
+    if (k.kind === "group") {
+      if (graph.areas?.some((a) => a.id === k.id)) inspect({ kind: "group", id: k.id }, inspecting);
+      else reveal(k.id);
+      return bring(picked);
+    }
+    inspect(k.kind === "value" ? { kind: "value", id: k.id, key: k.key! } : { kind: "module", id: k.id }, k.kind === "value" || inspecting);
+    if (!inspecting) bring([k.id]);
+    stage.focus({ preventScroll: true });
+  }
+  function showMap(on: boolean) {
+    mapped = on;
+    try {
+      localStorage.setItem("phase-map", on ? "1" : "0");
+    } catch {}
+  }
+
   // --- drawing -------------------------------------------------------------
   const canvases = new Map<string, HTMLCanvasElement>();
   const face = (id: string) => (el: HTMLCanvasElement) => {
@@ -2364,7 +2875,7 @@
       return events.get(id)!;
     };
     const heads: Record<string, string> = { pump: "key", screen: "flash", vNotes: "notes" };
-    const fed = (n: Node) => inputs(graph, n.id, heads[n.type] ?? (painters[n.type] ? "hit" : "in")).flatMap((c) => around(c.from));
+    const fed = (n: Node) => inputs(flow, n.id, heads[n.type] ?? (painters[n.type] ? "hit" : "in")).flatMap((c) => around(c.from));
     const res = Math.min(3, devicePixelRatio * Math.max(0.5, Math.ceil(view.z * 4) / 4));
 
     // Only the picture modules in sight are painted in small.
@@ -2406,7 +2917,7 @@
         out: on ? around(n.id) : [],
         right:n.type==="logic"?inputs(graph,n.id,"b").flatMap(c=>live.local(c.from,Math.floor(on?song:0))):undefined,
         in: on ? fed(n) : [],
-        cycle: (k, of = "out") => (of === "out" ? live.local(n.id, k) : inputs(graph, n.id, "in").flatMap((c) => live.local(c.from, k))),
+        cycle: (k, of = "out") => (of === "out" ? live.local(n.id, k) : inputs(flow, n.id, "in").flatMap((c) => live.local(c.from, k))),
         at: value,
         told: n.type === "rules" ? (bar) => live.told(n.id, bar) : undefined,
         taking: taking?.id === n.id ? { from: taking.from, bars: taking.bars, list: taking.list } : undefined,
@@ -2441,9 +2952,11 @@
         kind = k.rows?.length ? "rhythm" : kindOf(graph, k.from),
         picks = kitted(k) && k.port !== "notes",
         color = solid(kind),
-        on = !stopped && sounding.has(k.from) && (k.to === MIXER || sounding.has(k.to)) && !find(graph, k.from)!.off;
+        on = !stopped && !k.off && sounding.has(k.from) && (k.to === MIXER || sounding.has(k.to)) && !find(graph, k.from)!.off;
       const level = kind === "mod" && on ? (moving(k.from, cycle) ?? 0) : 0,
-        selected = wire && same(wire, k);
+        selected = wire && same(wire, k),
+        led = !selected && path.has(k),
+        aimed = slot_ && same(slot_.c, k);
       for (const [strand, q] of lines.entries()) {
       c.beginPath();
       c.moveTo(q[0], q[1]);
@@ -2452,10 +2965,13 @@
       c.globalAlpha = 0.9;
       c.lineWidth = width + 3;
       c.stroke();
-      c.strokeStyle = selected ? "#fff" : color;
-      c.globalAlpha = selected ? 1 : on ? 0.5 + 0.5 * level : 0.34;
-      c.lineWidth = selected ? width + 1 : width + level * 1.4;
+      c.strokeStyle = selected || aimed ? "#fff" : color;
+      c.globalAlpha = selected || led || aimed ? 1 : on ? 0.5 + 0.5 * level : 0.34;
+      c.lineWidth = selected ? width + 1 : aimed ? width + 3 : led ? width + 1.6 : width + level * 1.4;
+      if (k.off) c.setLineDash([3, 6]);
       c.stroke();
+      c.setLineDash([]);
+      if (selected || led || k.off) sign(c, q, kind, selected ? "#fff" : color, !!k.off);
       if (!on) continue;
       if (kind === "image") {
         // A picture is there all the time, so its cable flows steadily.
@@ -2521,7 +3037,31 @@
       if (!pull.to) o.setLineDash([5, 5]);
       o.stroke();
     }
-    if (map) chart(map, sounding, !stopped);
+    if (map && mapped) chart(map, sounding, !stopped);
+  }
+  /** Half way along a cable that is looked at: which way it goes, or that it is paused. */
+  function sign(c: CanvasRenderingContext2D, q: number[], kind: string, color: string, off: boolean) {
+    const a = along(q, 0.5),
+      b = along(q, 0.54),
+      r = Math.max(6, Math.min(10, 9 * view.z));
+    c.save();
+    c.translate(a.x, a.y);
+    c.globalAlpha = 1;
+    c.fillStyle = "#08090c";
+    c.strokeStyle = color;
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.arc(0, 0, r, 0, 7);
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    if (off) (c.moveTo(-r * 0.25, -r * 0.45), c.lineTo(-r * 0.25, r * 0.45), c.moveTo(r * 0.25, -r * 0.45), c.lineTo(r * 0.25, r * 0.45));
+    else {
+      c.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+      (c.moveTo(-r * 0.25, -r * 0.45), c.lineTo(r * 0.35, 0), c.lineTo(-r * 0.25, r * 0.45));
+    }
+    c.stroke();
+    c.restore();
   }
   const LANE = 520 - 12 - 236;
   function desk(c: CanvasRenderingContext2D, cycle: number, song: number, cps: number, sounding: Set<string>) {
@@ -2553,6 +3093,7 @@
       c.globalAlpha = 1;
     }
   }
+  const TINT: Record<string, string> = { blue: "#57a0ff", green: "#2fbf8f", amber: "#e6a63a", rose: "#e8638c", grey: "#9a9aa8" };
   let chartBox = { x: 0, y: 0, k: 1 };
   function chart(el: HTMLCanvasElement, sounding: Set<string>, playing: boolean) {
     const w = 168,
@@ -2564,12 +3105,19 @@
     const put = (x: number, y: number) => [(x - chartBox.x) * k, (y - chartBox.y) * k] as const;
     for (const n of seenPieces) {
       c.globalAlpha = playing && n.ids.some((id) => sounding.has(id)) ? 0.95 : 0.45;
-      c.fillStyle = n.id === MIXER ? "#d8d6e2" : solid(kindOf(graph, n.group ? (outside(graph, n.group).outs[0] ?? n.ids[0]) : n.id));
+      c.fillStyle = n.id === MIXER ? "#d8d6e2" : n.area ? TINT[n.area.tint] : solid(kindOf(graph, n.group ? (outside(graph, n.group).outs[0] ?? n.ids[0]) : n.id));
       c.fillRect(...put(n.x, n.y), Math.max(2, n.w * k), Math.max(2, n.h * k));
+    }
+    c.lineWidth = 1;
+    for (const a of viewed.areas ?? []) {
+      if (a.shut || !a.members.some((id) => inSight.has(id))) continue;
+      const b = frameOf(viewed, a);
+      c.globalAlpha = 0.9;
+      c.strokeStyle = TINT[a.tint];
+      c.strokeRect(...put(b.x, b.y), b.w * k, b.h * k);
     }
     c.globalAlpha = 0.8;
     c.strokeStyle = "#fff";
-    c.lineWidth = 1;
     const a = put(-view.x / view.z, -view.y / view.z);
     c.strokeRect(a[0], a[1], (room.w / view.z) * k, (room.h / view.z) * k);
     c.globalAlpha = 1;
@@ -2583,6 +3131,8 @@
       view = { ...view, x: room.w / 2 - x * view.z, y: room.h / 2 - y * view.z };
       stale = true;
     };
+    cancelAnimationFrame(gliding);
+    earlier = view;
     go(e);
     drag(e, (_x, _y, m) => go(m));
   }
@@ -2650,6 +3200,9 @@
         blocks = raw
           .filter((b) => b?.name && b.nodes?.every((n: Node) => Object.hasOwn(modules, n.type) && n.values))
           .map((b) => ({ ...b, groups: instruments({ ...blank(), nodes: b.nodes }, b.groups) }));
+    } catch {}
+    try {
+      mapped = localStorage.getItem("phase-map") !== "0";
     } catch {}
     restorePhotos().then(() => (stale = true), () => {});
     restoreClips().catch(() => {});
@@ -2751,6 +3304,8 @@
   }
   const bar = $derived.by(() => {
     if (pressing) return;
+    // Beside the Inspector they have a place of their own, so that they never lie over what is looked for next.
+    if (inspecting && !marking && (wire || chosen.length) && !pull) return { x: room.w / 2, y: tray.h + 6 };
     // Tools for the selection sit right above it.
     if (wire) {
       const q = along(shape(wire), 0.5);
@@ -2762,12 +3317,24 @@
     const x = Math.max(tray.w / 2 + 8, Math.min(room.w - tray.w / 2 - 8, (b.x + b.w / 2) * view.z + view.x));
     // While modules are being picked, the tools keep away from the next one.
     if (marking) return { x: room.w / 2, y: room.h - (room.w < 1000 ? 190 : 14) };
-    const above = b.y * view.z + view.y - (chosen.some((n) => moduleOf(n).out === "mod") ? 24 : 12);
+    let above = b.y * view.z + view.y - (chosen.some((n) => moduleOf(n).out === "mod") ? 24 : 12);
+    // The name of what they lie in, and the button that closes it, are left free.
+    const inside = (ids: string[]) => chosen.some((n) => ids.includes(n.id)),
+      open = (graph.groups ?? []).find((g) => g.open && inside(g.members)),
+      around = viewed.areas?.find((a) => inside(a.members)),
+      head = open ? (bounds(open.members).y - 44) * view.z + view.y : around ? frameOf(viewed, around).y * view.z + view.y : undefined;
+    if (head !== undefined && above > head && above - tray.h < head + 36) above = head - 6;
     if (above >= tray.h + 8) return { x, y: above };
     // No room above: below, as long as that is still in sight.
     const below = (b.y + b.h) * view.z + view.y + tray.h + 24;
     return { x, y: below < room.h - 8 ? below : tray.h + 8 };
   });
+  /** What a socket is for, so that it can have a shape beside its colour. */
+  const plugKind = (n: Node, port: string) => {
+    if (isValue(n, port)) return "mod";
+    const takes = accepts(n, port);
+    return takes.length > 1 ? kindOf(graph, n.id) : takes[0];
+  };
   const lights = (n: Node, port: string, back: boolean) =>
     pull ? (pull.fits.some((c) => (back ? c.from === n.id && port === leaves(c)[0] : c.to === n.id && c.port === port) && pull!.back === back) ? "fits" : "dull") : "";
 </script>
@@ -2879,7 +3446,7 @@
         </select>
       </label>
       <span class="gap"></span>
-      <button title={chosen.length ? "Mutate the selection" : "Mutate everything that is not locked"} onclick={() => mutate(chosen.length ? picked : undefined)}><Dices /><span class="roomy">Mutate</span></button>
+      <button title={chosen.length ? "Mutate the selection" : "Mutate everything that is not locked"} aria-label="Mutate" onclick={() => mutate(chosen.length ? picked : undefined)}><Dices /><span class="roomy">Mutate</span></button>
       <input type="range" class="amount" aria-label="How much mutation changes" min="0.1" max="1" step="0.05" bind:value={amount} style:--v={((amount - 0.1) / 0.9) * 100 + "%"} />
       <button title="Surprise me with a new patch" onclick={roll}><Shuffle /><span class="word">Surprise</span></button>
       <small class="word versions">version</small>
@@ -2895,11 +3462,13 @@
           {#if away}<ImageOff /><span class="count">{shows} hidden</span>{:else}<Image /><span class="word">Pictures</span>{/if}
         </button>
       {/if}
-      <button title="Select by dragging" aria-pressed={marking} class={{ chosen: marking }} onclick={() => (marking = !marking)}><SquareDashedMousePointer /><span class="word">Select</span></button>
-      <button title="Tidy up the layout" onclick={() => (edit(tidy(graph)), fit())}><WandSparkles /><span class="word">Tidy</span></button>
-      <button title="See everything (F)" onclick={() => fit()}><Maximize /><span class="word">Fit</span></button>
+      <button title="Select by dragging" aria-label="Select" aria-pressed={marking} class={{ chosen: marking }} onclick={() => (marking = !marking)}><SquareDashedMousePointer /><span class="word">Select</span></button>
+      <button title="Find a module, a value or a group (Ctrl F)" aria-label="Find" aria-pressed={finding} class={{ chosen: finding }} onclick={() => (finding = !finding)}><Search /><span class="word">Find</span></button>
+      <button title="Tidy up the layout" aria-label="Tidy" aria-pressed={!!tidying} class={{ chosen: !!tidying }} onclick={() => (tidying ? (tidying = undefined) : planTidy(chosenLoose > 1 ? picked : undefined))}><WandSparkles /><span class="word">Tidy</span></button>
+      <button class="spare" title="See everything (F)" aria-label="Fit" onclick={() => fit()}><Maximize /><span class="word">Fit</span></button>
       {#if trip}<button title="Say when everything plays" aria-label="Arrange" aria-pressed={bench.open} class={{ chosen: bench.open }} onclick={() => (bench.open = !bench.open)}><ChartGantt /><span class="roomy">Arrange</span></button>{/if}
-      <button title="The code this patch writes" aria-pressed={drawer} class={{ chosen: drawer }} onclick={() => (drawer = !drawer)}><Braces /><span class="roomy">Code</span></button>
+      <button title="What it does, what moves it and where it leads (I)" aria-label="Inspector" aria-pressed={inspecting} class={{ chosen: inspecting }} onclick={() => (inspecting ? shut() : ask_())}><PanelRight /><span class="wide">Inspect</span></button>
+      <button title="The code this patch writes" aria-label="Code" aria-pressed={drawer} class={{ chosen: drawer }} onclick={() => { drawer = !drawer; if (drawer && room.w < 1200) inspecting = false; }}><Braces /><span class="roomy">Code</span></button>
     </div>
     <div class="desk">
       {#if shelved && grip && !cased && !inLab && !tabled}
@@ -2953,16 +3522,51 @@
       >
         <canvas class="cables ground" bind:this={cables}></canvas>
         <div class="world" style:transform={`translate(${view.x}px,${view.y}px) scale(${view.z})`}>
+          {#each (viewed.areas ?? []).filter((a) => !a.shut && a.members.some((id) => inSight.has(id))) as a (a.id)}
+            {const b = $derived(frameOf(viewed, a))}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class={["area", { picked: areaChosen?.id === a.id }]} data-area={a.id} style:--tint={TINT[a.tint]} style:left={b.x + "px"} style:top={b.y + "px"} style:width={b.w + "px"} style:height={b.h + "px"}>
+              <div class="head" title="Drag to move the whole group" onpointerdown={(e) => carry(e, { id: a.id, x: b.x, y: b.y }, a.members.filter((id) => inSight.has(id)))} ondblclick={(e) => (e.stopPropagation(), inspect({ kind: "group", id: a.id }))}>
+                <strong>{a.name}</strong>
+                <button title={peeking === a.id ? "Close it again" : "Fold the group together"} aria-label={"Fold " + a.name} onpointerdown={(e) => e.stopPropagation()} onclick={() => (peeking === a.id ? (peeking = "") : reframe(a.id, { shut: true }))}><FoldVertical /></button>
+              </div>
+              {#if a.note}<p style:height={noteTall(a) + "px"}>{a.note}</p>{/if}
+            </div>
+          {/each}
+          {#if tidying}
+            {#each tidying.moves as k (k.id)}<div class="ghost" style:left={k.x + "px"} style:top={k.y + "px"} style:width={k.w + "px"} style:height={k.h + "px"}><span>{k.area?.name ?? k.group?.name ?? (k.node ? title(k.node) : "")}</span></div>{/each}
+          {/if}
           {#each (graph.groups ?? []).filter((g) => g.open && g.members.some((id) => inSight.has(id))) as g (g.id)}
             {const area = $derived(bounds(g.members))}
             <div class="frame" style:left={area.x - 16 + "px"} style:top={area.y - 44 + "px"} style:width={area.w + 32 + "px"} style:height={area.h + 60 + "px"}>
               <button onpointerdown={(e) => e.stopPropagation()} onclick={() => (edit(closed(graph, g.id)), (picked = g.members))}><ChevronsDownUp />Close {g.name}</button>
             </div>
           {/each}
+          {#each seenPieces.filter((k) => k.area) as k (k.id)}
+            {const a = $derived(k.area!)}
+            {const io = $derived(crossings(viewed, a))}
+            {#snippet gate(id: string, port: string)}
+              {const n = $derived(find(graph, id)!)}
+              {const q = $derived(edge(viewed, a, id, port))}
+              {const out = $derived(port === "out")}
+              {const kind = $derived(out ? kindOf(graph, id) : plugKind(n, port))}
+              <button class={["socket full", { out }, lights(n, port, out)]} data-port={port} data-kind={kind} aria-label={(out ? "Out of " : portName(n, port) + " into ") + title(n) + " in " + a.name} title={title(n) + (out ? "" : " · " + portName(n, port) + about(n, port))} style:left={q.x + "px"} style:top={q.y + "px"} style:--plug={hues[kind] ?? "#8d8f9f"}
+                onpointerdown={(e) => plug(e, n, port)} onkeydown={(e) => e.key === "Enter" && suggest(id, port, !out, spot(id, port), true)}><span class={["port-label", { left: out }]} aria-hidden="true"><span>{title(n)}{out ? "" : " · " + portName(n, port)}</span></span></button>
+            {/snippet}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class={["module", "shutarea", { picked: areaChosen?.id === a.id }]} data-module="area" data-area={a.id} style:--tint={TINT[a.tint]} style:--hue={TINT[a.tint]} style:left={k.x + "px"} style:top={k.y + "px"} style:width={k.w + "px"} style:height={k.h + "px"}
+              onpointerdown={(e) => carry(e, { id: a.id, x: k.x, y: k.y }, a.members)} ondblclick={(e) => (e.stopPropagation(), reframe(a.id, { shut: undefined }))}>
+              <div class="title" title="A group that is folded together. Double-click to unfold it"><span role="heading" aria-level="3">{a.name}</span><small>{a.members.length} modules</small>
+                <button class="unfold" title="Unfold the group" aria-label={"Unfold " + a.name} onpointerdown={(e) => e.stopPropagation()} onclick={() => reframe(a.id, { shut: undefined })}><UnfoldVertical /></button></div>
+              <div class="name" aria-hidden="true"><span>{a.name}</span></div>
+              {#each io.ins as i (i.node + "/" + i.key)}{@render gate(i.node, i.key)}{/each}
+              {#each io.outs as id (id)}{@render gate(id, "out")}{/each}
+            </div>
+          {/each}
           {#each seenPieces.filter((k) => k.group) as k (k.id)}
             {@render instrument(k, k.group!)}
           {/each}
-          {#each graph.nodes.filter((n) => !shell(graph, n.id) && inSight.has(n.id)) as n (n.id)}
+          {#each graph.nodes.filter((n) => !shell(graph, n.id) && !under(viewed, n.id) && inSight.has(n.id)) as n (n.id)}
             {const m = $derived(moduleOf(n))}
             {const s = $derived(size(graph, n))}
             {const kind = $derived(kindOf(graph, n.id))}
@@ -2989,6 +3593,7 @@
                   <button class="detail" aria-label={"Edit "+m.title} onpointerdown={e=>e.stopPropagation()} onclick={() => ((detail = detail === n.id ? "" : n.id), (tuning = false))}>Edit</button>
                 {/if}
 
+                {#if n.still}<Pin />{/if}
                 {#if n.lock}<Lock />{/if}
                 {#if n.off}<small>bypassed</small>{/if}
               </div>
@@ -3114,7 +3719,11 @@
                       <Readout
                         param={a}
                         value={n.values[a.key]}
-                        moved={!!a.mod && inputs(graph, n.id, a.key).some((c) => !c.how)}
+                        moved={!!a.mod && inputs(flow, n.id, a.key).some((c) => !c.how)}
+                        look={(open) => lookAt(n.id, a.key, open)}
+                        looking={inspecting}
+                        looked={inspecting && eyed?.id === n.id && eyed.key === a.key}
+                        cancel={undone}
                         turned={!!turnsOf(graph, n, a.key)}
                         pinned={!!n.pins?.includes(a.key)}
                         tight={s.w / m.params.length < 52}
@@ -3131,19 +3740,20 @@
               {#each ports(n) as port (port)}
                 {#each port === "in" && n.id === MIXER ? [...inputs(graph, MIXER).map((c) => c.from), undefined] : [undefined] as from}
                   {const q = $derived(socket(graph, n, port, from))}
-                  {const kinds = $derived(accepts(n, port))}
+                  {const takes_ = $derived(accepts(n, port))}
                   {const trigger = $derived(n.type === "vWorld" && port.startsWith("hit_") ? m.inputs.find((i) => i.port === port)?.label : undefined)}
                   <button
                     class={["socket", lights(n, port, false), { full: !!from || (n.id !== MIXER && inputs(graph, n.id, port).length > 0) }]}
                     data-port={port}
+                    data-kind={plugKind(n, port)}
                     data-trigger={trigger ? n.id : undefined}
                     aria-label={(m.inputs.find((i) => i.port === port)?.label ?? m.params.find((a) => a.key === port)?.label) + " into " + title(n)}
                     title={(trigger ? "Strike " + trigger : nameOf(n, port)) + about(n, port)}
                     style:left={q.x + "px"}
                     style:top={q.y + "px"}
-                    style:--plug={!m.inputs.some((i) => i.port === port) ? hues.mod : kinds.length > 1 ? (hues[kind] ?? "#8d8f9f") : hues[kinds[0]]}
+                    style:--plug={!m.inputs.some((i) => i.port === port) ? hues.mod : takes_.length > 1 ? (hues[kind] ?? "#8d8f9f") : hues[takes_[0]]}
                     onpointerdown={(e) => plug(e, n, port, from)}
-                    onkeydown={(e) => e.key === "Enter" && suggest(n.id, port, true, spot(n.id, port))}
+                    onkeydown={(e) => e.key === "Enter" && suggest(n.id, port, true, spot(n.id, port), true)}
                   >
                     {#if trigger && !n.fold}
                       <span class="trigger-label" aria-hidden="true"><Zap /><span>{trigger}</span></span>
@@ -3158,13 +3768,14 @@
                 <button
                   class={["socket", "out", lights(n, "out", true), { full: graph.cables.some((c) => c.from === n.id) }]}
                   data-port="out"
+                  data-kind={kind}
                   aria-label={"Out of " + title(n)}
-                  title={"out · " + kind}
+                  title={"out · " + (kinds[kind as Kind]?.word ?? "takes what is put in")}
                   style:left={q.x + "px"}
                   style:top={q.y + "px"}
                   style:--plug={hues[kind] ?? "#8d8f9f"}
                   onpointerdown={(e) => plug(e, n, "out")}
-                  onkeydown={(e) => e.key === "Enter" && suggest(n.id, "out", false, spot(n.id, "out"))}
+                  onkeydown={(e) => e.key === "Enter" && suggest(n.id, "out", false, spot(n.id, "out"), true)}
                 ></button>
                 {#if n.type === "drums" && !n.fold}
                   {#each drumRows as row}
@@ -3172,13 +3783,14 @@
                     <button
                       class={["socket", "out", lights(n, "out." + row, true), { full: graph.cables.some((c) => c.from === n.id && c.rows?.includes(row)) }]}
                       data-port={"out." + row}
+                      data-kind="rhythm"
                       aria-label={row[0].toUpperCase() + row.slice(1) + " out of " + title(n)}
                       title={row + " · drag it to a picture"}
                       style:left={r.x + "px"}
                       style:top={r.y + "px"}
                       style:--plug={hues.rhythm}
                       onpointerdown={(e) => plug(e, n, "out." + row)}
-                      onkeydown={(e) => e.key === "Enter" && suggest(n.id, "out." + row, false, spot(n.id, "out." + row))}
+                      onkeydown={(e) => e.key === "Enter" && suggest(n.id, "out." + row, false, spot(n.id, "out." + row), true)}
                     ></button>
                   {/each}
                 {/if}
@@ -3196,13 +3808,14 @@
             <button
               class={["socket", { out: back }, lights(n, port, back), { full: back ? graph.cables.some((c) => c.from === id) : inputs(graph, id, port).length > 0 }]}
               data-port={port}
+              data-kind={back ? kindOf(graph, id) : plugKind(n, port)}
               aria-label={(back ? "Out of " : label + " into ") + g.name + (back ? " from " + title(n) : "")}
               title={title(n) + " · " + label + (back ? "" : about(n, port))}
               style:left={q.x + "px"}
               style:top={q.y + "px"}
               style:--plug={hues[back ? kindOf(graph, id) : accepts(n, port).length > 1 ? kindOf(graph, id) : accepts(n, port)[0]] ?? "#8d8f9f"}
               onpointerdown={(e) => plug(e, n, port)}
-              onkeydown={(e) => e.key === "Enter" && suggest(id, port, !back, spot(id, port))}
+              onkeydown={(e) => e.key === "Enter" && suggest(id, port, !back, spot(id, port), true)}
             >
               {#if !back && moduleOf(n).inputs.some((i) => i.port === port)}<span class="port-label" aria-hidden="true"><span>{title(n)} · {label}</span></span>{/if}
             </button>
@@ -3243,7 +3856,11 @@
                   <Readout
                     param={{ ...knob(graph, a)!, label: caption(o.knobs, a) }}
                     value={n.values[a.key]}
-                    moved={n.type !== "macro" && inputs(graph, a.node, a.key).some((c) => !c.how)}
+                    moved={n.type !== "macro" && inputs(flow, a.node, a.key).some((c) => !c.how)}
+                    look={(open) => lookAt(a.node, a.key, open)}
+                    looking={inspecting}
+                    looked={inspecting && eyed?.id === a.node && eyed.key === a.key}
+                    cancel={undone}
                     turned={n.type !== "macro" && !!turnsOf(graph, n, a.key)}
                     pinned={!!n.pins?.includes(a.key)}
                     {begin}
@@ -3267,17 +3884,46 @@
             {#if to && pull.back}<b>{title(to)}</b> into {nameOf(find(graph, pull.node)!, pull.port)}
             {:else if to && to.id === MIXER}into the <b>Mixer</b>
             {:else if to}<b>{triggerOf(to, pull.to!.port) ?? nameOf(to, pull.to!.port)}</b> on {title(to)}
+            {:else if pull.no}<b>Not here.</b> {pull.no}
             {:else}Let go here to choose a module{/if}
+            {#if pull.to}{const gone = $derived(replaces(graph, pull.to).filter((c) => !pull?.lost || !same(c, pull.lost)))}{#if gone.length}<br /><em>takes the place of {gone.map((c) => title(find(graph, c.from)!)).join(" and ")}</em>{/if}{/if}
           </div>
         {/if}
+        {#if slot_}
+          <div class={["landing", { set: slot_.ok, turned: slot_.x > room.w - 300 }]} role="status" style:left={slot_.x + "px"} style:top={slot_.y + "px"}>{#if slot_.ok}<b>Let go to put it in the cable.</b> {:else}<b>Not here.</b> {/if}{slot_.text}{#if slot_.lost}<br /><em>{slot_.lost}</em>{/if}</div>
+        {/if}
+        {#if tidying}
+          <div class="planned" role="group" aria-label="Tidy" onpointerdown={(e) => e.stopPropagation()}>
+            <p role="status">{#if tidying.moves.length}<strong>{tidying.moves.length} {tidying.moves.length === 1 ? "moves" : "move"}</strong> to where the outlines are{:else}<strong>It is tidy already</strong>{/if}{tidying.stays ? `, ${tidying.stays} pinned ${tidying.stays === 1 ? "stays" : "stay"}` : ""}. Nothing sounds different.</p>
+            <div>
+              <button aria-pressed={!tidying.ids} onclick={() => planTidy()}>Whole patch</button>
+              <button aria-pressed={!!tidying.ids} disabled={chosenLoose < 2 && !tidying.ids} title="Choose two modules or more first" onclick={() => planTidy(picked)}>Only what is chosen</button>
+              <span class="grow"></span>
+              <button onclick={() => (tidying = undefined)}>Cancel</button>
+              <button class="strong" disabled={!tidying.moves.length} onclick={doTidy}>Tidy</button>
+            </div>
+          </div>
+        {/if}
+        {#if finding}<Find {graph} go={found} close={() => ((finding = false), stage.focus({ preventScroll: true }))} />{/if}
         {#if marquee}<div class="marquee" style:left={marquee.x + "px"} style:top={marquee.y + "px"} style:width={marquee.w + "px"} style:height={marquee.h + "px"}></div>{/if}
         {#if bar}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="actions" bind:offsetWidth={tray.w} bind:offsetHeight={tray.h} style:left={bar.x + "px"} style:top={bar.y + "px"} onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
             {#if wire}
+              {const c = $derived(graph.cables.find((k) => wire && same(k, wire)))}
               <button title="Put a module in this cable" onclick={() => wire && splice(wire)}><Plus />Insert</button>
+              {#if !inspecting}<button title="See what goes through it" onclick={ask_}><Info />Inspect</button>{/if}
+              {#if c}<button title={c.off ? "Let it through again" : "Pause this cable. Its settings are kept"} aria-label={c.off ? "Let it through again" : "Pause this cable"} aria-pressed={!!c.off} onclick={() => setCable(c, { off: c.off ? undefined : true })}>{#if c.off}<Play />{:else}<Pause />{/if}</button>{/if}
               <button title="Pull out this cable" onclick={remove}><Scissors /></button>
             {:else}
+              {#if areaChosen}
+                {const a = $derived(areaChosen)}
+                <button title="Its name, colour and note" onclick={() => inspect({ kind: "group", id: a.id })}><StickyNote />{a.name}</button>
+                <button title={a.shut ? "Unfold the group" : "Fold the group together"} aria-label={a.shut ? "Unfold the group" : "Fold the group"} aria-pressed={!!a.shut} onclick={() => reframe(a.id, { shut: a.shut ? undefined : true })}>{#if a.shut}<UnfoldVertical />{:else}<FoldVertical />{/if}</button>
+                <button title="Take the frame away. The modules stay" aria-label="Ungroup" onclick={() => reframe(a.id, undefined)}><Ungroup /></button>
+              {:else if !inspecting && (chosen.length === 1 || played)}
+                <button title="What it does, what moves it and where it leads" onclick={ask_}><Info />{eyed && picked.includes(eyed.id) ? longName(moduleOf(find(graph, eyed.id)!).params.find((k) => k.key === eyed.key)!) : "Inspect"}</button>
+              {/if}
               {#if chosen.length === 1 && chosen[0].type === "vShader"}<button title="Open Shader Lab" onclick={() => openLab(chosen[0].id)}><FlaskConical />Open Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "vWorld"}<button title="Step inside" onclick={() => openLab(chosen[0].id)}><Orbit />Open World</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "tone"}<button title="Shape its sound" onclick={() => openLab(chosen[0].id)}><AudioWaveform />Open Lab</button>{/if}
@@ -3289,6 +3935,7 @@
               {#if mergeable}
                 <button title="Make one instrument of these" onclick={merge}><Boxes />Instrument</button>
               {/if}
+              {#if chosen.length > 1 && !areaChosen && !played}<button title="Put a frame with a name round these. Nothing sounds different" onclick={frame}><Frame />Group</button>{/if}
               {#if played}
                 {const g = $derived(played)}
                 {#if grip && g.look}<button title="Play it" onclick={() => carryOut(g.id)}><KeyboardMusic />Play</button>{/if}
@@ -3301,6 +3948,7 @@
                 <button title="Rename" onclick={() => rename(chosen[0])}><Pencil /></button>
               {/if}
               {#if trip && rowOfChosen}<button title="Say when it plays" onclick={() => arrangeThis(rowOfChosen)}><ChartGantt />Arrange</button>{/if}
+              <button title={chosen.every((n) => n.still) ? "Tidy may move it again" : "Pin its place, so that Tidy leaves it there"} aria-label="Pin its place" aria-pressed={chosen.every((n) => n.still)} onclick={() => pin(picked)}><Pin /></button>
               <button title="Mutate" onclick={() => mutate(picked)}><Dices /></button>
               <button title={chosen.every((n) => n.lock) ? "Unlock" : "Lock against mutation"} aria-pressed={chosen.every((n) => n.lock)} onclick={() => { const on = !chosen.every((n) => n.lock); tweak(picked, () => ({ lock: on })); }}>
                 {#if chosen.every((n) => n.lock)}<Lock />{:else}<LockOpen />{/if}
@@ -3330,11 +3978,11 @@
             </div>
           </div>
         {/if}
-        {#if wire && bar && !pull}
+        {#if wire && bar && !pull && !inspecting}
           {const c = $derived(graph.cables.find((k) => wire && same(k, wire)))}
           {#if c && (c.how || kitted(c) || kindOf(graph, c.from) === "mod")}
             <div class="sheet cable" style:left={besideOf(c).x + "px"} style:top={besideOf(c).y + "px"}>
-              <Wire {graph} {c} {begin} {end} set={(change) => (before ? show : edit)({ ...graph, cables: graph.cables.map((k) => (same(k, c) ? { ...k, ...change } : k)) })} close={() => (wire = undefined)} />
+              <Wire {graph} {c} {begin} {end} set={(change) => setCable(c, change)} close={() => (wire = undefined)} />
             </div>
           {/if}
         {/if}
@@ -3376,14 +4024,22 @@
               set={(change) => show({ ...graph, nodes: graph.nodes.map((k) => (k.id === n.id ? { ...k, ...change } : k)) })}
               change={(key, v) => values(n.id, { [key]: v })}
               reset={(key) => (begin(), values(n.id, { [key]: copy(moduleOf(n).defaults[key]) }), end())}
-              grow={() => edit({ ...graph, sections: [...graph.sections, { name: "ABCDEFGHIJKLMNOP"[graph.sections.length] ?? "Part", length: graph.sections.at(-1)!.length }] })}
+              grow={addSection}
               close={() => (tuning = false)}
+              cancel={undone}
+              ask={(key) => inspect({ kind: "value", id: n.id, key })}
             />
           </div>
         {/if}
         {#if graph.cables.length === 0}<p class="hint">Double-click, or press and hold, to add a module. Then drag from one socket to another.</p>{/if}
-        <canvas class="map" aria-label="Overview" bind:this={map} onpointerdown={travelTo}></canvas>
-        <button class="percent" title="Actual size" onclick={() => zoom(1 / view.z)}>{Math.round(view.z * 100)}%</button>
+        {#if mapped}<canvas class="map" aria-label="Overview. Press to go there" bind:this={map} onpointerdown={travelTo}></canvas>{/if}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class={["mapbar", { alone: !mapped }]} onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+          <button title={mapped ? "Hide the overview" : "Show the overview"} aria-label={mapped ? "Hide the overview" : "Show the overview"} aria-pressed={mapped} onclick={() => showMap(!mapped)}><MapIcon /></button>
+          {#if earlier}<button title="Back to the view before (0)" aria-label="Back to the view before" onclick={lookBack}><History /></button>{/if}
+          <button title={chosen.length ? "Fit what is chosen (F)" : "Fit everything (F)"} aria-label={chosen.length ? "Fit what is chosen" : "Fit everything"} onclick={() => fit(true, picked)}><Focus /></button>
+          <button class="percent" title="Actual size" onclick={() => zoom(1 / view.z)}>{Math.round(view.z * 100)}%</button>
+        </div>
         {#if ask}
           <Palette
             x={ask.x}
@@ -3391,6 +4047,16 @@
             offer={(type) => (type !== "screen" || !pictured(graph)) && (type !== "master" || !graph.nodes.some((n) => n.type === "master")) && ask!.offer(type)}
             lead={ask.lead}
             heading={ask.heading}
+            says={ask.says}
+            ways={ask.of ? ways(graph, ask.of.node, ask.of.port, ask.of.back) : []}
+            there={ask.of ? there(ask.of) : []}
+            take={link_}
+            look={(w) => ((ask = undefined), inspect({ kind: "cable", c: w.c }))}
+            loosen={(w) => edit(without(graph, w.c))}
+            why={ask.heading ? (type) => refused(type) : undefined}
+            step={ask.step}
+            into={(port) => choose(ask!.step!.node.type, port)}
+            undo={() => (ask = ask?.moving ? undefined : ask && { ...ask, step: undefined })}
             {hues}
             {blocks}
             {choose}
@@ -3552,6 +4218,9 @@
             chooseImage={labImage}
           />
         {/key}
+      {/if}
+      {#if inspecting && visible && !cased && !tabled && !inLab}
+        <Inspector {graph} spot={spotted} held={held_} trail={trail.filter((k) => alive(k) && !alike(k, spotted)).length} {here} looks={pictures} {api} />
       {/if}
       {#if drawer}
         {const out = $derived(exported())}
@@ -3765,6 +4434,138 @@
   }
   .module.off .face {
     opacity: 0.25;
+  }
+  /* A group: a frame with a name, a colour and a note. It is only to see by. */
+  .area {
+    position: absolute;
+    border: 1.5px solid color-mix(in srgb, var(--tint) 60%, transparent);
+    background: color-mix(in srgb, var(--tint) 9%, transparent);
+    pointer-events: none;
+  }
+  .area.picked {
+    border-color: var(--tint);
+  }
+  .area .head {
+    pointer-events: auto;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    height: 32px;
+    padding-left: 10px;
+    color: var(--ink);
+    cursor: move;
+    touch-action: none;
+  }
+  .area strong {
+    font: 750 14px var(--display);
+    font-size: clamp(14px, calc(12px / var(--z)), 30px);
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .area .head button {
+    padding: 8px;
+  }
+  .area p {
+    margin: 0;
+    padding: 0 10px;
+    font: 13px/20px var(--ui);
+    color: var(--sub);
+    white-space: pre-wrap;
+    overflow: hidden;
+  }
+  .shutarea {
+    background: color-mix(in srgb, var(--tint) 14%, var(--panel));
+    box-shadow: 0 0 0 1.5px var(--tint);
+  }
+  .shutarea .unfold {
+    margin-left: auto;
+    padding: 6px;
+    color: inherit;
+  }
+  .shutarea .port-label {
+    max-width: 92px;
+    overflow: hidden;
+    font-size: 11px;
+  }
+  .port-label.left {
+    left: auto;
+    right: calc(50% + 8px);
+  }
+  .ghost {
+    position: absolute;
+    z-index: 3;
+    border: 2px dashed var(--ink);
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    pointer-events: none;
+  }
+  .ghost span {
+    font: 600 12px var(--ui);
+    font-size: clamp(12px, calc(11px / var(--z)), 26px);
+    padding: 2px 6px;
+    color: var(--ink);
+  }
+  .planned {
+    position: absolute;
+    z-index: 7;
+    left: 50%;
+    top: 12px;
+    width: min(430px, calc(100% - 24px));
+    transform: translateX(-50%);
+    padding: 10px 12px;
+    background: var(--panel);
+    border: 2px solid var(--ink);
+    font: 12px/1.5 var(--ui);
+    cursor: default;
+  }
+  .planned p {
+    margin: 0 0 8px;
+    color: var(--sub);
+  }
+  .planned strong {
+    color: var(--ink);
+  }
+  .planned div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .planned button {
+    padding: 8px 10px;
+    border: 1px solid var(--edge);
+    font: 12px var(--ui);
+    color: var(--ink);
+  }
+  .planned button[aria-pressed="true"] {
+    color: var(--bg);
+    background: var(--ink);
+  }
+  .planned .strong {
+    font-weight: 650;
+    border-color: var(--ink);
+  }
+  .landing em {
+    font-style: normal;
+    color: var(--warn);
+  }
+  /* What goes in a socket has a shape of its own, for those who do not see the colour. */
+  .socket[data-kind="rhythm"]:before {
+    border-radius: 0;
+  }
+  .socket[data-kind="notes"]:before {
+    border-radius: 0;
+    rotate: 45deg;
+  }
+  .socket[data-kind="image"]:before {
+    border-radius: 0;
+    width: 13px;
+    height: 7px;
+  }
+  .socket[data-kind="sound"]:before {
+    outline: 1px solid color-mix(in srgb, var(--plug) 55%, transparent);
+    outline-offset: 2px;
   }
   .frame {
     position: absolute;
@@ -4148,7 +4949,7 @@
   .word {
     display: none;
   }
-  @media (min-width: 1240px) {
+  @media (min-width: 1540px) {
     .word {
       display: inline;
     }
@@ -4244,9 +5045,11 @@
     z-index: 5;
     transform: translate(-50%, -100%);
     display: flex;
+    flex-wrap: wrap;
+    width: max-content;
+    max-width: calc(100% - 16px);
     background: var(--panel);
     border: 2px solid var(--ink);
-
     cursor: default;
   }
   .actions button {
@@ -4290,9 +5093,23 @@
     .slots {
       margin-left: 6px;
     }
-    .percent {
-      padding: 14px 10px;
-      bottom: 6px;
+    .mapbar {
+      bottom: 4px;
+    }
+    .mapbar button {
+      min-width: 42px;
+      min-height: 42px;
+      justify-content: center;
+    }
+    .planned button,
+    .area .head button,
+    .shutarea .unfold {
+      min-height: 42px;
+      min-width: 42px;
+      justify-content: center;
+    }
+    .area .head {
+      height: 42px;
     }
   }
   .map {
@@ -4305,14 +5122,26 @@
     z-index: 4;
     touch-action: none;
   }
-  .percent {
+  .mapbar {
     position: absolute;
-    left: 188px;
+    left: 184px;
     bottom: 12px;
+    display: flex;
+    z-index: 5;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    cursor: default;
+  }
+  .mapbar.alone {
+    left: 12px;
+  }
+  .mapbar button {
     font: 11px var(--ui);
     color: var(--sub);
     padding: 5px 7px;
-    z-index: 4;
+  }
+  .mapbar :global(svg) {
+    width: 14px;
+    height: 14px;
   }
   .hint {
     position: absolute;
@@ -4523,7 +5352,7 @@
       position: static;
     }
   }
-  @media (max-width: 1080px) {
+  @media (max-width: 1239px) {
     .roomy {
       display: none;
     }
@@ -4573,6 +5402,9 @@
     }
   }
   @media (max-width: 860px) {
+    .wide {
+      display: none;
+    }
     .tools button {
       min-width: 38px;
       padding-inline: 8px;
@@ -4580,6 +5412,19 @@
     .slots button {
       min-width: 28px;
       padding-inline: 4px;
+    }
+  }
+  @media (max-width: 860px) {
+    /* It is in the corner beside the overview as well. */
+    .tools .spare {
+      display: none;
+    }
+    .tools button:not(.add, .slots button) {
+      min-width: 36px;
+      padding-inline: 7px;
+    }
+    .tools label select:last-child {
+      width: 58px;
     }
   }
 </style>

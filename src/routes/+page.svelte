@@ -1101,6 +1101,7 @@
       table={view === "Desk"}
       onPatch={() => show("Patch")}
       onDesk={() => show("Desk")}
+      onPanel={() => show("Panel")}
       {halt}
       covered={fullscreen || expanded}
       {p}

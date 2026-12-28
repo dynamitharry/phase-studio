@@ -108,6 +108,10 @@ await part("wires", () => {
   assert.equal(at(0.5)[1], 12);
   // Conflicts are told, and a shape with few choices gets a switch.
   assert.equal(wires.clashes(p, wires.withControl(c, dial("cutoff"), "a").look, "k", dial("cutoff"))[0].kind, "control");
+  // A cable that is paused is not in the way.
+  const whole = first(), own = named(whole, "Filter"), d = { ...dial("cutoff"), node: own, n: whole.nodes.find((n) => n.id === own) },
+    told = (off) => wires.clashes({ ...whole, cables: whole.cables.map((k) => (k.to === own && k.port === "cutoff" ? { ...k, off } : k)) }, { ...c, parts: [] }, "k", d).map((k) => k.kind);
+  assert.deepEqual([told(undefined), told(true)], [["moved"], []]);
   assert.equal(wires.controlFor(dial("shape")).type, "switch");
   assert.equal(wires.controlFor(dial("shape")).stops, 3);
   // The module goes away. Everything that had it is named, and can be mended.

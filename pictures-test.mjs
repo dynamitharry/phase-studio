@@ -541,6 +541,8 @@ if (part("hide")) {
   await t.page.getByTitle("See everything").click();
   await t.page.waitForTimeout(500);
   await t.module("vLand").locator("[data-port=height]").click();
+  assert.equal(await first.innerText(), "Tide", "the wave that is in the patch already");
+  await t.page.locator(".palette input").fill("Wave");
   assert.equal(await first.innerText(), "Wave");
   await t.page.keyboard.press("Enter");
   await t.until(async () => (await t.page.locator("[data-module=lfo]").count()) === 2, "and Enter takes it");
@@ -550,7 +552,8 @@ if (part("hide")) {
   await t.page.getByTitle("See everything").click();
   await t.page.waitForTimeout(500);
   await t.module("screen").locator("[data-port=back]").click();
-  assert.equal(await first.innerText(), "Background");
+  // Of what is new, that is. What is in the patch already is offered before it.
+  assert.equal(await t.page.locator(".palette .fresh ~ button strong").first().innerText(), "Background");
   await t.page.context().close();
   console.log("ok hide");
 }

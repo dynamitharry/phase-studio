@@ -25,7 +25,7 @@ export function goalsOf(p: Patch, g: Group): Goal[] {
   return order.flatMap((id) => all.filter((d) => d.node === id)).map((d) => {
     const c = inputs(p, d.node, d.key)[0],
       name = d.param.full ?? d.label;
-    return { to: `node/${d.node}/${d.key}`, dial: d, name, of: title(d.n), node: d.node, words: [name, d.label, title(d.n), moduleOf(d.n).title, wordsFor(d.n, d.key)].join(" "), ...(c && !c.how ? { moved: title(find(p, c.from)!) } : {}) };
+    return { to: `node/${d.node}/${d.key}`, dial: d, name, of: title(d.n), node: d.node, words: [name, d.label, title(d.n), moduleOf(d.n).title, wordsFor(d.n, d.key)].join(" "), ...(c && !c.how && !c.off ? { moved: title(find(p, c.from)!) } : {}) };
   });
 }
 /** What was meant. Those whose own name begins like that come first. */
@@ -86,7 +86,7 @@ export function clashes(p: Patch, c: Case, id: string, d: Dial): Clash[] {
     what = `${d.param.full ?? d.label} on ${title(d.n)}`;
   return [
     ...(others.length ? [{ kind: "control" as const, text: `${others.map(nameOf).join(" and ")} ${others.length > 1 ? "turn" : "turns"} ${what} already. With both, whichever is turned last decides.` }] : []),
-    ...(cable && !cable.how ? [{ kind: "moved" as const, text: `${title(find(p, cable.from)!)} moves ${what} through a cable, and a cable wins over a hand. The control does nothing while it is there.` }] : []),
+    ...(cable && !cable.how && !cable.off ? [{ kind: "moved" as const, text: `${title(find(p, cable.from)!)} moves ${what} through a cable, and a cable wins over a hand. The control does nothing while it is there.` }] : []),
   ];
 }
 /** Take the cables away that move this value. */

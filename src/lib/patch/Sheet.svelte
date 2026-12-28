@@ -1,7 +1,7 @@
 <script lang="ts">
   // Every value of one module: what Mutate may touch, and how it moves from
   // section to section.
-  import { inputs, place, title, turnable, type Node, type Patch, type Turn } from "./graph";
+  import { find, inputs, place, title, turnable, type Node, type Patch, type Turn } from "./graph";
   import { moduleOf, shown, type Param } from "./modules";
   import Readout from "./Readout.svelte";
   import { Lock, LockOpen, Plus, X } from "lucide-svelte";
@@ -17,6 +17,9 @@
     reset,
     grow,
     close,
+    cancel = end,
+    ask,
+    only,
   }: {
     graph: Patch;
     node: Node;
@@ -33,6 +36,11 @@
     /** Add a section to the song. */
     grow: () => void;
     close: () => void;
+    cancel?: () => void;
+    /** Somebody wants to know what moves a value. */
+    ask?: (key: string) => void;
+    /** Just this value, inside something else. */
+    only?: string;
   } = $props();
   const m = $derived(moduleOf(node));
   const drawn = $derived(!!m.mutate && Object.keys(m.defaults).some((k) => k !== "scene" && k !== "sound" && k !== "ink" && k !== "paper" && k !== "lab" && k !== "world" && !m.params.some((a) => a.key === k)));
@@ -90,11 +98,15 @@
       el.removeEventListener("pointermove", go);
       el.removeEventListener("pointerup", stop);
       el.removeEventListener("pointercancel", stop);
+      window.removeEventListener("phase-pinch", broken);
+      if (m.type === "pointercancel") return cancel();
       const now = performance.now();
       if (!went && last.key === key && now - last.time < 380) put(a, i, [base(a), base(a)]);
       last = { key, time: now };
       end();
     };
+    const broken = () => stop({ type: "pointercancel", pointerId: id } as PointerEvent);
+    window.addEventListener("phase-pinch", broken);
     el.addEventListener("pointermove", go);
     el.addEventListener("pointerup", stop);
     el.addEventListener("pointercancel", stop);
@@ -119,8 +131,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="values-sheet" role="group" aria-label={"Values of " + title(node)} onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-  <header><strong>{title(node)}</strong><button title="Done" onclick={close}><X /></button></header>
+<div class={["values-sheet", { only }]} role="group" aria-label={"Values of " + title(node)} onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+  {#if !only}<header><strong>{title(node)}</strong><button title="Done" onclick={close}><X /></button></header>{/if}
   <div class="scroll">
     {#if graph.sections.length > 1}
       <div class="line plan">
@@ -129,8 +141,8 @@
           {#each graph.sections as s, i}<small class={{ here: i === here }} style:flex-grow={s.length}>{s.name}</small>{/each}
         </div>
       </div>
-    {:else}<p class="about">{m.blurb}.</p>{/if}
-    {#if node.type === "screen" && graph.sections.length > 1}
+    {:else if !only}<p class="about">{m.blurb}.</p>{/if}
+    {#if node.type === "screen" && graph.sections.length > 1 && !only}
       <div class="line">
         <span class="label">picture</span>
         <div class="strip names">
@@ -143,8 +155,9 @@
         </div>
       </div>
     {/if}
-    {#each m.params as a (a.key)}
-      {const cabled = $derived(inputs(graph, node.id, a.key).some((c) => !c.how))}
+    {#each m.params.filter((a) => !only || a.key === only) as a (a.key)}
+      {const mover = $derived(inputs(graph, node.id, a.key).find((c) => !c.how && !c.off))}
+      {const cabled = $derived(!!mover && !only)}
       <div class="line">
         <span class="label">
           {#if m.mutate}
@@ -154,7 +167,7 @@
           {/if}
           <span>{a.full ?? a.label}{#if graph.sections.length > 1 && turnable(a) && !cabled}<b>{shown(a, node.values[a.key])}</b>{/if}</span>
         </span>
-        {#if cabled}<small class="why">moved by a cable</small>
+        {#if cabled}{#if ask}<button class="why" title={"See what moves " + (a.full ?? a.label)} onclick={() => ask(a.key)}>moved by {title(find(graph, mover!.from)!)}</button>{:else}<small class="why">moved by {title(find(graph, mover!.from)!)}</small>{/if}
         {:else if turnable(a) && graph.sections.length > 1}
           <div class="strip" style:height={HIGH + "px"}>
             {#each graph.sections as s, i}
@@ -180,10 +193,10 @@
               </div>
             {/each}
           </div>
-        {:else}<div class="strip"><Readout bare param={a} value={node.values[a.key]} moved={false} {begin} {end} change={(v) => change(a.key, v)} reset={() => reset(a.key)} /></div>{/if}
+        {:else}<div class="strip"><Readout bare param={a} value={node.values[a.key]} moved={false} {begin} {end} {cancel} change={(v) => change(a.key, v)} reset={() => reset(a.key)} /></div>{/if}
       </div>
     {/each}
-    {#if drawn}
+    {#if drawn && !only}
       <div class="line">
         <span class="label">
           <button aria-pressed={pinned("*")} aria-label="Keep the drawing when mutating" title={pinned("*") ? "Mutate leaves this alone" : "Keep this when mutating"} onclick={() => pin("*")}>
@@ -196,7 +209,7 @@
     {/if}
     {#if graph.sections.length > 1 && m.params.some(turnable)}
       <p>Drag the middle to move a section, or one end to let it rise or fall. Double-click to put it back.</p>
-    {:else if m.params.some(turnable)}
+    {:else if m.params.some(turnable) && !only}
       <p>With more than one section, each value can go its own way through the song. <button class="grow" onclick={grow}><Plus />Add a section</button></p>
     {/if}
   </div>
@@ -355,5 +368,27 @@
     .grow {
       padding: 12px;
     }
+  }
+  .only {
+    border: 0;
+    background: none;
+  }
+  .only .scroll {
+    padding: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  .only .label {
+    display: none;
+  }
+  .only .line > span:empty {
+    display: none;
+  }
+  button.why {
+    justify-content: start;
+    color: #2fe0b5;
+    font: 12px var(--ui);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 </style>

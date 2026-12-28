@@ -1339,9 +1339,18 @@ footer a:last-child {
 .patching:has(.drawer) > .right {
   right: 410px;
 }
+.patching:has(.inspector) > .right {
+  right: 354px;
+}
+.patching:has(.inspector):has(.drawer) > .right {
+  right: 734px;
+}
 @media (max-width: 1180px) {
   .patching:has(.drawer) > .right {
     right: 350px;
+  }
+  .patching:has(.inspector) > .right {
+    right: 330px;
   }
 }
 @media (max-width: 1100px) {

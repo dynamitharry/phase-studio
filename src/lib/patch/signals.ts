@@ -11,11 +11,13 @@ export const ways: { how: How; label: string; blurb: string; fall: string }[] = 
   { how: "loud", label: "loudness", blurb: "It follows how loud the sound is in the mixer.", fall: "calms down in" },
 ];
 
-type State = { at: number; cycle: number; v: number; goal: number; count: number; low: number; high: number };
+type State = { /** On its way up to a strike. */ up?: boolean; at: number; cycle: number; v: number; goal: number; count: number; low: number; high: number };
 export type Ask = {
   how: How;
   /** Seconds until most of it is over. */
   fall: number;
+  /** Seconds on the way up. Without it a strike is there at once. */
+  rise?: number;
   /** The value goes round, so the last step is not the same as the first. */
   round?: boolean;
   now: number;
@@ -40,11 +42,18 @@ export function follower() {
     const ease = (seconds: number) => 1 - Math.exp((-dt * 3) / seconds);
     if (q.how === "strike") {
       const hard = Math.max(0, ...fresh.map((e) => Math.min(1, Number(e.v?.velocity ?? 1))));
+      if (q.rise) {
+        if (hard > (s.up ? s.goal : s.v)) (s.goal = hard), (s.up = true);
+        // It aims a little past the top, or it would never arrive.
+        if (s.up && (s.v += (s.goal * 1.05 - s.v) * ease(q.rise)) >= s.goal) (s.v = s.goal), (s.up = false);
+        else if (!s.up) s.v *= 1 - ease(q.fall);
+        return s.v;
+      }
       return (s.v = Math.max(s.v * (1 - ease(q.fall)), hard));
     }
     if (q.how === "loud") {
       s.goal = Math.max(0, Math.min(1, q.loud()));
-      return (s.v += (s.goal - s.v) * ease(s.goal > s.v ? 0.05 : q.fall));
+      return (s.v += (s.goal - s.v) * ease(s.goal > s.v ? q.rise || 0.05 : q.fall));
     }
     if (fresh.length) {
       s.count++;

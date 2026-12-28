@@ -217,7 +217,7 @@
   const standing = (to: Dial, d: Dest, _beat: number) => `${says(to, at(to))} now, the control at ${Math.round(placeOf(d, at(to)) * 100)}%`;
   const reachable = $derived(adding ? dialsIn(p, g).map((d): Target => {
     const c = inputs(p, d.node, d.key)[0];
-    return { to: `node/${d.node}/${d.key}`, name: d.param.full ?? d.label, of: title(d.n), words: wordsFor(d.n, d.key), group: moduleOf(d.n).out === "image" ? "Pictures" : "Music", get: () => at(d), set: () => {}, show: (u) => says(d, u), ...(c && !c.how ? { moved: title(find(p, c.from)!) + " moves it" } : {}) };
+    return { to: `node/${d.node}/${d.key}`, name: d.param.full ?? d.label, of: title(d.n), words: wordsFor(d.n, d.key), group: moduleOf(d.n).out === "image" ? "Pictures" : "Music", get: () => at(d), set: () => {}, show: (u) => says(d, u), ...(c && !c.how && !c.off ? { moved: title(find(p, c.from)!) + " moves it" } : {}) };
   }) : []);
   const redo = (id: string, i: number, more: Partial<Dest>, live = false) => mend([id], (k) => ({ dests: k.dests.map((d, j) => (j === i ? { ...d, ...more } : d)) }), live);
   function connect(to: string) {
@@ -234,7 +234,7 @@
   const gone = $derived(lostOn(p, g, look));
   const lostIn = (k: Part) => gone.filter((q) => q.part === k.id).length;
   const others = (to: string, but: string) => look.parts.filter((k) => k.id !== but && k.dests.some((d) => d.to === to)).map(nameOf);
-  const mover = (d: Dial) => { const c = inputs(p, d.node, d.key)[0]; return c && !c.how ? title(find(p, c.from)!) : ""; };
+  const mover = (d: Dial) => { const c = inputs(p, d.node, d.key)[0]; return c && !c.how && !c.off ? title(find(p, c.from)!) : ""; };
   const seeMore = (by: number) => (sketch_ = { look: proposed(p, g, (sketch_?.n ?? -1) + by), n: (sketch_?.n ?? -1) + by });
   const ports = $derived(portsOf(p, g));
   /** What a part is connected to, in a few words. */

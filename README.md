@@ -77,6 +77,8 @@ Choose **Themes → Terminal** from the palette in the header. Your choice stays
 
 Choose **Patch** to build music by connecting modules instead of writing it. Start from a ready-made patch or a single synth. Drag from a port to connect it, or let go over empty space to see what fits there. The music you build is ordinary Strudel: open **Code** to read it, save it as `.strudel` or open it in strudel.cc.
 
+Press **Inspect** and then anything in the patch to see what it does, what moves it and where it leads, while the music plays.
+
 ![The patch First Light, with chords, chimes and a bass running through effects into the mixer](docs/patch.png)
 
 Some modules open into a workshop of their own:

@@ -12,6 +12,10 @@
     change,
     end,
     reset,
+    cancel = end,
+    look,
+    looking = false,
+    looked = false,
   }: {
     param: Param;
     value: any;
@@ -29,6 +33,15 @@
     change: (v: any) => void;
     end: () => void;
     reset: () => void;
+    /** The gesture was broken off. Everything is as it was before it. */
+    cancel?: () => void;
+    /** Somebody wants to know about this value, and not to change it. */
+    /** Asked for by name it opens the Inspector. A tap only says what is looked at. */
+    look?: (open?: boolean) => void;
+    /** The Inspector is open, so a tap asks and does not turn. */
+    looking?: boolean;
+    /** It is the one that the Inspector shows. */
+    looked?: boolean;
   } = $props();
   const name = $derived(param.full ?? param.label);
   const list = $derived(param.options);
@@ -38,6 +51,15 @@
     last = 0,
     dragged = false;
   let held = $state("");
+  let long: ReturnType<typeof setTimeout>;
+  /** A second finger, a call or a long press ends it. Nothing that was turned is left. */
+  function drop() {
+    clearTimeout(long);
+    window.removeEventListener("phase-pinch", drop);
+    if (!held) return;
+    held = "";
+    cancel();
+  }
   // Work in 0 to 1, so a frequency feels as even as a percentage.
   const place = (v: number) =>
     param.log
@@ -59,7 +81,7 @@
 </script>
 
 <div
-  class={["readout", { moved, turned, pinned, bare, tight: tight && param.label.length > 7 }]}
+  class={["readout", { looked, moved, turned, pinned, bare, tight: tight && param.label.length > 7 }]}
   role="slider"
   tabindex="0"
   aria-label={name}
@@ -67,7 +89,8 @@
   aria-valuemax={list ? list.length - 1 : param.max}
   aria-valuenow={list ? index : value}
   aria-valuetext={shown(param, value)}
-  title={moved ? name + " · moved by a cable" : turned ? name + " · changes with the sections" : name + (list ? " · press for the next, or drag" : " · drag, or double-click to reset")}
+  data-key={param.key}
+  title={looking ? name + " · press to see what moves it, drag to turn" : moved ? name + " · moved by a cable" : turned ? name + " · changes with the sections" : name + (list ? " · press for the next, or drag" : " · drag, or double-click to reset")}
   onpointerdown={(e) => {
     if (e.button) return;
     e.stopPropagation();
@@ -77,15 +100,32 @@
     origin = e.clientX - e.clientY;
     from = list ? index : place(value);
     begin();
+    window.addEventListener("phase-pinch", drop);
+    if (look)
+      long = setTimeout(() => {
+        if (dragged || !held) return;
+        drop();
+        look(true);
+      }, 520);
+  }}
+  oncontextmenu={(e) => {
+    if (!look) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!held) look(true);
   }}
   onpointermove={(e) => {
     if (!held) return;
     const d = e.clientX - e.clientY - origin;
-    if (Math.abs(d) > 4) dragged = true;
+    if (Math.abs(d) > 4) (dragged = true), clearTimeout(long);
     if (dragged) put(from + d / (list ? 20 : e.shiftKey ? 900 : 180));
   }}
   onpointerup={() => {
-    if (held && !dragged && list) change(list[(index + 1) % list.length]);
+    clearTimeout(long);
+    window.removeEventListener("phase-pinch", drop);
+    if (!held) return;
+    const tapped = !dragged;
+    if (held && !dragged && list && !looking) change(list[(index + 1) % list.length]);
     // A finger does not always give a double click.
     if (held === "touch" && !dragged && !list) {
       if (performance.now() - last < 350) reset();
@@ -93,16 +133,15 @@
     }
     held = "";
     end();
+    if (tapped && (looking || !list)) look?.();
   }}
-  onpointercancel={() => {
-    held = "";
-    end();
-  }}
+  onpointercancel={drop}
   ondblclick={(e) => {
     e.stopPropagation();
     if (!list) reset();
   }}
   onkeydown={(e) => {
+    if (look && e.key.toLowerCase() === "i" && !e.metaKey && !e.ctrlKey) return e.preventDefault(), e.stopPropagation(), look(true);
     const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
     if (!by) return;
     e.preventDefault();
@@ -137,6 +176,13 @@
   .readout:hover,
   .readout:focus-visible {
     background: color-mix(in srgb, var(--hue) 9%, transparent);
+  }
+  .looked {
+    background: color-mix(in srgb, var(--hue) 18%, transparent);
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .readout:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--ink);
   }
   small {
     display: block;

@@ -132,7 +132,7 @@ const tests = {
     const { open, close, failures } = await browsers(), server = await serve(0, place()), at = process.env.EXCHANGE || `http://127.0.0.1:${server.address().port}`;
     const { agree } = await import("./answer.mjs");
     const shelf = async (page) => { if (!(await page.locator(".stock").count())) await page.getByTitle("Library", { exact: true }).click(); if (await page.locator(".stock .back").count()) await page.locator(".stock .back").click(); await page.locator(".stock .tab", { hasText: "Exchange" }).click(); },
-      own = async (page, name) => { if (!(await page.locator(".stock").count())) await page.getByTitle("Library", { exact: true }).click(); if (await page.locator(".stock .back").count()) await page.locator(".stock .back").click(); await page.locator(".stock .tab", { hasText: "Library" }).click(); await page.locator(".stock .row", { has: page.locator("b", { hasText: new RegExp(`^${name}$`) }) }).first().click(); await page.locator(".stock h3").waitFor(); },
+      own = async (page, name) => { if (!(await page.locator(".stock").count())) await page.getByTitle("Library", { exact: true }).click(); if (await page.locator(".stock .back").count()) await page.locator(".stock .back").click(); await page.locator(".stock .tab", { hasText: "Mine" }).click(); await page.locator(".stock .row", { has: page.locator("b", { hasText: new RegExp(`^${name}$`) }) }).first().click(); await page.locator(".stock h3").waitFor(); },
       send = async (page, by, licence) => {
         await page.getByRole("button", { name: "Make a package" }).click();
         await page.locator(".paper").waitFor();
@@ -157,11 +157,13 @@ const tests = {
     const noor = await open(at, link.slice(link.indexOf("#")));
     await noor.locator(".exchange h3", { hasText: "Slow Tide" }).waitFor();
     assert.match(await noor.locator(".exchange .who").textContent(), /Mira/);
-    const before = await noor.evaluate(() => localStorage.length);
+    // That it was heard is remembered in this browser, and nothing of the thing itself.
+    const count = () => Object.keys(localStorage).filter((k) => k !== "phase-library-view").length,
+      before = await noor.evaluate(count);
     await noor.getByRole("button", { name: "Try it" }).click();
     await noor.frameLocator(".glass iframe").getByRole("button", { name: "Play" }).first().waitFor({ timeout: 20000 });
     assert.equal(await noor.locator(".glass iframe").getAttribute("sandbox"), "allow-scripts", "It is behind glass");
-    assert.equal(await noor.evaluate(() => localStorage.length), before, "Trying keeps nothing");
+    assert.equal(await noor.evaluate(count), before, "Trying keeps nothing");
     await noor.getByRole("button", { name: "Add to my library" }).click();
     await noor.locator(".paper .go").first().click();
     await noor.locator(".paper").waitFor({ state: "detached", timeout: 20000 });
@@ -190,7 +192,7 @@ const tests = {
     await noor.getByRole("button", { name: "Get version 2" }).click();
     await noor.locator(".paper .go").first().click();
     await noor.locator(".paper").waitFor({ state: "detached", timeout: 20000 });
-    await noor.locator(".stock .back").click(); await noor.locator(".stock .tab", { hasText: "Library" }).click();
+    await noor.locator(".stock .back").click(); await noor.locator(".stock .tab", { hasText: "Mine" }).click();
     assert.ok((await noor.locator(".stock .row b").allTextContents()).includes("Noon Drift"), "What Noor changed is still there");
     // Somebody else cannot take it back; Mira can, and Noor keeps the copy.
     await shelf(mira);
@@ -211,7 +213,7 @@ const tests = {
     await page.getByTitle("Library", { exact: true }).click();
     await page.locator(".stock .tab", { hasText: "Exchange" }).click();
     await page.locator(".exchange [role=alert]", { hasText: "does not answer" }).waitFor();
-    await page.locator(".stock .tab", { hasText: "Library" }).click();
+    await page.locator(".stock .tab", { hasText: "Mine" }).click();
     assert.ok((await page.locator(".stock .row").count()) > 5);
     const none = await open("");
     await none.getByTitle("Library", { exact: true }).click();

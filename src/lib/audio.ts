@@ -44,6 +44,17 @@ export function connect(tracks: Track[], ringing = false) {
     channels.set(t.id, tap(fader(t.orbit)));
   ways.look?.();
 }
+/** Listen to these tracks where they sound now. Nothing that is heard is touched. */
+export function follow(tracks: Track[]) {
+  for (const t of tracks) {
+    const old = channels.get(t.id),
+      node = fader(t.orbit);
+    if (old?.node === node) continue;
+    old?.node.disconnect(old.analyser);
+    channels.set(t.id, tap(node));
+  }
+  ways.look?.();
+}
 let volume = -1;
 /** The volume of everything. While tracks are recorded one by one they are turned at the very same moment. */
 function whole(v: number) {

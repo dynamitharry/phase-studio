@@ -2,7 +2,7 @@
   // The library, beside whatever is open. A press shows a thing, and it can be
   // dragged into the patch, or sent there with a press for those who have no mouse.
   import { onMount, tick, untrack } from "svelte";
-  import { ArrowLeft, Copy, Download, Folder, FolderPlus, Import, Pencil, Plus, Search, Star, Trash2, X } from "lucide-svelte";
+  import { ArrowLeft, Bookmark, Copy, Download, Folder, FolderPlus, Import, Info, LayoutGrid, List, Pencil, Play, Plus, Search, Square, Star, Trash2, Volume2, X } from "lucide-svelte";
   import { adoptClip, clipFile, clips } from "../clips.svelte";
   import { atHand } from "../library";
   import { adoptModel } from "../models.svelte";
@@ -16,15 +16,27 @@
   import Exchange from "../exchange/Exchange.svelte";
   import { cameFrom } from "../exchange/client.svelte";
   import type { Coming } from "./package";
+  import { title } from "../patch/graph";
   import Try from "./Try.svelte";
   import { isFile, kindOf, kinds, welcomed, writtenIn, type FileKind, type Kind, type Made } from "./kinds";
   import { licences } from "./licences";
   import { needsOf } from "./needs";
   import { panelInWords, projectInWords, rulesInWords, ways, type Way } from "./place";
   import { bytesOf, copiesOf, dataOf, duplicate, folder, itemOf, keep, refold, refresh, relink, remove, rename, restoreStock, say, shotOf, stock, studio, taken, unfold, usersOf, visible, type Item, type Notes, type Origin } from "./stock.svelte";
-  import { parcelOf } from "./tryout";
+  import { effectsIn, parcelOf } from "./tryout";
+  import { bench, type Candidate } from "../patch/swapper.svelte";
+  import type { Session } from "../session.svelte";
+  import { factory, factoryOf, madeOf, originOf } from "./factory";
+  import { hit, hush, lineOf, loudness, wave } from "./hit";
+  import { partOf } from "./part";
+  import { drawn, everything, facets, facetsOf, orders, sameSearch, sought, textOf, type Drawing, type Entry, type Source } from "./seek";
+  import { dropSearch, forgetHeard, listened, saveSearch, setGallery, setLevel, star, view } from "./shelfview.svelte";
+  import { recordings } from "../library";
+  import { freeName } from "./stock.svelte";
+  import { renamedItem } from "./kinds";
+  import SwapBar from "./SwapBar.svelte";
   let {
-    p, close, go, send, arrive, quiet, playing, start = "", found: linked = "", wanted,
+    p, close, go, send, arrive, quiet, playing, start = "", found: linked = "", wanted, music,
   }: {
     p: Project;
     close: () => void;
@@ -44,23 +56,32 @@
     found?: string;
     /** Something on the Exchange is to be taken in. */
     wanted: (bytes: Uint8Array<ArrayBuffer>, origin: (c: Coming) => Origin, name: string) => void;
+    /** When something that is tried in the patch comes in. */
+    music?: Pick<Session, "joinsAt">;
   } = $props();
   // svelte-ignore state_referenced_locally
-  let out = $state(!!linked),
-    // svelte-ignore state_referenced_locally
-    there = $state(linked),
+  let there = $state(linked),
     shelf = $state<Exchange>();
-  let query = $state(""),
-    kind = $state<Kind | "all" | "fav">("all"),
-    where = $state(""),
-    tag = $state(""),
-    // svelte-ignore state_referenced_locally
-    open = $state(start),
+  // svelte-ignore state_referenced_locally
+  if (linked) view.source = "exchange";
+  // svelte-ignore state_referenced_locally
+  else if (start) view.source = "mine";
+  const source = $derived(view.source),
+    out = $derived(source === "exchange"),
+    look = $derived(view.searches[source]);
+  /** It is asked for nothing until somebody goes there, and stays as it was left after that. */
+  let been = $state(view.source === "exchange");
+  // svelte-ignore state_referenced_locally
+  let open = $state(start),
     trying = $state(false),
+    dry = $state(false),
+    away = $state(""),
+    struck = $state(""),
     notice = $state(""),
     several = $state<string[]>(),
     limit = $state(60),
-    more = $state(false);
+    more = $state(false),
+    strangers = $state(false);
   let list = $state<HTMLElement>();
   onMount(() => void restoreStock().then(refresh));
   // Projects are made and named elsewhere too.
@@ -68,20 +89,241 @@
     studio.projects().map((k) => k.name + k.id).join();
     untrack(() => stock.ready && refresh());
   });
-  const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
-  const all = $derived(stock.items.filter((i) => !i.notes.hidden));
-  const tags = $derived([...new Set(all.flatMap((i) => i.notes.tags))].sort());
-  const here = (i: Item, k: typeof kind) => k === "all" || (k === "fav" ? !!i.notes.fav : i.kind === k);
-  const found = $derived(
-    all
-      .filter((i) => here(i, kind) && (!where || i.notes.folder === where) && (!tag || i.notes.tags.includes(tag)))
-      .filter((i) => { const text = [i.name, i.notes.by, i.notes.origin?.by, kindOf(i.kind).title, ...i.notes.tags, i.notes.about].join(" ").toLowerCase(); return words.every((w) => text.includes(w)); })
-      .sort((a, b) => +!!b.notes.fav - +!!a.notes.fav || (b.notes.changed ?? 0) - (a.notes.changed ?? 0) || a.name.localeCompare(b.name)),
-  );
   const it = $derived(open ? stock.items.find((i) => i.key === open) : undefined);
   const data = $derived((stock.turn, it && !isFile(it.kind) ? dataOf(it.key) : undefined));
   const needs = $derived(it && (isFile(it.kind) || data) ? needsOf(it.kind, data, it.id === it.name || isFile(it.kind) ? it.id : it.name) : undefined);
-  const lookOf = (i: Item) => (i.kind === "portable" ? groupOf(dataOf(i.key).patch).look : undefined);
+  // --- what there is, from here and from Phase ---------------------------------------------
+  const swap = $derived(bench.swap?.target ? bench.swap : undefined);
+  const known_ = new Map<string, { stamp: string; facets: Entry["facets"]; drawing?: Drawing }>();
+  /** What it is good for and how it is drawn, worked out once for each version of it. */
+  function insight(key: string, kind: Kind, stamp: string, data: () => any) {
+    const old = known_.get(key);
+    if (old?.stamp === stamp) return old;
+    const nodes = kind === "preset" ? data()?.nodes : kind === "portable" ? data()?.patch.nodes : undefined,
+      next = { stamp, facets: facetsOf(kind, nodes), drawing: kind === "preset" ? drawn(key, nodes) : ["instrument", "logic", "panel", "project", "world", "shader", "model", "sound"].includes(kind) ? drawn(key) : undefined };
+    known_.set(key, next);
+    return next;
+  }
+  const made = factory().map((f): Entry => {
+    const facets = insight(f.key, f.kind, "1", () => f.make()).facets,
+      e = { key: f.key, source: "factory" as const, kind: f.kind, id: f.id, name: f.name, by: f.by, licence: f.licence, version: "1", about: f.about, tags: f.tags, folder: "", fav: false, changed: 0, facets, row: f.row };
+    return { ...e, text: textOf(e, (f.sounds ?? []).join(" ")) };
+  });
+  const mine = $derived(
+    stock.items.filter((i) => !i.notes.hidden).map((i): Entry => {
+      const n = i.notes,
+        e = { key: i.key, source: "mine" as const, kind: i.kind, id: i.id, name: i.name, by: n.by || n.origin?.by || "", licence: n.licence, version: n.version, about: n.about, tags: n.tags, folder: n.folder, fav: !!n.fav, changed: n.changed ?? 0, facets: insight(i.key, i.kind, `${n.changed ?? 0}`, () => dataOf(i.key)).facets };
+      return { ...e, text: textOf(e, n.origin?.by) };
+    }),
+  );
+  const all = $derived(source === "factory" ? made.map((e) => (view.stars.includes(e.key) ? { ...e, fav: true } : e)) : mine);
+  const tags = $derived([...new Set(all.flatMap((i) => i.tags))].sort()),
+    makers = $derived([...new Set(all.map((i) => i.by).filter(Boolean))].sort((a, b) => a.localeCompare(b))),
+    heardAt = $derived(new Map(view.heard.map((h) => [h.key, h.at])));
+  const answered = $derived(sought(all, look, heardAt));
+  /** Why not, for each thing that cannot take the place of what is swapped. */
+  const why = $derived.by(() => {
+    const out = new Map<string, string>(),
+      s = swap;
+    if (!s) return out;
+    void [s.target, all];
+    untrack(() => {
+      for (const e of all) {
+        const not = unfit(e, s);
+        if (not) out.set(e.key, not);
+      }
+    });
+    return out;
+  });
+  function unfit(e: Entry, s: NonNullable<typeof swap>): string | undefined {
+    if (e.source === "mine" && itemOf(e.key)?.notes.guest) return "It has code that somebody else wrote. Open it and read that first.";
+    const p = part(e);
+    return "why" in p ? p.why : s.against(p);
+  }
+  const part = (e: Entry) => partOf(e.kind, dataFor(e), e.name, e.id);
+  const dataFor = (e: Entry) => (e.source === "factory" ? madeOf(factoryOf(e.key)!) : isFile(e.kind) ? undefined : dataOf(e.key));
+  const fitting = $derived(swap && !strangers ? all.filter((e) => !why.has(e.key)) : all);
+  const found = $derived(swap && !strangers ? answered.filter((e) => !why.has(e.key)) : answered);
+  // Whoever comes to swap something sees all that fits, and finds the library as it was afterwards.
+  let before: { source: Source; look: typeof look } | undefined;
+  $effect(() => {
+    const on = !!swap;
+    untrack(() => {
+      if (on && !before) {
+        before = { source: view.source, look: { ...view.searches.factory } };
+        if (view.source === "exchange") view.source = "factory";
+        if (view.source === "mine" && !mine.some((e) => !unfit(e, swap!))) view.source = "factory";
+        view.searches.factory = everything();
+        leave();
+        limit = 60;
+        const row = swap!.target!.row;
+        if (row !== undefined) (view.source = "factory"), (view.searches.factory.facet = "sound");
+      } else if (!on && before) {
+        view.source = before.source;
+        view.searches.factory = before.look;
+        before = undefined;
+        strangers = false;
+      }
+    });
+  });
+  onMount(() => () => {
+    bench.swap?.cancel();
+    hush();
+    if (before) (view.source = before.source), (view.searches.factory = before.look);
+  });
+  const candidate = (e: Entry): Candidate => ({ key: e.key, name: e.name, part: () => part(e) });
+  function offer(e: Entry) {
+    if (!swap) return;
+    listened({ key: e.key, name: e.name, kind: e.kind, source: e.source });
+    const not = why.get(e.key) ?? unfit(e, swap);
+    void swap.offer(not ? { key: e.key, name: e.name, part: () => ({ why: not }) } : candidate(e));
+  }
+  function step(by: number) {
+    const fits = found.filter((e) => !why.has(e.key));
+    if (!fits.length || !swap) return;
+    const at = fits.findIndex((e) => e.key === swap.candidate?.key),
+      next = fits[at < 0 ? (by > 0 ? 0 : fits.length - 1) : (at + by + fits.length) % fits.length];
+    limit = Math.max(limit, found.indexOf(next) + 1);
+    offer(next);
+    void tick().then(() => rowOf(next.key)?.scrollIntoView({ block: "nearest" }));
+  }
+  async function apply() {
+    const s = swap;
+    if (!(await s?.apply())) return;
+    if (window.innerWidth < 900) close();
+    document.querySelector<HTMLElement>(".stage")?.focus({ preventScroll: true });
+  }
+  const rowOf = (key: string) => list?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+  // --- one place for each source ------------------------------------------------------------
+  function remember() {
+    if (list && !open && !out) view.at[source] = { top: list.scrollTop, key: (document.activeElement as HTMLElement | null)?.dataset?.key ?? view.at[source]?.key ?? "" };
+  }
+  const back = async (focus = true) => {
+    await tick();
+    const at = view.at[view.source];
+    if (!at || !list) return;
+    const i = found.findIndex((e) => e.key === at.key);
+    if (i >= limit) (limit = i + 1), await tick();
+    if (focus && at.key) rowOf(at.key)?.focus({ preventScroll: true });
+    list.scrollTo(0, at.top);
+  };
+  function turnTo(to: Source) {
+    if (to === "exchange" && out) return void shelf?.back();
+    remember();
+    leave();
+    several = undefined;
+    view.source = to;
+    if (to === "exchange") been = true;
+    limit = 60;
+    void back(false);
+  }
+  function leave() {
+    if (!open) return;
+    open = "";
+    trying = dry = false;
+    notice = "";
+    more = false;
+    stopHit();
+    void back();
+  }
+  onMount(() => void back(false));
+  const entry = $derived(open ? (made.find((e) => e.key === open) ?? mine.find((e) => e.key === open)) : undefined);
+  // --- what is heard --------------------------------------------------------------------------
+  const beside = $derived(bench.swap?.beside);
+  const hearing = $derived(beside && beside.state !== "wrong" ? beside.name : trying ? (entry?.name ?? it?.name ?? "") : struck || away);
+  function stop() {
+    trying = false;
+    if (beside) bench.swap?.cancel();
+    shelf?.stop();
+    stopHit();
+  }
+  function stopHit() {
+    struck = "";
+    hush();
+  }
+  function attempt(e: Entry) {
+    if (trying) return void (trying = false);
+    stop();
+    quiet();
+    listened({ key: e.key, name: e.name, kind: e.kind, source: e.source });
+    dry = false;
+    trying = true;
+  }
+  /** In time with what plays, and through a level of its own. */
+  function inTime(e: Entry, after = "") {
+    if (beside?.key === e.key) return bench.swap?.cancel();
+    trying = false;
+    stopHit();
+    listened({ key: e.key, name: e.name, kind: e.kind, source: e.source });
+    void bench.swap?.listen(candidate(e), view.level, after);
+  }
+  function strike(e: Entry) {
+    listened({ key: e.key, name: e.name, kind: e.kind, source: e.source });
+    struck = e.name;
+    void tried(() => hit(e.id, e.source === "mine", view.level, () => (struck = "")).catch((x) => { struck = ""; throw x; })).then(() => (shape = lineOf(e.id, e.source === "mine") ?? shape));
+  }
+  function louder(v: number) {
+    setLevel(v);
+    loudness(v);
+    bench.swap?.level(v);
+  }
+  let shape = $state.raw<number[]>();
+  $effect(() => {
+    const e = entry;
+    shape = undefined;
+    if (e?.kind !== "sound") return;
+    const known = lineOf(e.id, e.source === "mine");
+    shape = known;
+    // One's own lies here already. Others are fetched when somebody wants to hear them.
+    if (!known && e.source === "mine") void wave(e.id, true).then(() => entry?.key === e.key && (shape = lineOf(e.id, true)), () => {});
+  });
+  /** One's own recordings are drawn as they sound, one after the other, while nothing else is wanted. */
+  let waves = $state.raw<Record<string, Drawing>>({});
+  $effect(() => {
+    if (source !== "mine" || open) return;
+    const list = found.slice(0, limit).filter((e) => e.kind === "sound" && !untrack(() => waves[e.key]));
+    let off = false;
+    void (async () => {
+      for (const e of list) {
+        if (!lineOf(e.id, true)) await new Promise((ok) => setTimeout(ok, 30)), off || (await wave(e.id, true).catch(() => {}));
+        if (off) return;
+        const line = lineOf(e.id, true);
+        if (line) waves = { ...waves, [e.key]: { seed: known_.get(e.key)?.drawing?.seed ?? 0, bars: line.flatMap((v, i) => (i % 2 ? [] : [[i / 64, 0.016, v] as [number, number, number]])), solid: true } };
+      }
+    })();
+    return () => void (off = true);
+  });
+  const pictureOf = (key: string) => waves[key] ?? known_.get(key)?.drawing;
+  const from_ = $derived(open.startsWith("factory/") ? factoryOf(open) : undefined);
+  const stuff = $derived(from_ ? madeOf(from_) : undefined);
+  const wants = $derived(from_ ? needsOf(from_.kind, stuff, from_.kind === "sound" ? from_.id : from_.name) : undefined);
+  const copies = $derived(from_ ? stock.items.filter((i) => i.notes.origin?.id === originOf(from_).id) : []);
+  async function copyIt() {
+    const f = from_!;
+    await tried(async () => {
+      const name = freeName(f.kind, f.name),
+        d = renamedItem(f.kind as Made, madeOf(f), name) as any;
+      if (f.kind === "portable" || f.kind === "project") d.id = f.kind === "portable" ? "p" + crypto.randomUUID().slice(0, 8) : crypto.randomUUID();
+      const key = await keep(f.kind as Made, d, { by: "", licence: "", tags: f.tags, about: f.about, origin: originOf(f) });
+      view.source = "mine";
+      show(key);
+      tell("This copy is yours to change. The one that Phase comes with stays as it is.");
+    });
+  }
+  async function placeMade(way: Way["to"]) {
+    const f = from_!;
+    trying = false;
+    await tried(async () => {
+      const wrong = await go(way === "open" ? "new" : way, { kind: f.kind, data: madeOf(f), name: f.kind === "sound" ? f.id : f.name });
+      if (wrong) tell(wrong);
+      else if (window.innerWidth < 900) close();
+    });
+  }
+  const hearable = $derived(!!entry && !["project", "panel", "picture", "film", "model", "shader", "world"].includes(entry.kind));
+  const onlyFx = $derived(!!entry && entry.kind === "preset" && (entry.facets.includes("effect") && !entry.facets.includes("instrument") && !entry.facets.includes("pattern")));
+  const fx = $derived(entry && (from_ || data) ? effectsIn(entry.kind, from_ ? stuff : data) : []);
+  const lookOf = (i: { kind: Kind; key: string }) => (i.kind === "portable" ? groupOf((i.key.startsWith("factory/") ? madeOf(factoryOf(i.key)!) : dataOf(i.key)).patch).look : undefined);
+  const shotFor = (e: Entry) => { const i = e.source === "mine" ? itemOf(e.key) : undefined; return i ? shotOf(i) : ""; };
   const tell = (text: string) => (notice = text);
   const tried = async (run: () => Promise<unknown>) => {
     try {
@@ -92,6 +334,9 @@
   };
   $effect(() => void (playing && untrack(() => (trying = false))));
   function show(key: string) {
+    remember();
+    stopHit();
+    dry = false;
     open = key;
     trying = false;
     notice = "";
@@ -118,16 +363,16 @@
     });
   }
   // --- held by a finger -----------------------------------------------------------------
-  let held: { i: Item; id: number; x: number; y: number } | undefined,
-    ghost = $state.raw<{ i: Item; x: number; y: number; fits: boolean }>(),
+  let held: { i: Entry; id: number; x: number; y: number } | undefined,
+    ghost = $state.raw<{ i: Entry; x: number; y: number; fits: boolean }>(),
     dragged = false;
-  function grab(e: PointerEvent, i: Item) {
+  function grab(e: PointerEvent, i: Entry) {
     if (e.button) return;
     dragged = false;
     held = { i, id: e.pointerId, x: e.clientX, y: e.clientY };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
-  const canGo = (i: Item) => !["project", "panel"].includes(i.kind) && !!link.take;
+  const canGo = (i: Entry) => !["project", "panel"].includes(i.kind) && !!link.take;
   let panelBox = $state<HTMLElement>(),
     from = $state(46);
   // Play and Stop stay in sight above it.
@@ -149,7 +394,8 @@
     link.over?.(undefined);
     if (!take || !was || !outside) return;
     if (was.fits) {
-      const d = await welcome(i, isFile(i.kind) ? undefined : dataOf(i.key));
+      const its = itemOf(i.key),
+        d = its ? await welcome(its, isFile(i.kind) ? undefined : dataOf(i.key)) : dataFor(i);
       if (isFile(i.kind) || d) link.take?.(i.kind, d, isFile(i.kind) ? i.id : i.name, e);
     } else {
       const not = ways(i.kind, p)[0].not;
@@ -157,7 +403,7 @@
       tell(not ? `${not} Start a project with it instead.` : i.kind === "project" ? "A project is opened, and not put in another one." : i.kind === "panel" ? "A panel is not a module. Press “Use it for this project”." : "Open Patch first, and let go of it there.");
     }
   }
-  const press = (i: Item) => (dragged ? (dragged = false) : several ? (several = several.includes(i.key) ? several.filter((k) => k !== i.key) : [...several, i.key]) : show(i.key));
+  const press = (i: Entry) => (dragged ? (dragged = false) : swap ? offer(i) : several ? (several = several.includes(i.key) ? several.filter((k) => k !== i.key) : [...several, i.key]) : show(i.key));
   // --- what is said about it --------------------------------------------------------------
   const note = (more: Partial<Notes>) => it && tried(() => say(it.key, more));
   async function name() {
@@ -185,10 +431,13 @@
       : copies.length ? `${copies.map((c) => c.name).join(", ")} ${copies.length === 1 ? "has a copy of its own and keeps it" : "have copies of their own and keep them"}. This one cannot be brought back.`
       : "Projects that have it keep the copy they have. This one cannot be brought back.";
     if (!(await askSure(`Delete ${i.name}?`, text, "Delete"))) return;
-    await tried(async () => {
+    leave();
+    try {
       await remove(i.key);
-      open = "";
-    });
+    } catch (e) {
+      show(i.key);
+      tell(e instanceof Error ? e.message : String(e));
+    }
   }
   // --- lost files ---------------------------------------------------------------------------
   function choose(accept: string, then: (f: File) => Promise<unknown>) {
@@ -218,7 +467,8 @@
       await tried(async () => {
         const k: FileKind = clipFile(f) ? "film" : /\.glb$/i.test(f.name) ? "model" : f.type.startsWith("image/") ? "picture" : "sound",
           to = await take(k, f);
-        await say(`${k}/${to}`, { changed: Date.now(), ...(where ? { folder: where } : {}), hidden: undefined });
+        view.source = "mine";
+        await say(`${k}/${to}`, { changed: Date.now(), ...(view.searches.mine.folder ? { folder: view.searches.mine.folder } : {}), hidden: undefined });
         show(`${k}/${to}`);
       });
     }
@@ -230,20 +480,20 @@
     keeping = false;
     const surface = $state.snapshot(p.surface)!;
     const to = await link.keep?.("panel", { name: "", surface, bpm: p.bpm, ...(p.patch && p.patch.code === p.code ? { patch: $state.snapshot(p.patch) } : {}) }, p.name);
-    if (to) show("panel/" + to);
+    if (to) (view.source = "mine"), show("panel/" + to);
   }
   async function newFolder() {
     const n = await askName("New folder", "", { yes: "Make it" });
-    if (n) await tried(async () => { await folder(n); where = n; });
+    if (n) await tried(async () => { await folder(n); view.searches.mine.folder = n; });
   }
   async function renameFolder() {
-    const was = where,
+    const was = look.folder,
       n = await askName(`Rename ${was}`, was, { yes: "Rename" });
-    if (n) await tried(async () => { await refold(was, n); where = n; });
+    if (n) await tried(async () => { await refold(was, n); look.folder = n; });
   }
   async function dropFolder() {
-    if (!(await askSure(`Take away the folder ${where}?`, "What is in it stays in the library.", "Take away", false))) return;
-    await tried(async () => { await unfold(where); where = ""; });
+    if (!(await askSure(`Take away the folder ${look.folder}?`, "What is in it stays in the library.", "Take away", false))) return;
+    await tried(async () => { await unfold(look.folder); look.folder = ""; });
   }
   const inWords = $derived(!it || !data ? [] : it.kind === "logic" ? rulesInWords(data) : it.kind === "panel" ? panelInWords(data) : it.kind === "project" ? projectInWords(data) : []);
   let picture = $state("");
@@ -256,10 +506,28 @@
     void bytesOf(i.kind, i.id).then((f) => { if (f && !off) picture = url = URL.createObjectURL(new Blob([f.data], { type: f.type })); });
     return () => ((off = true), url && URL.revokeObjectURL(url));
   });
+  let saving = $state(false);
+  async function keepSearch() {
+    saving = false;
+    const n = await askName("Save this search", look.query, { yes: "Save", says: (n) => (view.saved.some((s) => s.name === n) ? `Update ${n}` : undefined) });
+    if (n) saveSearch(n);
+  }
+  function rove(e: KeyboardEvent) {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) || !(e.target as HTMLElement).closest(".all")) return;
+    const rows = [...list!.querySelectorAll<HTMLElement>(".all .row")],
+      at = rows.findIndex((r) => r.closest("li") === (e.target as HTMLElement).closest("li")),
+      next = e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : at + (e.key === "ArrowDown" ? 1 : -1);
+    if (!rows[next]) return;
+    e.preventDefault();
+    rows[next].focus();
+  }
   function keys(e: KeyboardEvent) {
     if (e.key !== "Escape" || document.querySelector("dialog[open], .paper")) return;
     if (ghost) (held = ghost = undefined), link.over?.(undefined);
-    else if (open) open = "";
+    else if (saving) saving = false;
+    else if (swap && !open) swap.cancel(), document.querySelector<HTMLElement>(".stage")?.focus({ preventScroll: true });
+    else if (open) leave();
+    else if (beside || struck) stop();
     else if (out && shelf?.back()) void 0;
     else close();
     e.stopPropagation();
@@ -267,56 +535,106 @@
   }
 </script>
 
-{#snippet row(i: Item)}
-  <li>
-    <button class={["row", { chosen: several?.includes(i.key) }]} aria-pressed={several ? several.includes(i.key) : undefined} onpointerdown={(e) => grab(e, i)} onpointermove={move} onpointerup={(e) => letGo(e)} onpointercancel={(e) => letGo(e, false)} onclick={() => press(i)}>
-      <Glyph kind={i.kind} shot={shotOf(i)} look={lookOf(i)} />
-      <span class="said"><b>{i.name}</b><small>{kindOf(i.kind).title}{i.notes.by ? " · " + i.notes.by : i.notes.origin?.by ? " · " + i.notes.origin.by : ""}{i.notes.folder && !where ? " · " + i.notes.folder : ""}</small></span>
+{#snippet row(i: Entry)}
+  <li class={{ out: why.has(i.key) }}>
+    <button class={["row", { chosen: swap ? swap.candidate?.key === i.key : several?.includes(i.key) }]} data-key={i.key} aria-pressed={swap ? swap.candidate?.key === i.key : several ? several.includes(i.key) : undefined} onpointerdown={(e) => grab(e, i)} onpointermove={move} onpointerup={(e) => letGo(e)} onpointercancel={(e) => letGo(e, false)} onclick={() => press(i)}>
+      <Glyph kind={i.kind} shot={shotFor(i)} look={lookOf(i)} drawing={pictureOf(i.key)} large={view.gallery} />
+      <span class="said"><b>{i.name}</b><small>{why.get(i.key) ?? kindOf(i.kind).title + (i.source === "factory" ? (i.about ? " · " + i.about : "") : (i.by ? " · " + i.by : "") + (i.folder && !look.folder ? " · " + i.folder : ""))}</small></span>
     </button>
-    <button class={["star", { on: i.notes.fav }]} title={i.notes.fav ? "Not a favourite any more" : "Make it a favourite"} aria-label={`Favourite, ${i.name}`} aria-pressed={!!i.notes.fav} onclick={() => tried(() => say(i.key, { fav: !i.notes.fav }))}><Star /></button>
+    {#if swap}<button class="star" title="More about it" aria-label={`More about ${i.name}`} onclick={() => show(i.key)}><Info /></button>
+    {:else}
+      {#if !several && i.kind !== "picture" && i.kind !== "film"}<button class="star" title="Try it by itself" aria-label={`Try ${i.name}`} onclick={() => { show(i.key); const e = i; void tick().then(() => attempt(e)); }}><Play /></button>{/if}
+      <button class={["star", { on: i.fav }]} title={i.fav ? "Not a favourite any more" : "Make it a favourite"} aria-label={`Favourite, ${i.name}`} aria-pressed={i.fav} onclick={() => (i.source === "factory" ? star(i.key) : tried(() => say(i.key, { fav: !i.fav })))}><Star /></button>
+    {/if}
   </li>
+{/snippet}
+{#snippet listen(e: Entry)}
+  {#if e.kind === "sound"}
+    <div class="wave">{#if shape}<svg viewBox="0 0 64 20" preserveAspectRatio="none" role="img" aria-label={"The shape of " + e.name}>{#each shape as v, i}<rect x={i} y={10 - v * 9.5} width=".7" height={Math.max(0.4, v * 19)} />{/each}</svg>{:else}<small>{e.id.startsWith("syn:") ? "Made while it plays, so there is no recording to look at." : "Its shape is drawn when it has been fetched."}</small>{/if}
+      {#if e.source === "mine" || recordings(e.id).length}<button class="bordered" onclick={() => strike(e)}><Play />Play it once</button>{/if}</div>
+  {/if}
+  {#if swap}<button class="bordered strong" disabled={!!unfit(e, swap)} onclick={() => { leave(); offer(e); }}>Hear it in the place of {swap.name}</button>{#if unfit(e, swap)}<p class="warn">{unfit(e, swap)}</p>{/if}
+  {:else if playing && hearable && bench.swap && !itemOf(e.key)?.notes.guest}
+    <div class="does">
+      {#if onlyFx && bench.from}<button class="bordered" aria-pressed={beside?.key === e.key} onclick={() => inTime(e, bench.from!.id)}>{beside?.key === e.key ? "Stop hearing it" : `Hear ${bench.from.name} through it`}</button>
+      {:else if !onlyFx}<button class="bordered" aria-pressed={beside?.key === e.key} title="It comes in at the next bar, at the tempo and in the key of the project, and leaves the patch as it is" onclick={() => inTime(e)}>{beside?.key === e.key ? "Stop hearing it" : "Hear it in time with the project"}</button>
+      {:else}<small>Choose something that sounds in the patch, and hear it through this.</small>{/if}
+    </div>
+    {#if beside?.key === e.key}<p role="status" class={{ warn: beside.state === "wrong" }}>{beside.state === "wrong" ? beside.why : beside.state === "loading" ? "It comes in at the next bar." : "It plays along. Your patch has not changed."}</p>{/if}
+  {/if}
 {/snippet}
 
 <svelte:window onkeydowncapture={keys} onresize={settle} />
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside class="stock" aria-label="Library" bind:this={panelBox} style:top={from + "px"}>
   <div class="top">
-    {#if it}<button class="back" onclick={() => ((open = ""), (trying = false), (notice = ""))}><ArrowLeft />Library</button>{:else}<h2 class="sr">Library</h2><button class="tab" aria-pressed={!out} onclick={() => (out = false)}>Library</button><button class="tab" aria-pressed={out} onclick={() => (out ? shelf?.back() : (out = true))}>Exchange</button>{/if}
+    {#if open}<button class="back" onclick={leave}><ArrowLeft />{source === "factory" ? "Factory" : "Mine"}</button>{:else}<h2 class="sr">Library</h2><div class="tabs" role="group" aria-label="Where to look"><button class="tab" title="What you have made and kept, in this browser" aria-pressed={source === "mine"} onclick={() => turnTo("mine")}>Mine</button><button class="tab" title="What Phase comes with" aria-pressed={source === "factory"} onclick={() => turnTo("factory")}>Factory</button><button class="tab" title="What others have given out" aria-pressed={out} onclick={() => turnTo("exchange")}>Exchange</button></div>{/if}
     <span class="grow"></span>
-    {#if !it && !out}
-      <span class="holds"><button aria-expanded={keeping} title="Keep something from this project" onclick={() => (keeping = !keeping)}><Plus />Keep</button>
-        {#if keeping}{const c = $derived(chosen())}<div class="menu keepers"><button disabled={!c} onclick={() => ((keeping = false), c?.keep())}>{c ? `“${c.name}” from the patch` : "Choose something in Patch to keep it"}</button><button disabled={!panelHere} onclick={keepPanel}>{panelHere ? "The panel of this project" : "This project has no panel"}</button></div>{/if}
-      </span>
-      <label class="bring" title="A package, a portable, a project, a sound, a picture, a film or a model"><Import />Bring in<input type="file" multiple accept=".phase,.json,.glb,audio/*,image/*,video/*" onchange={bring} /></label>
-    {/if}
     <button aria-label="Close the library" title="Close" onclick={close}><X /></button>
   </div>
-  {#if out && !it}
-    <Exchange bind:this={shelf} start={there} {playing} {quiet} take={wanted} version={(key) => send([key])} />
-  {:else}
-  {#if !it}
-    <label class="seek"><Search /><input type="search" placeholder="Find by name, maker or tag" aria-label="Find in the library" bind:value={query} /></label>
-    <div class="sorts" role="group" aria-label="Kind">
-      <button aria-pressed={kind === "all"} onclick={() => (kind = "all")}>All<small>{all.length}</small></button>
-      <button aria-pressed={kind === "fav"} onclick={() => (kind = "fav")}>Favourites<small>{all.filter((i) => i.notes.fav).length}</small></button>
-      {#each kinds as k}{const n = $derived(all.filter((i) => i.kind === k.kind).length)}{#if n || kind === k.kind}<button aria-pressed={kind === k.kind} title={k.says} onclick={() => (kind = k.kind)}>{k.many}<small>{n}</small></button>{/if}{/each}
+  {#if swap}<SwapBar {swap} joins={music?.joinsAt} {step} {apply} />{/if}
+  {#if been}<div class={["away", { gone: !out || !!open }]}><Exchange bind:this={shelf} start={there} {playing} {quiet} take={wanted} version={(key) => send([key])} level={view.level} tries={(name) => (away = name)} swapping={swap?.name} /></div>{/if}
+  {#if !out || open}
+  {#if !open}
+    <label class="seek"><Search /><input type="search" placeholder="Find by name, maker, tag or what it does" aria-label="Find in the library" bind:value={look.query} oninput={() => (limit = 60)} />
+      <button type="button" title={view.gallery ? "Show it as a list" : "Show it as pictures"} aria-label={view.gallery ? "Show it as a list" : "Show it as pictures"} aria-pressed={view.gallery} onclick={() => setGallery(!view.gallery)}>{#if view.gallery}<List />{:else}<LayoutGrid />{/if}</button></label>
+    <div class={["sorts", { one: !!swap }]} role="group" aria-label="Kind">
+      <button aria-pressed={look.facet === "all"} onclick={() => (look.facet = "all")}>All<small>{fitting.length}</small></button>
+      <button aria-pressed={look.facet === "fav"} onclick={() => (look.facet = "fav")}>Favourites<small>{fitting.filter((i) => i.fav).length}</small></button>
+      {#if heardAt.size}{const n = $derived(fitting.filter((i) => heardAt.has(i.key)).length)}<button aria-pressed={look.facet === "heard"} title="What you tried last. Only this browser knows" onclick={() => (look.facet = "heard")}>Heard<small>{n}</small></button>{/if}
+      {#each facets as k}{const n = $derived(fitting.filter((i) => i.facets.includes(k.facet)).length)}{#if n || look.facet === k.facet}<button aria-pressed={look.facet === k.facet} title={k.says} onclick={() => ((look.facet = k.facet), (limit = 60))}>{k.many}<small>{n}</small></button>{/if}{/each}
     </div>
     <div class="places">
-      <Folder /><select aria-label="Folder" bind:value={where}><option value="">Every folder</option>{#each stock.folders as f}<option>{f}</option>{/each}</select>
-      {#if where}<button aria-label="Rename the folder" title="Rename the folder" onclick={renameFolder}><Pencil /></button><button aria-label="Take away the folder" title="Take away the folder" onclick={dropFolder}><Trash2 /></button>{/if}
-      <button aria-label="New folder" title="New folder" onclick={newFolder}><FolderPlus /></button>
-      {#if tags.length}<select aria-label="Tag" bind:value={tag}><option value="">Any tag</option>{#each tags as t}<option>{t}</option>{/each}</select>{/if}
+      {#if source === "mine"}<Folder /><select aria-label="Folder" bind:value={look.folder}><option value="">Every folder</option>{#each stock.folders as f}<option>{f}</option>{/each}</select>
+      {#if look.folder}<button aria-label="Rename the folder" title="Rename the folder" onclick={renameFolder}><Pencil /></button><button aria-label="Take away the folder" title="Take away the folder" onclick={dropFolder}><Trash2 /></button>{/if}
+      <button aria-label="New folder" title="New folder" onclick={newFolder}><FolderPlus /></button>{/if}
+      {#if tags.length}<select aria-label="Tag" bind:value={look.tag}><option value="">Any tag</option>{#each tags as t}<option>{t}</option>{/each}</select>{/if}
+      {#if makers.length > 1}<select aria-label="Maker" bind:value={look.by}><option value="">Any maker</option>{#each makers as t}<option>{t}</option>{/each}</select>{/if}
+      <select aria-label="Order" bind:value={look.order}>{#each Object.entries(orders).filter(([k]) => source === "mine" || k !== "changed") as [k, v]}<option value={k}>{v}</option>{/each}{#if source === "factory"}<option value="changed">As Phase lists them</option>{/if}</select>
+      <span class="holds"><button aria-label="Saved searches" title="Saved searches" aria-expanded={saving} onclick={() => (saving = !saving)}><Bookmark /></button>
+        {#if saving}<div class="menu keepers"><button disabled={sameSearch(look, everything())} onclick={keepSearch}>{sameSearch(look, everything()) ? "Search or filter first, then save it here" : "Save this search"}</button>{#each view.saved as s (s.name)}<div class="saved"><button onclick={() => { saving = false; turnTo(s.source); view.searches[s.source] = { ...s.search }; }}>{s.name}<small>{s.source === "mine" ? "Mine" : s.source === "factory" ? "Factory" : "Exchange"}</small></button><button aria-label={`Forget the search ${s.name}`} title="Forget it" onclick={() => dropSearch(s.name)}><X /></button></div>{/each}</div>{/if}
+      </span>
       <span class="grow"></span>
-      <button aria-pressed={!!several} onclick={() => (several = several ? undefined : [])}>{several ? "Done" : "Choose several"}</button>
+      {#if look.facet === "heard"}<button onclick={() => { forgetHeard(); look.facet = "all"; }}>Forget these</button>
+      {:else if source === "mine" && !swap}<button aria-pressed={!!several} onclick={() => (several = several ? undefined : [])}>{several ? "Done" : "Choose several"}</button>{/if}
+      {#if !sameSearch({ ...look, order: "changed" }, everything())}<button onclick={() => (view.searches[source] = { ...everything(), order: look.order })}>Clear</button>{/if}
     </div>
+    {#if view.full}<p class="hint">This browser has no room to remember what you heard and searched for. Everything else works.</p>{/if}
   {/if}
-  <div class="rows" bind:this={list}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="rows" bind:this={list} onkeydown={rove}>
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-    {#if !stock.ready}<p>Looking at your shelves…</p>
+    {#if !stock.ready && source === "mine"}<p>Looking at your shelves…</p>
+    {:else if from_ && entry}
+      {const f = $derived(from_)}
+      {const e = $derived(entry)}
+      {#key f.key}
+        <div class="card">
+          <div class="who"><Glyph kind={f.kind} look={lookOf(e)} drawing={known_.get(f.key)?.drawing} /><div><h3>{f.name}</h3><small>{kindOf(f.kind).title} by {f.by}. Comes with Phase</small></div>
+            <button class={["star", { on: view.stars.includes(f.key) }]} aria-label="Favourite" aria-pressed={view.stars.includes(f.key)} title="Favourite" onclick={() => star(f.key)}><Star /></button></div>
+          <p>{f.about}</p>
+          {#if trying && wants}
+            <Try name={f.name} level={view.level} dry={dry ? fx : []} load={() => parcelOf(f.kind, stuff, f.kind === "sound" ? f.id : f.name, wants!, bytesOf, { by: f.by }, atHand)} />
+            <small>It plays on its own here, and has not touched your project.</small>
+          {/if}
+          <div class="does">
+            <button class="bordered" aria-pressed={trying} onclick={() => attempt(e)}>{trying ? "Stop trying it" : "Try it"}</button>
+            {#if trying && fx.length}<button class="bordered" aria-pressed={dry} onclick={() => (dry = !dry)}>{dry ? "Without the effect" : "With the effect"}</button>{/if}
+            {#if !swap}{#each ways(f.kind, p) as w (w.to)}<button class={["bordered", { strong: w === ways(f.kind, p)[0] || !w.not }]} disabled={!!w.not} onclick={() => placeMade(w.to)}>{w.to === "open" ? "Open a copy of it" : w.label}</button>{/each}{/if}
+          </div>
+          {@render listen(e)}
+          {#each ways(f.kind, p).filter((w) => w.not) as w}<p class="warn">{w.not}</p>{/each}
+          {#if f.kind !== "sound"}<div class="tasks"><button onclick={copyIt}><Copy />Make a copy in Mine</button></div>{#if copies.length}<p>You have {copies.map((c) => c.name).join(" and ")}, made from it.</p>{/if}{/if}
+          {#if f.tags.length}<div class="does">{#each f.tags as t}<button onclick={() => { view.searches.factory = { ...everything(), tag: t }; leave(); }}>{t}</button>{/each}</div>{/if}
+          <dl><dt>Terms</dt><dd>{f.licence}</dd>
+            {#if wants?.library.length}<dt>Fetches</dt><dd>{wants.library.map((l) => l.name).join(", ")} from the free sound library, the first time it is heard</dd>{:else}<dt>Fetches</dt><dd>Nothing. It is here already</dd>{/if}
+            {#if f.kind === "preset" && stuff.nodes.length > 1}<dt>In it</dt><dd>{stuff.nodes.map((n: any) => title(n)).join(", ")}</dd>{/if}</dl>
+        </div>
+      {/key}
     {:else if it}
       {#key it.key}
         <div class="card">
-          <div class="who"><Glyph kind={it.kind} shot={shotOf(it)} look={lookOf(it)} /><div><h3>{it.name}</h3><small>{kindOf(it.kind).title}{it.notes.by ? " by " + it.notes.by : ""}{it.notes.version !== "1" ? " · version " + it.notes.version : ""}</small></div>
+          <div class="who"><Glyph kind={it.kind} shot={shotOf(it)} look={lookOf(it)} drawing={pictureOf(it.key)} /><div><h3>{it.name}</h3><small>{kindOf(it.kind).title}{it.notes.by ? " by " + it.notes.by : ""}{it.notes.version !== "1" ? " · version " + it.notes.version : ""}</small></div>
             <button class={["star", { on: it.notes.fav }]} aria-label="Favourite" aria-pressed={!!it.notes.fav} title="Favourite" onclick={() => note({ fav: !it!.notes.fav })}><Star /></button></div>
           {#if it.notes.about}<p>{it.notes.about}</p>{/if}
           {#if it.notes.how}<p><b>How to play it.</b> {it.notes.how}</p>{/if}
@@ -324,13 +642,15 @@
           {:else if it.kind === "film" && picture}<!-- svelte-ignore a11y_media_has_caption --><video class="large" src={picture} controls playsinline></video>
           {:else if trying && needs}
             {const i = $derived(it)}
-            <Try name={i.name} shot={["project", "shader", "world", "model", "panel"].includes(i.kind) && !shotOf(i) ? (d) => void say(i.key, { shot: d }).catch(() => {}) : undefined} load={() => parcelOf(i.kind, data, isFile(i.kind) ? i.id : i.name, needs!, bytesOf, { by: i.notes.by }, atHand)} />
+            <Try name={i.name} level={view.level} dry={dry ? fx : []} shot={["project", "shader", "world", "model", "panel"].includes(i.kind) && !shotOf(i) ? (d) => void say(i.key, { shot: d }).catch(() => {}) : undefined} load={() => parcelOf(i.kind, data, isFile(i.kind) ? i.id : i.name, needs!, bytesOf, { by: i.notes.by }, atHand)} />
             <small>It plays on its own here, and has not touched your project.</small>
           {/if}
           <div class="does">
-            {#if it.kind !== "picture" && it.kind !== "film"}<button class="bordered" aria-pressed={trying} onclick={() => { if (!trying) quiet(); trying = !trying; }}>{trying ? "Stop trying it" : "Try it"}</button>{/if}
-            {#each ways(it.kind, p) as w (w.to)}<button class={["bordered", { strong: w === ways(it!.kind, p)[0] || !w.not }]} disabled={!!w.not} onclick={() => place(it!, w.to)}>{w.label}</button>{/each}
+            {#if it.kind !== "picture" && it.kind !== "film"}<button class="bordered" aria-pressed={trying} onclick={() => entry && attempt(entry)}>{trying ? "Stop trying it" : "Try it"}</button>{/if}
+            {#if trying && fx.length}<button class="bordered" aria-pressed={dry} onclick={() => (dry = !dry)}>{dry ? "Without the effect" : "With the effect"}</button>{/if}
+            {#if !swap}{#each ways(it.kind, p) as w (w.to)}<button class={["bordered", { strong: w === ways(it!.kind, p)[0] || !w.not }]} disabled={!!w.not} onclick={() => place(it!, w.to)}>{w.label}</button>{/each}{/if}
           </div>
+          {#if entry}{@render listen(entry)}{/if}
           {#each ways(it.kind, p).filter((w) => w.not) as w}<p class="warn">{w.not}</p>{/each}
           {#if it.notes.guest}<p class="warn">It has code that somebody else wrote. You are asked before it runs in your project. When you try it here it runs behind glass.</p>{/if}
           {#if inWords.length}<ul class="words">{#each inWords.slice(0, more ? 200 : 8) as w}<li>{w}</li>{/each}</ul>{#if inWords.length > 8 && !more}<button onclick={() => (more = true)}>Show all {inWords.length}</button>{/if}{/if}
@@ -361,21 +681,31 @@
             <label class="broad">What it is<textarea rows="2" maxlength="1000" value={it.notes.about} onchange={(e) => note({ about: e.currentTarget.value })}></textarea></label>
             <label class="broad">How to play it<textarea rows="2" maxlength="2000" value={it.notes.how} onchange={(e) => note({ how: e.currentTarget.value })}></textarea></label>
           </div>
-          {#if it.notes.origin}<p>Made from <b>{it.notes.origin.name}</b>{it.notes.origin.by ? " by " + it.notes.origin.by : ""}{it.notes.origin.licence ? ", " + it.notes.origin.licence : ""}.{#if cameFrom(it.notes.origin.url)} <button class="link" onclick={() => { there = cameFrom(it!.notes.origin!.url)!; open = ""; out = true; }}>See it on the Exchange</button>{:else if it.notes.origin.url} <a href={it.notes.origin.url} target="_blank" rel="noreferrer">See the first one</a>{/if}</p>{/if}
+          {#if it.notes.origin}<p>Made from <b>{it.notes.origin.name}</b>{it.notes.origin.by ? " by " + it.notes.origin.by : ""}{it.notes.origin.licence ? ", " + it.notes.origin.licence : ""}.{#if cameFrom(it.notes.origin.url)} <button class="link" onclick={() => { const to = cameFrom(it!.notes.origin!.url)!; open = ""; trying = false; there = to; been = true; view.source = "exchange"; void shelf?.see(to); }}>See it on the Exchange</button>{:else if it.notes.origin.url} <a href={it.notes.origin.url} target="_blank" rel="noreferrer">See the first one</a>{/if}</p>{/if}
         </div>
       {/key}
     {:else}
-      <ul class="all">{#each found.slice(0, limit) as i (i.key)}{@render row(i)}{/each}</ul>
+      <ul class={["all", { gallery: view.gallery }]}>{#each found.slice(0, limit) as i (i.key)}{@render row(i)}{/each}</ul>
       {#if found.length > limit}<button class="further" onclick={() => (limit += 60)}>Show {Math.min(60, found.length - limit)} more</button>{/if}
-      {#if all.length && !query && !tag && !where && kind === "all"}<button class="further" title="One file with all of it, to keep somewhere else. Bring it in to have it back" onclick={() => send(all.map((i) => i.key))}>Save a copy of everything</button>{/if}
-      {#if !found.length}<p class="none">{kind === "fav" && !query ? "Press the star on something, and it is here." : all.length && (query || tag || where || kind !== "all") ? "Nothing here answers to that." : "Nothing is kept yet."}</p>{/if}
+      {#if source === "mine" && !swap && all.length && sameSearch({ ...look, order: "changed" }, everything())}<button class="further" title="One file with all of it, to keep somewhere else. Bring it in to have it back" onclick={() => send(mine.map((i) => i.key))}>Save a copy of everything</button>{/if}
+      {#if swap && why.size}<button class="further" aria-pressed={strangers} onclick={() => (strangers = !strangers)}>{strangers ? "Show only what fits" : `Show ${why.size} that ${why.size === 1 ? "does" : "do"} not fit, and why`}</button>{/if}
+      {#if !found.length}<p class="none">{look.facet === "fav" && !look.query ? "Press the star on something, and it is here." : swap && answered.length ? `Nothing here fits in the place of ${swap.name}.` : all.length && !sameSearch({ ...look, order: "changed" }, everything()) ? "Nothing here answers to that." : "Nothing is kept yet. What Phase comes with is under Factory."}</p>{/if}
     {/if}
   </div>
-  {#if several && !it}<div class="chosen-bar"><small>{several.length} chosen</small><span class="grow"></span><button class="bordered" onclick={() => (several = found.map((i) => i.key))}>All of these</button><button class="bordered strong" disabled={!several.length} onclick={() => send(several!)}><Download />Make a package</button></div>
-  {:else if !it}<p class="hint">Press one to see it, or drag it into the patch.</p>{/if}
+  {#if several && !open}<div class="chosen-bar"><small>{several.length} chosen</small><span class="grow"></span><button class="bordered" onclick={() => (several = found.map((i) => i.key))}>All of these</button><button class="bordered strong" disabled={!several.length} onclick={() => send(several!)}><Download />Make a package</button></div>
+  {:else if !open && !swap && !hearing}<div class="foot"><p>Press one to see it, or drag it into the patch.</p>{#if source === "mine"}
+      <span class="holds"><button aria-expanded={keeping} title="Keep something from this project" onclick={() => (keeping = !keeping)}><Plus />Keep</button>
+        {#if keeping}{const c = $derived(chosen())}<div class="menu keepers"><button disabled={!c} onclick={() => ((keeping = false), c?.keep())}>{c ? `“${c.name}” from the patch` : "Choose something in Patch to keep it"}</button><button disabled={!panelHere} onclick={keepPanel}>{panelHere ? "The panel of this project" : "This project has no panel"}</button></div>{/if}
+      </span>
+      <label class="bring" title="A package, a portable, a project, a sound, a picture, a film or a model"><Import />Bring in<input type="file" multiple accept=".phase,.json,.glb,audio/*,image/*,video/*" onchange={bring} /></label>
+{/if}</div>{/if}
+  {/if}
+  {#if hearing}
+    <div class="heard" role="group" aria-label="What you are trying"><button class="bordered strong" onclick={stop}><Square />Stop</button><span><small>Trying</small><b>{hearing}</b></span>
+      <label title="How loud what you try is. It is kept apart from the project"><Volume2 /><input type="range" aria-label="How loud what you try is" min="0" max="1" step="0.01" value={view.level} oninput={(e) => louder(+e.currentTarget.value)} /></label></div>
   {/if}
 </aside>
-{#if ghost}<div class={["ghost", { fits: ghost.fits }]} style:left={ghost.x + "px"} style:top={ghost.y + "px"}><Glyph kind={ghost.i.kind} shot={shotOf(ghost.i)} look={lookOf(ghost.i)} /><b>{ghost.i.name}</b></div>{/if}
+{#if ghost}<div class={["ghost", { fits: ghost.fits }]} style:left={ghost.x + "px"} style:top={ghost.y + "px"}><Glyph kind={ghost.i.kind} shot={shotFor(ghost.i)} look={lookOf(ghost.i)} drawing={pictureOf(ghost.i.key)} /><b>{ghost.i.name}</b></div>{/if}
 
 <style>
   .stock {
@@ -398,6 +728,126 @@
     flex: none;
     gap: 2px;
     padding: 6px 8px 6px 14px;
+  }
+  .sorts.one {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sorts.one button {
+    flex: none;
+  }
+  .foot {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+    padding: 6px 8px 6px 14px;
+    color: var(--sub);
+    border-top: 1px solid var(--line);
+  }
+  .foot p {
+    flex: 1;
+  }
+  .foot .keepers {
+    top: auto;
+    bottom: 42px;
+  }
+  .places {
+    flex-wrap: wrap;
+  }
+  .tabs {
+    gap: 6px;
+    display: flex;
+  }
+  :global(.stock.receives) {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
+  }
+  .away {
+    display: contents;
+  }
+  .away.gone {
+    display: none;
+  }
+  .heard {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 10px;
+    padding: 8px 14px;
+    border-top: 2px solid var(--accent);
+  }
+  .heard > span {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+  .heard b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink);
+  }
+  .heard label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .heard input {
+    width: 90px;
+    accent-color: var(--accent);
+  }
+  .saved {
+    display: flex;
+  }
+  .saved > :first-child {
+    flex: 1;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  li.out .row {
+    opacity: 0.6;
+  }
+  .wave {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+  }
+  .wave svg {
+    width: 100%;
+    height: 72px;
+    background: var(--bg);
+    fill: var(--accent);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 5px 14px;
+    margin: 0;
+  }
+  dt {
+    color: var(--sub);
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .all.gallery {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 8px;
+  }
+  .gallery li {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-content: space-between;
+  }
+  .gallery .row {
+    flex: 1 0 100%;
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
   }
   .top .back {
     margin-left: -8px;
@@ -751,6 +1201,22 @@
     .stock button,
     .bring {
       min-height: 38px;
+    }
+  }
+  /* With a keyboard on the screen, what was found comes first. */
+  @media (max-height: 560px) {
+    .sorts,
+    .places {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .sorts button {
+      flex: none;
+    }
+    .foot,
+    .places:not(:focus-within) {
+      display: none;
     }
   }
 </style>

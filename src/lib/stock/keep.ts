@@ -13,6 +13,7 @@ export async function keepFrom(kind: Made, data: any, name: string, shot = ""): 
     to = await askName(`Keep ${kindOf(kind).title.toLowerCase()} in the library`, first.slice(0, 40), {
       yes: "Keep",
       says: (n) => (there(n) ? `Update ${n.trim()}` : undefined),
+      other: (n) => (there(n) ? { label: "Save as copy", name: freeName(kind, n.trim()) } : undefined),
     });
   if (!to) return;
   try {

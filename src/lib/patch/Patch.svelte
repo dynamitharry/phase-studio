@@ -4,6 +4,7 @@
   import { Blocks, ArrowLeft,
     Zap, Boxes, Braces, ChartGantt, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, FoldVertical, UnfoldVertical, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen, KeyboardMusic, Info, Pause, Pin, Play, Search, Group as Frame, Map as MapIcon, History, Focus, PanelRight, StickyNote,
+    ArrowLeftRight,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
   import { beginning, position } from "$lib/arrangement";
@@ -75,6 +76,10 @@
   import { longName, purpose, type Facts, type Found } from "./explain";
   import { played as playedHere } from "$lib/panel/panel";
   import { link } from "$lib/panel/link";
+  import type { Session } from "$lib/session.svelte";
+  import { bench as tables, swapper, type Over } from "./swapper.svelte";
+  import { laid, looked, type Laid } from "./settle";
+  import { fixed as fixedIn, type Target } from "./swap";
   import type { Hands } from "$lib/panel/hands";
   import { added, blank as emptyPanel, play as playsOn, type Surface } from "$lib/panel/panel";
   import PortableView from "$lib/portable/PortableView.svelte";
@@ -87,7 +92,7 @@
   import Create from "$lib/portable/Create.svelte";
   import type { View } from "$lib/portable/drafts";
   import { allowed, carries, exits, fromFile, groupOf, handwritten, pedal, packed, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
-  import { moduleFor } from "$lib/stock/kinds";
+  import { moduleFor, type Block } from "$lib/stock/kinds";
   import { EYE } from "$lib/world/engine";
 
   let {
@@ -105,6 +110,8 @@
     queued,
     error,
     send,
+    music,
+    browse: openLibrary,
     jump,
     open,
     leave,
@@ -136,7 +143,11 @@
     queued: string;
     error: string;
     /** Hand the patch and its code to the studio. False means: ask again. */
-    send: (patch: Patch) => Promise<boolean>;
+    send: (patch: Patch, kin?: Record<string, string>) => Promise<boolean>;
+    /** Lets something else be heard in the place of what the patch says. `put` goes up when it was called off from outside. */
+    music?: Pick<Session, "hear" | "louder"> & { readonly put: number };
+    /** Open the library to choose something for the place of a module. */
+    browse?: () => void;
     jump: (part: Part, loop: boolean) => void;
     open: (project: Project) => void;
     leave: () => void;
@@ -173,6 +184,11 @@
   let made: Compiled = compile(blank());
   /** The patch without the cables that are paused: what plays, and what is painted. */
   const flow = $derived(flowing(graph));
+  /** Something that is tried in the place of a module. It is heard and painted, and the patch does not know of it. */
+  let instead = $state.raw<Over>();
+  const act = $derived(instead?.patch ?? graph);
+  const actFlow = $derived(instead ? flowing(instead.patch) : flow);
+  let heard_ = made;
   /** A group that is folded together and was looked into, without unfolding it for good. */
   let peeking = $state("");
   const viewed = $derived(peeking && graph.areas?.some((a) => a.id === peeking && a.shut) ? { ...graph, areas: graph.areas.map((a) => (a.id === peeking ? { ...a, shut: undefined } : a)) } : graph);
@@ -202,6 +218,8 @@
     if (away && picked.some((id) => hidden.has(id) && !inSight.has(id))) away = undefined;
   });
   let awake = $state.raw<Set<string>[]>([]);
+  /** The same for what is heard now. */
+  let heardIn: Set<string>[] = [];
   let seen = "";
   const detached = $derived(!!p.patch && p.code !== p.patch.code);
   const live = listener();
@@ -211,7 +229,7 @@
   const timed = $derived((!!graph.song && !graph.song.off) || arranged(graph.arrange));
   const outer = $derived(graph.song && !graph.song.off ? graph.song : undefined);
   /** What this patch reads between two times of the clock. In a song that is only where it plays. */
-  const flows = (from: number, to: number): Flow[] => (timed ? inPatch(graph, read(from, to, move)) : read(from, to, move));
+  const flows = (from: number, to: number): Flow[] => (timed ? inPatch(act, read(from, to, move)) : read(from, to, move));
   type Where = { at: number; flow?: Flow; /** The time in the song. */ song: number };
   /** Where this patch is at a time of the clock, or nothing when it does not play then. */
   function where(cycle: number): Where | undefined {
@@ -222,28 +240,28 @@
   }
   /** The channels that a module is heard in, worked out once for each patch. */
   const outlets_ = $derived.by(() => {
-    const channels = new Set(inputs(flow, MIXER).map((c) => c.from)),
+    const channels = new Set(inputs(actFlow, MIXER).map((c) => c.from)),
       to = new Map<string, string[]>();
-    for (const c of flow.cables) to.set(c.from, [...(to.get(c.from) ?? []), c.to]);
+    for (const c of actFlow.cables) to.set(c.from, [...(to.get(c.from) ?? []), c.to]);
     const found = new Map<string, string[]>();
-    for (const n of graph.nodes) {
+    for (const n of act.nodes) {
       const seen = new Set([n.id]),
         list: string[] = [];
       for (const id of seen) {
         if (channels.has(id)) list.push(id);
-        for (const t of to.get(id) ?? []) if (t !== MIXER && moduleOf(find(graph, t)!).out !== "image") seen.add(t);
+        for (const t of to.get(id) ?? []) if (t !== MIXER && moduleOf(find(act, t)!).out !== "image") seen.add(t);
       }
       found.set(n.id, list);
     }
     return found;
   });
-  const throughGroups = (list: Flow[], a: Arrange, id: string) => groupsOf(graph, id).reduce((l, g) => clipThrough(l, gate(laneOf(a, g.id))), list);
+  const throughGroups = (list: Flow[], a: Arrange, id: string) => groupsOf(act, id).reduce((l, g) => clipThrough(l, gate(laneOf(a, g.id))), list);
   live.routed((id, from, to) => {
     const list = flows(from, to);
     if (!timed) return list;
     return list.flatMap((f) => {
-      const a = localOf(graph, f),
-        n = a && arranged(a) && find(graph, id);
+      const a = localOf(act, f),
+        n = a && arranged(a) && find(act, id);
       if (!a || !n) return [f];
       const outs = outlets_.get(id) ?? [];
       if (!outs.length) return [f];
@@ -266,11 +284,13 @@
     sending = true;
     waiting = false;
     const next = { ...copy(graph), code: made.code },
-      known = seen;
+      known = seen,
+      now = made.labels;
     // It is our own, so there is nothing to read back when the project has it.
     seen = next.code;
     try {
-      if (await send(next)) {
+      if (await send(next, kinOf(now))) {
+        labels_ = now;
         for (const n of next.nodes) if (n.type === "macro") dialSeen.set(n.id, n.values.value);
       } else {
         waiting = true;
@@ -288,6 +308,73 @@
       if (p.patch && !detached && owner === p.id && (graph.played ?? []).join(" ") !== byPanel) show(graph);
     });
   });
+  /** The pictures and the drawn notes go by what is heard: the patch, or what is tried in it. */
+  function follow_() {
+    heard_ = instead?.made ?? made;
+    signals.keep(new Set(act.cables.filter((c) => c.how).map((c) => cableKey(c) + "/" + c.how)));
+    heardIn = instead ? act.sections.map((_, i) => heard(act, i)) : awake;
+    live.follow(heard_).then(() => {
+      stale = true;
+      for (const n of act.nodes)
+        if (n.type === "sampler" || n.type === "own") warm(n.values, Array.from({ length: 8 }, (_, i) => live.local(n.id, i)).flat());
+    });
+    stage_.follow(heard_.lives, (id) => (find(act, id)?.values.gives === "hits" ? 0 : find(act, id)?.values.steps ?? 0));
+    stale = true;
+  }
+  /** What each channel was called when the studio got the patch the last time, and which one stood where another stands now. */
+  let labels_: Record<string, string> = {};
+  const heirs = new Map<string, string>();
+  function kinOf(now: Record<string, string>) {
+    const kin: Record<string, string> = {};
+    for (const [id, l] of Object.entries(now)) {
+      const was = labels_[id] ?? labels_[heirs.get(id) ?? ""];
+      if (was && was !== l) kin["track:" + l] = "track:" + was;
+    }
+    return kin;
+  }
+  const swaps = untrack(() => !headless && !layer && music) ? swapper({
+    graph: () => graph,
+    made: () => made,
+    around: () => ({ surface: p.surface && ($state.snapshot(p.surface) as Surface), room: p.space?.sources.map((s) => s.id) }),
+    async settled() {
+      for (let i = 0; i < 400 && (waiting || sending) && !detached; i++) await new Promise((ok) => setTimeout(ok, 16));
+    },
+    compile: (next) => compile(next, heading()),
+    hear: (want, now) => music!.hear(want, now),
+    louder: (level) => music!.louder(level),
+    over(o) {
+      if (o === instead) return;
+      instead = o;
+      follow_();
+      live.moved();
+    },
+    keep(next, heir) {
+      if (heir) heirs.set(heir[0], heir[1]), heirs.set(heir[1], heir[0]);
+      instead = undefined;
+      edit(next);
+      picked = picked.filter((id) => find(next, id));
+    },
+    tell: (text) => tell(text),
+  }) : undefined;
+  $effect(() => {
+    if (!swaps) return;
+    tables.swap = swaps;
+    return () => { if (tables.swap === swaps) tables.swap = undefined; swaps.cancel(); };
+  });
+  // An effect in the library is heard on what is chosen here.
+  $effect(() => {
+    if (!swaps) return;
+    const n = chosen.length === 1 ? chosen[0] : undefined;
+    tables.from = n && kindOf(graph, n.id) === "sound" ? { id: n.id, name: title(n) } : undefined;
+  });
+  // Whoever leaves the patch takes nothing along that was only tried in it.
+  $effect(() => { if (!visible || detached || covered && headless) untrack(() => swaps?.cancel()); });
+  // Launching a scene, gliding and opening something else take the music over.
+  let ended_ = 0;
+  $effect(() => {
+    const n = music?.put ?? 0;
+    if (n !== ended_) (ended_ = n), untrack(() => swaps?.ended());
+  });
   function show(next: Patch, tell = true) {
     if ((next.played ?? []).join(" ") !== byPanel) next = { ...next, played: byPanel ? byPanel.split(" ") : undefined };
     // While two versions are compared, the other one is what plays. The patch stays as it is.
@@ -296,19 +383,14 @@
     for(const n of next.nodes)if(additions[n.type]&&Object.keys(additions[n.type]).some(k=>!(k in n.values)))n.values=normalize(n.type,n.values);
     graph = next;
     made = compile(hearing_ ? { ...next, nodes: next.nodes.map((n) => (n.id === hearing_!.id ? { ...n, values: hearing_!.values } : n)) } : next, heading());
-    signals.keep(new Set(next.cables.filter((c) => c.how).map((c) => cableKey(c) + "/" + c.how)));
     awake = next.sections.map((_, i) => heard(next, i));
+    follow_();
     live.moved();
     for (const n of next.nodes) if (n.type === "macro") live.knob(n.id, n.values.value);
     followHand();
-    live.follow(made).then(() => {
-      stale = true;
-      for (const n of graph.nodes)
-        if (n.type === "sampler" || n.type === "own") warm(n.values, Array.from({ length: 8 }, (_, i) => live.local(n.id, i)).flat());
-    });
-    stage_.follow(made.lives, (id) => (find(graph, id)?.values.gives === "hits" ? 0 : find(graph, id)?.values.steps ?? 0));
     stale = true;
     if (tell && !layer) waiting = true;
+    swaps?.changed();
   }
   let owner = "",
     /** The project that the patch has been read from. */
@@ -327,7 +409,10 @@
       for(const n of loaded.nodes) if(n.type === "arp") n.values = arpValues(n.values);
       // A panel that plays other values than the code leaves open: it is written anew.
       show(loaded, (loaded.played ?? []).join(" ") !== byPanel);
+      if (fresh) labels_ = made.labels;
       if (fresh) {
+        swaps?.cancel();
+        heirs.clear();
         detail="";
         lab = "";
         carrying = undefined;
@@ -1043,6 +1128,14 @@
     else view = { ...view, x: view.x - e.deltaX, y: view.y - e.deltaY };
     stale = true;
   }
+  /** What is dragged is held over the library. */
+  let keeping_ = $state(false);
+  $effect(() => {
+    if (!keeping_) return;
+    const el = document.querySelector(".stock");
+    el?.classList.add("receives");
+    return () => el?.classList.remove("receives");
+  });
   function carry(e: PointerEvent, n: { id: string; x: number; y: number }, ids = [n.id]) {
     if (e.button) return;
     e.stopPropagation();
@@ -1061,16 +1154,26 @@
     begin();
     drag(
       e,
-      (dx, dy) => {
+      (dx, dy, m) => {
         const x = Math.round((n.x + dx / view.z) / 8) * 8 - n.x,
           y = Math.round((n.y + dy / view.z) / 8) * 8 - n.y;
         graph = shifted(from, picked, x, y);
         stale = true;
-        if (free) over_(one!.id);
+        // Held over the library, it is about to be kept there and not moved.
+        keeping_ = !!link.pack && picked.some((id) => id !== MIXER) && !!document.elementFromPoint(m.clientX, m.clientY)?.closest(".stock");
+        if (free && !keeping_) over_(one!.id);
       },
       (went, cancelled) => {
         const into = slot_;
         slot_ = undefined;
+        if (keeping_) {
+          keeping_ = false;
+          graph = from;
+          before = undefined;
+          stale = true;
+          if (!cancelled) void store();
+          return;
+        }
         if (cancelled) {
           graph = from;
           before = undefined;
@@ -1659,7 +1762,6 @@
     stale = true;
   }
 
-  type Block = { name: string; nodes: Node[]; cables: Cable[]; groups?: Group[]; areas?: Area[] };
   let blocks = $state.raw<Block[]>([]);
   function keep(list: Block[]) {
     blocks = list;
@@ -1693,6 +1795,13 @@
   async function store() {
     const it = keepable();
     if (!it) return;
+    // Several of them hang together with the rest, and what that means is said before anything is kept.
+    const taken = it.kind === "preset" && link.pack && looked(graph, picked);
+    if (taken && (taken.nodes.length > 1 || taken.feeds.length)) {
+      const name = await link.pack!(copy($state.snapshot(graph)) as Patch, taken.nodes.map((n) => n.id), it.name);
+      if (name) (reread(), tell(`${name} is in the library, for every project in this browser.`));
+      return;
+    }
     const n = chosen.length === 1 && ["vShader", "vWorld"].includes(chosen[0].type) ? stage.querySelector<HTMLCanvasElement>(`[data-id="${chosen[0].id}"] canvas:not(.meters)`) : undefined;
     let shot = "";
     if (n?.width) {
@@ -1709,32 +1818,23 @@
   function receive(kind: string, data: any, name: string, e?: PointerEvent) {
     const q = e && local(e);
     if (kind === "portable") return setDown(data, q);
-    const part = kind === "preset" ? (data as Block) : { nodes: [moduleFor(kind as "shader", data, name)!], cables: [], groups: [] };
-    const b = box(part.nodes.map((n) => ({ x: n.x, y: n.y, ...size(graph, n) }))),
+    const part: Omit<Block, "name"> = kind === "preset" ? data : { nodes: [moduleFor(kind as "shader", data, name)!], cables: [] },
+      b = box(part.nodes.map((n) => ({ x: n.x, y: n.y, ...size(graph, n) }))),
       to = q ? world(q) : undefined,
-      spot = to ? { x: to.x - b.w / 2, y: to.y - b.h / 2 } : (beside(b.w) ?? { x: 0, y: 0 }),
-      made = clone(part.nodes, part.cables, Math.round((spot.x - b.x) / 8) * 8, Math.round((spot.y - b.y) / 8) * 8, part.groups ?? [], (part as Block).areas ?? []),
-      ids = made.nodes.map((n) => n.id);
-    let next: Patch = { ...graph, nodes: [...graph.nodes, ...made.nodes], cables: [...graph.cables, ...made.cables], ...(made.groups.length ? { groups: [...(graph.groups ?? []), ...made.groups] } : {}), ...(made.areas.length ? { areas: [...(graph.areas ?? []), ...made.areas] } : {}) },
-      heard = "";
-    // What makes a sound goes into the mixer, and a picture into the screen if that has none.
-    for (const id of ids) {
-      if (next.cables.some((c) => c.from === id)) continue;
-      const out = kindOf(next, id),
-        screen = pictured(next);
-      if (out === "sound") (next = connected(next, { from: id, to: MIXER, port: "in" }) ?? next), (heard = " It is heard in the mixer.");
-      else if (out === "image" && !screen) {
-        const s = { ...fresh("screen"), x: made.nodes[0].x + 420, y: made.nodes[0].y };
-        next = connected({ ...next, nodes: [...next.nodes, s] }, { from: id, to: s.id, port: "image" }) ?? next;
-      } else if (out === "image" && !inputs(next, screen!.id, "image").length) next = connected(next, { from: id, to: screen!.id, port: "image" }) ?? next;
-      else if (out === "image") heard = " Patch it into Picture to see it.";
-      else if (out === "notes") heard = " Patch it into an instrument to hear it.";
-    }
-    edit(next);
-    picked = ids;
-    if (!q) meet(ids);
+      at = to ? { x: to.x - b.w / 2, y: to.y - b.h / 2 } : (beside(b.w) ?? { x: 0, y: 0 });
+    // It says itself what it waits for, so it is asked before anything is put in.
+    if (part.opens?.length) return void (laying = { name, part: copy(part), at, wires: {}, dropped: !!q });
+    putIn(name, laid(graph, part, at), !!q);
+  }
+  /** Something with open inputs, on its way into the patch. Nothing has changed yet. */
+  let laying = $state<{ name: string; part: Omit<Block, "name">; at: { x: number; y: number }; wires: Record<number, string>; dropped: boolean }>();
+  const proposed = $derived(laying && laid(graph, $state.snapshot(laying.part) as Omit<Block, "name">, laying.at, laying.wires));
+  function putIn(name: string, set: Laid, dropped: boolean) {
+    edit(set.patch);
+    picked = set.ids;
+    if (!dropped) meet(set.ids);
     stage?.focus({ preventScroll: true });
-    tell(`${name.replace(/^own_/, "").replaceAll("_", " ")} is in the patch.${heard}`);
+    tell([`${name.replace(/^own_/, "").replaceAll("_", " ")} is in the patch.`, ...set.says].join(" "));
   }
   $effect(() => {
     if (headless || !p.patch || detached) return;
@@ -1841,12 +1941,12 @@
   /** Where a movement stands, 0 to 1. What only listens is asked what it hears. */
   const calm = new Map<string, { at: number; v: number }>();
   function moving(id: string, cycle: number): number | undefined {
-    const n = find(graph, id);
+    const n = find(act, id);
     if (n?.type === "motion") return followed.get(id) ?? 0.5;
     if (n?.type !== "listen") return live.level(id, cycle);
     const now = performance.now(),
       old = calm.get(id),
-      only = inputs(flow, id, "sound")[0],
+      only = inputs(actFlow, id, "sound")[0],
       goal = Math.min(1, hearing(n.values.to, only && track(only.from)) * n.values.reach);
     if (!old || now - old.at > 500) return calm.set(id, { at: now, v: goal }), goal;
     // Asked many times in a frame, it answers the same.
@@ -1861,10 +1961,10 @@
   }
   // It goes off with the last module that shows it.
   $effect(() => {
-    if ((camera.on || camera.waiting) && !(p.patch && graph.nodes.some((n) => n.type === "vCamera" || (n.type === "vShader" && n.values.lab.nodes.some((k: any) => k.type === "camera"))))) stopLooking();
+    if ((camera.on || camera.waiting) && !(p.patch && act.nodes.some((n) => n.type === "vCamera" || (n.type === "vShader" && n.values.lab.nodes.some((k: any) => k.type === "camera"))))) stopLooking();
   });
   /** The channel of the mixer where a module is heard. */
-  const track = (id: string) => "track:" + (made.labels[outlet(flow, id) ?? ""] ?? "");
+  const track = (id: string) => { const l = "track:" + (heard_.labels[outlet(actFlow, id) ?? ""] ?? ""); return instead?.kin[l] ?? l; };
   const signals = follower();
   const cableKey = (c: Cable) => c.from + ">" + c.to + "." + c.port;
   /** What a cable from something that sounds amounts to right now, 0 to 1. */
@@ -1877,9 +1977,9 @@
       now: performance.now(),
       cycle,
       height,
-      events: () => (awake[index]?.has(c.from) ? hits(c, cycle) : []),
+      events: () => (heardIn[index]?.has(c.from) ? hits(c, cycle) : []),
       loud: () => {
-        if (cycle <= 0 || !awake[index]?.has(c.from)) return 0;
+        if (cycle <= 0 || !heardIn[index]?.has(c.from)) return 0;
         return 1 + (20 * Math.log10(wave(null, "", track(c.from)) || 1e-6)) / 42;
       },
     });
@@ -1888,7 +1988,7 @@
   function hits(c: Cable, cycle: number, whole = false): Ev[] {
     if (c.rows?.length) return c.rows.flatMap((r) => live.around(c.from + "." + r, cycle).map((e) => ({ ...e, v: { s: r, velocity: Number(e.v?.velocity ?? 1) } })));
     const list = live.around(c.from, cycle),
-      n = find(graph, c.from);
+      n = find(act, c.from);
     if (whole || n?.type !== "drums") return list;
     const chosen = String(n.values.sample0 || ""),
       kick = chosen === "syn:tom" ? "sine" : chosen.startsWith("syn:") ? "" : chosen;
@@ -1900,7 +2000,7 @@
     const w = where(cycle);
     if (!w) return;
     const to = id + "/" + a.key,
-      local = localOf(graph, w.flow),
+      local = localOf(act, w.flow),
       clips = local ? [id, ...(outlets_.get(id) ?? []).slice(0, 1)].flatMap((of) => laneOf(local, of).clips.filter((c) => w.at >= c.start && w.at < c.start + c.length).map((c) => ({ c, x: w.at - c.start }))) : [],
       above = outer && w.flow?.clip ? outer.lanes.flatMap((l) => l.clips).find((c) => c.id === w.flow!.clip!.id) : undefined;
     const say = (v: number | string | undefined) => (typeof v === "number" ? v : undefined);
@@ -1917,10 +2017,10 @@
   /** How much of a picture module there is because of its clips, and those of its groups. */
   function strengthOf(id: string, w: Where | undefined): number {
     if (!w || !timed) return 1;
-    const a = localOf(graph, w.flow);
+    const a = localOf(act, w.flow);
     if (!a || !arranged(a)) return 1;
     let k = 1;
-    for (const of of [id, ...groupsOf(graph, id).map((g) => g.id)]) {
+    for (const of of [id, ...groupsOf(act, id).map((g) => g.id)]) {
       const l = laneOf(a, of);
       if (l.mode === "always") continue;
       const c = l.mode === "clips" && l.clips.find((c) => w.at >= c.start - 1e-6 && w.at < c.start + c.length - 1e-6);
@@ -1940,16 +2040,16 @@
       now = performance.now();
     const fire = (cues: { cue: Arrange["cues"][number]; at: number }[]) => {
       for (const { cue, at } of cues)
-        if (cue.kind === "strike" && cue.thing && find(graph, cue.node)) knock(cue.node, cue.thing === "hit" ? "hit" : "hit_" + cue.thing, cue.force ?? 1, now - ((cycle - at) / cps) * 1000);
+        if (cue.kind === "strike" && cue.thing && find(act, cue.node)) knock(cue.node, cue.thing === "hit" ? "hit" : "hit_" + cue.thing, cue.force ?? 1, now - ((cycle - at) / cps) * 1000);
     };
     if (outer) fire(passed(round(list, outer), outer.cues));
-    for (const f of inPatch(graph, list)) fire(passed([f], localOf(graph, f)?.cues ?? []));
+    for (const f of inPatch(act, list)) fire(passed([f], localOf(act, f)?.cues ?? []));
   }
   /** A value as it is this moment: moved by a cable, or by the section. */
   /** Director says where a knob stands. Cables do to it what they do to any knob. */
   function current(n: Node, a: Param, cycle: number, song: number, led?: number) {
     // A hand on a panel turns the same knob, and is seen before the patch has been told.
-    const open = made.open[n.id + "/" + a.key],
+    const open = heard_.open[n.id + "/" + a.key],
       dial = open && dials.find((d) => d.label === open),
       hand = dial ? p.controls.values[dial.key] : p.controls.values[`node/${n.id}/${a.key}`];
     if (hand !== undefined && Number.isFinite(hand)) n = { ...n, values: { ...n.values, [a.key]: placed(a, hand) }, turns: undefined };
@@ -1958,19 +2058,19 @@
       if (own !== undefined) (n = { ...n, values: { ...n.values, [a.key]: own }, turns: undefined }), (led = undefined);
     }
     // A source that is bypassed gives nothing, so the value is its own again. The code does the same.
-    const wired = inputs(flow, n.id, a.key)[0],
-      c = wired && !find(graph, wired.from)?.off ? wired : undefined,
+    const wired = inputs(actFlow, n.id, a.key)[0],
+      c = wired && !find(act, wired.from)?.off ? wired : undefined,
       level = c && !c.how ? moving(c.from, cycle) : undefined,
       u = level === undefined ? undefined : (c!.least ?? 0) + level * ((c!.depth ?? 1) - (c!.least ?? 0));
     if (c?.how) {
       // A sound moves it from where its knob stands, up or down.
-      const at = placeIn(graph.sections, song).index,
-        rest = led ?? (turnable(a) ? turned(graph, n, a, song) : n.values[a.key]);
+      const at = placeIn(act.sections, song).index,
+        rest = led ?? (turnable(a) ? turned(act, n, a, song) : n.values[a.key]);
       const to = place(a, rest) + sound(c, cycle, at, a.round) * (c.depth ?? 0);
       return placed(a, a.round ? to - Math.floor(to) : to);
     }
     if (u === undefined && led !== undefined) return led;
-    if (u === undefined) return a.mod && !a.options && !c ? turned(graph, n, a, song) : n.values[a.key];
+    if (u === undefined) return a.mod && !a.options && !c ? turned(act, n, a, song) : n.values[a.key];
     const low = a.min ?? (a.options![0] as number),
       high = a.max ?? (a.options!.at(-1) as number);
     return a.log ? low * (high / low) ** u : low + u * (high - low);
@@ -1982,8 +2082,8 @@
   function blow(id: string, port: string, cycle: number, index: number) {
     let hard = 0;
     if (cycle > 0 && cycle > struck && cycle - struck < 0.5)
-      for (const c of inputs(flow, id, port)) {
-        if (!awake[index]?.has(c.from)) continue;
+      for (const c of inputs(actFlow, id, port)) {
+        if (!heardIn[index]?.has(c.from)) continue;
         for (const e of hits(c, cycle, port !== "hit"))
           if (e.s > struck && e.s <= cycle) hard = Math.max(hard, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1)));
       }
@@ -1995,7 +2095,7 @@
   /** What Director says about a world at this moment, or at the one being looked at in World. */
   function direct_(n: Node, stopped: boolean, song: number) {
     const inside = lab === n.id ? yours.stage : undefined,
-      at = placeIn(graph.sections, song),
+      at = placeIn(act.sections, song),
       where = { index: at.index, at: at.at - at.start };
     if (inside) inside.where = stopped ? undefined : where;
     // Somebody who builds a world while nothing plays, and has not opened Director, sees it as it stands.
@@ -2008,15 +2108,15 @@
     const passed = cycle - struck;
     if (cycle <= 0 || passed <= 0 || passed > 1) return;
     const now = performance.now(),
-      at = placeIn(graph.sections, song),
+      at = placeIn(act.sections, song),
       here = at.at - at.start,
       send = (index: number, after: number, to: number, late: number) => {
         for (const k of strikes(w, index, after, to)) knock(id, "hit_" + k.thing, k.force, now - ((to - k.at + late) / cps) * 1000);
       };
     if (passed > here) {
       // The section has just begun. The one before is wherever the music really was.
-      const was = placeIn(graph.sections, where(Math.max(0, struck))?.at ?? 0),
-        long = graph.sections[was.index].length;
+      const was = placeIn(act.sections, where(Math.max(0, struck))?.at ?? 0),
+        long = act.sections[was.index].length;
       if (struck > 0) send(was.index, was.at - was.start, Math.min(long - 1e-6, was.at - was.start + passed), here);
       send(at.index, -1e-6, here, 0);
     } else send(at.index, here - passed, here, 0);
@@ -2024,8 +2124,8 @@
   function gather(id: string, port: string, cycle: number, index: number, cps: number) {
     if (cycle <= 0 || cycle <= struck || cycle - struck > 1) return;
     const list = new Map<number, number>();
-    for (const c of inputs(flow, id, port)) {
-      if (!awake[index]?.has(c.from)) continue;
+    for (const c of inputs(actFlow, id, port)) {
+      if (!heardIn[index]?.has(c.from)) continue;
       // Notes that begin together are one strike, as hard as the hardest.
       for (const e of hits(c, cycle)) if (e.s > struck && e.s <= cycle) list.set(Math.round(e.s * 4096), Math.max(list.get(Math.round(e.s * 4096)) ?? 0, 0.5 + 0.5 * Math.min(1, Number(e.v?.velocity ?? 1))));
     }
@@ -2045,8 +2145,8 @@
     const cps = repl.scheduler.cps || 0.5;
     if (l.who) pass(world, l.who, l.force, cps);
     if (link.led) return;
-    const root = roots.indexOf(graph.key.root),
-      scale = modes[graph.key.mode];
+    const root = roots.indexOf(act.key.root),
+      scale = modes[act.key.mode];
     let after = 0;
     const heard = struckBars.land(l, root, scale, () => {
       if (clock.status !== "Playing") return;
@@ -2061,15 +2161,15 @@
   /** What a recording says landed, once more. */
   if (!sub) link.ring = (fall) => {
     if (detached) return false;
-    if ("chime" in fall) return struckBars.land({ ...fall.chime, beat: false }, roots.indexOf(graph.key.root), modes[graph.key.mode], () => undefined);
-    const n = find(graph, fall.node);
+    if ("chime" in fall) return struckBars.land({ ...fall.chime, beat: false }, roots.indexOf(act.key.root), modes[act.key.mode], () => undefined);
+    const n = find(act, fall.node);
     if (n?.type !== "landings" || n.off) return false;
     const now = cycleNow();
     ring(n, [0, fall.step, fall.force, fall.pan], now, now, repl.scheduler.cps || 0.5);
     return true;
   };
   if (!sub) link.turn = (id, key, u) => {
-    const n = find(graph, id),
+    const n = find(act, id),
       a = n && moduleOf(n).params.find((b) => b.key === key);
     if (!a || a.options || detached) return false;
     values(id, { [key]: placed(a, u) });
@@ -2085,11 +2185,11 @@
   let spent = 0,
     spentAt = 0,
     heardLandings = $state(0);
-  const wired = (id: string, type: string) => graph.nodes.filter((n) => n.type === type && !n.off && inputs(flow, n.id, "world").some((c) => c.from === id));
+  const wired = (id: string, type: string) => act.nodes.filter((n) => n.type === type && !n.off && inputs(actFlow, n.id, "world").some((c) => c.from === id));
   /** Something landed. Every Landings that listens to it passes it on, once. */
   function pass(world: string, l: NonNullable<Landing["who"]>, force: number, cps: number) {
     if (clock.status !== "Playing" || detached) return;
-    const w = find(graph, world)?.values.world as World,
+    const w = find(act, world)?.values.world as World,
       now = cycleNow(),
       cycle = now - l.ago * cps;
     for (const n of wired(world, "landings")) {
@@ -2115,7 +2215,7 @@
     live.add(n.id, shown);
     // Pictures and other worlds that listen further on see it too.
     for (let next = [n.id], seen = new Set(next); next.length; ) {
-      next = flow.cables.filter((c) => next.includes(c.from) && c.port !== "world" && !seen.has(c.to) && c.to !== MIXER && moduleOf(find(graph, c.to)!).out !== "image").map((c) => c.to);
+      next = actFlow.cables.filter((c) => next.includes(c.from) && c.port !== "world" && !seen.has(c.to) && c.to !== MIXER && moduleOf(find(act, c.to)!).out !== "image").map((c) => c.to);
       for (const id of new Set(next)) if (!seen.has(id)) (seen.add(id), live.add(id, shown));
       if (seen.size > 80) break;
     }
@@ -2146,7 +2246,7 @@
   function record(n: Node) {
     if (taking?.id === n.id) return stopTaking(false);
     if (clock.status !== "Playing") return tell("Press Play first. The take begins with the next bar.");
-    if (!inputs(flow, n.id, "world").length) return tell("Patch a World into it first.");
+    if (!inputs(actFlow, n.id, "world").length) return tell("Patch a World into it first.");
     const was = n.values;
     if (was.from === "take") values(n.id, { from: "live" });
     taking = { id: n.id, from: Math.floor(cycleNow()) + 1, bars: was.bars, list: [], was };
@@ -2155,7 +2255,7 @@
   function stopTaking(keep: boolean) {
     const t = taking;
     taking = undefined;
-    const n = t && find(graph, t.id);
+    const n = t && find(act, t.id);
     if (!t || !n) return;
     if (!keep || !t.list.length) {
       if (t.was.from === "take") values(t.id, { from: "take" });
@@ -2171,7 +2271,7 @@
   }
   $effect(() => {
     if (!taking) return;
-    if (clock.status === "Stopped" || !find(graph, taking.id)) untrack(() => stopTaking(false));
+    if (clock.status === "Stopped" || !find(act, taking.id)) untrack(() => stopTaking(false));
     else if (clock.cycle >= taking.from + taking.bars + 0.02) untrack(() => stopTaking(true));
   });
   /** Where a Motion stands, 0 to 1, and when that was last told to the patterns that are drawn. */
@@ -2184,13 +2284,13 @@
     const now = performance.now(),
       dt = Math.min(0.1, (now - followedAt) / 1000);
     followedAt = now;
-    const list = graph.nodes.filter((n) => n.type === "motion");
+    const list = act.nodes.filter((n) => n.type === "motion");
     for (const id of followed.keys()) if (!list.some((n) => n.id === id)) followed.delete(id);
     const names = new Set<string>();
     if (!detached)
       for (const n of list) {
         const { v } = { v: n.values },
-          world = inputs(flow, n.id, "world")[0]?.from,
+          world = inputs(actFlow, n.id, "world")[0]?.from,
           seen = seenIn.get(world ?? ""),
           a = seen?.get(v.source),
           b = seen?.get(v.to);
@@ -2201,7 +2301,7 @@
         const old = followed.get(n.id) ?? to,
           next = old + (to - old) * (1 - Math.exp(-dt / (0.004 + 0.9 * v.calm ** 2)));
         followed.set(n.id, next);
-        const name = made.macros[n.id];
+        const name = heard_.macros[n.id];
         if (name) (names.add(name), carried.set(name, next));
         // Patterns that are only drawn need not know of every small step.
         if (now - (toldAt.get(n.id) ?? 0) > 120) (toldAt.set(n.id, now), live.knob(n.id, +next.toFixed(2)));
@@ -2213,10 +2313,10 @@
   /** What the modules after a world need to know of it. */
   const watched = (id: string) => [...new Set([...wired(id, "motion").flatMap((n) => [n.values.source, n.values.to]).filter(Boolean), ...link.things.filter((t) => t.world === id).map((t) => t.thing)])] as string[];
   if (!sub) link.actual = (id, key) => {
-    const n = find(graph, id),
+    const n = find(act, id),
       a = n && moduleOf(n).params.find((b) => b.key === key);
     if (!n || detached) return;
-    if (n.type === "macro") return dials.find((d) => d.label === made.macros[id]) ? p.controls.values[dials.find((d) => d.label === made.macros[id])!.key] : n.values.value;
+    if (n.type === "macro") return dials.find((d) => d.label === heard_.macros[id]) ? p.controls.values[dials.find((d) => d.label === heard_.macros[id])!.key] : n.values.value;
     if (!a || a.options) return;
     const stopped = clock.status === "Stopped",
       cycle = stopped ? 0 : cycleNow(),
@@ -2226,12 +2326,12 @@
   };
   const soundsAt = (id: string, cycle: number) => {
     const w = clock.status === "Stopped" ? undefined : where(cycle);
-    return !!w && !!awake[placeIn(graph.sections, w.at).index]?.has(id);
+    return !!w && !!heardIn[placeIn(act.sections, w.at).index]?.has(id);
   };
   if (!sub) link.events = (id, cycle) => (soundsAt(id, cycle) ? live.around(id, cycle) : []);
   if (!sub) link.bands = (id) => tracksHeard.ask(track(id));
   if (!sub) link.pose = (world, thing) => {
-    const n = find(graph, world);
+    const n = find(act, world);
     // A thing that has been taken out of its world is nowhere, whatever was seen of it before.
     if (!n || n.off || n.type !== "vWorld" || (thing !== EYE && !(n.values.world as World).things.some((t) => t.id === thing.split("/")[0] && !t.off))) return;
     return seenIn.get(world)?.get(thing);
@@ -2254,8 +2354,8 @@
       stirred = now;
       was = clock.status;
     }
-    if (seenGraph !== graph) (stirred = now), (seenGraph = graph);
-    resting_ = lively() && clock.status === "Stopped" && graph.nodes.some((n) => n.type === "vWorld" && !n.off);
+    if (seenGraph !== act) (stirred = now), (seenGraph = act);
+    resting_ = lively() && clock.status === "Stopped" && act.nodes.some((n) => n.type === "vWorld" && !n.off);
   }
   const threads = new Map<string, Thread>();
   const BEHIND = "picture over background";
@@ -2313,7 +2413,7 @@
     /** What is there only partly, or is cut away. */
     const dims = new Map<string, number>();
     if (w) here_ = outer ? (w.flow?.clip?.id ?? "") : "";
-    const list = p.patch && !detached ? graph.nodes.filter((n) => painters[n.type]) : [];
+    const list = p.patch && !detached ? act.nodes.filter((n) => painters[n.type]) : [];
     for (const id of threads.keys()) if (!list.some((n) => n.id === id)) threads.delete(id), reach.delete(id), cuts.delete(id), strokes.delete(id), restarts.delete(id), places.delete(id);
     const cps = repl.scheduler.cps || 0.5;
     const inner: Thread[] = [];
@@ -2326,17 +2426,17 @@
       if (k <= 0) t.off = true;
       else if (k < 0.999) dims.set(n.id, k);
       const idle = n.off || k <= 0;
-      for (const c of inputs(flow, n.id)) if (m.inputs.some((i) => i.port === c.port && i.kinds.includes("image"))) t.from[c.port] = c.from;
+      for (const c of inputs(actFlow, n.id)) if (m.inputs.some((i) => i.port === c.port && i.kinds.includes("image"))) t.from[c.port] = c.from;
       const cues = n.type === "vWorld" ? direct_(n, stopped, song) : undefined;
       for (const a of m.params) t.values[a.key] = a.options ? a.options.indexOf(n.values[a.key]) : Number(current(n, a, cycle, song, cues?.knobs[a.key]));
       if (strokes.has(n.id) && n.type !== "vWorld") for (const k of strokes.get(n.id)!.splice(0)) t.strike = Math.max(t.strike ?? 0, k.force);
-      if (inputs(flow, n.id, "hit").length) t.strike = stopped ? 0 : Math.max(old?.strike ?? 0, blow(n.id, "hit", cycle, index));
+      if (inputs(actFlow, n.id, "hit").length) t.strike = stopped ? 0 : Math.max(old?.strike ?? 0, blow(n.id, "hit", cycle, index));
       if (n.values.ink) t.inks = inksOf(n.values.ink);
-      const only = inputs(flow, n.id, "sound")[0];
+      const only = inputs(actFlow, n.id, "sound")[0];
       if (only) t.sound = track(only.from);
       if (n.type === "vNotes") {
         const stay = t.values.stay * 1.8 + 0.2;
-        t.notes = (stopped ? [] : inputs(flow, n.id, "notes").filter((c) => awake[index]?.has(c.from)).flatMap((c) => hits(c, cycle, true)))
+        t.notes = (stopped ? [] : inputs(actFlow, n.id, "notes").filter((c) => heardIn[index]?.has(c.from)).flatMap((c) => hits(c, cycle, true)))
           .filter((e) => e.s <= cycle && (cycle - e.s) / cps < stay)
           .sort((a, b) => b.s - a.s)
           .slice(0, 24)
@@ -2368,7 +2468,7 @@
       }
       if (n.type === "vWorld") {
         const w_ = n.values.world as World,
-          total = graph.sections.reduce((k, s) => k + s.length, 0),
+          total = act.sections.reduce((k, s) => k + s.length, 0),
           place = stopped ? "" : (outer && here_ ? here_ + ":" : "") + index + ":" + Math.floor(song / total + 1e-6),
           inside = lab === n.id;
         if (!strokes.has(n.id)) strokes.set(n.id, []);
@@ -2396,11 +2496,11 @@
       return t;
     });
     spun.push(...inner);
-    let out = painted(flow) ?? "";
+    let out = painted(actFlow) ?? "";
     // With a background as well, one more pass lays the picture over it.
-    const shown = p.patch && !detached && out ? pictured(graph) : undefined,
-      front = shown && inputs(flow, shown.id, "image")[0]?.from,
-      behind = shown && inputs(flow, shown.id, "back")[0]?.from;
+    const shown = p.patch && !detached && out ? pictured(act) : undefined,
+      front = shown && inputs(actFlow, shown.id, "image")[0]?.from,
+      behind = shown && inputs(actFlow, shown.id, "back")[0]?.from;
     if (front && behind) {
       const id = BEHIND + (layer ? " " + layer : "");
       spun.push({ id, type: "vBlend", from: { in: behind, b: front }, values: { way: 0, amount: 1 } });
@@ -2418,7 +2518,7 @@
     if (!layer) rollClips(clock.status === "Playing", new Set(list.flatMap((n) => (n.type === "vPhoto" ? [n.values.image] : n.type === "vShader" ? n.values.lab.nodes.filter((k: any) => k.type === "image").map((k: any) => k.values.image) : []))));
   }
   function steer() {
-    const n = p.patch && !detached ? pictured(graph) : undefined;
+    const n = p.patch && !detached ? pictured(act) : undefined;
     const halted = clock.status === "Stopped",
       now = halted ? 0 : cycleNow(),
       w = halted ? undefined : where(now),
@@ -2426,22 +2526,22 @@
       stopped = !w,
       cycle = stopped ? 0 : now,
       song = w?.at ?? 0,
-      { index } = placeIn(graph.sections, song),
+      { index } = placeIn(act.sections, song),
       cps = repl.scheduler.cps || 0.5;
     keepTime();
     followMotions();
     if (!layer && (visible || link.faces.length)) followHand();
     if (!halted) fireCues(now, cps);
-    if (threads.size || graph.nodes.some((k) => painters[k.type])) weave(stopped, cycle, song, index, w);
+    if (threads.size || act.nodes.some((k) => painters[k.type])) weave(stopped, cycle, song, index, w);
     else woven = { threads: [], out: "", playing: false };
-    const mine: Layer = { ...woven, k: outer ? (w?.flow?.clip ? seenAt(outerClip(w)!, w.song - outerClip(w)!.start) : halted && !layer ? 1 : 0) : 1, order: outer ? outer.lanes.findIndex((l) => l.of === graph.song!.open) : 0, lively: resting_, look: "", strike: 0 };
+    const mine: Layer = { ...woven, k: outer ? (w?.flow?.clip ? seenAt(outerClip(w)!, w.song - outerClip(w)!.start) : halted && !layer ? 1 : 0) : 1, order: outer ? outer.lanes.findIndex((l) => l.of === act.song!.open) : 0, lively: resting_, look: "", strike: 0 };
     if (n && !n.off) {
       mine.screen = Object.fromEntries(modules.screen.params.map((a) => [a.key, current(n, a, cycle, song)]));
       mine.ink = n.values.ink;
       mine.paper = n.values.paper;
-      mine.led = inputs(flow, n.id, "flash").length > 0;
+      mine.led = inputs(actFlow, n.id, "flash").length > 0;
       if (!stopped) mine.strike = blow(n.id, "flash", cycle, index);
-      mine.look = (graph.sections.length > 1 && n.looks?.[index]) || (painted(flow) ? OWN : n.values.scene);
+      mine.look = (act.sections.length > 1 && n.looks?.[index]) || (painted(actFlow) ? OWN : n.values.scene);
     }
     struck = halted ? -1e-3 : now;
     if (layer) return void layers.set(layer, mine);
@@ -2452,10 +2552,10 @@
   let soon = $state.raw<string[]>([]);
   const AHEAD = 4;
   function comingUp(now: number, halted: boolean) {
-    const ids = !outer ? [] : [...new Set((halted ? [] : [...read(Math.max(0, now - 1), now + AHEAD, move)]).flatMap((f) => round([f], outer)).flatMap((f) => outer.lanes.filter((l) => l.of !== graph.song!.open && patchOf(graph, l.of)?.nodes.some((n) => n.type === "screen") && (l.mode === "always" || (l.mode === "clips" && l.clips.some((c) => c.start < readAt(f, f.to) && c.start + c.length > f.at)))).map((l) => l.of)))];
+    const ids = !outer ? [] : [...new Set((halted ? [] : [...read(Math.max(0, now - 1), now + AHEAD, move)]).flatMap((f) => round([f], outer)).flatMap((f) => outer.lanes.filter((l) => l.of !== act.song!.open && patchOf(act, l.of)?.nodes.some((n) => n.type === "screen") && (l.mode === "always" || (l.mode === "clips" && l.clips.some((c) => c.start < readAt(f, f.to) && c.start + c.length > f.at)))).map((l) => l.of)))];
     if (ids.join() !== soon.join()) soon = ids;
   }
-  const outerClip = (w: Where): Clip | undefined => outer && laneOf(outer, graph.song!.open).clips.find((c) => w.song >= c.start - 1e-6 && w.song < c.start + c.length);
+  const outerClip = (w: Where): Clip | undefined => outer && laneOf(outer, act.song!.open).clips.find((c) => w.song >= c.start - 1e-6 && w.song < c.start + c.length);
   /** The pictures of everything that plays now, laid together. What is strongest gives the colours. */
   function lead(all: Layer[]) {
     const seen = all.filter((l) => l.screen).sort((a, b) => a.order - b.order),
@@ -2498,8 +2598,8 @@
   }
   /** Pictures that are coming are made ready, so none is waited for. */
   function rehearse() {
-    const n = steering && pictured(graph);
-    if (n && painted(graph)) prepared(OWN);
+    const n = steering && pictured(act);
+    if (n && painted(act)) prepared(OWN);
     if (n) for (const name of new Set(n.looks)) if (pictures.includes(name) && !prepared(name)) return;
   }
 
@@ -2552,6 +2652,14 @@
     if (chosen.length) return inspect({ kind: "module", id: chosen[0].id });
     inspecting = true;
     if (room.w < 1200) drawer = false;
+  }
+  /** The library opens beside the patch, with everything that can stand here instead. */
+  function swapThis(t: Target) {
+    const not = swaps?.start(t);
+    if (not) return tell(not);
+    if (graph.nodes.some((n) => n.id === t.id)) picked = [t.id];
+    openLibrary?.();
+    requestAnimationFrame(() => requestAnimationFrame(() => bring([t.id])));
   }
   function shut() {
     inspecting = false;
@@ -2625,6 +2733,7 @@
     };
   }
   const api: Api = {
+    swap: swaps ? (id, row) => swapThis(row === undefined ? { id } : { id, row }) : undefined,
     status: () => (detached ? "Stopped" : clock.status),
     facts: factsOf,
     now: (id, key) => {
@@ -3904,6 +4013,19 @@
             </div>
           </div>
         {/if}
+        {#if laying && proposed}
+          {const set = $derived(proposed)}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div class="sheet laying" role="dialog" tabindex="-1" aria-label={"Put in " + laying.name} {@attach (el) => el.focus()} onpointerdown={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key !== "Escape") return; e.stopPropagation(); laying = undefined; stage.focus({ preventScroll: true }); }}>
+            <strong>{laying.name}</strong>
+            <p>Nothing has changed yet. This is how it will be connected.</p>
+            {#each set.opens as o, i}
+              <label><span>{o.label}</span><select aria-label={"What goes into " + o.label} value={laying.wires[i] ?? ""} onchange={(e) => (laying!.wires[i] = e.currentTarget.value)}><option value="">Leave it open</option>{#each o.choices as c}<option value={c.id}>{c.name}</option>{/each}</select></label>
+            {/each}
+            {#if set.says.length}<ul>{#each set.says as line}<li>{line}</li>{/each}</ul>{/if}
+            <div class="deeds"><button onclick={() => ((laying = undefined), stage.focus({ preventScroll: true }))}>Cancel</button><button class="strong" onclick={() => { const l = laying!, now = set; laying = undefined; putIn(l.name, now, l.dropped); }}>Put it in</button></div>
+          </div>
+        {/if}
         {#if finding}<Find {graph} go={found} close={() => ((finding = false), stage.focus({ preventScroll: true }))} />{/if}
         {#if marquee}<div class="marquee" style:left={marquee.x + "px"} style:top={marquee.y + "px"} style:width={marquee.w + "px"} style:height={marquee.h + "px"}></div>{/if}
         {#if bar}
@@ -3955,6 +4077,7 @@
               </button>
               <button title="Bypass" aria-pressed={chosen.every((n) => n.off)} onclick={() => { const on = !chosen.every((n) => n.off); tweak(picked, () => ({ off: on })); }}><Power /></button>
               {#if !played}<button title="Fold" aria-pressed={chosen.every((n) => n.fold)} onclick={() => { const on = !chosen.every((n) => n.fold); tweak(picked, () => ({ fold: on })); }}><ChevronsDownUp /></button>{/if}
+              {#if swaps && chosen.length === 1 && !fixedIn(graph, { id: chosen[0].id })}<button title="Hear other things in its place before you choose one" onclick={() => swapThis({ id: chosen[0].id })}><ArrowLeftRight />Swap</button>{/if}
               <button title="Duplicate" onclick={() => paste(inside(picked))}><CopyPlus /></button>
               <button title="Keep it in the library" onclick={store}><Save /></button>
               <button title="Delete" onclick={remove}><Trash2 /></button>
@@ -4256,6 +4379,62 @@
 {/if}
 
 <style>
+  .sheet.laying {
+    position: absolute;
+    color: var(--ink);
+    background: var(--panel);
+    border: 2px solid var(--ink);
+    outline: none;
+    left: 50%;
+    top: 14px;
+    width: min(380px, calc(100% - 24px));
+    max-height: calc(100% - 28px);
+    padding: 16px;
+    transform: translateX(-50%);
+    display: grid;
+    gap: 10px;
+    overflow: auto;
+    z-index: 9;
+    font: 13px/1.5 var(--ui);
+  }
+  .laying strong {
+    font: 750 18px/1.2 var(--display);
+  }
+  .laying label {
+    display: grid;
+    gap: 4px;
+    color: var(--sub);
+  }
+  .laying select {
+    min-height: 40px;
+    padding: 0 8px;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--edge);
+    font: 14px var(--ui);
+  }
+  .laying ul {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0 0 0 16px;
+    list-style: square;
+    color: var(--soft);
+  }
+  .laying .deeds {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .laying .deeds button {
+    min-height: 42px;
+    padding: 0 16px;
+    border: 1px solid var(--edge);
+  }
+  .laying .deeds .strong {
+    color: var(--bg);
+    background: var(--ink);
+  }
   .timeline {
     position: relative;
     display: flex;

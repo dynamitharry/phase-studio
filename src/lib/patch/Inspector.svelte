@@ -46,18 +46,21 @@
     code: (id: string) => void;
     tidy: (ids: string[]) => void;
     pick: (ids: string[]) => void;
+    /** Try something else in its place, or in the place of one drum. Undefined where nothing can be tried. */
+    swap?: (id: string, row?: number) => void;
     grow: () => void;
   };
 </script>
 
 <script lang="ts">
   import { untrack } from "svelte";
-  import { ArrowLeft, ArrowRight, ChevronRight, FoldVertical, Lock, LockOpen, Minus, Pause, Pencil, Pin, PinOff, Play, Plus, Power, RotateCcw, Scissors, SlidersVertical, Ungroup, WandSparkles, X } from "lucide-svelte";
+  import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronRight, FoldVertical, Lock, LockOpen, Minus, Pause, Pencil, Pin, PinOff, Play, Plus, Power, RotateCcw, Scissors, SlidersVertical, Ungroup, WandSparkles, X } from "lucide-svelte";
   import { MIXER, accepts, find, inputs, kindOf, place, placed, same, tints, title, turnable } from "./graph";
-  import { moduleOf, shown, type Param } from "./modules";
+  import { drumRows, moduleOf, shown, type Param } from "./modules";
   import { effectOf, formal, layersOf, longName, purpose, range, wayOut, written, type Layer } from "./explain";
   import { isValue, kinds, portName, ports, wordOf } from "./wiring";
   import { surface } from "./canvas";
+  import { fixed } from "./swap";
   import Kind from "./Kind.svelte";
   import Sheet from "./Sheet.svelte";
   import Wire from "./Wire.svelte";
@@ -397,7 +400,9 @@
           {#if deep}<button class="strong" onclick={deep.open}><Pencil />{deep.name}</button>{/if}
           <button aria-pressed={!!node.off} title="Let what comes in go past it, untouched" onclick={() => once(() => api.node(node.id, { off: node.off ? undefined : true }))}><Power />{node.off ? "Bypassed" : "Bypass"}</button>
           <button aria-pressed={!!node.still} title="Tidy leaves it where it is" onclick={() => once(() => api.node(node.id, { still: node.still ? undefined : true }))}><Pin />{node.still ? "Stays put" : "Pin its place"}</button>
+          {#if api.swap && !fixed(graph, { id: node.id })}<button title="Hear other things in its place before you choose one" onclick={() => api.swap!(node.id)}><ArrowLeftRight />Swap</button>{/if}
         </div>
+        {#if api.swap && node.type === "drums"}<div class="deeds" role="group" aria-label="Swap one drum">{#each drumRows as r, i}<button title={`Hear another ${r} in the kit`} onclick={() => api.swap!(node.id, i)}><ArrowLeftRight />{r}</button>{/each}</div>{/if}
       {/if}
       {#if m.params.length}
         <section aria-label="Values">

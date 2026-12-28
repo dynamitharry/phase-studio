@@ -691,6 +691,9 @@
   };
   link.keep = (kind, data, name, shot) => keepFrom(kind as Made, data, name, shot);
   link.send = (keys) => (sending = keys);
+  /** Modules on their way into the library, and who waits to hear what they are called there. */
+  let packing = $state.raw<{ patch: any; ids: string[]; name: string; done: (name?: string) => void }>();
+  link.pack = (patch, ids, name) => new Promise((done) => (packing = { patch, ids, name, done: (to) => ((packing = undefined), done(to)) }));
   /** Show the library, and this one in it. */
   function browse(key = "") {
     menu = "";
@@ -1111,6 +1114,8 @@
       {error}
       locked={busy || !!queued}
       send={music.fromPatch}
+      {music}
+      browse={() => { if (!library) browse(); }}
       jump={(part, loop) => navigate(part, loop)}
       open={add}
       leave={() => show("Code")}
@@ -1470,7 +1475,10 @@
   {#await import("$lib/player/Publish.svelte") then { default: Publish }}<Publish {p} visual={analyzer} still={!pulsing} close={() => (publishing = false)} quiet={halt} />{/await}
 {/if}
 {#if library && ready}
-  {#key wanted + "|" + found}{#await import("$lib/stock/Drawer.svelte") then { default: Drawer }}<Drawer {p} start={wanted} {found} wanted={(bytes, origin) => (given = { bytes, origin })} playing={clock.status === "Playing"} close={() => ((library = false), (found = ""))} go={place} send={(keys) => (sending = keys)} arrive={(f) => (arriving = f)} quiet={halt} />{/await}{/key}
+  {#key wanted + "|" + found}{#await import("$lib/stock/Drawer.svelte") then { default: Drawer }}<Drawer {p} start={wanted} {found} wanted={(bytes, origin) => (given = { bytes, origin })} playing={clock.status === "Playing"} close={() => ((library = false), (found = ""))} go={place} send={(keys) => (sending = keys)} arrive={(f) => (arriving = f)} quiet={halt} {music} />{/await}{/key}
+{/if}
+{#if packing}
+  {#await import("$lib/stock/KeepSheet.svelte") then { default: KeepSheet }}<KeepSheet {...packing!} />{/await}
 {/if}
 {#if sending}
   {#await import("$lib/stock/Send.svelte") then { default: Send }}<Send keys={sending!} close={() => (sending = undefined)} />{/await}

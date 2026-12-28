@@ -14,6 +14,8 @@ export type Question = {
   wrong?: (name: string) => string | undefined;
   /** What the button says for this name, where that depends on it. */
   says?: (name: string) => string | undefined;
+  /** Another way to go ahead with this name, and the name that gives. */
+  other?: (name: string) => { label: string; name: string } | undefined;
   done: (name: string | undefined) => void;
 };
 let current = $state.raw<Question>();

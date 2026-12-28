@@ -1,7 +1,7 @@
 <script lang="ts">
   import { askName, askSure } from "../question.svelte";
   import { onMount, untrack } from "svelte";
-  import { ArrowLeft,
+  import { Blocks, ArrowLeft,
     Zap, Boxes, Braces, ChartGantt, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen, KeyboardMusic,
   } from "lucide-svelte";
@@ -78,7 +78,9 @@
   import { places as stands, type Look as DeskLook } from "$lib/desk/desk";
   import { factory, shelf } from "$lib/portable/shelf";
   import { bodyOf, critterOf } from "$lib/portable/look";
-  import { allowed, carries, encased, exits, fromFile, groupOf, handwritten, pedal, packed, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
+  import Create from "$lib/portable/Create.svelte";
+  import type { View } from "$lib/portable/drafts";
+  import { allowed, carries, exits, fromFile, groupOf, handwritten, pedal, packed, reaches, turnedTo, unpacked, voiceOf, type Portable } from "$lib/portable/portable";
   import { moduleFor } from "$lib/stock/kinds";
   import { EYE } from "$lib/world/engine";
 
@@ -541,7 +543,7 @@
   // --- Shader Lab ----------------------------------------------------------
   // --- portables -------------------------------------------------------------
   /** The shelf is open, or the portable with this id. */
-  let carrying = $state<{ id: string; incoming?: Portable; designing?: boolean }>(),
+  let carrying = $state.raw<{ id: string; incoming?: Portable; /** Just made, and not kept anywhere. */ born?: boolean; view?: View; /** The front door, where a new one is made. With what it begins from. */ creating?: string[] }>(),
     /** The portable whose animation is in Shader Lab. It is opened again afterwards. */
     waiting_ = "";
   const cased = $derived(!!carrying && !!grip && !detached && visible);
@@ -566,13 +568,13 @@
     edit({ ...made.patch, desk: { ...graph.desk, at: stands({ ...made.patch, desk: { ...graph.desk, at: stands(graph) } }) } });
     return made.id;
   };
-  function carryOut(id = "", incoming?: Portable) {
+  function carryOut(id = "", incoming?: Portable, more: { born?: boolean; view?: View; creating?: string[] } = {}) {
     detail = "";
     lab = "";
     tuning = choosing = false;
     wire = undefined;
     ask = undefined;
-    carrying = { id, incoming };
+    carrying = { id, incoming, ...more };
   }
   function putBack() {
     const g = graph.groups?.find((k) => k.id === carrying?.id);
@@ -582,14 +584,12 @@
     // The tools and the cables are measured anew.
     view = { ...view };
   }
-  /** The chosen modules get a case of their own. */
-  function encase() {
-    const last = chosen.find((n) => moduleOf(n).group === "Instruments") ?? chosen[0],
-      made = encased(graph, chosen.map((n) => n.id), played?.name ?? title(last));
-    if (!made) return;
-    edit(made.patch);
+  /** What an instrument is made from. Without a patch there is nothing yet. */
+  const bed = $derived(p.patch ? graph : blank());
+  /** A new one. What is chosen in the patch is where it begins, if it can be put in a case. */
+  function create(from = casable ? chosen.map((n) => n.id) : []) {
     marking = false;
-    carryOut(made.id);
+    carryOut("", undefined, { creating: from });
   }
   /** The shelf stands beside the patch. */
   let shelved = $state(false),
@@ -609,6 +609,7 @@
   }
   /** Put one in the patch, ready to play and heard in the mixer. */
   function setDown(it: Portable, q?: { x: number; y: number }) {
+    if (!p.patch) return void open(patched(it.name, 112, unpacked(blank(), it).patch));
     const own = outside(it.patch, groupOf(it.patch)),
       to = q && world(q),
       made = unpacked(graph, it, to ? { x: Math.round((to.x - own.w / 2) / 8) * 8, y: Math.round((to.y - own.h / 2) / 8) * 8 } : beside(own.w));
@@ -669,7 +670,7 @@
   }
   function closeLab() {
     picked = [lab];
-    if (waiting_ && graph.groups?.some((g) => g.id === waiting_)) carrying = { id: waiting_, designing: true };
+    if (waiting_ && graph.groups?.some((g) => g.id === waiting_)) carrying = { id: waiting_, view: "design" };
     waiting_ = "";
     lab = "";
     stale = true;
@@ -1322,6 +1323,8 @@
   }
   /** The one instrument that is chosen, if that is all there is. */
   const played = $derived((graph.groups ?? []).find((g) => !g.open && g.members.length === chosen.length && chosen.every((n) => g.members.includes(n.id))));
+  /** It can be put in a case of its own. */
+  const casable = $derived(!played?.look && carries(graph, chosen.map((n) => n.id)));
   const mergeable = $derived(chosen.length > 1 && !played && !(graph.groups ?? []).some((g) => g.members.length === chosen.length && chosen.every((n) => g.members.includes(n.id))));
   let choosing = $state(false),
     tuning = $state(false);
@@ -2769,6 +2772,43 @@
     pull ? (pull.fits.some((c) => (back ? c.from === n.id && port === leaves(c)[0] : c.to === n.id && c.port === port) && pull!.back === back) ? "fits" : "dull") : "";
 </script>
 
+{#snippet casing()}
+  {#if carrying && grip}
+    {#if carrying.creating}
+      <Create graph={bed} chosen={carrying.creating} back={table ? "Desk" : "Patch"} close={() => (carrying = undefined)} begun={(it, view) => (carrying = { id: "", incoming: it, born: true, view })} commit={(next, id) => (edit(next), (carrying = { id, view: "play" }))} />
+    {:else}
+    <PortableView
+      graph={bed}
+      id={carrying.id}
+      incoming={carrying.incoming}
+      {grip}
+      edit={(next) => (before ? show(next) : edit(next))}
+      turn={values}
+      {begin}
+      {end}
+      at={(d) => link.actual(d.node, d.key) ?? turnedTo(d)}
+      time={songTime}
+      loud={loudOf}
+      status={clock.status}
+      undoable={past.length > 0}
+      redoable={future.length > 0}
+      undo={() => back("past")}
+      redo={() => back("future")}
+      close={putBack}
+      go={(id) => (carrying = { id, view: carrying?.view })}
+      put={setDown}
+      back={table ? "Desk" : "Patch"}
+      inside={(id) => (edit(opened(graph, id)), putBack(), table && ((visiting = id), onPatch?.()), fit())}
+      toPanel={ontoPanel}
+      born={carrying.born}
+      bind:view={() => carrying?.view ?? "play", (view) => carrying && (carrying = { ...carrying, view })}
+      create={() => create([])}
+      openLab={(id) => { waiting_ = carrying!.id; carrying = undefined; openLab(id); }}
+      reveal={(node) => { const id = carrying!.id; edit(opened(graph, id)); putBack(); if (table) (visiting = id), onPatch?.(); picked = [node]; meet([node]); }}
+    />
+    {/if}
+  {/if}
+{/snippet}
 {#snippet table_()}
   <div class="intro">
     <h1>Desk</h1>
@@ -2776,6 +2816,7 @@
     <p class="note">{p.code.trim() ? `“${p.name}” is written in code and stays as it is. A desk opens as a project of its own.` : "Start with three that play together, or with an empty table."}</p>
     <button class="begin" onclick={() => start(three, "Three machines", 104)}><Plus />Start with three machines</button>
     <button class="chance" onclick={() => start(blank, "New desk", 112)}>An empty desk</button>
+    {#if grip}<button class="chance" onclick={() => create([])}><Blocks />Create Portable</button>{/if}
   </div>
 {/snippet}
 {#snippet wall()}
@@ -2790,6 +2831,7 @@
     </p>
     <button class="begin" onclick={() => start(starter, "New patch", 112)}><Plus />Start with one synth</button>
     <button class="chance" onclick={chance}><Shuffle />Surprise me</button>
+    {#if grip}<button class="chance" title="An instrument of your own, to play by hand" onclick={() => ((gallery = false), create([]))}><Blocks />Create Portable</button>{/if}
     {#if p.patch}<button class="chance" onclick={() => (gallery = false)}><X />Back to {p.name}</button>{/if}
     <div class="sorts" role="group" aria-label="Which examples">
       {#each ["All", ...sorts] as s}
@@ -2812,6 +2854,9 @@
 {/each}
 {#if headless}
   <!-- The patch works on, and is not shown. -->
+{:else if !p.patch && cased}
+  <!-- An instrument can be made before there is a patch to put it in. -->
+  <section class="patch">{@render casing()}</section>
 {:else if !p.patch}
   <section class="welcome" hidden={!visible}>{#if table}{@render table_()}{:else}{@render wall()}{/if}</section>
 {:else}
@@ -2867,7 +2912,9 @@
           drop={(it, e) => setDown(it, local(e))}
           attempt={(it) => carryOut("", it)}
           close={() => (shelved = false)}
-          make={!played?.look && carries(graph, chosen.map((n) => n.id)) ? encase : undefined}
+          create={() => create()}
+          resume={(d) => carryOut("", d.it, { born: true, view: d.view })}
+          chosen={casable ? chosen.map(title).slice(0, 3).join(", ") : ""}
         />
       {/if}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -3237,7 +3284,7 @@
               {#if chosen.length === 1 && chosen[0].type === "synth"}<button title="Turn it into an instrument of your own that sounds the same, and shape it" onclick={() => openSynth(chosen[0])}><AudioWaveform />Sound Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "rules"}<button title="See and change what it decides" onclick={() => openLab(chosen[0].id)}><Split />Open Lab</button>{/if}
               {#if grip && !played?.look && carries(graph, chosen.map((n) => n.id))}
-                <button title="Put it in a case with keys and knobs, to play and to keep" onclick={encase}><KeyboardMusic />Portable</button>
+                <button title="Put it in a case with keys and knobs, to play and to keep" onclick={() => create()}><KeyboardMusic />Portable</button>
               {/if}
               {#if mergeable}
                 <button title="Make one instrument of these" onclick={merge}><Boxes />Instrument</button>
@@ -3374,39 +3421,13 @@
         {/if}
       </div>
       {#if cased && carrying && grip}
-        <PortableView
-          {graph}
-          id={carrying.id}
-          incoming={carrying.incoming}
-          {grip}
-          edit={(next) => (before ? show(next) : edit(next))}
-          turn={values}
-          {begin}
-          {end}
-          at={(d) => link.actual(d.node, d.key) ?? turnedTo(d)}
-          time={songTime}
-          loud={loudOf}
-          status={clock.status}
-          undoable={past.length > 0}
-          redoable={future.length > 0}
-          undo={() => back("past")}
-          redo={() => back("future")}
-          close={putBack}
-          go={(id) => (carrying = { id })}
-          put={setDown}
-          back={table ? "Desk" : "Patch"}
-          inside={(id) => (edit(opened(graph, id)), putBack(), table && ((visiting = id), onPatch?.()), fit())}
-          toPanel={ontoPanel}
-          designing={!!carrying.designing}
-          openLab={(id) => { waiting_ = carrying!.id; carrying = undefined; openLab(id); }}
-          reveal={(node) => { const id = carrying!.id; edit(opened(graph, id)); putBack(); if (table) (visiting = id), onPatch?.(); picked = [node]; meet([node]); }}
-        />
+        {@render casing()}
       {:else if tabled && grip && read_ === p.id}
         {#key p.id}
         <Desk {graph} {grip} edit={(next) => (before ? show(next) : edit(next))} turn={values} {begin} {end}
           at={(d) => link.actual(d.node, d.key) ?? turnedTo(d)} time={songTime} loud={loudOf} status={clock.status}
           undoable={past.length > 0} redoable={future.length > 0} undo={() => back("past")} redo={() => back("future")}
-          look={graph.desk?.look} keep={lookFrom} open={(id) => carryOut(id)} attempt={(it) => carryOut("", it)} put={deskPut} toPanel={ontoPanel}
+          look={graph.desk?.look} keep={lookFrom} open={(id) => carryOut(id)} attempt={(it) => carryOut("", it)} create={() => create([])} resume={(d) => carryOut("", d.it, { born: true, view: d.view })} put={deskPut} toPanel={ontoPanel}
           inside={(id) => { edit(opened(graph, id)); visiting = id; onPatch?.(); requestAnimationFrame(() => fit()); }}
           panic={() => (grip.panic(), halt?.())} {hues} />
         {/key}

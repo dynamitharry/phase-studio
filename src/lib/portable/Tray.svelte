@@ -2,10 +2,11 @@
   // The shelf beside the patch. Press a portable, or drag it in, and it is there.
   import { KeyboardMusic, Plus, X } from "lucide-svelte";
   import Mini from "./Mini.svelte";
+  import { drafts, type Draft } from "./drafts";
   import { groupOf, type Portable } from "./portable";
   import { factory, shelf } from "./shelf";
   let {
-    add, over, drop, attempt, close, make,
+    add, over, drop, attempt, close, create, resume, chosen = "",
   }: {
     /** Put it where there is room. */
     add: (it: Portable) => void;
@@ -15,11 +16,16 @@
     /** Open it large, with its keys, before it is in the patch. */
     attempt: (it: Portable) => void;
     close: () => void;
-    /** Put what is chosen in a case, if it can be. */
-    make?: () => void;
+    /** Make a new one: from a template, from the patch or from nothing. */
+    create: () => void;
+    /** Go on with one that was not finished. */
+    resume: (d: Draft) => void;
+    /** What is chosen in the patch and could be put in a case, by name. */
+    chosen?: string;
   } = $props();
   const kept = shelf().map((it) => ({ it, blurb: "From your shelf" })),
     ready = factory.map((f) => ({ it: f.make(), blurb: f.blurb }));
+  const waiting = drafts();
   let held: { it: Portable; id: number; x: number; y: number } | undefined,
     ghost = $state.raw<{ it: Portable; x: number; y: number; fits: boolean }>(),
     dragged = false;
@@ -59,15 +65,14 @@
 <svelte:window onkeydown={(e) => e.key === "Escape" && ghost && (e.preventDefault(), (held = ghost = undefined), over(undefined))} />
 <aside aria-label="Portables to add">
   <header><strong>Portables</strong><button title="Close" aria-label="Close the shelf" onclick={close}><X /></button></header>
-  <p>Press one to add it, or drag it into the patch.</p>
+  <button class="make" onclick={create}><Plus />Create Portable</button>
+  <p>{chosen ? `Begins with ${chosen}, which is chosen in the patch.` : "From a template, from the patch or from nothing."} Press one below to add it, or drag it into the patch.</p>
   <div class="rows">
-    {#if kept.length}<h3>Your shelf</h3><ul>{#each kept as k (k.it.id)}{@render row(k)}{/each}</ul><h3>From Phase</h3>{/if}
+    {#if waiting.length}<h3>Drafts</h3><ul>{#each waiting as d (d.it.id)}<li><button class="one" onclick={() => resume(d)}><Mini look={groupOf(d.it.patch).look} /><span class="words"><b>{d.it.name}</b><small>Not saved yet. Go on with it</small></span></button></li>{/each}</ul>{/if}
+    {#if kept.length}<h3>Your shelf</h3><ul>{#each kept as k (k.it.id)}{@render row(k)}{/each}</ul>{/if}
+    {#if kept.length || waiting.length}<h3>From Phase</h3>{/if}
     <ul>{#each ready as k (k.it.id)}{@render row(k)}{/each}</ul>
   </div>
-  <footer>
-    {#if make}<button class="make" onclick={make}><KeyboardMusic />Make one of what is chosen</button>
-    {:else}<p>To make your own, choose an instrument in the patch.</p>{/if}
-  </footer>
 </aside>
 {#if ghost}<div class={["ghost", { fits: ghost.fits }]} style:left={ghost.x + "px"} style:top={ghost.y + "px"}><Mini look={groupOf(ghost.it.patch).look} /></div>{/if}
 
@@ -180,21 +185,14 @@
     font: 11px var(--ui);
     color: var(--sub);
   }
-  footer {
-    display: block;
+  .make,
+  .make:hover:hover {
     flex: none;
-    height: auto;
-    border: 0;
-    border-top: 1px solid var(--line);
-    padding: 10px 0 0;
-  }
-  footer .make {
-    width: calc(100% - 16px);
-    justify-content: center;
-    margin: 0 8px 10px;
-    padding: 10px;
-    border: 1px solid var(--accent);
-    color: var(--ink);
+    min-height: 46px;
+    margin: 10px 14px 6px;
+    font: 650 14px var(--ui);
+    color: var(--bg);
+    background: var(--accent);
   }
   .ghost {
     --mini: 118px;

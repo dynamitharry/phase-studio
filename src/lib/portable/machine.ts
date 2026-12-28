@@ -37,9 +37,13 @@ export type MachineProps = {
   still?: boolean;
 };
 
+/** What the pin holds. A ready-made case leaves it to the panel that takes its place, so that nothing stops sounding. */
+export type Kept = { own: string; shift: number; runs: number; down: Map<string, { note: number; row: number }>; taken?: boolean };
+
 /** A machine whose case somebody has designed. */
 export type BuiltProps = MachineProps & {
   look: Case;
+  kept?: () => Kept | undefined;
   /** The page that is seen. */
   page?: string;
   /** Someone wants another page. Without it the machine turns the page itself. */

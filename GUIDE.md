@@ -471,26 +471,56 @@ In the source, `patch/sound/voice.ts` describes an instrument and writes its cod
 
 ### Portables: instruments in a case of their own
 
-A **portable** is an instrument in its own case, with keys, up to six knobs, a small screen and sixteen steps. It can be one synth, or a synth with everything after it. Keep it on the shelf and it is there in every patch.
+A **portable** is an instrument in its own case, with keys, controls, a small screen and steps. It can be one synth, a synth with everything after it, a pedal, or a whole box with drums, bass and lead. Keep it in your library and it is there in every patch.
 
-* **Make one.** Choose the modules of an instrument in Patch and press **Portable**. Give it a name, a case and somebody to live on the screen, and choose under **Knobs** what the knobs turn.
-* **Add one to the patch.** **Portables** in the toolbar opens the shelf beside the patch. Press one and it is in the patch and in the mixer, or drag it to where you want it. **Add** finds them by name as well, and a portable in a file can be dropped on the patch. Pip, Dune, Kettle, Fog Horn and Knock come with Phase, and so do four with a case of their own: Tin Shed, Glass Eel, Rust and Caravan.
-* **Try it first.** **Try** opens it large, with its keys, before it is in the patch. **Add to patch** brings it back with you. One that is in the patch opens with a double-click.
-* **It sounds at once.** Everything is made ready before you press, so a key is heard as soon as the computer can. Headphones without a cable are often a fifth of a second late, and Phase says so when they are. Use a cable, or the speakers of the computer, to play by hand.
-* **Play it** with fingers, on A to P, or from a MIDI keyboard. Z and X change the octave. The pin holds the keys that you press.
-* **Steps.** Press one to turn it on or off. With the pencil on, every key you play is written on the next step. While the music plays it lands on the step that sounds.
-* **The shelf is yours.** **Put on the shelf** keeps a copy in this browser. A patch has a copy of its own, so what you change there stays there until you press **Update shelf**, and **Keep as new** makes one more.
-* **Give it away.** **Save a file** makes a small file, and **Open a file** takes it in. If there is written code in it you see that code, and nothing runs until you say yes.
-* **To the panel** puts the whole machine on your panel, and it goes along when you export a Player.
+**Create Portable** is always first under **Portables**, in Patch and on the desk, and among the examples when there is no patch yet. Three ways lead in:
 
-**Look inside** shows the modules, and they are ordinary modules: the music that comes out is the same Strudel as before. In the source, `portable/portable.ts` packs and unpacks, `portable/shelf.ts` has the shelf and the ready-made ones, `portable/Device.svelte` is the machine and `portable/PortableView.svelte` is the workshop.
+* **From a template.** Synth, Drum machine, Effect and Groovebox are ready to play. **Listen** plays one by itself. Press it, look at it, and press **Create**. The name can wait.
+* **From Patch.** Choose what makes the sound, or choose modules in the patch first and press **Portable**. You see everything the sound goes through, in order, and tick what goes along. **Select signal chain** takes all of it and **Selected only** just what you chose. Movement, notes and sound from outside stand by themselves, and each can be taken in, copied or left outside, still cabled. What another instrument uses as well is never taken from it, but you can have a copy. What will change in the patch is written out before you press **Create**, one Undo takes it back, and **Cancel** changes nothing.
+* **Blank.** An empty case, with what can make a sound to begin with. **A copy of one from Phase** is the same with something in it.
+
+**Add one to the patch.** Press one on the shelf and it is in the patch and in the mixer, or drag it to where you want it. **Add** finds them by name as well, and a portable in a file can be dropped on the patch. **Try** opens it large first, and **Add to patch** brings it back with you. One that is in the patch opens with a double-click. Pip, Dune, Kettle, Fog Horn and Knock come with Phase, and so do four with a case of their own: Tin Shed, Glass Eel, Rust and Caravan.
+
+#### Build, Design, Connect and Play
+
+A portable that is open has four views. The name, **Listen**, Undo, Redo, **Silence** and **Save & Share** are in the same place in all of them, and the music goes on when you change.
+
+* **Build** is what is in the case. At the top is the way through it: a whole line is sound, a dotted one notes and a dashed one movement. Below is every module with everything that can be set on it. **Add a module** puts an effect last and notes before the instrument. What stands beside the case in the patch is there too, so a filter that was forgotten can be taken in afterwards, and the panel and its connections stay as they are.
+* **Design** is what it looks like. See below.
+* **Connect** is what each control moves. See below.
+* **Play** locks everything, so nothing moves while you play. Use fingers, A to P or a MIDI keyboard. Z and X change the octave, and the pin holds the keys that you press. Press a step to turn it on or off. With the pencil on, every key you play is written on the next step.
+
+**Listen** plays it by itself with a small phrase of its own. An effect gets a test sound to work on, plucks or drums. The test sound is never saved with it.
+
+**It sounds at once.** Everything is made ready before you press, so a key is heard as soon as the computer can. Headphones without a cable are often a fifth of a second late, and Phase says so when they are. Use a cable, or the speakers of the computer, to play by hand.
+
+#### Connect a control
+
+A control can move up to twelve values, and there are three ways to say which. All of them work with one finger.
+
+* **Drag** a value from the list onto a control, or to an empty place on the panel for a new control. Or tap the value and then the place.
+* **Learn.** Choose a control and press **Learn**, and then move what it should turn. That value stays where it was. Only your hand counts: music, automation and **Listen** are not heard. **Cancel** goes back.
+* **Search.** Values are found by what people call them: *cutoff* finds the tone of a filter, *reverb* the amount of a room. If the module is not in the case but beside it, the list says so and can take it in.
+
+A line goes from the control to what it moves. Press the line, or a value under the panel, to change its two ends, its curve and how long it glides, or to turn it around. **Turn it** moves everything the control moves, and says what each value is now. If another control or a cable has the value already, Phase says so and asks before anything is replaced. If a module goes away, every control that had it is named. **Repair** connects them again, one at a time, and suggests what fits.
+
+#### Save & Share
+
+* **Test standalone** opens a new one as somebody else would get it, listens to it, and says what is missing: a recording that is not here, a control that moves nothing, a cable from outside. Each has a button that takes you there.
+* **Save to library** keeps a copy in this browser. A patch has a copy of its own, so what you change there stays there until you press **Update the library**. **Save as new** makes one more and leaves the first alone. Who made it and on what terms goes along.
+* **To the panel** puts the whole machine on your panel, and it goes along when you export a Player. **Look inside** shows the modules in Patch. They are ordinary modules: the music that comes out is the same Strudel as before.
+* **Save a file** makes a small file, and **Open a file** takes it in. If there is written code in it you see that code, and nothing runs until you say yes. **Package or Exchange** sends the one in your library, with its sounds, and shows you all of it first.
+
+What you make before it is in a patch is a **draft**. It is kept in this browser as you work, and is found again under **Drafts** if the page goes away. A draft is not in your library until you save it.
+
+In the source, `portable/signal.ts` finds the way of the sound and takes modules in and out, `portable/wires.ts` has the connections, `portable/propose.ts` lays out a first panel, `portable/check.ts` tests it on its own, and `portable/drafts.ts` keeps drafts. `portable/PortableView.svelte` is the workshop, with `Create`, `Build`, `Connect` and `Save` beside it. `portable/portable.ts` packs and unpacks, and `portable/shelf.ts` has the shelf and the ready-made ones. `node portable-model-test.mjs` checks the data, and `node portable-studio-test.mjs [--webkit]` the whole way in a browser.
 
 ### Design a portable of your own
 
-Open a portable and press **Design**. The case you had becomes loose parts that you can move, and from there it can look and work any way you like. **Play it** locks everything again, so nothing moves while you play. A portable that you never design looks and plays as it always has.
+Open a portable and press **Design**. The case you had becomes loose parts that you can move, and from there it can look and work any way you like. **Play** locks everything again, so nothing moves while you play. **Make a panel from the instrument** shows a new one made from what is in the case. It is only a preview until you press **Use this one**. A portable that you never design looks and plays as it always has.
 
-* **Parts.** Press **Knob**, **Fader**, **Button**, **Switch**, **Pads**, **Keys**, **Display**, **Sequencer**, **Label**, **Socket** or **Plate**, or drag it to its place. Drag to move, and pull a corner to resize. Parts stop at each other's edges and middles. Hold Alt and they do not. Arrows move a part a little, and with Shift further.
-* **Several at once.** Shift adds a part to what is chosen, and a drag on the empty case draws a square around many. They move and grow together, and can be lined up, spread out and laid over or under each other. Undo and Redo take back each step.
+* **Parts.** Press **Knob**, **Fader**, **Button**, **Switch**, **Pads**, **Keys**, **Display**, **Sequencer**, **Label**, **Socket** or **Plate**, or drag it to its place. Drag to move, and pull a corner to resize. Parts stop at each other's edges and middles. Hold Alt, or turn off **Snap**, and they do not. Arrows move a part a little, and with Shift further.
+* **Several at once.** Shift adds a part to what is chosen, and so does **Choose several** for a finger, and a drag on the empty case draws a square around many. They move and grow together, and can be lined up, spread out and laid over or under each other. Undo and Redo take back each step.
 * **The case.** Press the case itself for its shape, size, material, colours, letters and screws. It can be plastic, metal, wood or glass. **Another piece of the same** gives new grain and new scratches.
 * **Pages.** **New page** makes one more side of the machine. A part is on one page or on all of them, and a button can turn to a page. Turning the page lets go of the keys you hold.
 * **One control, several things.** Choose a control and press **Connect one more thing**. Each connection has its own **From**, **To** and **Curve**, and can be turned around, and it says what the value is now. If the module it moved is gone the part turns amber, and you connect it to something else right there.
@@ -499,7 +529,7 @@ Open a portable and press **Design**. The case you had becomes loose parts that 
 * **Sockets** are ways in and out for sound, notes, strikes and movement. Press one to see what is plugged in and what else could be.
 * **Pedals.** One or more effects can be a portable without a synth. It makes no sound by itself. Plug another machine into its **in**, on the case or with a cable in Patch, and that machine is heard through it.
 
-**Look inside** opens the modules, and the case is as you left it when you close them again. The design goes along in the project, in the file and in Player. Tin Shed is a drum machine, Glass Eel a synth, Rust a pedal and Caravan drums, bass and lead on four pages. They are made with the same tools, so open one and change it.
+**Look inside**, under **Save & Share** and in Build, opens the modules, and the case is as you left it when you close them again. The design goes along in the project, in the file and in Player. Tin Shed is a drum machine, Glass Eel a synth, Rust a pedal and Caravan drums, bass and lead on four pages. They are made with the same tools, so open one and change it.
 
 In the source, `portable/case.ts` describes a case and cleans it, `portable/Designer.svelte` is the workshop and `portable/arrange.ts` does its sums. `portable/Machine.svelte` draws and plays any portable, and `portable/ports.ts` lists its ways in and out and plugs them together. `portable/Built.svelte` is a designed case, `portable/Sequence.svelte` its steps, `portable/screens.ts` paints every display with one graphics context and `portable/machines.ts` has the four. `node portable-design-test.mjs data` checks the data without a browser, and `node portable-design-test.mjs [design play targets screens steps pedal player many] [--webkit]` the rest in one.
 
@@ -659,7 +689,7 @@ All of it in one session, to try by hand:
 3. Under **⋯ → Open it large, or design it**, change the case and what its screen shows.
 4. Put two of them on the panel, keep two scenes under **Live**, press **REC** and play. In **Takes**, save the stems, the MIDI and a film.
 5. Cut a bar out under **New sound**, and give it to another drum.
-6. **Put on the shelf**, and **Make a package** in Library. Send the file, or publish it if there is an Exchange.
+6. **Save & Share → Save to library**, and **Make a package** in Library. Send the file, or publish it if there is an Exchange.
 7. In another browser: bring it in, turn off the net, play it, look inside, change a step, and send the whole desk back with **Export → Phase package**.
 
 `node ecosystem-test.mjs` does the same with two empty browsers and an Exchange of its own, except that the desk of the first one is put together beforehand. It needs a build that is served at `URL`; `node checks.mjs ecosystem-test` does both.

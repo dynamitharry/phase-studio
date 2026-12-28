@@ -39,7 +39,9 @@ export function portsOf(p: Patch, g: Group): Port[] {
     else if (kinds.length === 1 && kinds[0] === "notes" && moduleOf(n).out !== "image") add({ io: "in", kind: "notes", ...i, label: title(n) + " notes" });
   }
   // A knob that is on the case can be moved from outside, unless something in the case moves it.
-  const knobs = [...g.knobs, ...(g.look?.case?.parts.flatMap((k) => k.dests.map((d) => ({ node: d.to.split("/")[1], key: d.to.split("/")[2] }))) ?? [])];
+  const knobs = [...g.knobs, ...(g.look?.case?.parts.flatMap((k) => k.dests.map((d) => ({ node: d.to.split("/")[1], key: d.to.split("/")[2] }))) ?? []),
+    // One that somebody has put a socket for is a way in, whether a knob turns it or not.
+    ...(g.look?.case?.parts.flatMap((k) => (k.port?.io === "in" ? [{ node: k.port.node, key: k.port.key }] : [])) ?? [])];
   for (const k of knobs) if (has(k.node) && find(p, k.node)?.type !== "macro" && knob(p, k)?.mod && !inputs(p, k.node, k.key).some((c) => has(c.from))) add({ io: "in", kind: "control", ...k, label: title(find(p, k.node)!) + " " + knob(p, k)!.label });
   const sounds = exits(p, g).filter((id) => kindOf(p, id) === "sound" || pedal(p, g));
   for (const id of sounds) add({ io: "out", kind: "sound", node: id, key: "out", label: many(sounds.map((node) => ({ node })), id, "sound out") });

@@ -10,12 +10,13 @@
   import Machine from "../portable/Machine.svelte";
   import Plugs from "../portable/Plugs.svelte";
   import Tray from "../portable/Tray.svelte";
+  import type { Draft } from "../portable/drafts";
   import { BLEED } from "../portable/material";
   import { carries, dialsOf, encased, players, says, stepsOf, valueOf, withSteps, hollow, type Dial, type Portable } from "../portable/portable";
   import { groupAt, plugged, portName, portsOf, unplugged, type Port } from "../portable/ports";
   import { FAR, NEAR, STRIP, VIEWS, around, boxOf, isMuted, isSolo, lined, machinesOf, mute, places, solo, type Box, type Look, type Spot } from "./desk";
   let {
-    graph, grip, edit, turn, begin, end, at, time, loud, status, undoable, redoable, undo, redo, look, keep, open, inside, toPanel, put, attempt, panic, hues,
+    graph, grip, edit, turn, begin, end, at, time, loud, status, undoable, redoable, undo, redo, look, keep, open, inside, toPanel, put, attempt, create, resume, panic, hues,
   }: {
     graph: Patch;
     grip: Hands;
@@ -42,6 +43,10 @@
     toPanel: (id: string) => string | undefined;
     put: (it: Portable) => string;
     attempt: (it: Portable) => void;
+    /** Make a new one. */
+    create: () => void;
+    /** Go on with one that was not finished. */
+    resume: (d: Draft) => void;
     /** Silence, now. */
     panic: () => void;
     hues: Record<string, string>;
@@ -417,7 +422,7 @@
     <button class="panic" title="Stop the song and every note that sounds" onclick={() => (panic(), tell("Everything is silent."))}><Octagon />Panic</button>
   </div>
   <div class="floor">
-    {#if adding}<Tray {add} {attempt} close={() => (adding = false)} over={(e) => { const b = table!.getBoundingClientRect(); return !!e && e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom; }}
+    {#if adding}<Tray {add} {attempt} {create} {resume} close={() => (adding = false)} over={(e) => { const b = table!.getBoundingClientRect(); return !!e && e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom; }}
       drop={(it, e) => { const q = local(e), to = there(q.x, q.y), id = put(it); chosen = id; requestAnimationFrame(() => { const g = list.find((k) => k.id === id); if (g) { const b = boxes.get(id)!; edit({ ...graph, desk: { ...graph.desk, at: { ...spots, [id]: { x: Math.round(to.x - b.w / 2), y: Math.round(to.y - b.h / 2), s: 1 } } } }); } }); }} />{/if}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class={["table", { pulling: pull?.far }]} bind:this={table} bind:clientWidth={wide} bind:clientHeight={tall} style:--grid={80 * eye.z + "px"} style:--gx={px(0) + "px"} style:--gy={py(0) + "px"} onpointerdown={touch} onpointermove={slide} onpointerup={lift} onpointercancel={lift}>

@@ -36,6 +36,8 @@ export const link = {
   take: undefined as ((kind: string, data: any, name: string, e?: PointerEvent) => void) | undefined,
   /** Keep something from the patch or the panel in the library. Answers with the name it got. */
   keep: undefined as ((kind: string, data: any, name: string, shot?: string) => Promise<string | undefined>) | undefined,
+  /** Things from the library on their way out: to a package, or to Exchange. */
+  send: undefined as ((keys: string[]) => void) | undefined,
   /** What is chosen in the patch, to be kept. */
   chosen: undefined as (() => { name: string; keep: () => void } | undefined) | undefined,
   /** Somebody waits to be shown a value. The next one that is turned is the one. */

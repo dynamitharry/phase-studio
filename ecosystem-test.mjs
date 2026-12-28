@@ -154,7 +154,8 @@ await mira.keyboard.press("Escape");
 say("a Player plays it");
 // The box is put on the shelf, and given out.
 await mira.getByLabel("More about Slow Wagon").click(), await mira.getByRole("button", { name: "Open it large, or design it" }).click();
-await mira.getByRole("button", { name: "Put on the shelf" }).first().click(), await agree(mira).catch(() => {});
+await mira.getByRole("button", { name: "Save & Share" }).click(), await mira.getByRole("button", { name: "Save to library" }).click();
+await mira.getByRole("button", { name: "Update the library" }).waitFor(), await mira.getByRole("dialog", { name: "Save and share" }).getByLabel("Close").click();
 await row(mira, "Slow Wagon");
 await mira.getByRole("button", { name: "Make a package" }).click();
 await mira.locator(".paper").getByLabel("Made by").fill("Mira"), await mira.locator(".paper select").first().selectOption("CC BY 4.0");

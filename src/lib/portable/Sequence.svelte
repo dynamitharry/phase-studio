@@ -234,6 +234,15 @@
     font: inherit;
     color: var(--print);
   }
+  /* A finger needs more room than the word does. There is some above it. */
+  .choices button {
+    position: relative;
+  }
+  .choices button::after {
+    content: "";
+    position: absolute;
+    inset: -14px -3px -3px;
+  }
   .choices button[aria-pressed="true"] {
     color: var(--c);
     background: var(--off);

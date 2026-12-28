@@ -14,15 +14,23 @@ export function handed(p: Patch, id: string, force: number, row = 0): Handed | u
   if (!n) return;
   const out = outlet(p, id),
     way = new Set<string>([id]);
+  // One that is tried on its own has no mixer. It goes through what it stands before all
+  // the same, as far as that goes.
+  let last = id;
+  if (!out) for (const seen = new Set([id]); ; seen.add(last)) {
+    const on = p.cables.find((c) => c.from === last && c.to !== MIXER && c.port === "in" && !seen.has(c.to) && moduleOf(find(p, c.to)!).out === "sound" && moduleOf(find(p, c.to)!).inputs.some((i) => i.port === "in" && i.kinds.includes("sound")));
+    if (!on) break;
+    last = on.to;
+  }
   // Everything between the instrument and its channel.
   const leads = (from: string, seen: string[] = []): boolean => {
-    if (from === out) return true;
+    if (from === (out ?? last)) return true;
     let any = false;
     for (const c of p.cables)
       if (c.from === from && c.to !== MIXER && !seen.includes(c.to) && ["in"].includes(c.port) && leads(c.to, [...seen, from])) (any = true), way.add(c.to);
     return any;
   };
-  if (out) leads(id);
+  leads(id);
   const m = moduleOf(n),
     notes = m.inputs.find((i) => i.kinds.includes("notes")),
     beat = m.inputs.find((i) => i.kinds.includes("rhythm")),
@@ -46,9 +54,9 @@ export function handed(p: Patch, id: string, force: number, row = 0): Handed | u
     // What answers to how hard a note lands hears this one.
     for (const [i, c] of cables.entries()) if (find(p, c.to)?.type === "velocity" && c.port === "in") cables[i] = { ...c, from: HAND };
   }
-  if (!out) cables.push({ from: id, to: MIXER, port: "in" });
+  if (!out) cables.push({ from: last, to: MIXER, port: "in" });
   const made = compile({ ...p, arrange: undefined, song: undefined, nodes, cables, sections: [{ name: "A", length: 1 }], channels: out ? { [out]: { ...channel(p, out), mute: false, solo: false, rests: [] } } : {} }),
-    end = out ?? id;
+    end = out ?? last;
   if (!made.probes[end]) return;
   return { code: `(${made.probes[end]})${made.tails[end] ?? ""}`, channel: out, drums };
 }

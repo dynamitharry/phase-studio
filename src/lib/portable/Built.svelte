@@ -18,14 +18,16 @@
   import Sequence from "./Sequence.svelte";
   import Sight from "./Sight.svelte";
   let {
-    p, g, look, hands, turn, at = (d) => turnedTo(d), says, can = () => true, begin = () => {}, end = () => {}, time, loud, write, socket, quiet = false, typing = false, still = false, page, paged,
+    p, g, look, hands, turn, at = (d) => turnedTo(d), says, can = () => true, begin = () => {}, end = () => {}, time, loud, write, socket, quiet = false, typing = false, still = false, page, paged, kept,
   }: BuiltProps = $props();
-  const own = "built" + Math.random().toString(36).slice(2, 7) + ":";
+  // The case it takes the place of may have keys that the pin holds. They go on.
+  const from = untrack(() => kept?.());
+  const own = from?.own ?? "built" + Math.random().toString(36).slice(2, 7) + ":";
   let wide = $state(780),
     tall = $state(460),
     leaf = $state(""),
-    shift = $state(0),
-    latch = $state(false),
+    shift = $state(from?.shift ?? 0),
+    latch = $state(!!from),
     writing = $state(false),
     cursor = $state(0),
     held = $state.raw<(Now["held"][number] & { node: string })[]>([]),
@@ -46,6 +48,11 @@
   type Struck = { node: string; notes: number[]; row: number; drums: boolean };
   const down = new Map<string, Struck>();
   let last: { note: number } | undefined;
+  untrack(() => {
+    if (!from || !voice) return;
+    for (const [id, d] of from.down) down.set(id, { node: voice.id, notes: [d.note], row: d.row, drums: voice.type === "drums" });
+    from.taken = true;
+  });
   const trail: Now["trail"] = [];
   const nodeOf = (k: Part): Node | undefined => (k.play?.node ? voices.find((n) => n.id === k.play!.node) : voice);
   const stepsFor = (n?: Node) => (n ? stepsOf(p, g, n) : undefined);
@@ -117,7 +124,7 @@
     return (q.y < 0.58 && list.find((n) => n.dark && Math.abs(x - n.x) < 0.36) || list.find((n) => !n.dark && n.x === Math.floor(x))!).note;
   }
   const fingers = new Map<number, { id: string; note: number }>();
-  let runs = 0;
+  let runs = from?.runs ?? 0;
   function catching(e: PointerEvent) {
     if (quiet || e.button) return false;
     e.preventDefault();
@@ -192,6 +199,8 @@
     if (force > 0 && to) play("m" + n, to, [to.type === "drums" ? n % 5 : n], force, to.type === "drums" ? n % 5 : 0);
     else lift("m" + n);
   }
+  /** Keys are held by the pin, and sound without a finger. */
+  export const pinned = () => latch && down.size > 0;
   const octave = (by: number) => (release(), (shift = Math.max(-3, Math.min(3, shift + by))));
 
   // --- what is turned -----------------------------------------------------------------------

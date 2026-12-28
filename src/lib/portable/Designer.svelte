@@ -2,7 +2,7 @@
   // Where a case is designed: parts are laid out on it as they will be, and each is
   // connected to what it turns. Nothing here plays, so nothing is played by mistake.
   import { onMount } from "svelte";
-  import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Cable, ChevronLeft, ChevronRight, Copy, Crosshair, CornerUpRight, Dices, Plus, Sparkles, Trash2, X } from "lucide-svelte";
+  import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Cable, ChevronLeft, ChevronRight, Copy, Crosshair, CornerUpRight, Dices, Ear, LayoutTemplate, Plus, Sparkles, Trash2, X } from "lucide-svelte";
   import Reach from "../panel/Reach.svelte";
   import { lostName, open, type Target } from "../panel/reach";
   import { placeOf, reached, type Dest } from "../panel/panel";
@@ -19,8 +19,12 @@
   import { fitted } from "./machine";
   import { dialAt, dialsIn, hollow, players, says as sayOf, turnedTo, valueOf, voiceOf, withSteps, type Dial } from "./portable";
   import { portName, portsOf } from "./ports";
+  import { proposed } from "./propose";
+  import type { Stop } from "./signal";
+  import { friendly, lost as lostOn, missed, turns } from "./wires";
+  import { wordsFor } from "../panel/words";
   import { settings as settingsOf } from "./settings";
-  let { p, g, machine, change, revise, bare, lab, visit, page = $bindable("") }: {
+  let { p, g, machine, change, revise, bare, lab, visit, learn, near = [], take, page = $bindable(""), picked = $bindable([]) }: {
     p: Patch;
     g: Group;
     /** What the machine needs to be drawn as it is. */
@@ -35,10 +39,21 @@
     lab?: (id: string) => void;
     /** Show a module in the patch. */
     visit?: (id: string) => void;
+    /** Show it what to move, by moving that. */
+    learn?: (part: string, i?: number) => void;
+    /** Modules beside the case that could be taken in. */
+    near?: Stop[];
+    take?: (s: Stop) => void;
     page?: string;
+    /** The parts that are chosen. They are still chosen after another view. */
+    picked?: string[];
   } = $props();
   let draft = $state.raw<Case>(),
-    picked = $state.raw<string[]>([]),
+    /** Another panel that is only looked at so far, and how it is dressed. */
+    sketch_ = $state.raw<{ look: Case; n: number }>(),
+    /** For a finger, that has no Shift and no Alt. */
+    several = $state(false),
+    loose = $state(false),
     guides = $state.raw<Line[]>([]),
     area = $state.raw<Box>(),
     adding = $state.raw<{ id: string; at?: number }>(),
@@ -47,7 +62,7 @@
     beats = $state(0),
     stage: HTMLElement,
     side = $state<HTMLElement>();
-  const look = $derived(draft ?? g.look!.case!),
+  const look = $derived(sketch_?.look ?? draft ?? g.look!.case!),
     on = $derived(look.pages.some((q) => q.id === page) ? page : look.pages[0].id),
     here = $derived(onPage(look, on)),
     chosen = $derived(here.filter((k) => picked.includes(k.id))),
@@ -120,12 +135,12 @@
   };
   let grip: { id: number; kind: "move" | "pull" | "area"; edge: Edge; from: { x: number; y: number }; look: Case; box: Box; was: string[]; one?: string; far: boolean } | undefined;
   function press(e: PointerEvent, kind: "move" | "pull" | "area", id = "", edge: Edge = "") {
-    if (e.button || grip) return;
+    if (e.button || grip || sketch_) return;
     e.preventDefault();
     e.stopPropagation();
     stage.focus({ preventScroll: true });
     settle();
-    const more = e.shiftKey || e.metaKey || e.ctrlKey,
+    const more = several || e.shiftKey || e.metaKey || e.ctrlKey,
       was = picked;
     if (kind === "move" && more) return void (picked = picked.includes(id) ? picked.filter((k) => k !== id) : [...picked, id]);
     if (kind === "move" && !picked.includes(id)) picked = [id];
@@ -149,7 +164,7 @@
     }
     const ids = picked,
       lines = linesOf(grip.look, here.filter((k) => !ids.includes(k.id))),
-      reach = e.altKey ? 0 : 7 / scale;
+      reach = loose || e.altKey ? 0 : 7 / scale;
     if (grip.kind === "move") {
       const s = snapped(grip.box, dx, dy, lines, reach);
       guides = s.guides;
@@ -202,7 +217,7 @@
   const standing = (to: Dial, d: Dest, _beat: number) => `${says(to, at(to))} now, the control at ${Math.round(placeOf(d, at(to)) * 100)}%`;
   const reachable = $derived(adding ? dialsIn(p, g).map((d): Target => {
     const c = inputs(p, d.node, d.key)[0];
-    return { to: `node/${d.node}/${d.key}`, name: d.param.full ?? d.label, of: title(d.n), group: moduleOf(d.n).out === "image" ? "Pictures" : "Music", get: () => at(d), set: () => {}, show: (u) => says(d, u), ...(c && !c.how ? { moved: title(find(p, c.from)!) + " moves it" } : {}) };
+    return { to: `node/${d.node}/${d.key}`, name: d.param.full ?? d.label, of: title(d.n), words: wordsFor(d.n, d.key), group: moduleOf(d.n).out === "image" ? "Pictures" : "Music", get: () => at(d), set: () => {}, show: (u) => says(d, u), ...(c && !c.how ? { moved: title(find(p, c.from)!) + " moves it" } : {}) };
   }) : []);
   const redo = (id: string, i: number, more: Partial<Dest>, live = false) => mend([id], (k) => ({ dests: k.dests.map((d, j) => (j === i ? { ...d, ...more } : d)) }), live);
   function connect(to: string) {
@@ -213,11 +228,14 @@
     mend([a.id], (k) => ({
       dests: a.at === undefined ? [...k.dests, moves(d)] : k.dests.map((q, j) => (j === a.at ? { ...q, to } : q)),
       // Something without a name is called what it turns.
-      ...(!k.label && !k.dests.length && k.at !== "none" ? { label: d.label } : {}),
+      ...(!k.label && !k.dests.length && k.at !== "none" ? { label: friendly(d) } : {}),
     }));
   }
-  const turns = (k: Part) => ["knob", "fader", "switch"].includes(k.type) || (k.type === "button" && !k.act);
-  const lostIn = (k: Part) => k.dests.filter((d) => !dialAt(p, g, d.to)).length + (k.play?.node && !players(p, g).some((n) => n.id === k.play!.node) ? 1 : 0) + (k.lanes ?? []).filter((l) => !rowOf(p, l) || !g.members.includes(l.node)).length + (k.screen?.shows === "shader" && k.screen.of && !g.members.includes(k.screen.of) ? 1 : 0) + (k.port && !ports.some((q) => portName(q) === portName(k.port!)) ? 1 : 0);
+  const gone = $derived(lostOn(p, g, look));
+  const lostIn = (k: Part) => gone.filter((q) => q.part === k.id).length;
+  const others = (to: string, but: string) => look.parts.filter((k) => k.id !== but && k.dests.some((d) => d.to === to)).map(nameOf);
+  const mover = (d: Dial) => { const c = inputs(p, d.node, d.key)[0]; return c && !c.how ? title(find(p, c.from)!) : ""; };
+  const seeMore = (by: number) => (sketch_ = { look: proposed(p, g, (sketch_?.n ?? -1) + by), n: (sketch_?.n ?? -1) + by });
   const ports = $derived(portsOf(p, g));
   /** What a part is connected to, in a few words. */
   function tied(k: Part): { state: "tied" | "free" | "lost"; text: string } | undefined {
@@ -284,6 +302,9 @@
       <button title={t.says} onpointerdown={(e) => lift(e, t.type)} onclick={() => (dragged ? (dragged = false) : add(t.type))}><Plus />{t.title}</button>
     {/each}
   </div>
+  {#if sketch_}
+    <div class="sketch" role="status"><p><b>Only a preview.</b> A new panel made from what is in the case. Yours is still there.</p><button class="bordered" onclick={() => seeMore(1)}>Another look</button><button class="bordered" onclick={() => (sketch_ = undefined)}>Keep mine</button><button class="use" onclick={() => { const next = sketch_!.look; sketch_ = undefined; commit(next); page = ""; }}>Use this one</button></div>
+  {/if}
   <div class="desk">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class="stage" bind:this={stage} bind:clientWidth={wide} bind:clientHeight={tall} tabindex="0" role="application" aria-label="The case. Arrows move what is chosen" onpointerdown={(e) => press(e, "area")}>
@@ -332,6 +353,8 @@
                 </div>
                 {#if to}
                   <small class="now" data-live={i}>{standing(to, d, beats)}</small>
+                  {#if others(d.to, k.id).length}<small>{others(d.to, k.id).join(" and ")} turns this too. The last one turned decides.</small>{/if}
+                  {#if mover(to)}<small class="warn">{mover(to)} moves it through a cable, and wins over a hand.</small>{/if}
                   <details open={k.dests.length < 3}>
                     <summary>{says(to, reached(d, 0))} to {says(to, reached(d, 1))}</summary>
                     {@render slider("From", d.from, 0, 1, 0.01, says(to, d.from), (from, live) => redo(k.id, i, { from }, live))}
@@ -345,6 +368,7 @@
               </div>
             {/each}
             <button class="bordered full" disabled={k.dests.length >= 12} onclick={() => (adding = { id: k.id })}><Crosshair />{k.dests.length ? "Connect one more thing" : "Choose what it moves"}</button>
+            {#if learn}<button class="bordered full" disabled={k.dests.length >= 12} title="Press, and move the value it should turn" onclick={() => learn?.(k.id)}><Ear />Learn</button>{/if}
           </section>
         {/if}
         {#if k.type === "button"}
@@ -467,6 +491,7 @@
           {#each look.parts.filter((k) => tied(k)) as k (k.id)}{const t = $derived(tied(k)!)}<button class={t.state} onclick={() => ((page = k.page || on), (picked = [k.id]))}><b>{nameOf(k)}</b><span>{t.text}</span></button>{:else}<p>Nothing on it is connected yet.</p>{/each}
         </div>
         <h4>Start over</h4>
+        <button class="bordered full" onclick={() => (settle(), (picked = []), seeMore(1))}><LayoutTemplate />Make a panel from the instrument</button>
         <button class="bordered full" onclick={() => commit(drafted(p, g))}>Lay it out as the ready-made one</button>
         <button class="bordered full" onclick={bare}>Use the ready-made case</button>
       {/if}
@@ -482,12 +507,17 @@
     {/each}
     <button disabled={look.pages.length >= MOST_PAGES} onclick={newPage}><Plus />New page</button>
     <span class="grow"></span>
-    <small>Alt while you drag does not snap. Arrows move, and Shift moves further.</small>
+    <button aria-pressed={several} title="Each part you press is added to what is chosen, as with Shift" onclick={() => (several = !several)}>Choose several</button>
+    <button aria-pressed={!loose} title="Parts stop at each other's edges and middles. Alt does the same as turning it off" onclick={() => (loose = !loose)}>Snap</button>
   </div>
 </div>
 <svelte:window onpointermove={carry} onpointerup={letGo} onpointercancel={letGo} />
 {#if ghost}<div class="ghost" style:left={ghost.x + "px"} style:top={ghost.y + "px"} style:width={typeOf(ghost.type).w * scale + "px"} style:height={typeOf(ghost.type).h * scale + "px"}>{typeOf(ghost.type).title}</div>{/if}
-{#if adding}{const who = $derived(look.parts.find((k) => k.id === adding?.id))}<Reach who={who ? nameOf(who) : "it"} now={adding.at === undefined ? undefined : who?.dests[adding.at]?.to} used={who?.dests.map((d) => d.to) ?? []} targets={reachable} choose={connect} close={() => (adding = undefined)} />{/if}
+{#if adding}{const who = $derived(look.parts.find((k) => k.id === adding?.id))}<Reach who={who ? nameOf(who) : "it"} now={adding.at === undefined ? undefined : who?.dests[adding.at]?.to} used={who?.dests.map((d) => d.to) ?? []} targets={reachable} choose={connect} close={() => (adding = undefined)} {empty} />{/if}
+{#snippet empty(words: string)}
+  {const out = $derived(words.trim() ? missed(p, near, words) : [])}
+  {#each out as s (s.id)}<button onclick={() => (take?.(s), (adding = undefined))}><b>{s.name} is not in the case</b><span>{s.can.includes("in") ? "Take it in" : s.can.includes("copy") ? "Take a copy" : s.why}</span></button>{/each}
+{/snippet}
 
 <style>
   .designer {
@@ -511,6 +541,35 @@
     flex: none;
     padding: 8px 10px;
     touch-action: pan-x;
+  }
+  .sketch {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border-bottom: 2px solid var(--accent);
+    background: var(--on);
+  }
+  .sketch p {
+    flex: 1;
+    min-width: 200px;
+  }
+  .sketch b {
+    color: var(--ink);
+  }
+  .sketch button {
+    min-height: 42px;
+  }
+  .use,
+  .use:hover:hover {
+    color: var(--bg);
+    background: var(--accent);
+    font-weight: 650;
+  }
+  .warn {
+    color: var(--warn);
   }
   .desk {
     flex: 1;
@@ -834,11 +893,6 @@
   .grow {
     flex: 1;
   }
-  .pages small {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .ghost {
     position: fixed;
     z-index: 60;
@@ -860,9 +914,6 @@
       height: 44%;
       border-left: 0;
       border-top: 1px solid var(--line);
-    }
-    .pages small {
-      display: none;
     }
   }
 </style>

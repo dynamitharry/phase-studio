@@ -2,33 +2,50 @@
 
 # Phase Studio
 
-**Write a pattern. See every note. Play the mix.**
+**Music you can watch, take apart and play.**
 
-A browser workstation for live coding with [Strudel](https://strudel.cc/).
+A studio in the browser, built on [Strudel](https://strudel.cc/). Write code, connect modules, or build instruments of your own.
 
 **[▶ Open Phase Studio](https://studio.openphase.app/)**
 
-[Quick start](#quick-start) · [Demo sessions](#demo-sessions) · [Studio guide](GUIDE.md) · [License](#license)
+[Quick start](#quick-start) · [Ways to work](#ways-to-work) · [Demo sessions](#demo-sessions) · [Exchange](https://exchange.openphase.app/) · [Studio guide](GUIDE.md) · [License](#license)
 
 </div>
 
 ![Last Metro playing at 124 BPM in Phase Studio, with the Strudel editor, five mixer lanes and master spectrum](docs/metro.png)
 
-Phase puts your code beside a scrolling score. Change a rhythm while it plays, follow the notes across the piano roll, then turn the filter by hand. Strudel runs the patterns and audio. Phase adds a mixer, scene changes and stereo recording.
+Phase puts your code beside a scrolling score. Change a rhythm while it plays, follow the notes across the piano roll, then turn the filter by hand. Strudel runs the patterns and audio. Around it Phase has a mixer, patching, instruments, pictures, a song view and recording. There is no account, and your projects stay in your browser.
 
 ## Quick start
 
-With Node.js 22.12+ or 24 and npm, run the following in the project directory.
+Open [studio.openphase.app](https://studio.openphase.app/) and press the mark. Music and a picture begin, and after a while you are shown where to go next. **Show me how**, under the keyboard symbol, has three short guided ways in.
+
+To run it yourself, with Node.js 22.12+ or 24 and npm:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Choose **Last Metro** from the folder menu and press **Play**. In the **Neon** line, change `.every(4, x => x.rev())` to `.every(2, x => x.rev())`. Press **Ctrl / ⌘ + Enter** and watch the melody turn around every other cycle.
+Open the local URL printed by Vite.
+
+To try the code, choose **Skip to the studio**, then **Last Metro** from the folder menu and press **Play**. In the **Neon** line, change `.every(4, x => x.rev())` to `.every(2, x => x.rev())`. Press **Ctrl / ⌘ + Enter** and watch the melody turn around every other cycle.
 
 > [!IMPORTANT]
-> Phase runs JavaScript and evaluates saved projects when they open. Only import code you trust. Projects autosave in this browser. Export JSON to keep a backup or move to another device.
+> Phase runs JavaScript and evaluates saved projects when they open. Only import code you trust. Projects autosave in this browser. To keep a backup or move to another device, open **Library** and press **Save a copy of everything**.
+
+## Ways to work
+
+| | |
+| :--- | :--- |
+| **Code** | Write Strudel beside the notes that it plays |
+| **[Patch](#patch)** | Connect modules, and arrange them into a song |
+| **[Desk](#desk)** | Play several machines on one table |
+| **Live** | Launch scenes, glide between them and turn the knobs |
+| **[Panel](#panel-space-and-player)** | Lay out an instrument for your fingers |
+| **[Space](#panel-space-and-player)** | Put each track in a room and walk among them |
+
+**[Library](#library-and-packages)**, **Reference**, **[Takes](#takes)** and **Sounds** are beside them in the header.
 
 ## Demo sessions
 
@@ -45,7 +62,7 @@ Each of these three pieces has four playable scenes and uses built-in synths, so
 | [![Still Water with four scene pads, three live controls and track effects](docs/water.png)](docs/water.png) | [![Relay Club showing the interlocking kick and rim patterns in the step view](docs/relay.png)](docs/relay.png) |
 | Drag a knob vertically. Hold Shift for finer moves. | Solo the rim and kick to hear how their accents line up. |
 
-**Keep a take.** Press **REC**, play through the scenes, stop recording and download **WAV**. Save a scene snapshot before switching if you want to recall your edits later.
+**Keep a take.** Press **REC**, play through the scenes, press it again and download **WAV**. Save a scene snapshot before switching if you want to recall your edits later.
 
 <details>
 <summary>Explore Terminal · a stripped-down monospace theme</summary>
@@ -58,13 +75,38 @@ Choose **Themes → Terminal** from the palette in the header. Your choice stays
 
 ## Patch
 
-Choose **Patch** in the header to build music by connecting modules instead of writing it. Start from a ready-made patch or a single synth. Drag from a port to connect it, or let go over empty space to see what fits there. Everything you build is ordinary Strudel: open **Code** to read it, save it as `.strudel` or open it in strudel.cc. Join several modules into an instrument of your own with only the knobs you want to play. Connect picture modules the same way to make a visual of your own that follows your music. Open **Shader Lab** inside a Shader module to build a picture from nothing, with nodes or in GLSL. Step inside a **World** to build a scene in 3D, with dust, liquid metal, growing mycelium, falling bodies and your own words in solid letters, that single drums can strike and that sound when they land. Let what lands play your instruments, and record it as a pattern that goes on without the world. Put an instrument in a case of its own as a **portable**, with keys, knobs and a small screen, and keep it on a shelf for every patch. See [Patch in the studio guide](GUIDE.md#patch).
+Choose **Patch** to build music by connecting modules instead of writing it. Start from a ready-made patch or a single synth. Drag from a port to connect it, or let go over empty space to see what fits there. The music you build is ordinary Strudel: open **Code** to read it, save it as `.strudel` or open it in strudel.cc.
 
-![A patch with chords, chimes and a bass running through effects into the mixer](docs/patch.png)
+![The patch First Light, with chords, chimes and a bass running through effects into the mixer](docs/patch.png)
+
+Some modules open into a workshop of their own:
+
+* **[Sound Lab](GUIDE.md#sound-lab-an-instrument-of-your-own)** makes an instrument from the ground up.
+* **[Logic Lab](GUIDE.md#logic-lab-a-part-that-listens-and-answers)** listens to the other parts and decides what to play next.
+* **[Shader Lab](GUIDE.md#shader-lab-build-a-picture-from-nothing)** builds a picture that follows the music, with nodes or in GLSL.
+* **[World](GUIDE.md#world-a-scene-in-space-that-the-music-strikes)** is a scene in 3D that the drums can strike, and that can play your instruments when things land.
+
+See [Patch in the studio guide](GUIDE.md#patch).
+
+### Portables
+
+A **portable** is an instrument in a case of its own, with keys, knobs and a small screen. Press **Create Portable** and begin from a template, from a sound in your patch or from an empty case. From a patch you see everything the sound goes through, and choose what goes along.
+
+![Making a portable from a patch, connecting a knob and playing it](docs/portable-studio.gif)
+
+**Build** has what is inside, **Design** how it looks, **Connect** what each control moves, and **Play** locks it all while you play. **Save & Share** tests that it works by itself before you keep it or send it. See [the studio guide](GUIDE.md#portables-instruments-in-a-case-of-their-own).
+
+### Arrange
+
+Press **Arrange** in a patch to say when everything plays. Draw clips, name sections, loop a part, and let volume and knobs move over time. **Make a song** puts whole patches after each other or on top of each other. See [the studio guide](GUIDE.md#arrange-say-when-everything-plays).
+
+![Night Crossing, a song made of three patches, with sections, a loop and a cue](docs/arrange.png)
 
 ## Panel, Space and Player
 
 Open **Night Garden** from the patch examples, hold a light and drag across the garden.
+
+![Night Garden as a panel: three pads, a room to walk in, a picture and two scenes](docs/panel.png)
 
 * **Panel** is an instrument that you lay out yourself: pads, keys, knobs, an XY pad, scenes and pictures, for several fingers at once.
 * **Space** puts each track in a room, near or far, and lets you walk among them in headphones.
@@ -92,7 +134,11 @@ Record once and keep all of it: the master, every track as a stem, the notes as 
 
 See [the studio guide](GUIDE.md#library-everything-you-have-kept) and [the format](docs/phase-package.md).
 
-**Exchange** is a public shelf for packages, with search, a try behind glass, versions, and terms that are followed. Only publishing asks who you are, and any name will do. The service and its pages are in a repository of their own. No public one has been opened yet: [docs/exchange.md](docs/exchange.md).
+### Exchange
+
+[Phase Exchange](https://exchange.openphase.app/) is a public shelf for packages. Look around there or under **Library → Exchange**, try a thing behind glass, and add it to your library to open and change. It begins with [51 works by Phase](docs/official-collection.md): portables, grooveboxes, instruments, shaders, worlds and whole pieces.
+
+It is a preview, and publishing is closed for now. To give something to somebody, make a package and send the file. The service is in a repository of its own. [How it works](docs/exchange.md).
 
 ## At the keyboard
 
@@ -107,9 +153,17 @@ Open **Reference** for Strudel examples or **Sounds** to audition instruments. T
 
 ## Build and contribute
 
-Phase uses SvelteKit, TypeScript, CodeMirror 6, Canvas and Web Audio. Run `npm run check`, `npm run test:live` and `npm run build` before submitting changes.
+Phase uses SvelteKit, TypeScript, CodeMirror 6, Canvas, WebGL and Web Audio. Before submitting changes, run:
 
-[Deployment](GUIDE.md#run-and-publish) · [Architecture](GUIDE.md#implementation-notes) · [Browser tests](GUIDE.md#validation) · [Contributing](GUIDE.md#contributing)
+```sh
+npm run check
+npm run build
+node checks.mjs
+```
+
+The last one serves the build and runs every test in Chromium. The same checks run on every pull request.
+
+[Deployment](GUIDE.md#run-and-publish) · [Architecture](GUIDE.md#implementation-notes) · [Tests](GUIDE.md#every-test-with-one-command) · [When something does not work](docs/help.md) · [Contributing](GUIDE.md#contributing)
 
 ## License
 

@@ -55,6 +55,7 @@ export function ways(p: Patch, node: string, port: string, back: boolean): Way[]
   const at = find(p, node);
   if (!at) return [];
   const mid = (n: Node) => Math.hypot(n.x - at.x, n.y - at.y),
+    moves = back && isValue(at, port),
     all = back ? p.nodes.filter((n) => n.id !== MIXER).map((n): Cable => ({ from: n.id, to: node, port })) : p.nodes.flatMap((n) => ports(n).map((k): Cable => ({ ...drumOf(port), from: node, to: n.id, port: k })));
   return all
     .filter((c) => connected(p, c))
@@ -68,7 +69,8 @@ export function ways(p: Patch, node: string, port: string, back: boolean): Way[]
         beside: many ? inputs(p, c.to, c.port).length : 0,
       };
     })
-    .sort((a, b) => a.instead.length - b.instead.length || mid(find(p, a.id)!) - mid(find(p, b.id)!));
+    // What was made to move things comes first for a value.
+    .sort((a, b) => a.instead.length - b.instead.length || (moves ? Number(b.kind === "mod") - Number(a.kind === "mod") : 0) || mid(find(p, a.id)!) - mid(find(p, b.id)!));
 }
 
 /** What goes between two kinds that do not meet by themselves. */

@@ -823,13 +823,14 @@
     stale = true;
   }
   let gliding = 0;
-  function fit(smooth = true, ids?: string[]) {
+  function fit(smooth = true, ids?: string[], free = 0) {
     if (!graph.nodes.length || !stage) return;
     if (stage.clientWidth) room = { w: stage.clientWidth, h: stage.clientHeight };
     const area = bounds(ids?.length ? ids : undefined),
-      z = Math.min(1.1, limit(Math.min((room.w - 56) / area.w, (room.h - 84) / area.h)));
-    const goal = { z, x: (room.w - area.w * z) / 2 - area.x * z, y: Math.min(56, (room.h - area.h * z) / 2 + 8) - area.y * z };
+      z = Math.min(1.1, limit(Math.min((room.w - 56 - free) / area.w, (room.h - 84) / area.h)));
+    const goal = { z, x: (room.w + free - area.w * z) / 2 - area.x * z, y: 62 - area.y * z };
     glideTo(goal, smooth);
+    return goal;
   }
   /** See everything, or what is new from near by when everything is far away or something stands before it. */
   function meet(ids: string[]) {
@@ -1384,7 +1385,11 @@
     const slip = (at: number, long: number, off: number, wide: number) => { const a = at * view.z + off, b = a + long * view.z; return b > wide - 24 ? Math.max(wide - 24 - b, 24 - a) : a < 24 ? 24 - a : 0; },
       next = { z: view.z, x: view.x + slip(one.x, one.w, view.x, room.w), y: view.y + slip(one.y, one.h, view.y, room.h) };
     if (within(one, next) && within(bounds([id, ...near]), next)) glideTo(next, true);
-    else fit();
+    else {
+      const goal = fit();
+      // It must not lie under the overview.
+      if (goal && !within(one, goal)) fit(true, undefined, 176);
+    }
   }
   function choose(type: string, into?: string) {
     if (!ask) return;
@@ -2562,9 +2567,9 @@
     bring(next.kind === "cable" ? [next.c.to] : next.kind === "group" ? picked : [next.id]);
   }
   /** A tap on a value: what is it? It is not turned. */
-  function lookAt(id: string, key: string) {
+  function lookAt(id: string, key: string, open = false) {
     if (held_ && inspecting) return choose_({ kind: "value", id, key });
-    inspect({ kind: "value", id, key }, inspecting);
+    inspect({ kind: "value", id, key }, open || inspecting);
   }
   // What is chosen in the patch is what the Inspector shows, unless it was told to stay.
   $effect(() => {
@@ -3312,7 +3317,13 @@
     const x = Math.max(tray.w / 2 + 8, Math.min(room.w - tray.w / 2 - 8, (b.x + b.w / 2) * view.z + view.x));
     // While modules are being picked, the tools keep away from the next one.
     if (marking) return { x: room.w / 2, y: room.h - (room.w < 1000 ? 190 : 14) };
-    const above = b.y * view.z + view.y - (chosen.some((n) => moduleOf(n).out === "mod") ? 24 : 12);
+    let above = b.y * view.z + view.y - (chosen.some((n) => moduleOf(n).out === "mod") ? 24 : 12);
+    // The name of what they lie in, and the button that closes it, are left free.
+    const inside = (ids: string[]) => chosen.some((n) => ids.includes(n.id)),
+      open = (graph.groups ?? []).find((g) => g.open && inside(g.members)),
+      around = viewed.areas?.find((a) => inside(a.members)),
+      head = open ? (bounds(open.members).y - 44) * view.z + view.y : around ? frameOf(viewed, around).y * view.z + view.y : undefined;
+    if (head !== undefined && above > head && above - tray.h < head + 36) above = head - 6;
     if (above >= tray.h + 8) return { x, y: above };
     // No room above: below, as long as that is still in sight.
     const below = (b.y + b.h) * view.z + view.y + tray.h + 24;
@@ -3435,7 +3446,7 @@
         </select>
       </label>
       <span class="gap"></span>
-      <button title={chosen.length ? "Mutate the selection" : "Mutate everything that is not locked"} onclick={() => mutate(chosen.length ? picked : undefined)}><Dices /><span class="roomy">Mutate</span></button>
+      <button title={chosen.length ? "Mutate the selection" : "Mutate everything that is not locked"} aria-label="Mutate" onclick={() => mutate(chosen.length ? picked : undefined)}><Dices /><span class="roomy">Mutate</span></button>
       <input type="range" class="amount" aria-label="How much mutation changes" min="0.1" max="1" step="0.05" bind:value={amount} style:--v={((amount - 0.1) / 0.9) * 100 + "%"} />
       <button title="Surprise me with a new patch" onclick={roll}><Shuffle /><span class="word">Surprise</span></button>
       <small class="word versions">version</small>
@@ -3451,13 +3462,13 @@
           {#if away}<ImageOff /><span class="count">{shows} hidden</span>{:else}<Image /><span class="word">Pictures</span>{/if}
         </button>
       {/if}
-      <button title="Select by dragging" aria-pressed={marking} class={{ chosen: marking }} onclick={() => (marking = !marking)}><SquareDashedMousePointer /><span class="word">Select</span></button>
+      <button title="Select by dragging" aria-label="Select" aria-pressed={marking} class={{ chosen: marking }} onclick={() => (marking = !marking)}><SquareDashedMousePointer /><span class="word">Select</span></button>
       <button title="Find a module, a value or a group (Ctrl F)" aria-label="Find" aria-pressed={finding} class={{ chosen: finding }} onclick={() => (finding = !finding)}><Search /><span class="word">Find</span></button>
-      <button title="Tidy up the layout" aria-pressed={!!tidying} class={{ chosen: !!tidying }} onclick={() => (tidying ? (tidying = undefined) : planTidy(chosenLoose > 1 ? picked : undefined))}><WandSparkles /><span class="word">Tidy</span></button>
-      <button title="See everything (F)" onclick={() => fit()}><Maximize /><span class="word">Fit</span></button>
+      <button title="Tidy up the layout" aria-label="Tidy" aria-pressed={!!tidying} class={{ chosen: !!tidying }} onclick={() => (tidying ? (tidying = undefined) : planTidy(chosenLoose > 1 ? picked : undefined))}><WandSparkles /><span class="word">Tidy</span></button>
+      <button class="spare" title="See everything (F)" aria-label="Fit" onclick={() => fit()}><Maximize /><span class="word">Fit</span></button>
       {#if trip}<button title="Say when everything plays" aria-label="Arrange" aria-pressed={bench.open} class={{ chosen: bench.open }} onclick={() => (bench.open = !bench.open)}><ChartGantt /><span class="roomy">Arrange</span></button>{/if}
-      <button title="What it does, what moves it and where it leads (I)" aria-label="Inspector" aria-pressed={inspecting} class={{ chosen: inspecting }} onclick={() => (inspecting ? shut() : ask_())}><PanelRight />Inspect</button>
-      <button title="The code this patch writes" aria-pressed={drawer} class={{ chosen: drawer }} onclick={() => { drawer = !drawer; if (drawer && room.w < 1200) inspecting = false; }}><Braces /><span class="roomy">Code</span></button>
+      <button title="What it does, what moves it and where it leads (I)" aria-label="Inspector" aria-pressed={inspecting} class={{ chosen: inspecting }} onclick={() => (inspecting ? shut() : ask_())}><PanelRight /><span class="wide">Inspect</span></button>
+      <button title="The code this patch writes" aria-label="Code" aria-pressed={drawer} class={{ chosen: drawer }} onclick={() => { drawer = !drawer; if (drawer && room.w < 1200) inspecting = false; }}><Braces /><span class="roomy">Code</span></button>
     </div>
     <div class="desk">
       {#if shelved && grip && !cased && !inLab && !tabled}
@@ -3709,7 +3720,7 @@
                         param={a}
                         value={n.values[a.key]}
                         moved={!!a.mod && inputs(flow, n.id, a.key).some((c) => !c.how)}
-                        look={() => lookAt(n.id, a.key)}
+                        look={(open) => lookAt(n.id, a.key, open)}
                         looking={inspecting}
                         looked={inspecting && eyed?.id === n.id && eyed.key === a.key}
                         cancel={undone}
@@ -3846,7 +3857,7 @@
                     param={{ ...knob(graph, a)!, label: caption(o.knobs, a) }}
                     value={n.values[a.key]}
                     moved={n.type !== "macro" && inputs(flow, a.node, a.key).some((c) => !c.how)}
-                    look={() => lookAt(a.node, a.key)}
+                    look={(open) => lookAt(a.node, a.key, open)}
                     looking={inspecting}
                     looked={inspecting && eyed?.id === a.node && eyed.key === a.key}
                     cancel={undone}
@@ -4026,7 +4037,7 @@
         <div class={["mapbar", { alone: !mapped }]} onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
           <button title={mapped ? "Hide the overview" : "Show the overview"} aria-label={mapped ? "Hide the overview" : "Show the overview"} aria-pressed={mapped} onclick={() => showMap(!mapped)}><MapIcon /></button>
           {#if earlier}<button title="Back to the view before (0)" aria-label="Back to the view before" onclick={lookBack}><History /></button>{/if}
-          {#if chosen.length}<button title="Fit what is chosen (F)" aria-label="Fit what is chosen" onclick={() => fit(true, picked)}><Focus /></button>{/if}
+          <button title={chosen.length ? "Fit what is chosen (F)" : "Fit everything (F)"} aria-label={chosen.length ? "Fit what is chosen" : "Fit everything"} onclick={() => fit(true, picked)}><Focus /></button>
           <button class="percent" title="Actual size" onclick={() => zoom(1 / view.z)}>{Math.round(view.z * 100)}%</button>
         </div>
         {#if ask}
@@ -4208,7 +4219,7 @@
           />
         {/key}
       {/if}
-      {#if inspecting && !cased && !tabled && !inLab}
+      {#if inspecting && visible && !cased && !tabled && !inLab}
         <Inspector {graph} spot={spotted} held={held_} trail={trail.filter((k) => alive(k) && !alike(k, spotted)).length} {here} looks={pictures} {api} />
       {/if}
       {#if drawer}
@@ -4437,6 +4448,7 @@
   .area .head {
     pointer-events: auto;
     display: flex;
+    flex-direction: row;
     align-items: center;
     justify-content: space-between;
     height: 32px;
@@ -5115,7 +5127,8 @@
     left: 184px;
     bottom: 12px;
     display: flex;
-    z-index: 4;
+    z-index: 5;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
     cursor: default;
   }
   .mapbar.alone {
@@ -5389,6 +5402,9 @@
     }
   }
   @media (max-width: 860px) {
+    .wide {
+      display: none;
+    }
     .tools button {
       min-width: 38px;
       padding-inline: 8px;
@@ -5396,6 +5412,19 @@
     .slots button {
       min-width: 28px;
       padding-inline: 4px;
+    }
+  }
+  @media (max-width: 860px) {
+    /* It is in the corner beside the overview as well. */
+    .tools .spare {
+      display: none;
+    }
+    .tools button:not(.add, .slots button) {
+      min-width: 36px;
+      padding-inline: 7px;
+    }
+    .tools label select:last-child {
+      width: 58px;
     }
   }
 </style>

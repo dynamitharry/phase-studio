@@ -10,13 +10,13 @@ import { transpiler } from "@strudel/transpiler";
 const result = await build({
   stdin: {
     contents:
-      'export {compile} from "./src/lib/patch/compile";export * as G from "./src/lib/patch/graph";export * as W from "./src/lib/patch/wiring";export * as L from "./src/lib/patch/layout";export * as E from "./src/lib/patch/explain";export {follower} from "./src/lib/patch/signals";export {catalog,modules} from "./src/lib/patch/modules";export {build,examples} from "./src/lib/patch/examples";',
+      'export {compile} from "./src/lib/patch/compile";export * as G from "./src/lib/patch/graph";export * as W from "./src/lib/patch/wiring";export * as L from "./src/lib/patch/layout";export * as A from "./src/lib/song/model";export * as E from "./src/lib/patch/explain";export {follower} from "./src/lib/patch/signals";export {catalog,modules} from "./src/lib/patch/modules";export {build,examples} from "./src/lib/patch/examples";',
     resolveDir: process.cwd(),
   },
   bundle: true, format: "esm", write: false, external: ["$app/*"], alias: { $lib: "./src/lib" }, loader: { ".svelte": "empty" },
   plugins: [{ name: "alone", setup(b) { b.onResolve({ filter: /^\$app|\.svelte$|@strudel\/web/ }, (a) => ({ path: a.path, namespace: "none" })); b.onLoad({ filter: /.*/, namespace: "none" }, () => ({ contents: "module.exports = new Proxy({}, { get: () => () => {} })", loader: "js" })); } }],
 });
-const { compile, G, W, L, E, follower, catalog, modules, examples, build: patch } = await import("data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64"));
+const { compile, A, G, W, L, E, follower, catalog, modules, examples, build: patch } = await import("data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64"));
 const params = Object.fromEntries("postgain orbit lpf lpq clip release duckorbit velocity pan gain".split(" ").filter((k) => !C[k]).map((k) => [k, C.registerControl(k)]));
 function run(code) {
   const tracks = {},
@@ -101,6 +101,18 @@ const tests = {
     // A sound that is paused on its way to the mixer is not heard.
     const quiet = mixed(p, p.cables.find((k) => k.from === by(p, "filter").id), { off: true });
     assert.equal(Object.keys(run(code(quiet))).length, 1);
+  },
+  // A line in Arrange waits while a cable decides, and comes back when the cable is paused or gone.
+  async automation() {
+    const p = voice(), n = by(p, "filter"), c = cable(p, "cutoff"),
+      line = { id: "k", to: n.id + "/cutoff", points: [{ at: 0, v: 0.1 }, { at: 4, v: 0.6 }] },
+      drawn = { ...p, arrange: { ...A.empty(), curves: [line] } }, cut = { ...drawn, cables: drawn.cables.filter((k) => k !== c) };
+    const rises = (l) => l.every((v, i) => !i || v >= l[i - 1] - 1);
+    const alone = cutoffs(cut), off = cutoffs(mixed(drawn, c, { off: true }));
+    assert.ok(rises(alone) && alone.at(-1) > alone[0] * 2, "the line is heard: " + alone);
+    assert.deepEqual(off, alone, "also with the cable paused");
+    assert.deepEqual(cutoffs(drawn), cutoffs(p), "the cable decides over it"), assert.ok(!rises(cutoffs(drawn)));
+    assert.deepEqual(mixed(drawn, c, { off: true }).arrange, drawn.arrange, "and the line is never flattened");
   },
   async mapping() {
     const p = voice(), c = cable(p, "cutoff"), a = modules.filter.params.find((k) => k.key === "cutoff"), at = (u) => G.placed(a, u);

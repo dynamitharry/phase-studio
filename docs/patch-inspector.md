@@ -61,9 +61,57 @@ For cables, expose the existing source filters and mapping controls where suppor
 
 Every item is required. Report any unverified behavior explicitly.
 
-- [ ] Complete both journeys with mouse and touch only, including bypass, return navigation, snare isolation and undo. Capture a short walkthrough showing how a new user discovers each action.
-- [ ] Test empty-space creation, multiple valid sockets, occupied targets, invalid routes, cancellation, insertion, undo and redo. Assert graph contents and effective routing.
-- [ ] Verify parameter readouts against actual signals during playback, pause, stop, section changes and source removal. Exercise automation with an overriding cable and confirm restoration after removal. Verify silence produces no false activity.
-- [ ] Verify grouping, layout pins, Tidy, search, minimap, copy/paste and round trips. Check older projects, themes and Portable Studio editing. Confirm identical generated code for layout-only changes.
-- [ ] Add automated regression coverage and run relevant existing suites. Test Chromium, WebKit and physical iPad Safari. Distinguish emulation from hardware and document any remaining gaps.
-- [ ] Update GUIDE.md and contextual help. Deliver one reviewable PR against main with screenshots, walkthrough, performance comparison and test evidence. Keep backend, Exchange permissions and publishing settings untouched.
+- [x] Complete both journeys with mouse and touch only, including bypass, return navigation, snare isolation and undo. Capture a short walkthrough showing how a new user discovers each action.
+- [x] Test empty-space creation, multiple valid sockets, occupied targets, invalid routes, cancellation, insertion, undo and redo. Assert graph contents and effective routing.
+- [x] Verify parameter readouts against actual signals during playback, pause, stop, section changes and source removal. Exercise automation with an overriding cable and confirm restoration after removal. Verify silence produces no false activity.
+- [x] Verify grouping, layout pins, Tidy, search, minimap, copy/paste and round trips. Check older projects, themes and Portable Studio editing. Confirm identical generated code for layout-only changes.
+- [ ] Add automated regression coverage and run relevant existing suites. Test Chromium, WebKit and physical iPad Safari. Distinguish emulation from hardware and document any remaining gaps. *Everything but the physical iPad, see below.*
+- [x] Update GUIDE.md and contextual help. Deliver one reviewable PR against main with screenshots, walkthrough, performance comparison and test evidence. Keep backend, Exchange permissions and publishing settings untouched.
+
+## What was built, and how it was tried
+
+This is the state of the branch that carries the work, for whoever reviews it.
+
+### Where a first-time user had to guess before
+
+Both journeys were tried in a fresh profile, by touch at 1180 × 820, on main as it was.
+
+**Journey A.** First Light opened at 44 %, where the values under a module are too small to be shown, so there was nothing to press. **Values** said that tone was "moved by a cable", and not by which module, what the value was right now or how to let go of it for a moment. The sheet covered the next modules. Pressing a value with choices changed it, so there was no way to ask without changing.
+
+**Journey B.** Pressing the drums and choosing Shape connected them to **strikes** without saying so. Nothing said that size could be moved by a drum, or how. **Values** listed size as 55 % and had no way to connect anything to it. What the shape was struck by could only be seen as a cable.
+
+### What there is now
+
+| The brief | Where it is |
+| --- | --- |
+| Connections | Press a socket, or let go over nothing: what is in the patch already, then what is new, with the reason when something does not fit. A question when there are several places. What goes is said before it goes. Drop a module on a cable, or **Insert**. |
+| Inspector | **Inspect**, or I. Modules, values, sockets, cables and groups, with back, pin and close. What decides a value, in the order the engine goes by. Pause and let through. |
+| Large patches | Groups with a name, colour and note that fold. Tidy that shows first, for all of it or a part. Pins. Find. An overview that can be hidden, and the way back to the view before. |
+| Touch | A second finger, or a call, takes back what the first had begun. Hold on a value to ask about it. |
+
+`wiring.ts` knows what fits where, `explain.ts` what decides a value and what it is called, `layout.ts` tidies, `Inspector.svelte` shows it and `Find.svelte` finds.
+
+![A group in First Light, with its name, note and colour in the Inspector](patch-groups.png)
+
+### Tried
+
+* **Chromium 160 and WebKit** (Playwright, on a Mac): every part of `patch-inspector-test.mjs`, `patch-test.mjs` and `pinch-test.mjs`. Touch there is emulated. Both journeys run with a mouse and with touch only, with pause, return, snare alone and undo.
+* **Without a browser**: `inspector-model-test.mjs` runs the code that is written in Strudel itself: ranges, paused cables, an Arrange curve that waits under a cable and comes back after it, drums that are let through, and the same code for what is only layout.
+* **iPad Air 11-inch in the iOS 27 simulator, Safari, landscape**: the first half of journey A by touch, up to what decides tone while it plays, and an exact number written with the keyboard on the screen. The field stays in sight above the keyboard and the page goes back to where it was.
+* **Older projects** without groups or pins open as before. A package with groups and pins opens the same in another browser.
+
+**Not tried.** A real iPad. The simulator uses the processor and the sound of the Mac, so it says nothing about speed, about sound that breaks up, or about how a real finger, two fingers at once or a call during a drag behave there. Journey B was not walked in the simulator. A screen reader has not been listened to: names, roles and the order of the keys are there and are tested.
+
+### Speed, before and after
+
+The same patch in both: Rose Window four times over, 53 modules, 12 sounds into the mixer, with moving pictures. Apple M1 Max, macOS 26, Chrome 160 without a window, 1180 × 820 at double density. Runs of 12 seconds, after four seconds of playing: two before, and three now, the last of them on the finished code. The three minutes were measured before the last small corrections.
+
+| | Middle frame | 99 of 100 | Longest | Main thread busy | Sound that broke up |
+| --- | --- | --- | --- | --- | --- |
+| Before | 16.7 ms | 16.8 ms | 16.8 ms | 23.2 to 23.3 % | 0 |
+| Now, Inspector closed | 16.7 ms | 16.8 ms | 16.8 ms | 23.2 to 23.5 % | 0 |
+| Now, a module in the Inspector | 16.7 ms | 16.8 ms | 16.8 ms | 24.0 to 24.3 % | 0 |
+| Now, a cable traced | 16.7 ms | 16.8 ms | 16.8 ms | 24.1 to 24.2 % | 0 |
+| A cable traced for three minutes | 16.7 ms | 16.8 ms | 16.8 ms | 24.0 % | 0 |
+
+Sound that broke up is what Chrome counts itself (`playbackStats`). Frames cannot come faster than 60 a second there, so what is left over does not show in them, and the busy share is the better measure. It is a fast computer: these numbers compare the two, and do not promise anything for a slower one.

@@ -161,11 +161,8 @@ async function strike(touch) {
   assert.ok(Math.max(...seen) > Math.min(...seen) + 8, "the size goes with the snare: " + seen);
   await t.press(ins.getByRole("button", { name: "See the cable" }));
   assert.equal(await ins.getByLabel("How long").inputValue(), long);
-  // Take the snare out of the pattern: the kick alone moves nothing.
-  const cells = await t.module("drums").locator(".face").boundingBox();
-  void cells;
+  // Only what is let through counts: kick and snare still play, and the size stays where it is.
   const kicks = [];
-  await page.evaluate(() => {});
   await only("clap");
   await t.wait(2300);
   await t.press(ins.locator(".inline"));
@@ -259,6 +256,57 @@ const tests = {
     await t.press(ins.getByRole("button", { name: "band" }));
     assert.equal(await t.now(), "band");
   },
+  // Where else the same value is turned, and the way there.
+  async owners() {
+    const t = await open({ w: 1440, h: 900 }), { page, ins } = t;
+    await t.pick("Sky"), await page.keyboard.down("Shift"), await t.pick("Filter"), await page.keyboard.up("Shift");
+    await t.press(page.getByTitle("Make one instrument of these")), await agree(page, "Dust");
+    await t.press(page.locator(".actions button", { hasText: "Inspect" })), await ins.waitFor();
+    const g = (await t.graph()).groups[0], knob = g.knobs[0], n = (await t.graph()).nodes.find((k) => k.id === knob.node);
+    await t.press(page.locator('.tools [aria-label="Find"]')), await page.locator(".find input").fill(n.name || n.type);
+    await t.press(page.locator(".find [role=option]", { hasText: "in Dust" }).first());
+    await ins.locator(`.line.value[data-value="${knob.key}"]`).or(ins.locator(".crumb")).first().waitFor();
+    if (!(await ins.locator(".line.value").count())) await t.press(ins.locator(".crumb"));
+    await t.press(ins.locator(`.line.value[data-value="${knob.key}"]`));
+    assert.match(await ins.locator('[aria-label="Where it leads"]').innerText(), /Dust[\s\S]*Instrument with it as a knob/);
+  },
+  // Groups, folds and pins go along in a file, to a browser that has never seen them.
+  async parcel() {
+    const t = await open({ w: 1440, h: 900 }), { page } = t;
+    await t.pick("Sky"), await page.keyboard.down("Shift"), await t.pick("Filter"), await t.pick("Space"), await page.keyboard.up("Shift");
+    await t.press(page.locator(".actions button", { hasText: "Group" })), await agree(page, "Lead voice");
+    await t.press(page.locator('.actions [aria-label="Pin its place"], .actions [title^="Pin"]').first());
+    await t.inspect("Open"), await t.press(page.locator(".inspector").getByRole("button", { name: "Go to Filter" }).or(page.locator(".inspector .line")).first());
+    const g = await t.graph(), code = await t.code();
+    assert.equal(g.areas[0].name, "Lead voice");
+    await page.locator("button", { hasText: "Export" }).click(), await page.locator(".menu button", { hasText: "Phase package" }).click();
+    await page.locator(".paper .go", { hasText: "Make the file" }).click();
+    const wait = page.waitForEvent("download"); await page.locator(".paper a.go").click();
+    const file = readFileSync(await (await wait).path());
+    const u = await open({ w: 1440, h: 900, example: "" }), far = u.page;
+    await far.locator('input[type="file"][accept*=".phase"]').first().setInputFiles({ name: "x.phase", mimeType: "application/zip", buffer: file });
+    await far.locator(".paper .go").last().click(), await far.locator(".paper").waitFor({ state: "detached" });
+    for (let i = 0; i < 20 && !(await u.graph())?.areas; i++) { const go = far.getByRole("button", { name: "Open it" }); if (await go.count()) await go.first().click().catch(() => {}); if (await far.locator("dialog[open]").count()) await agree(far); await u.wait(300); }
+    const h = await u.graph();
+    assert.deepEqual(h.areas.map((a) => [a.name, a.tint, a.members.length]), g.areas.map((a) => [a.name, a.tint, a.members.length]));
+    assert.deepEqual(h.nodes.map((n) => [n.name || n.type, n.x, n.y, n.still]), g.nodes.map((n) => [n.name || n.type, n.x, n.y, n.still])), assert.ok(h.nodes.some((n) => n.still), "and what was pinned is pinned");
+    if (await far.getByRole("button", { name: "Patch", exact: true }).count()) await far.getByRole("button", { name: "Patch", exact: true }).click();
+    assert.equal(await u.code(), code, "the same music");
+  },
+  // Holding a finger on a value asks about it. Two taps still reset it.
+  async holding() {
+    const t = await open({ touch: true }), { page, ins } = t;
+    await t.pick("Filter"), await page.locator(".stage").press("f"), await t.wait(700);
+    const before = await t.graph(), q = await t.at(t.named("Filter").locator('[data-key="bite"]')), el = t.named("Filter").locator('[data-key="bite"]');
+    const send = (type) => el.evaluate((e, [type, q]) => e.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: q.x, clientY: q.y })), [type, q]);
+    await el.evaluate((e) => (e.setPointerCapture = () => {}));
+    await send("pointerdown"), await t.wait(700), await ins.locator("h2", { hasText: "bite" }).waitFor(), await send("pointerup");
+    assert.deepEqual((await t.graph()).nodes, before.nodes, "nothing was turned");
+    await t.press(ins.getByRole("button", { name: "Close the Inspector" }));
+    const box = await el.boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    assert.deepEqual((await t.graph()).nodes, before.nodes, "one tap changes nothing");
+  },
   // To look is not to change.
   async looking() {
     const t = await open({}), { page, ins } = t, before = JSON.stringify(await t.graph()), code = await t.code();
@@ -290,8 +338,7 @@ const tests = {
   async connecting() {
     const t = await open({}), { page } = t, start = await t.graph(), wire = (g) => g.cables.length;
     // Let go over nothing: what fits is offered, at that place.
-    const free = await t.empty(), out = t.module("steps").count();
-    void out;
+    const free = await t.empty();
     await t.drag(await t.at(t.named("Sky").locator('[data-port="out"]')), free);
     await page.locator(".palette").waitFor();
     assert.match(await page.locator(".palette").innerText(), /Out of Sky/);
@@ -326,7 +373,7 @@ const tests = {
   async broken() {
     const t = await open({}), { page } = t, start = await t.graph();
     const same = async (why) => { const g = await t.graph(); assert.deepEqual(g.cables, start.cables, why), assert.deepEqual(g.nodes, start.nodes, why); assert.ok(await page.locator('.tools [title="Undo"]').isDisabled(), why + ": and no step in the history"); };
-    const sky = await t.at(t.named("Sky"), 0.5, 0.6), knob = await t.at(t.named("Filter"), 0.5, 0.5), cable = await t.at(t.named("Space").locator('[data-port="in"]'));
+    const knob = await t.at(t.named("Filter"), 0.5, 0.5), cable = await t.at(t.named("Space").locator('[data-port="in"]'));
     await t.drag(cable, await t.empty(), { hold: true }), await page.keyboard.press("Escape"), await page.mouse.up(), await t.wait(100);
     assert.equal(await page.locator(".palette").count(), 0), await same("a cable, and Escape");
     const title = await t.at(t.named("Sky").locator(".title"));
@@ -346,7 +393,6 @@ const tests = {
       if (await page.locator(".palette").count()) assert.fail(why + " left something open");
       await same(why + ", " + end);
     }
-    void sky;
   },
   async dropped() {
     const t = await open({}), { page } = t;
@@ -375,6 +421,7 @@ const tests = {
     await t.press(page.locator(".actions button", { hasText: "Group" }));
     await agree(page, "Lead voice");
     assert.equal(await page.locator(".area strong").innerText(), "Lead voice");
+    assert.ok((await page.locator(".area strong").boundingBox()).height > 6, "the name can be read");
     await t.press(page.locator(".actions button", { hasText: "Lead voice" }));
     await ins.waitFor();
     await ins.locator("textarea").fill("Slow and wide."), await ins.locator("textarea").blur();

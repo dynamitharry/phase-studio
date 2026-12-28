@@ -16,6 +16,14 @@
 - Close other windows that play or draw.
 - On a slower device, make the project smaller: fewer notes at once, and less reverb.
 
+## A value moves by itself, or does not listen to me
+
+In Patch, press **Inspect** and then the value. **What decides** lists everything that could turn it, and marks what does. A cable goes before your hand, a line in Arrange and the sections. Press **Pause it** to hear the patch without that cable. **Let it through** puts it back as it was.
+
+## A cable does nothing
+
+Press the cable and then **Inspect**. **What passes** shows what goes through right now, or says why nothing does. Often the source is not connected to the mixer, so it does not play. There is a button for that.
+
 ## The picture stopped, or is black
 
 Phase stops a picture that takes so much that the music would suffer. Choose another, or start it again. If all of them are black, the browser has no graphics card to use: look for hardware acceleration in its settings.

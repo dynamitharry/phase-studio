@@ -36,7 +36,8 @@
     /** The gesture was broken off. Everything is as it was before it. */
     cancel?: () => void;
     /** Somebody wants to know about this value, and not to change it. */
-    look?: () => void;
+    /** Asked for by name it opens the Inspector. A tap only says what is looked at. */
+    look?: (open?: boolean) => void;
     /** The Inspector is open, so a tap asks and does not turn. */
     looking?: boolean;
     /** It is the one that the Inspector shows. */
@@ -104,14 +105,14 @@
       long = setTimeout(() => {
         if (dragged || !held) return;
         drop();
-        look();
+        look(true);
       }, 520);
   }}
   oncontextmenu={(e) => {
     if (!look) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!held) look();
+    if (!held) look(true);
   }}
   onpointermove={(e) => {
     if (!held) return;
@@ -140,7 +141,7 @@
     if (!list) reset();
   }}
   onkeydown={(e) => {
-    if (look && e.key.toLowerCase() === "i" && !e.metaKey && !e.ctrlKey) return e.preventDefault(), e.stopPropagation(), look();
+    if (look && e.key.toLowerCase() === "i" && !e.metaKey && !e.ctrlKey) return e.preventDefault(), e.stopPropagation(), look(true);
     const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
     if (!by) return;
     e.preventDefault();

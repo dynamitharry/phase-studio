@@ -223,7 +223,7 @@
     if (!from) return "";
     if (from.type === "listen" || watched!.how === "loud") return "Measured in the sound that is playing.";
     if (from.type === "motion") return "Measured in the World.";
-    return watched!.how || kindOf(graph, from.id) !== "mod" ? "The hits of the same pattern that you hear." : "Asked of the same pattern that you hear.";
+    return watched!.how || kindOf(graph, from.id) !== "mod" ? "The hits of the same pattern that you hear." : "Read from the same pattern that you hear.";
   });
   const heading = $derived(cable ? "Cable" : area ? "Group" : spot?.kind === "socket" ? "Socket" : param ? "Value" : node ? "Module" : "Inspector");
   const reach = $derived(node && param ? wayOut(graph, node.id) : []);
@@ -278,7 +278,7 @@
       {#if formal(node, param.key)}<p class="range">Also called {formal(node, param.key)}.</p>{/if}
       <p>{purpose(node, param.key)}</p>
       <section aria-label="Now">
-        <div class="now"><small>applied now</small><output aria-label="Applied now">{param.options ? shown(param, node.values[param.key]) : (reads ?? "–")}</output></div>
+        <div class="applied"><small>applied now</small><output aria-label="Applied now">{param.options ? shown(param, node.values[param.key]) : (reads ?? "–")}</output></div>
         {#if !param.options}
           <p class="where">{saysWhere}</p>
           {@render signal()}
@@ -345,7 +345,7 @@
       {const to = $derived(find(graph, cable.to)!)}
       <div class="ends">{@render end(cable.from, "from")}<ArrowRight />{@render end(cable.to, "to")}</div>
       <p>
-        {#if cable.how}{cable.how === "loud" ? "The loudness of" : "Every hit from"} {nameOf(cable.from)}{strikers.length ? ` (${strikers.join(", ")})` : ""} pushes {:else}<Kind kind={cable.rows ? "rhythm" : kind} word /> goes into {/if}<button class="inline" onclick={() => api.go(isValue(to, cable.port) ? { kind: "value", id: cable.to, key: cable.port } : { kind: "socket", id: cable.to, port: cable.port })}>{portName(to, cable.port)}</button>.
+        {#if cable.how}{cable.how === "loud" ? "The loudness of" : "Every hit from"} {nameOf(cable.from)}{strikers.length ? ` (${strikers.join(", ")})` : ""} pushes{" "}{:else}<Kind kind={cable.rows ? "rhythm" : kind} word /> goes into{" "}{/if}<button class="inline" onclick={() => api.go(isValue(to, cable.port) ? { kind: "value", id: cable.to, key: cable.port } : { kind: "socket", id: cable.to, port: cable.port })}>{portName(to, cable.port)}</button>.
         {#if cable.how}What it is set to stays, and it falls back there.{:else}It carries {kinds[(cable.rows ? "rhythm" : kind === "any" ? "notes" : kind) as keyof typeof kinds]?.carries}.{/if}</p>
       <div class="deeds main">
         <button aria-pressed={!!cable.off} title={cable.off ? "Let it through again, with the settings it had" : "Nothing goes through until you let it. The settings are kept"} onclick={() => api.cable(cable, { off: cable.off ? undefined : true })}>{#if cable.off}<Play />Let it through{:else}<Pause />Pause{/if}</button>
@@ -515,15 +515,15 @@
     padding: 6px;
     color: var(--sub);
   }
-  .now {
+  .applied {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
   }
-  .now small {
+  .applied small {
     color: var(--sub);
   }
-  .now output {
+  .applied output {
     font: 600 26px/1.2 var(--mono);
     font-variant-numeric: tabular-nums;
   }

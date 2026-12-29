@@ -4,7 +4,7 @@
 import { strFromU8, strToU8 } from "fflate";
 import { imported, type Project } from "../projects";
 import { readGlb } from "../world/meshes";
-import { alike, cleanedItem, isFile, renamedItem, rewired, type FileKind, type Made } from "../stock/kinds";
+import { alike, cleanedItem, isFile, renamedItem, rewired, type FileKind, type Made, kinds } from "../stock/kinds";
 import { hex } from "../stock/package";
 import { cleanedNotes, freeName, keep, bytesOf, dataOf, folder, itemOf, newId, notesOf, restoreStock, say, sayAll, shotOf, stock, studio, whole, type Notes } from "../stock/stock.svelte";
 import { cleanedSearch } from "../stock/seek";
@@ -173,7 +173,7 @@ export async function readBackup(file: Blob, step: (text: string) => void = () =
   }
   for (const o of array(list.things)) {
     const data = JSON.parse(strFromU8(await piece(o)));
-    if (["portable", "instrument", "preset", "shader", "world", "logic", "panel"].includes(o.kind) && typeof o.key === "string" && cleanedItem(o.kind as Made, data)) out.things.push({ kind: o.kind, key: o.key, data });
+    if (o.kind !== "project" && !isFile(o.kind) && kinds.some((k) => k.kind === o.kind) && typeof o.key === "string" && cleanedItem(o.kind as Made, data)) out.things.push({ kind: o.kind, key: o.key, data });
     else out.skipped.push(String(o.name ?? "Something in the library"));
   }
   let n = 0;

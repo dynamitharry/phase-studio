@@ -1,7 +1,7 @@
 // The desk: where the machines of a patch stand, and from where they are looked at.
 // It is kept in the patch, so it goes along wherever the project goes. The machines
 // and the cables are those of the patch. Nothing here has a sound of its own.
-import { flowing, type Cable, type Group, type Patch } from "../patch/graph";
+import { flowing, type Cable, type Group, type Patch, gives } from "../patch/graph";
 
 export type Spot = { x: number; y: number; /** How large it stands there, 1 as it was made. */ s: number };
 export type Look = { x: number; y: number; z: number };
@@ -137,4 +137,4 @@ export function heardOnly(p: Patch): Patch {
 let kindOf: (p: Patch, id: string) => string = () => "sound";
 /** The patch knows what its modules give. It says so here, so that neither has to load the other first. */
 export const asks = (f: typeof kindOf) => (kindOf = f);
-const carriesSound = (p: Patch, c: Cable) => kindOf(p, c.from) === "sound";
+const carriesSound = (p: Patch, c: Cable) => gives(p, c) === "sound";

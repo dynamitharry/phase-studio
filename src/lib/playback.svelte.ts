@@ -1,4 +1,5 @@
 import { ctx, repl, tuned } from "./engine";
+import { restart } from "./motionlab/runtime";
 export const clock = $state({ status: "Stopped", seconds: 0, cycle: 0 });
 let origin = 0;
 /** Audible position right now, finer than the clock's own updates. */
@@ -42,5 +43,6 @@ export function wake() {
 }
 export function stop() {
   repl.stop();
+  restart();
   Object.assign(clock, { status: "Stopped", seconds: 0, cycle: 0 });
 }

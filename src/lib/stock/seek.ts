@@ -18,6 +18,8 @@ export const facets: { facet: Facet; many: string; says: string }[] = [
   { facet: "shader", many: "Shaders", says: "Pictures made in Shader Lab" },
   { facet: "world", many: "Worlds", says: "3D scenes" },
   { facet: "logic", many: "Logic", says: "Rules that answer the music" },
+  { facet: "machine", many: "Machines", says: "Sequencers that somebody invented in Motion Lab" },
+  { facet: "mechanism", many: "Mechanisms", says: "Parts to build machines with" },
   { facet: "panel", many: "Panels", says: "Controls to play, and the patch they play" },
   { facet: "project", many: "Projects", says: "Whole pieces" },
   { facet: "preset", many: "Presets", says: "Everything that is modules with their settings" },
@@ -50,6 +52,7 @@ export type Entry = {
 /** What it can do, from what is in it. */
 export function facetsOf(kind: Kind, nodes: Node[] = []): Facet[] {
   if (kind === "portable") return ["portable", ...(nodes.some((n) => moduleOf(n).group === "Instruments") ? ["instrument" as const] : [])];
+  if (kind === "machine") return ["machine", "pattern"];
   if (kind !== "preset") return [kind];
   const out = new Set<Facet>(["preset"]);
   for (const n of nodes) {
@@ -75,6 +78,7 @@ const said: string[][] = [
   ["arp", "arpeggio", "arpeggiator"],
   ["sequence", "sequencer", "steps", "pattern", "melody"],
   ["euclid", "euclidean"],
+  ["machine", "motion lab", "mechanism", "physics", "sequencer"],
   ["drums", "drum", "kit", "beat", "percussion"],
   ["hat", "hihat", "hi-hat"],
   ["kick", "bass drum", "bd"],

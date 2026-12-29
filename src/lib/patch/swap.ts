@@ -2,7 +2,7 @@
 // functions on the patch: nothing is heard, drawn or kept here. The module keeps its
 // identity, so the cables, the timeline and the panel go on finding it, and whatever
 // does not find a place in the new one is told of and never just left out.
-import { MIXER, accepts, box, connected, copy, find, inputs, kept, kindOf, place, placed, size, title, turnable, uid, type Area, type Cable, type Group, type Node, type Patch, type Turn } from "./graph";
+import { MIXER, accepts, box, connected, copy, find, inputs, kept, kindOf, place, placed, size, title, turnable, uid, type Area, type Cable, type Group, type Node, type Patch, type Turn, gives, rowNames } from "./graph";
 import { drumName, drumRows, moduleOf, modules, type Kind, type Param } from "./modules";
 import { additions, normalize } from "./expansion";
 import { portName, renamed, wordOf } from "./wiring";
@@ -110,10 +110,10 @@ function cutFor(part: Part, family: Family, need: Kind | "any"): Cut | string {
     of = (id: string) => familyOf(find(p, id)!),
     notes: string[] = [];
   const kinds = need !== "any" && family === "pattern" ? [need] : wants[family],
-    gives = (n: Node) => { const k = kindOf(p, n.id); return kinds.includes(k as Kind) || (family === "pattern" && k === "any"); };
+    of_ = (n: Node) => { const k = kindOf(p, n.id); return kinds.includes(k as Kind) || (family === "pattern" && k === "any"); };
   if (family === "pattern") {
     // The last module that still hands on notes, however much sound comes after it.
-    const all = nodes.filter((n) => gives(n) && of(n.id) === "pattern"),
+    const all = nodes.filter((n) => of_(n) && of(n.id) === "pattern"),
       ends = all.filter((n) => !cables.some((c) => c.from === n.id && all.some((o) => o.id === c.to)));
     const main = ends.length > 1 ? ends.filter((n) => cables.some((c) => c.from === n.id && c.port === (need === "rhythm" ? "rhythm" : "in"))) : ends;
     if (!main.length) return kinds.includes("rhythm") && !kinds.includes("notes") ? "it has no rhythm to give" : "it has no notes to give";
@@ -122,7 +122,7 @@ function cutFor(part: Part, family: Family, need: Kind | "any"): Cut | string {
     if (keep.size < nodes.length) notes.push("Only its pattern is used. Your own sound plays it.");
     return { primary: main[0].id, exit: main[0].id, keep, cables: p.cables.filter((c) => keep.has(c.from) && keep.has(c.to)), notes };
   }
-  const exits = nodes.filter((n) => gives(n) && of(n.id) && !cables.some((c) => c.from === n.id && kindOf(p, c.to) === kindOf(p, n.id)));
+  const exits = nodes.filter((n) => of_(n) && of(n.id) && !cables.some((c) => c.from === n.id && kindOf(p, c.to) === kindOf(p, n.id)));
   if (!exits.length) return `it does not give ${wordOf(kinds[0])}`;
   if (exits.length > 1) return `it has ${exits.length} of them side by side. Keep one of them by itself first`;
   const exit = exits[0].id,
@@ -131,7 +131,7 @@ function cutFor(part: Part, family: Family, need: Kind | "any"): Cut | string {
   if (family === "picture") {
     // The one that something else can be laid into is where the old cable goes.
     let first = exit;
-    for (let next: string | undefined = exit; next; next = cables.find((c) => c.to === next && c.port === "in" && kindOf(p, c.from) === "image")?.from) first = next;
+    for (let next: string | undefined = exit; next; next = cables.find((c) => c.to === next && c.port === "in" && gives(p, c) === "image")?.from) first = next;
     return { primary: first, exit, keep: all, cables: p.cables.filter((c) => all.has(c.from) && all.has(c.to)), notes };
   }
   const chain = [exit];
@@ -262,7 +262,7 @@ export function exchanged(p: Patch, target: Target, part: Part, repairs: Repairs
   const taken = new Set<string>(),
     same_ = (c: Cable) => {
       const a = was.params.find((k) => k.key === c.port),
-        fits = is.params.filter((k) => turns_(k) && accepts(now, k.key).includes(kindOf(p, c.from) as Kind));
+        fits = is.params.filter((k) => turns_(k) && accepts(now, k.key).includes(gives(p, c) as Kind));
       return (fits.find((k) => k.key === c.port) ?? (a && fits.find((k) => alike(label(k, k.key), label(a, c.port)))))?.key;
     },
     meant = new Set(inputs(p, old.id).filter((c) => !was.inputs.some((i) => i.port === c.port)).map(same_));
@@ -277,7 +277,7 @@ export function exchanged(p: Patch, target: Target, part: Part, repairs: Repairs
     return port;
   };
   const socket = (c: Cable): string | undefined => {
-    const kind = kindOf(p, c.from),
+    const kind = gives(p, c),
       takes = (port: string) => { const l = accepts(now, port); return kind === "any" ? l.some((k) => k !== "mod" && k !== "image") : l.includes(kind); },
       only = (port: string) => is.inputs.find((i) => i.port === port)?.only,
       free = (port: string) => (is.inputs.find((i) => i.port === port)?.many || !taken.has(port)) && !own.some((o) => o.to === main && o.port === port) && (!only(port) || only(port) === find(p, c.from)?.type),
@@ -334,7 +334,7 @@ export function exchanged(p: Patch, target: Target, part: Part, repairs: Repairs
       continue;
     }
     out++;
-    if (rows && !follows) lose({ id: `rows/${c.to}/${c.port}`, says: `${title(to)} follows the ${rows.join(" and ")}`, why: `${part.name} is one sound, so all of it is followed.`, choices: [] });
+    if (rows && !follows) lose({ id: `rows/${c.to}/${c.port}`, says: `${title(to)} follows the ${rowNames(p, c)}`, why: `${part.name} is one sound, so all of it is followed.`, choices: [] });
     laid.set(c, done.cables.at(-1)!);
     wired = done;
   }

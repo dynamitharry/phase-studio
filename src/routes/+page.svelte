@@ -78,7 +78,7 @@
   import Notice from "$lib/songs/Notice.svelte";
   import type { Sheet } from "$lib/songs/sheet";
   import { own, restoreOwn } from "$lib/own.svelte";
-  import { fittedPanel, notesOf, studio } from "$lib/stock/stock.svelte";
+  import { dataOf, fittedPanel, notesOf, stock, studio } from "$lib/stock/stock.svelte";
   import { keep } from "$lib/keep.svelte";
   import Kept from "$lib/Kept.svelte";
   import Moved from "$lib/Moved.svelte";
@@ -713,6 +713,7 @@
     db.list = db.list.filter((x) => x.id !== id);
   };
   link.keep = (kind, data, name, shot) => keepFrom(kind as Made, data, name, shot);
+  link.pieces = () => stock.items.filter((i) => i.kind === "mechanism" && !i.notes.hidden).map((i) => ({ id: i.id, name: i.name, piece: dataOf(i.key) }));
   link.send = (keys) => (sending = keys);
   /** Modules on their way into the library, and who waits to hear what they are called there. */
   let packing = $state.raw<{ patch: any; ids: string[]; name: string; done: (name?: string) => void }>();

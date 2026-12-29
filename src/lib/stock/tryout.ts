@@ -4,6 +4,7 @@
 import { MIXER, accepts, blank, connected, find, kindOf as carriesKind, tidy, title, type Node, type Patch } from "../patch/graph";
 import { build } from "../patch/examples";
 import { moduleOf } from "../patch/modules";
+import { voiced } from "../motionlab/band";
 import { triggers } from "../patch/world/world";
 import { added, blank as empty, colours, dest, play, type Surface } from "../panel/panel";
 import { open } from "../panel/reach";
@@ -61,7 +62,7 @@ export function alone(kind: Kind, data: any, name: string): Project {
     if (kind === "portable") next.surface = undefined;
     return next;
   }
-  if (kind === "instrument" || kind === "model" || kind === "logic") {
+  if (kind === "instrument" || kind === "model" || kind === "logic" || kind === "machine" || kind === "mechanism") {
     const next = playable(kind, data, name);
     next.surface = undefined;
     return next;
@@ -137,6 +138,10 @@ export function playable(kind: Kind, data: any, name: string): Project {
     moduleOf(n).params.filter((a) => open(n.type, false, a)).slice(0, 6).forEach((a, i) => (s = added(s, "knob", { x: i * 3, y: 0, w: 3, h: 5, label: a.label, dests: [dest(`node/${n.id}/${a.key}`)] }).surface));
     s = added(s, "monitor", { x: 18, y: 0, w: 6, h: 8, show: "scope" }).surface;
     return made(p, s);
+  }
+  if (kind === "machine" || kind === "mechanism") {
+    const p = voiced(beside(blank(), [n]), n.id).patch;
+    return made(p, framed(p, n.id));
   }
   if (kind === "logic") {
     let p = beside(band(), [n]);

@@ -85,6 +85,7 @@ Some modules open into a workshop of their own:
 
 * **[Sound Lab](GUIDE.md#sound-lab-an-instrument-of-your-own)** makes an instrument from the ground up.
 * **[Logic Lab](GUIDE.md#logic-lab-a-part-that-listens-and-answers)** listens to the other parts and decides what to play next.
+* **[Motion Lab](GUIDE.md#motion-lab-build-your-own-sequencer)** lets you draw things that move, and decide what they play.
 * **[Shader Lab](GUIDE.md#shader-lab-build-a-picture-from-nothing)** builds a picture that follows the music, with nodes or in GLSL.
 * **[World](GUIDE.md#world-a-scene-in-space-that-the-music-strikes)** is a scene in 3D that the drums can strike, and that can play your instruments when things land.
 

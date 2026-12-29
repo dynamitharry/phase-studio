@@ -1,6 +1,6 @@
 // What can be cabled to a machine, and what comes out of it. A cable between two
 // machines is an ordinary cable between two modules in the patch.
-import { MIXER, channel, connected, copy, find, inputs, kindOf, knob, outside, same, title, type Cable, type Group, type Patch } from "../patch/graph";
+import { MIXER, channel, connected, copy, find, inputs, kindOf, knob, outside, same, title, type Cable, type Group, type Patch, gives } from "../patch/graph";
 import { moduleOf } from "../patch/modules";
 import { exits, pedal, players, treats } from "./portable";
 
@@ -77,6 +77,6 @@ export function plugged(p: Patch, a: Port, b: Port): Patch | undefined {
 /** Pull a cable out. A sound that then goes nowhere is back in the mixer. */
 export function unplugged(p: Patch, cable: Cable): Patch {
   const next = { ...p, cables: p.cables.filter((c) => !same(c, cable)) };
-  if (kindOf(p, cable.from) !== "sound" || next.cables.some((c) => c.from === cable.from)) return next;
+  if (gives(p, cable) !== "sound" || next.cables.some((c) => c.from === cable.from)) return next;
   return connected(next, { from: cable.from, to: MIXER, port: "in" }) ?? next;
 }

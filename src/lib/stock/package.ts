@@ -3,13 +3,14 @@
 // one only reads it. Nothing in it is run, drawn or kept before somebody says so.
 import { strFromU8, strToU8, zipSync, type Zippable } from "fflate";
 import { LIMITS, VERSION, lidOff, looksLike } from "./box";
-import { cleanedItem, isFile, kinds, nameIn, outward, rewired, waiting, writtenIn, type FileKind, type Kind, type Made, type Written } from "./kinds";
+import { piece, type Machine } from "../motionlab/machine";
+import { cleanedItem, isFile, kinds, moduleFor, nameIn, outward, rewired, waiting, writtenIn, type FileKind, type Kind, type Made, type Written } from "./kinds";
 import type { Needs } from "./needs";
 import type { Notes, Origin } from "./stock.svelte";
 
 export type Said = Pick<Notes, "by" | "version" | "licence" | "credit" | "about" | "how" | "tags">;
 export type FileEntry = { kind: FileKind; name: string; title?: string; path?: string; type?: string; bytes?: number; sha256?: string; /** It stayed at home, or was not there. */ left?: boolean; by?: string; licence?: string; credit?: string };
-export type ItemEntry = Said & { uid: string; kind: Kind; name: string; path?: string; /** For something that is a file and nothing more. */ file?: string; shot?: string; folder?: string; origin?: Origin; needs: string[]; /** Sounds from the free library. */ library: string[] };
+export type ItemEntry = Said & { uid: string; kind: Kind; name: string; path?: string; /** What it is, where it travels inside something else. */ was?: Kind; /** For something that is a file and nothing more. */ file?: string; shot?: string; folder?: string; origin?: Origin; needs: string[]; /** Sounds from the free library. */ library: string[] };
 export type List = Said & { format: "phase-package"; formatVersion: number; name: string; made: string; items: ItemEntry[]; files: FileEntry[]; recordings: { path: string; at: string; sha256: string }[] };
 
 export const hex = async (data: Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -30,14 +31,14 @@ export async function pack(
   for (const [i, t] of things.entries()) {
     const { notes } = t,
       entry: ItemEntry = {
-        uid: notes.uid, kind: t.kind, name: t.name, by: notes.by, version: notes.version, licence: notes.licence, credit: notes.credit, about: notes.about, how: notes.how, tags: [...notes.tags],
+        uid: notes.uid, ...(mechanical(t.kind) ? { kind: "preset" as const, was: t.kind } : { kind: t.kind }), name: t.name, by: notes.by, version: notes.version, licence: notes.licence, credit: notes.credit, about: notes.about, how: notes.how, tags: [...notes.tags],
         ...(notes.folder ? { folder: notes.folder } : {}), ...(notes.origin ? { origin: { ...notes.origin } } : {}),
         needs: t.needs.files.map((f) => f.key), library: t.needs.library.map((l) => l.name),
       };
     if (isFile(t.kind)) entry.file = t.kind + "/" + t.id;
     else {
       entry.path = `items/${i + 1}.json`;
-      out[entry.path] = strToU8(JSON.stringify(t.kind === "project" ? outward(t.data) : t.data, null, 1));
+      out[entry.path] = strToU8(JSON.stringify(t.kind === "project" ? outward(t.data) : mechanical(t.kind) ? { name: t.name, nodes: [moduleFor(t.kind, t.data, t.name)], cables: [] } : t.data, null, 1));
     }
     const shot = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(t.shot);
     if (shot) {
@@ -154,8 +155,10 @@ export async function open(bytes: Uint8Array<ArrayBuffer>): Promise<Opened> {
       skipped.push(`${name}, which this Phase does not know the kind of`);
       continue;
     }
-    const kind = raw.kind as Kind,
-      data = isFile(kind) ? undefined : got[word(raw.path, 40)] ? reading(kind as Made, json(word(raw.path, 40))) : undefined;
+    const inside = isFile(raw.kind) ? undefined : got[word(raw.path, 40)] ? reading(raw.kind as Made, json(word(raw.path, 40))) : undefined,
+      own = raw.kind === "preset" && mechanical(raw.was) ? unwrapped(raw.was, inside) : undefined,
+      kind = (own ? raw.was : raw.kind) as Kind,
+      data = own ?? inside;
     if (isFile(kind) ? !files.some((f) => f.key === raw.file) : !data) {
       skipped.push(`${name}, which could not be read`);
       continue;
@@ -182,6 +185,12 @@ const base64 = (b: Uint8Array) => {
   for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
   return btoa(s);
 };
+/** Machines from Motion Lab travel inside a module, so that a shop or a Phase that has not heard of them still knows what to do. */
+const mechanical = (k: unknown): k is "machine" | "mechanism" => k === "machine" || k === "mechanism";
+function unwrapped(kind: "machine" | "mechanism", block: any) {
+  const m = block?.nodes?.length === 1 && block.nodes[0].type === "motionlab" ? (block.nodes[0].values.machine as Machine) : undefined;
+  return m && (kind === "machine" ? m : piece(m, m.parts.map((k) => k.id), m.name));
+}
 function reading(kind: Made, raw: any): any {
   try {
     const data = cleanedItem(kind, raw);

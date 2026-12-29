@@ -1,6 +1,6 @@
 // What fits where, and what happens when it is connected. Plain functions on the
 // patch, so that what is shown before a cable is made is what the cable then does.
-import { MIXER, accepts, channel, connected, find, inputs, kindOf, reaches, same, starting, title, uid, type Cable, type Node, type Patch } from "./graph";
+import { MIXER, accepts, channel, connected, find, inputs, kindOf, reaches, same, starting, title, uid, type Cable, type Node, type Patch, gives, exitsOf, kindAt, rowNames } from "./graph";
 import { drumRows, moduleOf, modules, type Kind } from "./modules";
 import type { Arrange } from "../song/model";
 
@@ -22,7 +22,7 @@ export const isValue = (n: Node, port: string) => !moduleOf(n).inputs.some((i) =
 export const portName = (n: Node, port: string) => {
   const m = moduleOf(n),
     a = m.params.find((k) => k.key === port);
-  return port.startsWith("out.") ? port.slice(4) : port === "out" ? wordOf(m.out) + " out" : (m.inputs.find((i) => i.port === port)?.label ?? a?.full ?? a?.label ?? port);
+  return port.startsWith("out.") ? (exitsOf(n).find((o) => o.id === port.slice(4))?.name ?? port.slice(4)) : port === "out" ? wordOf(m.out) + " out" : (m.inputs.find((i) => i.port === port)?.label ?? a?.full ?? a?.label ?? port);
 };
 /** The cables that go when this one comes. */
 export const replaces = (p: Patch, c: Cable): Cable[] => {
@@ -36,7 +36,7 @@ export function joined(p: Patch, n: Node, node: string, port: string, back: bool
   const only = drumOf(port),
     list = into ? [into] : ports(n);
   // These take one drum out of a kit, and this is the one.
-  if (only.rows && (n.type === "trigger" || n.type === "pick")) p = { ...p, nodes: p.nodes.map((k) => (k.id === n.id ? { ...k, values: { ...k.values, row: only.rows![0] } } : k)) };
+  if (only.rows && find(p, node)?.type === "drums" && (n.type === "trigger" || n.type === "pick")) p = { ...p, nodes: p.nodes.map((k) => (k.id === n.id ? { ...k, values: { ...k.values, row: only.rows![0] } } : k)) };
   else if (only.rows) return list.map((k) => connected(p, { ...only, from: node, to: n.id, port: k })).find(Boolean);
   for (const k of list) {
     const next = connected(p, { from: node, to: n.id, port: k });
@@ -56,7 +56,7 @@ export function ways(p: Patch, node: string, port: string, back: boolean): Way[]
   if (!at) return [];
   const mid = (n: Node) => Math.hypot(n.x - at.x, n.y - at.y),
     moves = back && isValue(at, port),
-    all = back ? p.nodes.filter((n) => n.id !== MIXER).map((n): Cable => ({ from: n.id, to: node, port })) : p.nodes.flatMap((n) => ports(n).map((k): Cable => ({ ...drumOf(port), from: node, to: n.id, port: k })));
+    all = back ? p.nodes.filter((n) => n.id !== MIXER).flatMap((n): Cable[] => (n.type === "motionlab" ? exitsOf(n).map((o) => ({ from: n.id, to: node, port, rows: [o.id] })) : [{ from: n.id, to: node, port }])) : p.nodes.flatMap((n) => ports(n).map((k): Cable => ({ ...drumOf(port), from: node, to: n.id, port: k })));
   return all
     .filter((c) => connected(p, c))
     .map((c) => {
@@ -64,8 +64,8 @@ export function ways(p: Patch, node: string, port: string, back: boolean): Way[]
         many = moduleOf(find(p, c.to)!).inputs.find((i) => i.port === c.port)?.many;
       return {
         c, id: other.id, name: title(other),
-        socket: back ? wordOf(kindOf(p, other.id)) + " out" : portName(other, c.port),
-        kind: kindOf(p, c.from), instead: replaces(p, c).map((k) => title(find(p, k.from)!)),
+        socket: back ? (other.type === "motionlab" ? rowNames(p, c) : wordOf(gives(p, c)) + " out") : portName(other, c.port),
+        kind: gives(p, c), instead: replaces(p, c).map((k) => title(find(p, k.from)!)),
         beside: many ? inputs(p, c.to, c.port).length : 0,
       };
     })
@@ -85,7 +85,8 @@ export function whyNot(p: Patch, node: string, port: string, back: boolean, othe
     to = back ? here : other,
     at = back ? port : into,
     g = find(p, other.id) ? p : { ...p, nodes: [...p.nodes, other] },
-    kind = kindOf(g, from.id),
+    offers = from.type === "motionlab" ? exitsOf(from).map((o) => kindAt(g, from.id, "out." + o.id)) : [],
+    kind = !back && port.startsWith("out.") ? kindAt(g, from.id, port) : (offers.find((k) => at && accepts(to, at).includes(k as Kind)) ?? offers[0] ?? kindOf(g, from.id)),
     takes = at ? accepts(to, at) : [...new Set(ports(to).flatMap((k) => accepts(to, k)))],
     out = moduleOf(from).out;
   if (from.id === to.id) return { why: "A cable needs two different modules." };
@@ -126,7 +127,7 @@ export function spliced(p: Patch, c: Cable, m: Node, into?: string): { next: Pat
   const cut = { ...p, cables: p.cables.filter((k) => k !== old) },
     lost: string[] = [];
   const row = old.rows?.length === 1 ? "out." + old.rows[0] : "out",
-    single = m.type === "trigger" || m.type === "pick";
+    single = (m.type === "trigger" || m.type === "pick") && find(p, old.from)?.type === "drums";
   const first = (old.rows ? (single && old.rows.length > 1 ? undefined : (into ? [into] : ports(m)).map((k) => (single ? joined(cut, m, c.from, row, false, k) : connected(cut, { from: c.from, to: m.id, port: k, rows: old.rows }))).find(Boolean)) : undefined) ?? joined(cut, m, c.from, "out", false, into);
   if (!first) return;
   const half = first.cables.find((k) => k.from === c.from && k.to === m.id)!;

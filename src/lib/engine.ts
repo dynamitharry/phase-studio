@@ -1,5 +1,6 @@
 import * as S from "@strudel/web";
 import { discover, route } from "./tracks";
+import "./motionlab/runtime";
 // Music, not a ringtone: it sounds on a tablet that is set to silent.
 const session = (globalThis.navigator as any)?.audioSession;
 if (session) session.type = "playback";

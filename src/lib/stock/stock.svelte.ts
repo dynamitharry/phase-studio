@@ -44,7 +44,11 @@ export type Notes = {
   changed?: number;
 };
 export type Item = { key: string; kind: Kind; id: string; name: string; notes: Notes };
-type Kept = { version: 1; notes: Record<string, Notes>; made: { world: Record<string, any>; logic: Record<string, any>; panel: Record<string, any> }; folders: string[] };
+/** Kinds that are data and nothing else, kept by their names. */
+const simple = ["world", "logic", "machine", "mechanism", "panel"] as const;
+type Simple = (typeof simple)[number];
+const isSimple = (k: string): k is Simple => (simple as readonly string[]).includes(k);
+type Kept = { version: 1; notes: Record<string, Notes>; made: Record<Simple, Record<string, any>>; folders: string[] };
 
 const KEY = "phase-library",
   BLOCKS = "phase-blocks";
@@ -77,7 +81,7 @@ export function cleanedNotes(raw: any): Notes {
   };
 }
 
-let kept: Kept = { version: 1, notes: {}, made: { world: {}, logic: {}, panel: {} }, folders: [] };
+let kept: Kept = { version: 1, notes: {}, made: { world: {}, logic: {}, machine: {}, mechanism: {}, panel: {} }, folders: [] };
 /** What the studio does for the library. */
 export const studio = {
   projects: (): Project[] => [],
@@ -137,7 +141,7 @@ function listed(): [Kind, string, string][] {
   for (const p of studio.projects()) if (!studio.binned(p.id)) out.push(["project", p.id, p.name]);
   for (const k of kits()) out.push(["portable", k.id, k.name]);
   for (const kind of ["instrument", "shader", "preset"] as const) for (const n of new Set(named[kind]())) out.push([kind, n, n]);
-  for (const kind of ["world", "logic", "panel"] as const) for (const n of Object.keys(kept.made[kind])) out.push([kind, n, n]);
+  for (const kind of simple) for (const n of Object.keys(kept.made[kind])) out.push([kind, n, n]);
   for (const [kind, names] of [["sound", own.names], ["picture", photos.names], ["film", clips.names], ["model", models.names]] as [FileKind, string[]][]) for (const n of names) out.push([kind, n, n.replace(/^own_/, "").replaceAll("_", kind === "sound" ? " " : "_")]);
   return out;
 }
@@ -170,12 +174,12 @@ export const restoreStock = () =>
   (restoring ??= (async () => {
     const raw: any = await get(KEY).catch(() => undefined);
     await Promise.allSettled([restorePhotos(), restoreClips(), restoreModels()]);
-    const group = (kind: "world" | "logic" | "panel") => Object.fromEntries(Object.entries(raw?.made?.[kind] ?? {}).flatMap(([n, v]) => { const d = cleanedItem(kind, v); return d ? [[n, d]] : []; }));
+    const group = (kind: Simple) => Object.fromEntries(Object.entries(raw?.made?.[kind] ?? {}).flatMap(([n, v]) => { const d = cleanedItem(kind, v); return d ? [[n, d]] : []; }));
     kept = {
       version: 1,
       ...(typeof raw?.stamp === "string" ? { stamp: raw.stamp } : {}),
       notes: Object.fromEntries(Object.entries(raw?.notes ?? {}).map(([k, v]) => [k, cleanedNotes(v)])),
-      made: { world: group("world"), logic: group("logic"), panel: group("panel") },
+      made: { world: group("world"), logic: group("logic"), machine: group("machine"), mechanism: group("mechanism"), panel: group("panel") },
       folders: (Array.isArray(raw?.folders) ? raw.folders : []).filter((f: any) => typeof f === "string").slice(0, 100),
     };
     refresh();
@@ -195,7 +199,7 @@ export function dataOf(key: string): any {
     : kind === "instrument" ? sounds_().find((v) => v.name === id)
     : kind === "shader" ? labs().find((k) => (k.lab.name || k.name) === id)?.lab
     : kind === "preset" ? blocks().find((b) => b.name === id)
-    : kind === "world" || kind === "logic" || kind === "panel" ? kept.made[kind][id]
+    : isSimple(kind) ? kept.made[kind][id]
     : undefined;
   return found && copy($state.snapshot(found) as any);
 }

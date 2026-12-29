@@ -1,3 +1,5 @@
+import { out, read } from "../motionlab/machine";
+import { orbit, railway } from "../motionlab/studies";
 import { MIXER, blank, channel, connected, copy, starting, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
@@ -100,6 +102,50 @@ export const examples: Example[] = [
     blurb: "A song of three patches: a garden, a train, the garden again and the glow after it. Open Arrange to see how it is laid out",
     bpm: 84,
     make: () => nightCrossing(),
+  },
+  {
+    name: "Slow Moons",
+    blurb: "Moons round a planet play when they pass a hand that turns, and the outermost of them melts the glass. Open the lab and drag one",
+    bpm: 72,
+    make: () => {
+      const m = orbit();
+      m.name = "Slow Moons";
+      // How high the outer moon stands, for the picture to follow.
+      m.outs.push({ ...out("Tide", "level", { value: read("y", "m4", [-4.6, 4.6], [0, 1]), smooth: 0.05 }), id: "tide" });
+      return build(
+        ["D", "minor"],
+        {
+          moons: ["motionlab", { machine: m }, "Slow Moons"],
+          bells: ["synth", { wave: "sine", fm: 2, attack: 0.004, decay: 0.5, sustain: 0.1, release: 0.8, level: 0.4 }, "Bells"],
+          low: ["tone", { voice: copper(), octave: 2, m_1: 0.1, m_2: 0.4, level: 0.5 }, "Low bell"],
+          chords: ["chords", { chords: [0, 5, 3, 4, ...off(4)], count: 4, voices: 4, bars: 4 }],
+          pad: ["tone", { voice: slack(), octave: 3, m_1: 0.2, m_2: 0.6, level: 0.26 }],
+          hall: ["space", { size: 8, amount: 0.5 }],
+          word: ["vLetters", { text: "MOONS", size: 1.2, rows: 1, speed: 0, tone: 0.55, pulse: 0 }, "Word"],
+          glass: ["vShader", { lab: liquid(), melting: 0.1 }, "Glass"],
+          screen: ["screen"],
+        },
+        ["moons:bells > bells > hall > mixer", "moons:low > low > mixer", "chords > pad > mixer", "word > glass", "moons:tide > glass.melting", "glass > screen.image"],
+      );
+    },
+  },
+  {
+    name: "Night Shift",
+    blurb: "Trains on a line with two switches. The snare throws the points, and where the trains go is the tune",
+    bpm: 108,
+    make: () =>
+      build(
+        ["E", "minor"],
+        {
+          kit: ["drums", { rows: [[1, o, o, o, o, o, 0.8, o, 1, o, o, o, o, o, o, o], [o, o, o, o, 1, o, o, o, o, o, o, o, 1, o, o, o], off(16), [0.5, o, 0.35, o, 0.5, o, 0.35, o, 0.5, o, 0.35, o, 0.5, o, 0.35, 0.3], off(16)] }],
+          yard: ["motionlab", { machine: { ...railway(), name: "Night Shift" } }, "Night Shift"],
+          rails: ["tone", { voice: copper(), octave: 3, m_1: 0.25, m_2: 0.4, level: 0.5 }, "Rails"],
+          points: ["drum", { voice: "rim" }, "Points"],
+          station: ["synth", { wave: "sawtooth", octave: 2, attack: 0.005, decay: 0.3, sustain: 0.4, release: 0.2, level: 0.35 }, "Station"],
+          echo: ["delay", { time: 3 / 16, repeats: 0.35, amount: 0.25 }],
+        },
+        ["kit > mixer", "kit:snare > yard.drum", "yard:rails > rails > echo > mixer", "yard:points > points.rhythm", "points > mixer", "yard:low > station > mixer"],
+      ),
   },
   {
     name: "Answering Machine",

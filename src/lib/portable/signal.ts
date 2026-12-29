@@ -2,7 +2,7 @@
 // sound to the mixer and says what each module is there for, what else uses it
 // and what will be different afterwards. Nothing here changes a patch by itself:
 // it answers with another one.
-import { MIXER, channel, connected, copy, find, grouped, inputs, kept, kindOf, same, size, starting, title, uid, type Cable, type Group, type Node, type Patch } from "../patch/graph";
+import { MIXER, channel, connected, copy, find, grouped, inputs, kept, kindOf, same, size, starting, title, uid, type Cable, type Group, type Node, type Patch, gives } from "../patch/graph";
 import { playable } from "../patch/hand";
 import { moduleOf, modules } from "../patch/modules";
 import type { Arrange } from "../song/model";
@@ -126,7 +126,7 @@ export function planned(p: Patch, from: string[], fates: Fates = {}, whole = tru
       }
       const from = find(p, c.from)!,
         param = moduleOf(n).params.some((a) => a.key === c.port),
-        kind = kindOf(p, c.from),
+        kind = gives(p, c),
         role: Role = param ? "moves" : c.port !== "in" && c.port !== "rhythm" && !["notes"].includes(kind) ? "hears" : kind === "sound" ? "feeds" : "notes",
         elsewhere = groupAt(p, c.from),
         own = !elsewhere || seeds.some((s) => elsewhere.members.includes(s)),
@@ -223,7 +223,7 @@ export function copiedFor(p: Patch, members: string[], ids: string[]): { patch: 
         if (c.to === MIXER) next = { ...next, channels: { ...next.channels, [from]: copy(channel(p, c.from)) }, ...(p.arrange ? { arrange: alsoIn(next.arrange, c.from, from) } : {}) };
       }
       // It is moved by the same things, and played by the same ones. Another track does not go through it.
-      if (to && !(c.port === "in" && kindOf(p, c.from) === "sound")) cables.push({ ...c, to });
+      if (to && !(c.port === "in" && gives(p, c) === "sound")) cables.push({ ...c, to });
     }
   }
   return { patch: { ...next, cables }, ids: as };

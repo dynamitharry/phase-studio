@@ -2,6 +2,7 @@
 // open, and it says what they want to know of it.
 import type { Pose } from "../world/engine";
 import type { Patch } from "../patch/graph";
+import type { Piece } from "../motionlab/machine";
 import type { Voice } from "../patch/sound/voice";
 import type { Landing } from "../world/chimes";
 /** A module that passed on what landed, or the chime of the thing itself. */
@@ -37,6 +38,8 @@ export const link = {
   take: undefined as ((kind: string, data: any, name: string, e?: PointerEvent) => void) | undefined,
   /** Keep something from the patch or the panel in the library. Answers with the name it got. */
   keep: undefined as ((kind: string, data: any, name: string, shot?: string) => Promise<string | undefined>) | undefined,
+  /** The mechanisms that lie in the library, for Motion Lab. */
+  pieces: undefined as (() => { id: string; name: string; piece: Piece }[]) | undefined,
   /** Things from the library on their way out: to a package, or to Exchange. */
   send: undefined as ((keys: string[]) => void) | undefined,
   /** Several modules of a patch, to be kept as one thing. A sheet says what goes along first. */

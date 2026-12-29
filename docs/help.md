@@ -16,6 +16,13 @@
 - Close other windows that play or draw.
 - On a slower device, make the project smaller: fewer notes at once, and less reverb.
 
+## My machine in Motion Lab is silent
+
+- **By itself**, tap the surface once. A browser wants a finger before it plays.
+- **With the song**, the output needs an instrument. In **Sound**, press **Give it an instrument**.
+- Look in **Why**. A cross is something that happened without being played, and it says the reason: the dice, a condition, a rest, or an output that is muted.
+- A line at the top about a rule that was held back means that it set itself off again and again. Press **Leave it out**, or give the rule a rest.
+
 ## A value moves by itself, or does not listen to me
 
 In Patch, press **Inspect** and then the value. **What decides** lists everything that could turn it, and marks what does. A cable goes before your hand, a line in Arrange and the sections. Press **Pause it** to hear the patch without that cable. **Let it through** puts it back as it was.

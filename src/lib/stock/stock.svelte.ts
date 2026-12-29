@@ -44,7 +44,7 @@ export type Notes = {
   changed?: number;
 };
 export type Item = { key: string; kind: Kind; id: string; name: string; notes: Notes };
-type Kept = { version: 1; /** A new one each time it is written, so that another window can see that it was. */ stamp?: string; notes: Record<string, Notes>; made: { world: Record<string, any>; logic: Record<string, any>; panel: Record<string, any> }; folders: string[] };
+type Kept = { version: 1; notes: Record<string, Notes>; made: { world: Record<string, any>; logic: Record<string, any>; panel: Record<string, any> }; folders: string[] };
 
 const KEY = "phase-library",
   BLOCKS = "phase-blocks";
@@ -153,7 +153,9 @@ export function refresh() {
   stock.folders = [...new Set([...kept.folders, ...stock.items.map((i) => i.notes.folder)].filter(Boolean))].sort((a, b) => a.localeCompare(b));
   stock.turn++;
 }
-async function store(next: Kept) {
+/** A new stamp each time it is written, so that another window can see that it was. */
+type Stamped = Kept & { stamp?: string };
+async function store(next: Stamped) {
   // The other window has a newer one, and would lose what it said.
   if (saving.trouble === "elsewhere") throw Error("Phase is open in another window, and that one saves. Go on here first, or do it there.");
   next.stamp = newId();
@@ -163,7 +165,7 @@ async function store(next: Kept) {
   kept = next;
 }
 let restoring: Promise<void> | undefined;
-others.push(async () => !restoring || (await get<Kept>(KEY))?.stamp === kept.stamp);
+others.push(async () => !restoring || (await get<Stamped>(KEY))?.stamp === (kept as Stamped).stamp);
 export const restoreStock = () =>
   (restoring ??= (async () => {
     const raw: any = await get(KEY).catch(() => undefined);

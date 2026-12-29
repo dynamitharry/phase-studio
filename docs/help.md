@@ -43,13 +43,16 @@ They are kept **in one browser, on one device**. Is it the same browser, the sam
 - **"Your projects could not be read."** Nothing is written over them. Close other windows and press **Try again**.
 - **"Something was damaged."** Phase has taken the project from the copy of the last time you were there. If there was none, the damaged one is laid aside and not deleted.
 - **"Phase is open in another window."** Only one window saves. **Go on here** moves that to this one.
-- **"There is no room left."** Save the project to a file first, then take away films or sounds in the library.
+- **It is in the archive or the trash.** Press the name of the project, then **All projects**. The search there looks in one view at a time, and the one under the name looks in everything but the trash.
+- **"There is no room left."** Save the project to a file first, then take away films or sounds in the library, old versions, or what lies in the trash.
 
-**Keep a copy.** At the end of the library is **Save a copy of everything**. It makes one file with all your projects, instruments, sounds and pictures. **Bring in** takes it back, on any device. A browser can clear what it keeps, above all Safari when a page has not been visited for a week. Put Phase on the home screen, or save a copy now and then.
+**Keep a copy.** At the end of the library is **Save a copy of everything**. It is **Back up** among your projects too. It makes one file with all your projects, versions, notes, sets, instruments, sounds and pictures. **Bring in** takes it back, on any device. A browser can clear what it keeps, above all Safari when a page has not been visited for a week. Put Phase on the home screen, or save a copy now and then.
 
 ## I took something away by mistake
 
-Ctrl / ⌘ + Z works in Code, Patch, Desk, Panel, Space, Takes, every view of a portable and all the labs. Shift goes forward again. It lasts until the page is closed. A project that has been deleted cannot be brought back, so Phase asks first.
+Ctrl / ⌘ + Z works in Code, Patch, Desk, Panel, Space, Takes, every view of a portable and all the labs. Shift goes forward again. It lasts until the page is closed. A project is moved to the trash. Press **Undo** right after, or find it under **All projects**, **Trash**. Only **Delete for good** is for good.
+
+**I liked it better before.** Press **Versions** under the name of the project. If you had saved one, you can go back to it, and forward again.
 
 ## A knob on my portable does nothing
 

@@ -2,7 +2,7 @@
   // The library, beside whatever is open. A press shows a thing, and it can be
   // dragged into the patch, or sent there with a press for those who have no mouse.
   import { onMount, tick, untrack } from "svelte";
-  import { ArrowLeft, Bookmark, Copy, Download, Folder, FolderPlus, Import, Info, LayoutGrid, List, Pencil, Play, Plus, Search, Square, Star, Trash2, Volume2, X } from "lucide-svelte";
+  import { ArrowLeft, Bookmark, Copy, Download, Folder, FolderOpen, FolderPlus, History, Import, Info, LayoutGrid, List, Pencil, Play, Plus, Search, Square, Star, Trash2, Volume2, X } from "lucide-svelte";
   import { adoptClip, clipFile, clips } from "../clips.svelte";
   import { atHand } from "../library";
   import { adoptModel } from "../models.svelte";
@@ -13,12 +13,14 @@
   import type { Project } from "../projects";
   import { askName, askSure } from "../question.svelte";
   import Glyph from "./Glyph.svelte";
+  import { admitted } from "./admit";
+  import { doors, saidOf, songs } from "../songs/songs.svelte";
   import Exchange from "../exchange/Exchange.svelte";
   import { cameFrom } from "../exchange/client.svelte";
   import type { Coming } from "./package";
   import { title } from "../patch/graph";
   import Try from "./Try.svelte";
-  import { isFile, kindOf, kinds, welcomed, writtenIn, type FileKind, type Kind, type Made } from "./kinds";
+  import { isFile, kindOf, kinds, type FileKind, type Kind, type Made } from "./kinds";
   import { licences } from "./licences";
   import { needsOf } from "./needs";
   import { panelInWords, projectInWords, rulesInWords, ways, type Way } from "./place";
@@ -109,10 +111,20 @@
       e = { key: f.key, source: "factory" as const, kind: f.kind, id: f.id, name: f.name, by: f.by, licence: f.licence, version: "1", about: f.about, tags: f.tags, folder: "", fav: false, changed: 0, facets, row: f.row };
     return { ...e, text: textOf(e, (f.sounds ?? []).join(" ")) };
   });
+  // The song that is open is worked on with every sound that is put in it. The list stands still
+  // under the hand all the same: a project keeps the place it had when the library was opened.
+  const first = new Set<string>(studio.projects().map((q) => q.id)),
+    stood = new Map<string, number>();
+  function since(id: string): number {
+    const s = saidOf(id),
+      at = stood.get(id) ?? s.edited ?? s.created ?? 0;
+    if (songs.ready && (at || first.has(id))) stood.set(id, at);
+    return at;
+  }
   const mine = $derived(
-    stock.items.filter((i) => !i.notes.hidden).map((i): Entry => {
+    stock.items.filter((i) => !i.notes.hidden && !(i.kind === "project" && saidOf(i.id).archived)).map((i): Entry => {
       const n = i.notes,
-        e = { key: i.key, source: "mine" as const, kind: i.kind, id: i.id, name: i.name, by: n.by || n.origin?.by || "", licence: n.licence, version: n.version, about: n.about, tags: n.tags, folder: n.folder, fav: !!n.fav, changed: n.changed ?? 0, facets: insight(i.key, i.kind, `${n.changed ?? 0}`, () => dataOf(i.key)).facets };
+        e = { key: i.key, source: "mine" as const, kind: i.kind, id: i.id, name: i.name, by: n.by || n.origin?.by || "", licence: n.licence, version: n.version, about: n.about, tags: n.tags, folder: n.folder, fav: !!n.fav, changed: (i.kind === "project" && since(i.id)) || n.changed || 0, facets: insight(i.key, i.kind, `${n.changed ?? 0}`, () => dataOf(i.key)).facets };
       return { ...e, text: textOf(e, n.origin?.by) };
     }),
   );
@@ -364,16 +376,8 @@
     tick().then(() => list?.scrollTo(0, 0));
   }
   // --- into the project ---------------------------------------------------------------
-  /** Code from somebody else runs as soon as it plays, so somebody has to have seen it. */
-  async function welcome(i: Item, d: any): Promise<any | undefined> {
-    if (!i.notes.guest) return d;
-    const text = writtenIn(i.kind, d, i.name).filter((w) => !w.glsl).map((w) => `${w.by}:\n${w.text}`).join("\n\n");
-    if (!(await askSure(`${i.name} has code of its own`, "It runs in this browser when you play it, and it can reach everything Phase keeps here. Go on only if you trust whoever made it.\n\n" + text.slice(0, 900) + (text.length > 900 ? "\n…" : ""), "I trust it"))) return;
-    await say(i.key, { guest: undefined });
-    return welcomed(i.kind as Made, d);
-  }
   async function place(i: Item, way: Way["to"]) {
-    const d = await welcome(i, isFile(i.kind) ? undefined : dataOf(i.key));
+    const d = await admitted(i, isFile(i.kind) ? undefined : dataOf(i.key));
     if (!isFile(i.kind) && !d) return;
     trying = false;
     await tried(async () => {
@@ -415,7 +419,7 @@
     if (!take || !was || !outside) return;
     if (was.fits) {
       const its = itemOf(i.key),
-        d = its ? await welcome(its, isFile(i.kind) ? undefined : dataOf(i.key)) : dataFor(i);
+        d = its ? await admitted(its, isFile(i.kind) ? undefined : dataOf(i.key)) : dataFor(i);
       if (isFile(i.kind) || d) link.take?.(i.kind, d, isFile(i.kind) ? i.id : i.name, e);
     } else {
       const not = ways(i.kind, p)[0].not;
@@ -445,9 +449,10 @@
       }
     }
     const copies = i.kind === "portable" ? copiesOf(i.id) : [];
+    // Nothing is asked, since it can be had back.
+    if (i.kind === "project") return leave(), void (await tried(() => remove(i.key)));
     const text =
-      i.kind === "project" ? "It is removed from this browser and cannot be brought back. Make a package of it first if you may want it again."
-      : isFile(i.kind) ? "Nothing in this browser plays it. It cannot be brought back."
+      isFile(i.kind) ? "Nothing in this browser plays it. It cannot be brought back."
       : copies.length ? `${copies.map((c) => c.name).join(", ")} ${copies.length === 1 ? "has a copy of its own and keeps it" : "have copies of their own and keep them"}. This one cannot be brought back.`
       : "Projects that have it keep the copy they have. This one cannot be brought back.";
     if (!(await askSure(`Delete ${i.name}?`, text, "Delete"))) return;
@@ -483,7 +488,7 @@
     const files = [...(e.currentTarget.files ?? [])];
     e.currentTarget.value = "";
     for (const f of files) {
-      if (/\.(phase|json)$/i.test(f.name)) return arrive(f);
+      if (/\.(phase|phase-backup|json)$/i.test(f.name)) return arrive(f);
       await tried(async () => {
         const k: FileKind = clipFile(f) ? "film" : /\.glb$/i.test(f.name) ? "model" : f.type.startsWith("image/") ? "picture" : "sound",
           to = await take(k, f);
@@ -590,6 +595,7 @@
   <div class="top">
     {#if open}<button class="back" onclick={leave}><ArrowLeft />{source === "factory" ? "Factory" : "Mine"}</button>{:else}<h2 class="sr">Library</h2><div class="tabs" role="group" aria-label="Where to look"><button class="tab" title="What you have made and kept, in this browser" aria-pressed={source === "mine"} onclick={() => turnTo("mine")}>Mine</button><button class="tab" title="What Phase comes with" aria-pressed={source === "factory"} onclick={() => turnTo("factory")}>Factory</button><button class="tab" title="What others have given out" aria-pressed={out} onclick={() => turnTo("exchange")}>Exchange</button></div>{/if}
     <span class="grow"></span>
+    {#if !open && !out && !swap}<button title="Your projects by themselves: what you worked on last, versions, sets, archive and trash" onclick={() => (remember(), doors.collect())}><FolderOpen />Projects</button>{/if}
     <button aria-label="Close the library" title="Close" onclick={close}><X /></button>
   </div>
   {#if swap}<SwapBar {swap} joins={music?.joinsAt} {step} {apply} />{/if}
@@ -612,7 +618,7 @@
       {#if makers.length > 1}<select aria-label="Maker" bind:value={look.by}><option value="">Any maker</option>{#each makers as t}<option>{t}</option>{/each}</select>{/if}
       <select aria-label="Order" bind:value={look.order}>{#each Object.entries(orders).filter(([k]) => source === "mine" || k !== "changed") as [k, v]}<option value={k}>{v}</option>{/each}{#if source === "factory"}<option value="changed">As Phase lists them</option>{/if}</select>
       <span class="holds"><button aria-label="Saved searches" title="Saved searches" aria-expanded={saving} onclick={() => (saving = !saving)}><Bookmark /></button>
-        {#if saving}<div class="menu keepers"><button disabled={sameSearch(look, everything())} onclick={keepSearch}>{sameSearch(look, everything()) ? "Search or filter first, then save it here" : "Save this search"}</button>{#each view.saved as s (s.name)}<div class="saved"><button onclick={() => { saving = false; turnTo(s.source); view.searches[s.source] = { ...s.search }; }}>{s.name}<small>{s.source === "mine" ? "Mine" : s.source === "factory" ? "Factory" : "Exchange"}</small></button><button aria-label={`Forget the search ${s.name}`} title="Forget it" onclick={() => dropSearch(s.name)}><X /></button></div>{/each}</div>{/if}
+        {#if saving}<div class="menu keepers"><button disabled={sameSearch(look, everything())} onclick={keepSearch}>{sameSearch(look, everything()) ? "Search or filter first, then save it here" : "Save this search"}</button>{#each view.saved as s (s.name)}<div class="saved"><button onclick={() => { saving = false; if (s.songs) return doors.collect("saved:" + s.name); turnTo(s.source); view.searches[s.source] = { ...s.search }; }}>{s.name}<small>{s.songs ? "Projects" : s.source === "mine" ? "Mine" : s.source === "factory" ? "Factory" : "Exchange"}</small></button><button aria-label={`Forget the search ${s.name}`} title="Forget it" onclick={() => dropSearch(s.name)}><X /></button></div>{/each}</div>{/if}
       </span>
       <span class="grow"></span>
       {#if look.facet === "heard"}<button onclick={() => { forgetHeard(); look.facet = "all"; }}>Forget these</button>
@@ -655,7 +661,7 @@
       {#key it.key}
         <div class="card">
           <div class="who"><Glyph kind={it.kind} shot={shotOf(it)} look={lookOf(it)} drawing={pictureOf(it.key)} /><div><h3>{it.name}</h3><small>{kindOf(it.kind).title}{it.notes.by ? " by " + it.notes.by : ""}{it.notes.version !== "1" ? " · version " + it.notes.version : ""}</small></div>
-            <button class={["star", { on: it.notes.fav }]} aria-label="Favourite" aria-pressed={!!it.notes.fav} title="Favourite" onclick={() => note({ fav: !it!.notes.fav })}><Star /></button></div>
+            <button class={["star", { on: it.notes.fav }]} aria-label="Favourite" aria-pressed={!!it.notes.fav} title={it.kind === "project" ? "Favourite. It is pinned under the name of the project too" : "Favourite"} onclick={() => note({ fav: !it!.notes.fav })}><Star /></button></div>
           {#if it.notes.about}<p>{it.notes.about}</p>{/if}
           {#if it.notes.how}<p><b>How to play it.</b> {it.notes.how}</p>{/if}
           {#if it.kind === "picture" && picture}<img class="large" src={picture} alt={it.name} />
@@ -686,9 +692,10 @@
           {/if}
           <div class="tasks">
             <button onclick={name}><Pencil />Rename</button>
+            {#if it.kind === "project"}<button onclick={() => doors.collect("song:" + it!.id)}><History />Versions, notes and sets</button>{/if}
             {#if !isFile(it.kind)}<button onclick={() => tried(async () => show(await duplicate(it!.key)))}><Copy />Duplicate</button>{/if}
             <button onclick={() => send([it!.key])}><Download />Make a package</button>
-            <button onclick={gone}><Trash2 />Delete</button>
+            <button onclick={gone}><Trash2 />{it.kind === "project" ? "Move to trash" : "Delete"}</button>
           </div>
           <h4>What is said about it</h4>
           <div class="form">
@@ -707,7 +714,7 @@
     {:else}
       <ul class={["all", { gallery: view.gallery }]}>{#each found.slice(0, limit) as i (i.key)}{@render row(i)}{/each}</ul>
       {#if found.length > limit}<button class="further" onclick={() => (limit += 60)}>Show {Math.min(60, found.length - limit)} more</button>{/if}
-      {#if source === "mine" && !swap && all.length && sameSearch({ ...look, order: "changed" }, everything())}<button class="further" title="One file with all of it, to keep somewhere else. Bring it in to have it back" onclick={() => send(mine.map((i) => i.key))}>Save a copy of everything</button>{/if}
+      {#if source === "mine" && !swap && all.length && sameSearch({ ...look, order: "changed" }, everything())}<button class="further" title="One file with all of it, to keep somewhere else. Bring it in to have it back" onclick={() => doors.sheet({ is: "backup" })}>Save a copy of everything</button>{/if}
       {#if swap && why.size}<button class="further" aria-pressed={strangers} onclick={() => (strangers = !strangers)}>{strangers ? "Show only what fits" : `Show ${why.size} that ${why.size === 1 ? "does" : "do"} not fit, and why`}</button>{/if}
       {#if !found.length}<p class="none">{look.facet === "fav" && !look.query ? "Press the star on something, and it is here." : swap && answered.length ? `Nothing here fits in the place of ${swap.name}.` : all.length && !sameSearch({ ...look, order: "changed" }, everything()) ? "Nothing here answers to that." : "Nothing is kept yet. What Phase comes with is under Factory."}</p>{/if}
     {/if}
@@ -717,7 +724,7 @@
       <span class="holds"><button aria-expanded={keeping} title="Keep something from this project" onclick={() => (keeping = !keeping)}><Plus />Keep</button>
         {#if keeping}{const c = $derived(chosen())}<div class="menu keepers"><button disabled={!c} onclick={() => ((keeping = false), c?.keep())}>{c ? `“${c.name}” from the patch` : "Choose something in Patch to keep it"}</button><button disabled={!panelHere} onclick={keepPanel}>{panelHere ? "The panel of this project" : "This project has no panel"}</button></div>{/if}
       </span>
-      <label class="bring" title="A package, a portable, a project, a sound, a picture, a film or a model"><Import />Bring in<input type="file" multiple accept=".phase,.json,.glb,audio/*,image/*,video/*" onchange={bring} /></label>
+      <label class="bring" title="A package, a portable, a project, a sound, a picture, a film or a model"><Import />Bring in<input type="file" multiple accept=".phase,.phase-backup,.json,.glb,audio/*,image/*,video/*" onchange={bring} /></label>
 {/if}</div>{/if}
   {/if}
   {#if hearing}

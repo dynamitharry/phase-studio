@@ -26,7 +26,8 @@ async function open(size = { width: 1440, height: 900 }, more = {}) {
 }
 const lib = async (page) => { if (!(await page.locator(".stock").count())) await page.getByTitle("Library", { exact: true }).click(); await page.locator(".stock .row, .stock .none, .stock .card").first().waitFor(); },
   back = async (page) => { if (await page.locator(".stock .back").count()) await page.locator(".stock .back").click(); },
-  pick = async (page, name) => { await lib(page); await back(page); await page.locator(".stock .row", { has: page.locator("b", { hasText: new RegExp(`^${name}$`) }) }).first().click(); await page.locator(".stock h3").waitFor(); },
+  /** A project can have the same name as the sound it was made from. Then say which kind. */
+  pick = async (page, name, kind = "") => { await lib(page); await back(page); await page.locator(".stock .row" + (kind && `[data-key^="${kind}"]`), { has: page.locator("b", { hasText: new RegExp(`^${name}$`) }) }).first().click(); await page.locator(".stock h3").waitFor(); },
   names = async (page) => { await lib(page); await back(page); return page.locator(".stock .row b").allTextContents(); },
   bring = async (page, ...files) => { await lib(page); await back(page); await page.locator('.stock input[type="file"]').setInputFiles(files); },
   ws = (page, name) => page.locator(".workspaces button", { hasText: name }).click(),
@@ -126,8 +127,8 @@ const parts = {
     await agree(page);
     await page.locator(".stock h3").waitFor({ state: "detached" });
     await pick(page, "Colder Water copy");
-    await page.locator(".tasks button", { hasText: "Delete" }).click();
-    await agree(page);
+    await page.locator(".tasks button", { hasText: "Move to trash" }).click();
+    await page.locator(".notice", { hasText: "is in the trash" }).waitFor();
     await page.locator(".stock h3").waitFor({ state: "detached" });
     const left = await names(page);
     assert.ok(!left.includes("dry bell") && !left.includes("Colder Water copy") && left.includes("Colder Water"));
@@ -140,7 +141,7 @@ const parts = {
     await page.getByTitle("Play", { exact: true }).click();
     assert.ok((await loud(page)) > -60, "The sample is heard");
     await page.getByTitle("Stop", { exact: true }).click();
-    await pick(page, "bell");
+    await pick(page, "bell", "sound/");
     await page.locator(".tasks button", { hasText: "Delete" }).click();
     assert.match(await page.locator("dialog[open]").innerText(), /\(project\) plays it/);
     await agree(page);
@@ -196,8 +197,11 @@ const parts = {
     const n = await page.locator("[data-module=own]").count();
     await page.locator(".does button", { hasText: "Put it in the patch" }).click();
     await page.waitForFunction((n) => document.querySelectorAll("[data-module=own]").length === n + 1, n);
-    // Held and let go over the patch.
     await back(page);
+    // The project was worked on just now, and is written down as that. The rows stay where they are, or the wrong one is taken.
+    const lay = () => page.locator(".stock .row b").allTextContents(), before = await lay();
+    await page.waitForTimeout(2500), assert.deepEqual(await lay(), before, "The list stands still while a project is worked on");
+    // Held and let go over the patch.
     const row = await page.locator(".stock .row", { hasText: "My Bell" }).boundingBox();
     await page.mouse.move(row.x + 90, row.y + 20);
     await page.mouse.down();
@@ -438,7 +442,7 @@ const parts = {
     assert.ok(over <= 0, "Nothing sticks out by " + over);
     const head = await page.locator("header").evaluate((h) => [...h.children].filter((c) => c.getBoundingClientRect().right > innerWidth + 1).length);
     assert.equal(head, 0, "The top row fits");
-    await pick(page, "bell");
+    await pick(page, "bell", "sound/");
     await page.locator(".does button", { hasText: "Put it in the patch" }).tap();
     await page.waitForFunction(() => document.querySelectorAll("[data-module=own]").length === 2);
     assert.equal(await page.locator(".stock").count(), 0, "It steps aside where there is no room");

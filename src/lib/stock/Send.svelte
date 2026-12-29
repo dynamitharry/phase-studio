@@ -28,6 +28,8 @@
     version = $state("1"),
     left = $state<string[]>([]),
     along = $state(false),
+    /** Tags of a song are often notes to oneself. */
+    tagged = $state(false),
     allowed = $state<Record<string, string>>({}),
     step = $state(""),
     wrong = $state(""),
@@ -41,6 +43,10 @@
     }),
   );
   const needs = $derived(together(going.map((g) => g.needs)));
+  const songs = $derived(going.some((g) => g.kind === "project")),
+    tags = $derived([...new Set(going.filter((g) => g.kind === "project").flatMap((g) => g.notes.tags))]);
+  /** What is said about a thing, for others. Where a song lies at home is nobody else's business. */
+  const forOthers = (n: Notes, project = false): Notes => ({ ...n, ...(songs ? { folder: "" } : {}), ...(project && !tagged ? { tags: [] } : {}) });
   const single = $derived(going.length === 1 ? going[0] : undefined);
   onMount(() => {
     void restoreStock().then(() => {
@@ -66,7 +72,7 @@
   const terms = $derived(licence && licence !== "Ask first" ? forbids(origins, licence, true) : undefined);
   // Changed since the file was made, so the file is an old one.
   $effect(() => {
-    void [name, by, licence, credit, about, how, version, left, along, JSON.stringify(allowed)];
+    void [name, by, licence, credit, about, how, version, left, along, tagged, JSON.stringify(allowed)];
     return () => {
       if (made) URL.revokeObjectURL(made);
       made = "";
@@ -75,8 +81,8 @@
   async function packed() {
     const said = { by, licence, credit, about, how, version };
     if (single) await say(keys[0], said);
-    const wrapped = going.map((g) => ({ ...g, notes: $state.snapshot(g.notes) as Notes }));
-    return pack(wrapped, { name: name.trim(), said: { ...said, tags: single ? [...single.notes.tags] : [] }, left: $state.snapshot(left), recordings: along }, { file: bytesOf, recording, recordings, notes: (k) => $state.snapshot(notesOf(k)) as Notes }, (t) => (step = t));
+    const wrapped = going.map((g) => ({ ...g, notes: forOthers($state.snapshot(g.notes) as Notes, g.kind === "project") }));
+    return pack(wrapped, { name: name.trim(), said: { ...said, tags: single ? [...forOthers(single.notes, single.kind === "project").tags] : [] }, left: $state.snapshot(left), recordings: along }, { file: bytesOf, recording, recordings, notes: (k) => forOthers($state.snapshot(notesOf(k)) as Notes) }, (t) => (step = t));
   }
   const tried = async (run: () => Promise<void>) => {
     wrong = "";
@@ -172,7 +178,8 @@
       {/if}
       {#if needs.written.length}<div class="asset"><b>Written by hand</b><small>{[...new Set(needs.written.map((w) => w.by))].join(", ")}. Whoever opens the package is shown the code, and asked before it runs.</small></div>{/if}
       {#each needs.requests as r}<p class="warn">Its code asks for {r}</p>{/each}
-      <p>Not your other projects, not what you have undone, and nothing about you that you have not written here.</p>
+      {#if tags.length}<label class="tick"><input type="checkbox" bind:checked={tagged} />Take your tags along: {tags.join(", ")}</label>{/if}
+      <p>{songs ? "Not your notes, status, folder, versions or sets, not" : "Not"} your other projects, not what you have undone, and nothing about you that you have not written here.</p>
       {#if trouble.length}<ul>{#each trouble as t}<li>{t}</li>{/each}</ul>{/if}
       {#if wrong}<p class="warn" role="alert">{wrong}</p>{/if}
       {#if made}<a class="bordered go" href={made} download={folder(name) + ".phase"}><Download />Save {folder(name)}.phase · {(size / 1e6).toFixed(1)} MB</a>

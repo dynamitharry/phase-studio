@@ -32,7 +32,7 @@ Open the local URL printed by Vite.
 To try the code, choose **Skip to the studio**, then **Last Metro** from the folder menu and press **Play**. In the **Neon** line, change `.every(4, x => x.rev())` to `.every(2, x => x.rev())`. Press **Ctrl / ⌘ + Enter** and watch the melody turn around every other cycle.
 
 > [!IMPORTANT]
-> Phase runs JavaScript and evaluates saved projects when they open. Only import code you trust. Projects autosave in this browser. To keep a backup or move to another device, open **Library** and press **Save a copy of everything**.
+> Phase runs JavaScript and evaluates saved projects when they open. Only import code you trust. Projects autosave in this browser. To keep a backup or move to another device, open **All projects** under the name of the project and press **Back up**.
 
 ## Ways to work
 
@@ -127,6 +127,12 @@ Several machines on one table, played together: cabled into each other, muted, s
 Record once and keep all of it: the master, every track as a stem, the notes as MIDI, every movement on a timeline that can be edited and played again, a film with its sound, and pieces cut out to be played on the keys.
 
 ![A take with its sound and the notes of every track on a timeline](docs/takes.png)
+
+## Projects
+
+Press the name of the project, or Ctrl / ⌘ + K, to find any song by its name, notes, tags or tracks. **All projects** sorts them by when you last worked on them. Save a version before you try another ending, put songs in order for an album or a set, and take back what you threw away. Read more in the [guide](GUIDE.md#projects-which-song-which-ending-which-order).
+
+![A song found, a version kept, a set put in order](docs/song-organisation/walkthrough.gif)
 
 ## Library and packages
 

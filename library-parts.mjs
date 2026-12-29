@@ -45,6 +45,15 @@ const out = await build({
       export * as part from "$lib/stock/part";
       export * as factory from "$lib/stock/factory";
       export * as seek from "$lib/stock/seek";
+      export * as facts from "$lib/songs/facts";
+      export * as book from "$lib/songs/book";
+      export * as find from "$lib/songs/find";
+      export * as songs from "$lib/songs/songs.svelte";
+      export * as backup from "$lib/songs/backup";
+      export * as zip from "$lib/songs/zip";
+      export * as shelfview from "$lib/stock/shelfview.svelte";
+      export * as saving from "$lib/keep.svelte";
+      export { own } from "$lib/own.svelte";
     `,
     resolveDir: here("."), loader: "ts",
   },
@@ -57,6 +66,16 @@ const out = await build({
       const full = a.path.startsWith("$lib/") ? here("./src/lib/" + a.path.slice(5)) : resolve(a.resolveDir, a.path);
       return full === here("./src/lib/engine") ? { path: "engine", namespace: "none" } : undefined;
     });
+    // What the browser keeps, kept in a map. A test can say that there is no room: globalThis.kept.full = true
+    b.onLoad({ filter: /^idb-keyval$/, namespace: "none" }, () => ({ loader: "js", contents: `
+      const kept = (globalThis.kept ??= { map: new Map(), full: false }), room = () => { if (kept.full) throw Error("QuotaExceededError"); };
+      export const get = async (k) => structuredClone(kept.map.get(k));
+      export const set = async (k, v) => (room(), void kept.map.set(k, structuredClone(v)));
+      export const del = async (k) => void kept.map.delete(k);
+      export const keys = async () => [...kept.map.keys()];
+      export const update = async (k, how) => (room(), void kept.map.set(k, structuredClone(how(kept.map.get(k)))));
+      export const createStore = () => undefined, setMany = async (l) => l.forEach(([k, v]) => kept.map.set(k, v)), getMany = async (l) => l.map((k) => kept.map.get(k)), delMany = async (l) => l.forEach((k) => kept.map.delete(k)), entries = async () => [...kept.map], values = async () => [...kept.map.values()], clear = async () => kept.map.clear();
+    ` }));
     b.onLoad({ filter: /.*/, namespace: "none" }, () => ({ contents: "const f = () => {}; module.exports = new Proxy(f, { get: (_, k) => (k === '__esModule' ? true : k === 'then' ? undefined : f) });", loader: "js" }));
   } }],
 });

@@ -19,6 +19,10 @@ export const keep = $state({ trouble: "" as Trouble, /** Projects that were dama
 let may = false,
   mine = false,
   seen = "";
+/** Whether this window is the one that saves. */
+export const holds = () => may;
+/** Others that keep something beside the projects, and whether it still is as this window read it. */
+export const others: (() => Promise<boolean>)[] = [];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const sound = (p: any): p is Project => !!p && typeof p === "object" && typeof p.id === "string" && typeof p.name === "string" && typeof p.code === "string" && Number.isFinite(p.bpm);
 async function read(key: string): Promise<any> {
@@ -63,6 +67,7 @@ async function freed() {
   if (keep.trouble !== "elsewhere") return;
   try {
     if (JSON.stringify(await read(MAIN)) !== seen) return;
+    for (const same of others) if (!(await same())) return;
   } catch {
     return;
   }

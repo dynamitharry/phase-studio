@@ -14,7 +14,7 @@
     <div><button class="bordered strong" onclick={() => location.reload()}>Try again</button><button class="bordered" onclick={file}>Save this one to a file</button><button class="bordered" onclick={close}>Close</button></div>
   {:else if keep.trouble === "full"}
     <h2>There is no room left</h2>
-    <p>The browser takes no more, so your last changes are not saved. Save this project to a file, then take away films or sounds you do not need. It is tried again with each change.</p>
+    <p>The browser takes no more, so your last changes are not saved. Save this project to a file, then take away films, sounds or old versions you do not need, or empty the trash among your projects. It is tried again with each change.</p>
     <div><button class="bordered strong" onclick={file}>Save this one to a file</button><button class="bordered" onclick={room}>Open the library</button><button class="bordered" onclick={close}>Close</button></div>
   {:else if keep.trouble === "elsewhere"}
     <h2>Phase is open in another window</h2>

@@ -89,7 +89,7 @@
           {#if m.same}<small>You have this one already, just like it.</small>
           {:else if m.here}
             <label class="pick">You have {m.here.name === c.name ? "one called" : "it as"} “{m.here.name}”<select aria-label={"What to do with " + c.name} value={does(c.uid)} onchange={(e) => (choices[c.uid] = e.currentTarget.value as Choice)}><option value="both">Keep both</option><option value="replace">Replace mine with this one</option><option value="skip">Leave this one out</option></select></label>
-            {#if does(c.uid) === "replace"}<small class="warn">{c.kind === "project" ? "Your project becomes this one, and what is in it now is gone." : "Yours is gone from the library. Projects that have it keep the copy they have."}</small>{/if}
+            {#if does(c.uid) === "replace"}<small class="warn">{c.kind === "project" ? "Your project becomes this one. How it is now is kept as a version of it." : "Yours is gone from the library. Projects that have it keep the copy they have."}</small>{/if}
           {/if}
         </li>
       {/each}

@@ -10,7 +10,7 @@ The editor runs JavaScript using Strudel's evaluator. Only use trusted code and 
 
 ## Compose
 
-Choose a project from the folder menu, then press Play. A cycle is four beats. Use named labels such as `Bass: note("c2 g2").s("sine")`, one or more `$:` statements, or a single expression. Each label gets a lane. An unlabeled stack shares Main. Press Update or Ctrl/Command + Enter to apply edits. Ctrl/Command + Space toggles pause and Ctrl/Command + Shift + Space stops. System shortcuts can take precedence. Drag the divider to resize. Expand a track for more vertical space and event labels. Use M and S for mute and solo. Each track is a block of its colour: it lights up and its name widens when a note sounds, and goes dark when it is muted. The four lights beside Cycle count the beats. The movement stays still if the system asks for reduced motion.
+Press the name of the project, or Ctrl / ⌘ + K, and choose one. Then press Play. A cycle is four beats. Use named labels such as `Bass: note("c2 g2").s("sine")`, one or more `$:` statements, or a single expression. Each label gets a lane. An unlabeled stack shares Main. Press Update or Ctrl/Command + Enter to apply edits. Ctrl/Command + Space toggles pause and Ctrl/Command + Shift + Space stops. System shortcuts can take precedence. Drag the divider to resize. Expand a track for more vertical space and event labels. Use M and S for mute and solo. Each track is a block of its colour: it lights up and its name widens when a note sounds, and goes dark when it is muted. The four lights beside Cycle count the beats. The movement stays still if the system asks for reduced motion.
 
 The bundled examples use Strudel synth sounds with no external sample downloads. Phase maps bd, hh, sd, oh, cp, cb, shaker and piano to VCSL. Other legacy bank names may need replacement. This changes the sound of previous projects using these short names. Load additional banks with Strudel's samples() function. Availability, CORS and licenses for external sounds depend on the source. Code exports contain standard Strudel source and tempo. Mixer, view settings and local sound presets do not travel with JS. Use JSON for the complete project. IndexedDB is local to this browser and origin. Export backups before clearing storage. Concurrent tabs can overwrite each other.
 
@@ -251,7 +251,7 @@ If nothing comes through, the Inspector says why: the source is bypassed, muted,
 * **Find** (Ctrl / ⌘ + F) looks for modules, values and groups, also inside groups that are folded.
 * The **overview** in the corner takes you where you press. Beside it are buttons that hide it, fit the selection and go back to the view you had.
 
-**Patch examples**, in the project menu, brings back the examples at any time, sorted into Music, Sound Lab, Logic Lab, Pictures, Shader Lab and World. The patch you have goes on playing behind them, and an example opens as a project of its own.
+**Patch examples**, last in the list under the name of the project, brings back the examples at any time, sorted into Music, Sound Lab, Logic Lab, Pictures, Shader Lab and World. The patch you have goes on playing behind them, and an example opens as a project of its own.
 
 **Values**, above a selected module, shows every value in it with its whole name, and they can be changed there too. When the song has more than one section, each value can go its own way through them: drag the middle of a section to move it, or one end to let it rise or fall. Turning the knob afterwards moves the whole journey. A value with a cable follows the cable instead. The lock beside a value keeps it from **Mutate**. The Picture can also have a scene of its own for each section.
 
@@ -774,6 +774,55 @@ All of it in one session, to try by hand:
 - No public Exchange has been opened. Files work without one.
 - Takes, and what was undone, are not in packages.
 - Chromium and WebKit are tested by themselves. A real iPad, Safari on a real Mac, a real MIDI controller and the MIDI files in other music programs are not.
+
+## Projects: which song, which ending, which order
+
+Press the name of the project at the top, or Ctrl / ⌘ + K. There is one field that searches every song, **New project**, **All projects**, what you can do with the one that is open, the ones you have pinned and the last ones you had. It is as short with three hundred songs as with ten. Arrow keys go through the list, Enter opens, Escape goes back. Looking and searching open nothing. Under each name is when you worked on it, its tempo and its folder, and the tracks when two have the same name.
+
+![The list under the name of the project](docs/song-organisation/switcher.png)
+
+**All projects** is the library seen by somebody who wants to go on with a song. Folders, tags and stars are the same ones, so a pin here is a star there. **Library** at the top left takes you back to the library as you left it.
+
+![The projects, with the last ones first](docs/song-organisation/projects.png)
+
+| View | What is in it |
+| --- | --- |
+| **Continue** | What you have not called finished, the last one you worked on first |
+| **Pinned** | The ones you keep at hand |
+| **All projects**, **Unfiled** | Everything of yours, and what lies in no folder |
+| **Examples** | What came with Phase and that you have not changed. Change one, and it is yours |
+| **Archive** | Put away. Sets still have them |
+| **Trash** | Stays until you delete it for good |
+
+- **What is worked on.** A song moves up when its music, pictures, scenes, panel or controls change. Opening, naming, pinning, filing, previewing or turning up the volume does not count, and neither does playing its own scenes. Songs from before there were dates say so, and lie last in the order they came.
+- **Say how far it has come:** Sketch, In progress, Ready or Finished. Write a note, choose a colour. These are for you, and never go along in a package. A cover does: it is the picture you see when you press **Export**.
+- **Narrow it down** by status, tag, folder, tempo and whether it is a patch or code, and **Save this view** to have it again, also in the library. A song that sets its tempo in the code says **Tempo in code**, since there is no one number to compare.
+- **Choose several** to file, tag, archive, back up or throw away many at once. The bar says how many, and how many of them are not in the list you see. With a mouse, songs can be dragged to a folder or a set.
+- **Preview** plays a song behind glass. The one that is open is not touched. If a sound is missing, or somebody else wrote code in it, it says so.
+
+### Albums and sets
+
+A folder is where a song lies. A set is an order. Make one under **Albums & Sets**, add songs, and drag them by the handle or press the arrows. The same song can be in several sets, and several times in one, each time with a cue of its own. Nothing is copied, and taking a song out of a set never deletes it.
+
+![A set with a song that comes back](docs/song-organisation/set.png)
+
+**Open** one of them there, and the ways to the song before and the next one are beside the name at the top. Opening a song stops the music. Nothing plays until you press Play. Playing a whole set by itself is not here.
+
+### Versions
+
+Phase saves as you go. **Save version** makes a place to come back to in the same song, with a name and a note if you like. All of it is kept: code, patch, Arrange, scenes, pictures, labs, panel, room and controls. **Duplicate** makes a song of its own that goes its own way.
+
+![The versions of a song](docs/song-organisation/versions.png)
+
+Listen to a version, open it as a new project, or **Go back to it**. How the song is now is then kept as a version first, so you can go forward again. Its name, folder and sets stay, and so does what you have recorded in Takes. A version is a few kilobytes. It uses the sounds, pictures and films in your library, and those are not deleted for as long as a version needs them.
+
+### Trash and backup
+
+**Move to trash**, wherever you find it, can be taken back with **Undo** or from the trash. The song that was open before it waits instead, without playing. In a set its place is marked, and is itself again when the song comes back. **Delete for good** says first what goes with it: versions, places in sets, and files that nothing else plays. Files that lie in your library stay.
+
+Everything is in this browser and nowhere else. **Back up** makes one file, `.phase-backup`, with every song, version, note, folder, set and file. **Bring in** or **Import** reads it, tells you what is in it and changes nothing until you say so. A song you have already, just the same, is not added again. One that looks different can be kept beside yours, or take its place while yours is kept as a version. All of it comes in, or none of it.
+
+A backup is for you, with your private notes in it. To give a song to somebody, use **Export**.
 
 ## Panel: the instrument you want to play
 

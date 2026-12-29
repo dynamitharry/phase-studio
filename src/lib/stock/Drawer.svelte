@@ -21,7 +21,7 @@
   import { isFile, kindOf, kinds, welcomed, writtenIn, type FileKind, type Kind, type Made } from "./kinds";
   import { licences } from "./licences";
   import { needsOf } from "./needs";
-  import { panelInWords, projectInWords, rulesInWords, ways, type Way } from "./place";
+  import { machineInWords, panelInWords, projectInWords, rulesInWords, ways, type Way } from "./place";
   import { bytesOf, copiesOf, dataOf, duplicate, folder, itemOf, keep, refold, refresh, relink, remove, rename, restoreStock, say, shotOf, stock, studio, taken, unfold, usersOf, visible, type Item, type Notes, type Origin } from "./stock.svelte";
   import { effectsIn, parcelOf } from "./tryout";
   import { bench, type Candidate } from "../patch/swapper.svelte";
@@ -100,7 +100,7 @@
     const old = known_.get(key);
     if (old?.stamp === stamp) return old;
     const nodes = kind === "preset" ? data()?.nodes : kind === "portable" ? data()?.patch.nodes : undefined,
-      next = { stamp, facets: facetsOf(kind, nodes), drawing: kind === "preset" ? drawn(key, nodes) : ["instrument", "logic", "panel", "project", "world", "shader", "model", "sound"].includes(kind) ? drawn(key) : undefined };
+      next = { stamp, facets: facetsOf(kind, nodes), drawing: kind === "preset" ? drawn(key, nodes) : ["instrument", "logic", "machine", "mechanism", "panel", "project", "world", "shader", "model", "sound"].includes(kind) ? drawn(key) : undefined };
     known_.set(key, next);
     return next;
   }
@@ -515,7 +515,7 @@
     if (!(await askSure(`Take away the folder ${look.folder}?`, "What is in it stays in the library.", "Take away", false))) return;
     await tried(async () => { await unfold(look.folder); look.folder = ""; });
   }
-  const inWords = $derived(!it || !data ? [] : it.kind === "logic" ? rulesInWords(data) : it.kind === "panel" ? panelInWords(data) : it.kind === "project" ? projectInWords(data) : []);
+  const inWords = $derived(!it || !data ? [] : it.kind === "logic" ? rulesInWords(data) : it.kind === "machine" || it.kind === "mechanism" ? machineInWords(data) : it.kind === "panel" ? panelInWords(data) : it.kind === "project" ? projectInWords(data) : []);
   let picture = $state("");
   $effect(() => {
     const i = it;

@@ -3,6 +3,8 @@
 import { patchesIn } from "../song/model";
 import { copy, type Patch } from "../patch/graph";
 import type { Project } from "../projects";
+import { blankMachine, type Machine, type Piece } from "../motionlab/machine";
+import { saysRule } from "../motionlab/words";
 import { saysCond, moves, stateOf, type Rules } from "../patch/logic/rules";
 import { find, title } from "../patch/graph";
 import { moduleOf } from "../patch/modules";
@@ -27,6 +29,11 @@ export const rulesInWords = (r: Rules): string[] => [
   ...r.rules.map((q) => `When ${q.when.map((c) => saysCond(r, c)).join(" and ") || "it likes"}, go to ${q.to.map(([id]) => stateOf(r, id)?.name ?? "?").join(" or ")}.`),
   ...(stateOf(r, r.otherwise) ? [`Otherwise ${stateOf(r, r.otherwise)!.name}.`] : []),
 ];
+/** A machine or a part of one: what is in it, and each rule as a sentence. */
+export const machineInWords = (d: Machine | Piece): string[] => {
+  const m: Machine = "version" in d && "groups" in d ? d : { ...blankMachine(), parts: d.parts, rules: d.rules, outs: d.outs, knobs: (d as Piece).dials ?? [] };
+  return [...(m.about ? [m.about] : []), ...m.rules.map((r) => saysRule(m, r))];
+};
 /** Each control, and what it moves. */
 export const panelInWords = (d: Desk): string[] =>
   d.surface.controls.map((c) => {

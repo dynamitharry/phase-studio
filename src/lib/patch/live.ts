@@ -4,6 +4,7 @@ import { transpiler } from "@strudel/web";
 import type { Compiled } from "./compile";
 import type { Decision } from "./logic/rules";
 import { readAt, type Flow } from "../song/model";
+import { unsure, whenChanged } from "../motionlab/runtime";
 
 /** `up` is what a clip adds, in semitones. */
 export type Ev = { s: number; e: number; v: any; up?: number };
@@ -54,6 +55,11 @@ export function listener() {
   /** Events in one cycle of the clock, for as long as nothing has moved. */
   const met = new Map<string, Ev[]>();
 
+  // A machine that is changed or touched while it runs will not play what it was going to.
+  const close = whenChanged((id) => {
+    met.clear();
+    for (const [other, a] of asked) if (known[other]?.includes(`phaseMotion('${id}'`)) (a.cycles.clear(), a.curve.clear());
+  });
   async function follow(next: Compiled) {
     const mine = ++turn,
       made = new Map<string, Asked>();
@@ -120,7 +126,7 @@ export function listener() {
   }
   /** A modulation's value, 0 to 1. */
   function level(id: string, now: number): number | undefined {
-    const f = route(id, Math.max(0, now), Math.max(0, now) + 1e-4)[0];
+    const f = route(id.split(".")[0], Math.max(0, now), Math.max(0, now) + 1e-4)[0];
     return f && value(id, f.at);
   }
   /** The same, at a place in the song. */
@@ -164,14 +170,18 @@ export function listener() {
       if (told.get(id) === value) return;
       told.set(id, value);
       met.clear();
+      const read = new Set<string>();
       // Only what listens to this macro has to be asked again.
       for (const [other, a] of asked)
         if (known[other]?.includes(`phaseMacro('${id}')`)) {
           a.curve.clear();
           a.cycles.clear();
+          for (const [, machine] of known[other].matchAll(/phaseMotion\('([\w-]+)'/g)) read.add(machine);
         }
+      read.forEach(unsure);
     },
     routed: (fn: typeof route) => ((route = fn), met.clear()),
+    close,
     /** The clips or the place in the song have changed. */
     moved: () => met.clear(),
   };

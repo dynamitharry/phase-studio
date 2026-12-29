@@ -1,7 +1,7 @@
 <script lang="ts">
   // What one cable does: which drums it listens to, and how a sound moves a value.
   import { FlipVertical2, X } from "lucide-svelte";
-  import { FALL, accepts, find, kindOf, outlet, placed, title, type Cable, type Patch } from "./graph";
+  import { FALL, accepts, find, gives, outlet, placed, title, type Cable, type Patch } from "./graph";
   import { drumRows, moduleOf, shown } from "./modules";
   import { ways } from "./signals";
   let {
@@ -27,7 +27,7 @@
     kit = $derived(from.type === "drums" && accepts(to, c.port).includes("rhythm")),
     port = $derived(moduleOf(to).inputs.find((i) => i.port === c.port)?.label ?? moduleOf(to).params.find((a) => a.key === c.port)!.label),
     way = $derived(ways.find((w) => w.how === c.how)),
-    moving = $derived(!!c.how || kindOf(graph, c.from) === "mod"),
+    moving = $derived(!!c.how || gives(graph, c) === "mod"),
     rows = $derived(c.rows ?? (c.how === "loud" ? [] : c.port === "notes" ? drumRows : ["kick"])),
     offered = $derived(ways.filter((w) => (w.how !== "pitch" || !kit) && (w.how !== "loud" || outlet(graph, c.from)))),
     far = $derived(c.depth ?? 1),

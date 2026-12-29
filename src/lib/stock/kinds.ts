@@ -10,12 +10,14 @@ import type { Kind as Carried } from "../patch/modules";
 import { cleanedVoice, type Voice } from "../patch/sound/voice";
 import { strung } from "../patch/sound/module";
 import { cleanedRules, minded, type Rules } from "../patch/logic/rules";
+import { cleanedMachine, cleanedPiece, placedIn, type Machine, type Piece } from "../motionlab/machine";
+import { starter, wound } from "../motionlab/module";
 import { cleanedSurface, type Surface } from "../panel/panel";
 import { cleanedPortable, type Portable } from "../portable/portable";
 import { patchesIn } from "../song/model";
 import { imported, visiting, type Project } from "../projects";
 
-export type Made = "project" | "portable" | "instrument" | "preset" | "shader" | "world" | "logic" | "panel";
+export type Made = "project" | "portable" | "instrument" | "preset" | "shader" | "world" | "logic" | "machine" | "mechanism" | "panel";
 export type FileKind = "sound" | "picture" | "film" | "model";
 export type Kind = Made | FileKind;
 export const kinds: { kind: Kind; title: string; many: string; says: string }[] = [
@@ -27,6 +29,8 @@ export const kinds: { kind: Kind; title: string; many: string; says: string }[] 
   { kind: "shader", title: "Shader", many: "Shaders", says: "A picture made in Shader Lab" },
   { kind: "world", title: "World", many: "Worlds", says: "A 3D scene made in World" },
   { kind: "logic", title: "Logic", many: "Logic", says: "Rules that answer the music, from Logic Lab" },
+  { kind: "machine", title: "Machine", many: "Machines", says: "A sequencer that somebody invented in Motion Lab" },
+  { kind: "mechanism", title: "Mechanism", many: "Mechanisms", says: "A part of a machine, with its rules, to build others with" },
   { kind: "panel", title: "Panel", many: "Panels", says: "Controls to play, and the patch they play" },
   { kind: "picture", title: "Picture", many: "Pictures", says: "An image of your own" },
   { kind: "film", title: "Film", many: "Films", says: "A film of your own" },
@@ -42,7 +46,7 @@ export type Block = { name: string; nodes: Node[]; cables: Cable[]; groups?: Gro
 export type Socket = { node: string; port: string; label: string; kind: Carried };
 /** A panel is kept with the patch it plays, so that its controls have something to hold on to. */
 export type Desk = { name: string; surface: Surface; patch?: Patch; bpm?: number };
-export type Data = { project: Project; portable: Portable; instrument: Voice; preset: Block; shader: Lab; world: World; logic: Rules; panel: Desk };
+export type Data = { project: Project; portable: Portable; instrument: Voice; preset: Block; shader: Lab; world: World; logic: Rules; machine: Machine; mechanism: Piece; panel: Desk };
 
 const word = (v: any, most: number) => (typeof v === "string" ? v.slice(0, most) : "");
 /** The patch with only these modules in it. */
@@ -57,6 +61,8 @@ export function cleanedItem<K extends Made>(kind: K, raw: any): Data[K] | undefi
     if (kind === "shader") return Array.isArray(raw.nodes) || typeof raw.code === "string" ? cleanedLab(raw) : undefined;
     if (kind === "world") return Array.isArray(raw.things) ? cleanedWorld(raw) : undefined;
     if (kind === "logic") return Array.isArray(raw.states) ? cleanedRules(raw) : undefined;
+    if (kind === "machine") return Array.isArray(raw.parts) && Array.isArray(raw.rules) ? cleanedMachine(raw) : undefined;
+    if (kind === "mechanism") return cleanedPiece(raw);
     if (kind === "panel") {
       const surface = cleanedSurface(raw.surface);
       return surface && { name: word(raw.name, 40) || "Panel", surface, ...(raw.patch ? { patch: cleaned(raw.patch) } : {}), ...(Number.isFinite(raw.bpm) ? { bpm: Math.max(20, Math.min(400, raw.bpm)) } : {}) };
@@ -87,6 +93,9 @@ export function moduleFor(kind: Kind, data: any, name: string): Node | undefined
   if (kind === "shader") return node("vShader", worn({ lab: copy(data) }));
   if (kind === "world") return node("vWorld", inhabited({ world: copy(data) }));
   if (kind === "logic") return node("rules", minded({ ...starting("rules"), rules: copy(data) }));
+  if (kind === "machine") return node("motionlab", wound({ machine: copy(data) }), data.name);
+  // A mechanism alone is a machine with nothing else in it.
+  if (kind === "mechanism") return node("motionlab", wound({ machine: { ...placedIn({ ...starter(), outs: [] }, data).machine, name: data.name } }), data.name);
   if (kind === "sound") return name.startsWith("syn:") ? node("drum", starting("drum", { sound: name })) : node("own", starting("own", { sound: name }));
   if (kind === "picture" || kind === "film") return node("vPhoto", starting("vPhoto", { image: name }));
 }

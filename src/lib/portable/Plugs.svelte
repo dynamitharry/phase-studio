@@ -1,7 +1,7 @@
 <script lang="ts">
   // What is plugged into one socket, and what else could be.
   import { Plug, Unplug, X } from "lucide-svelte";
-  import { MIXER, find, kindOf, title, type Cable, type Group, type Patch } from "../patch/graph";
+  import { MIXER, find, gives, title, type Cable, type Group, type Patch } from "../patch/graph";
   import { groupAt, plugged, portName, portsOf, unplugged, type Port } from "./ports";
   let { p, g, port, edit, close }: { p: Patch; g: Group; port: Port; edit: (next: Patch) => void; close: () => void } = $props();
   const now = $derived(portsOf(p, g).find((q) => portName(q) === portName(port)) ?? port);
@@ -14,7 +14,7 @@
   /** The other machines first, and then what stands by itself in the mixer. */
   const others = $derived.by(() => {
     const cased = (p.groups ?? []).filter((k) => k.look && k.id !== g.id).flatMap((k) => portsOf(p, k).filter((q) => q.io !== port.io).map((q) => ({ name: k.name, port: q }))),
-      loose = port.io === "in" && port.kind === "sound" ? p.cables.filter((c) => c.to === MIXER && !groupAt(p, c.from)?.look && kindOf(p, c.from) === "sound").map((c) => ({ name: title(find(p, c.from)!), port: { io: "out", kind: "sound", node: c.from, key: "out", label: "from the mixer", cables: [] } as Port })) : [];
+      loose = port.io === "in" && port.kind === "sound" ? p.cables.filter((c) => c.to === MIXER && !groupAt(p, c.from)?.look && gives(p, c) === "sound").map((c) => ({ name: title(find(p, c.from)!), port: { io: "out", kind: "sound", node: c.from, key: "out", label: "from the mixer", cables: [] } as Port })) : [];
     return [...cased, ...loose].filter((q) => (q.port.kind === port.kind || (port.kind === "control" && q.port.kind !== "notes")) && !now.cables.some((c) => other(c) === q.port.node && (port.io === "in" || c.port === q.port.key)) && plugged(p, port, q.port));
   });
 </script>

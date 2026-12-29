@@ -1,7 +1,7 @@
 // A piece of a patch on its way out of it, and on its way in again. What it was
 // connected to is said before it is taken, and what it will be connected to is said
 // before it is there. Plain functions, nothing here is drawn or kept.
-import { MIXER, accepts, box, clone, connected, copy, find, inputs, kindOf, pictured, size, starting, title, uid, type Cable, type Node, type Patch } from "./graph";
+import { MIXER, accepts, box, clone, connected, copy, find, inputs, kindOf, pictured, size, starting, title, uid, type Cable, type Node, type Patch, gives } from "./graph";
 import { moduleOf, type Kind } from "./modules";
 import type { Block, Socket } from "../stock/kinds";
 import { portName, wordOf } from "./wiring";
@@ -24,7 +24,7 @@ export function looked(p: Patch, ids: string[]): Taken {
     feeds: p.cables.filter((c) => !has(c.from) && has(c.to)).map((c) => {
       const from = find(p, c.from)!,
         to = find(p, c.to)!,
-        kind = kindOf(p, c.from);
+        kind = gives(p, c);
       return { cable: c, from: title(from), into: `${portName(to, c.port)} of ${title(to)}`, label: `${title(from)} into ${title(to)}`.slice(0, 40), kind: (c.rows ? "rhythm" : kind === "any" ? "notes" : kind) as Kind, shared: [...new Set(p.cables.filter((o) => o.from === c.from && !has(o.to)).map((o) => title(find(p, o.to)!)))], needs: upstream(p, c.from).filter((id) => !has(id)) };
     }),
     leads: [...new Set(p.cables.filter((c) => has(c.from) && !has(c.to)).map((c) => title(find(p, c.to)!)))],

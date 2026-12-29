@@ -1,13 +1,13 @@
 <script lang="ts">
   // What a thing looks like in a list.
-  import { AudioLines, AudioWaveform, Blocks, Box, Clapperboard, FlaskConical, FolderOpen, Image, LayoutDashboard, Orbit, Split } from "lucide-svelte";
+  import { AudioLines, AudioWaveform, Blocks, Box, Clapperboard, Cog, FlaskConical, FolderOpen, Image, Rotate3d, LayoutDashboard, Orbit, Split } from "lucide-svelte";
   import Mini from "../portable/Mini.svelte";
   import type { Look } from "../portable/look";
   import type { Kind } from "./kinds";
   import Drawn from "./Drawn.svelte";
   import type { Drawing } from "./seek";
   let { kind, shot, look, drawing, large = false }: { kind: Kind; shot?: string; look?: Look; /** Made from what it does, where there is no picture. */ drawing?: Drawing; large?: boolean } = $props();
-  const icons = { project: FolderOpen, instrument: AudioWaveform, preset: Blocks, sound: AudioLines, shader: FlaskConical, world: Orbit, logic: Split, panel: LayoutDashboard, picture: Image, film: Clapperboard, model: Box, portable: Blocks };
+  const icons = { project: FolderOpen, instrument: AudioWaveform, preset: Blocks, sound: AudioLines, shader: FlaskConical, world: Orbit, logic: Split, machine: Rotate3d, mechanism: Cog, panel: LayoutDashboard, picture: Image, film: Clapperboard, model: Box, portable: Blocks };
   const Icon = $derived(icons[kind]);
 </script>
 

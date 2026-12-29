@@ -7,6 +7,7 @@ import { parts } from "../patch/ideas";
 import { drumRows, drumSounds, instrumentNames, moreInstruments } from "../patch/modules";
 import { starts as shaders } from "../patch/lab/starts";
 import { starts as logics } from "../patch/logic/rules";
+import { studies } from "../motionlab/studies";
 import { presets } from "../patch/sound/presets";
 import { starts as worlds } from "../patch/world/starts";
 import { factory as portables } from "../portable/shelf";
@@ -120,6 +121,7 @@ function gathered(): Made_[] {
   for (const s of shaders) add("shader", s.name, s.blurb, ["picture"], s.make);
   for (const s of worlds) add("world", s.name, s.blurb, ["picture", "3d"], s.make);
   for (const s of logics) add("logic", s.name, s.blurb, ["rules", "melody"], s.make);
+  for (const s of studies) add("machine", s.name, s.says, ["motion lab", "sequencer"], s.make, { id: "machine-" + slug(s.name) });
   for (const e of examples)
     add("project", e.name, e.blurb, [e.blurb.split(".")[0].toLowerCase()].filter((t) => t.length < 20), () => patched(e.name, e.bpm, e.make(), e.finish));
   return list;

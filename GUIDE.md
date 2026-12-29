@@ -251,7 +251,7 @@ If nothing comes through, the Inspector says why: the source is bypassed, muted,
 * **Find** (Ctrl / ⌘ + F) looks for modules, values and groups, also inside groups that are folded.
 * The **overview** in the corner takes you where you press. Beside it are buttons that hide it, fit the selection and go back to the view you had.
 
-**Patch examples**, in the project menu, brings back the examples at any time, sorted into Music, Sound Lab, Logic Lab, Pictures, Shader Lab and World. The patch you have goes on playing behind them, and an example opens as a project of its own.
+**Patch examples**, in the project menu, brings back the examples at any time, sorted into Music, Sound Lab, Logic Lab, Motion Lab, Pictures, Shader Lab and World. The patch you have goes on playing behind them, and an example opens as a project of its own.
 
 **Values**, above a selected module, shows every value in it with its whole name, and they can be changed there too. When the song has more than one section, each value can go its own way through them: drag the middle of a section to move it, or one end to let it rise or fall. Turning the knob afterwards moves the whole journey. A value with a cable follows the cable instead. The lock beside a value keeps it from **Mutate**. The Picture can also have a scene of its own for each section.
 
@@ -583,6 +583,43 @@ Press **Open Lab** to see it think. At the top is every bar: what was heard, wha
 The same start, the same parts and the same **dice** always give the same choices, also in strudel.cc: the rules go along as code. It only looks back, never ahead, and begins afresh every 512 bars at the latest. What a World plays live cannot be counted. Record a take in **Landings**, and the take can.
 
 In the source, `patch/logic/rules.ts` describes the rules, `patch/logic/engine.ts` has the deciding, as the same text that plays and is drawn, and `patch/logic/LogicLab.svelte` is the screen.
+
+### Motion Lab: build your own sequencer
+
+![Two lines drawn across a loop, a dot that goes round, and a note each time it passes](docs/motion-lab/first-minute.gif)
+
+**Motion Lab**, under Rhythm in **Add**, is a surface where you build something that moves, and decide what it plays. Press **Open Lab** on the module.
+
+1. Take **Path** and draw a crooked loop. It closes by itself.
+2. Choose **Put a dot on it**.
+3. Draw another line across its way, and choose **Play a note when crossed**. You hear a trial voice at once, without the song.
+4. Choose **Higher up, higher note**, and drag the line.
+
+Nobody has decided what your machine is. A **Dot** can move freely or along a path. A line can be a track, a wall, something that is crossed, or all three. There are also **Zone**, **Field** (gravity, a magnet, wind or a whirl), **Emitter**, **Pendulum**, **Spring**, **Switch**, **Cells**, **Plant**, **Words**, **Clock**, **Memory** and **Signal**. **Begin from** has six machines to take apart: Orbit, Pinball, Railway, Organism, Pendulum and Cellular. They are drawings like yours, made with the same parts.
+
+* **Things** has everything on the surface. Tap one to change it. The small curve beside a number lets the number follow something else, like the speed of a dot or the distance between two of them. The sliders beside it make it a knob on the module.
+* **Rules** say what happens: *When Hand is crossed by a moon, play Moons.* A rule waits for one thing, can ask for more (a value, a throw of the dice, every third time), and can do many things, now or later. What it does can change the machine itself: move a line, turn gravity round, throw a switch, grow a branch.
+* **Sound** has the outputs. Each is **notes**, **hits** or a **level** that moves, and each has its own time: as it happens, or held until the next step of a grid, with swing. Each has its own scale, or that of the patch. **Give it an instrument** puts one in the patch and connects it.
+* **Why** says what made a note: which thing, which rule and which values. What did not play is there too, with a cross: *the dice said no: 95 against 70%.* Tap a note in the strip below to go straight there.
+* **Machine** has the dice, what happens when a new section begins, snapshots to compare, and **Start from here**, which makes this moment the beginning. **Clear the surface** asks first, and can be undone.
+
+**Several** chooses many things. **Make them one mechanism** gives them a name and lets you copy them, move them as one and keep them in the library, to put in another machine.
+
+**Play it** lets you push and throw things with your fingers. **Write down what I do** remembers it, and plays it again each time. **Perform** hides all but the machine.
+
+**With the rest of Phase.** Each output is a socket on the module. Notes and hits go to any instrument, and hits also strike things in a World. A level turns any knob, in sound and in pictures. A **Signal** that comes from the patch takes in a drum, notes or a level. Several machines can play in one patch. The timeline shows what they really play. Try **Slow Moons** and **Night Shift** among the patch examples.
+
+**Keep the last** 1 to 8 bars makes a **Kept phrase** of what an output played: notes to edit, and ordinary Strudel in the code. The machine itself needs Phase, and the code says so.
+
+**When it is heard.** The song asks for its notes a little ahead. What it has asked for stays as it was, and a change or a touch is heard from the first moment after that, a tenth to a fifth of a second later. By itself, a touch is heard at once.
+
+**The same again.** The same machine, dice and written touches give the same notes, whether the lab is open or not and however fast the screen is. What comes from a live hand that nobody wrote down does not come back. Things move in 192 steps a bar, and what happens between two steps is placed where it happened. A machine that is never told to start over does it by itself every 256 bars.
+
+**When it is too much.** There is room for 160 dots, 1500 events in a bar and 24 things that set each other off. Beyond that the machine is held back, a line at the top says which rule did it, and **Leave it out** turns the rule off. The rest of the song goes on.
+
+**From the keyboard.** Tab reaches everything. With a tool chosen, Enter puts it in the middle, the arrows move what is chosen, and Shift moves it further. `.` goes to the next event and `,` plays the last bar again.
+
+In the source, `motionlab/machine.ts` describes a machine, `motionlab/engine.ts` moves it, `motionlab/runtime.ts` answers Strudel, and `motionlab/MotionLab.svelte` is the screen. How it was tested is in [docs/motion-lab.md](docs/motion-lab.md#what-was-built).
 
 ### Playing the expanded instruments
 

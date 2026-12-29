@@ -53,6 +53,7 @@ const machine = {
   "shader-test/buffer": slow,
   "world-test/touch": late,
   "portable-design-test/many": slow,
+  "motionlab-ui-test/sound": "it measures when each hit comes out of the speakers, to the millisecond",
   "library-test/kinds": late,
   "official-test/shaders": slow,
   "official-test/worlds": late,

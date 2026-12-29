@@ -10,6 +10,7 @@ import { copper } from "./sound/presets";
 import { answering, minded, ruled } from "./logic/rules";
 import { counted, countOf, keptCode, rulesCode } from "./logic/engine";
 import { strung, tuned as strungUp } from "./sound/module";
+import { geared, starter as firstMachine, wound } from "../motionlab/module";
 import type { Key, Values } from "./graph";
 
 export type Kind = "rhythm" | "notes" | "mod" | "sound" | "image";
@@ -827,6 +828,21 @@ const list: Module[] = [
     mutate: (v) => ({ ...v, seed: Math.floor(Math.random() * 1000) }),
   },
   {
+    type: "motionlab",
+    title: "Motion Lab",
+    called: (v) => v.machine.name,
+    group: "Rhythm",
+    blurb: "A sequencer you build yourself: draw paths, set things moving, and decide what plays",
+    hint: "Tap Open Lab to see inside and change it. Drag from an output on the right to an instrument, a drum or a value.",
+    w: 304,
+    h: 196,
+    inputs: [],
+    out: "same",
+    produces: (v) => (v.machine.outs[0]?.kind === "hits" ? "rhythm" : v.machine.outs[0]?.kind === "level" ? "mod" : "notes"),
+    params: [],
+    defaults: wound({ machine: firstMachine() }),
+  },
+  {
     type: "kept",
     title: "Kept phrase",
     group: "Melody",
@@ -1534,7 +1550,7 @@ const list: Module[] = [
 for(const m of list) if(additions[m.type])m.defaults=normalize(m.type,m.defaults)
 export const modules: Record<string, Module> = Object.fromEntries(list.map((m) => [m.type, m]));
 /** What a module is. A shader decides for itself which knobs it has. */
-export const moduleOf = (n: { type: string; values?: Values }): Module => (n.type === "vShader" && n.values?.lab ? shaped(modules.vShader, n.values.lab) : n.type === "vWorld" && n.values?.world ? settled(modules.vWorld, n.values.world) : n.type === "tone" && n.values?.voice ? strungUp(modules.tone, n.values.voice) : n.type === "rules" && n.values?.rules ? ruled(modules.rules, n.values.rules) : modules[n.type]);
+export const moduleOf = (n: { type: string; values?: Values }): Module => (n.type === "vShader" && n.values?.lab ? shaped(modules.vShader, n.values.lab) : n.type === "vWorld" && n.values?.world ? settled(modules.vWorld, n.values.world) : n.type === "tone" && n.values?.voice ? strungUp(modules.tone, n.values.voice) : n.type === "rules" && n.values?.rules ? ruled(modules.rules, n.values.rules) : n.type === "motionlab" && n.values?.machine ? geared(modules.motionlab, n.values.machine) : modules[n.type]);
 export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "Pictures", "Picture effects", "Picture", "Custom"];
 /** The basics come first in each group, and the more particular modules after them. */
 export const catalog = [...list.filter((m) => m.type !== "mixer" && !extra.includes(m)), ...extra];

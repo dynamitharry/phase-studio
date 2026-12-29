@@ -55,7 +55,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronRight, FoldVertical, Lock, LockOpen, Minus, Pause, Pencil, Pin, PinOff, Play, Plus, Power, RotateCcw, Scissors, SlidersVertical, Ungroup, WandSparkles, X } from "lucide-svelte";
-  import { MIXER, accepts, find, inputs, kindOf, place, placed, same, tints, title, turnable } from "./graph";
+  import { MIXER, accepts, find, inputs, kindOf, place, placed, same, tints, title, turnable, gives, exitsOf, kindAt, rowNames } from "./graph";
   import { drumRows, moduleOf, shown, type Param } from "./modules";
   import { effectOf, formal, layersOf, longName, purpose, range, wayOut, written, type Layer } from "./explain";
   import { isValue, kinds, portName, ports, wordOf } from "./wiring";
@@ -125,7 +125,7 @@
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   };
-  const hits = $derived(!!watched && (!!watched.how || ["rhythm", "notes", "sound"].includes(kindOf(graph, watched.from))));
+  const hits = $derived(!!watched && (!!watched.how || ["rhythm", "notes", "sound"].includes(gives(graph, watched))));
   /** The drums that push, where a cable is from a drum machine. */
   const strikers = $derived(cable?.how && find(graph, cable.from)?.type === "drums" ? (cable.rows ?? (cable.how === "loud" ? [] : ["kick"])) : []);
   const kit = $derived(!!watched && find(graph, watched.from)?.type === "drums" && (!!watched.how || !!watched.rows));
@@ -255,8 +255,8 @@
 {#snippet row(c: Cable, back: boolean)}
   {const other = $derived(back ? c.from : c.to)}
   <button class={["line", { off: c.off }]} onclick={() => api.go({ kind: "cable", c })} title={`See the cable ${nameOf(c.from)} to ${nameOf(c.to)}`}>
-    <Kind kind={c.rows ? "rhythm" : kindOf(graph, c.from)} /><strong>{nameOf(other)}</strong>
-    <span>{back ? portName(find(graph, c.to)!, c.port) : c.to === MIXER ? "to be heard" : portName(find(graph, c.to)!, c.port)}{c.rows ? " · " + c.rows.join(", ") : ""}{c.off ? " · paused" : ""}</span><ChevronRight />
+    <Kind kind={gives(graph, c)} /><strong>{nameOf(other)}</strong>
+    <span>{back ? portName(find(graph, c.to)!, c.port) : c.to === MIXER ? "to be heard" : portName(find(graph, c.to)!, c.port)}{c.rows ? " · " + rowNames(graph, c) : ""}{c.off ? " · paused" : ""}</span><ChevronRight />
   </button>
 {/snippet}
 {#snippet signal()}
@@ -344,12 +344,12 @@
         {#each api.places(node.id, param.key) as k}<button class="line" disabled={!k.open} onclick={k.open}><strong>{k.name}</strong><span>{k.of}</span>{#if k.open}<ChevronRight />{/if}</button>{/each}
       </section>
     {:else if cable}
-      {const kind = $derived(kindOf(graph, cable.from))}
+      {const kind = $derived(gives(graph, cable))}
       {const to = $derived(find(graph, cable.to)!)}
       <div class="ends">{@render end(cable.from, "from")}<ArrowRight />{@render end(cable.to, "to")}</div>
       <p>
-        {#if cable.how}{cable.how === "loud" ? "The loudness of" : "Every hit from"} {nameOf(cable.from)}{strikers.length ? ` (${strikers.join(", ")})` : ""} pushes{" "}{:else}<Kind kind={cable.rows ? "rhythm" : kind} word /> goes into{" "}{/if}<button class="inline" onclick={() => api.go(isValue(to, cable.port) ? { kind: "value", id: cable.to, key: cable.port } : { kind: "socket", id: cable.to, port: cable.port })}>{portName(to, cable.port)}</button>.
-        {#if cable.how}What it is set to stays, and it falls back there.{:else}It carries {kinds[(cable.rows ? "rhythm" : kind === "any" ? "notes" : kind) as keyof typeof kinds]?.carries}.{/if}</p>
+        {#if cable.how}{cable.how === "loud" ? "The loudness of" : "Every hit from"} {nameOf(cable.from)}{strikers.length ? ` (${strikers.join(", ")})` : ""} pushes{" "}{:else}<Kind {kind} word />{cable.rows ? ` from ${rowNames(graph, cable)}` : ""} goes into{" "}{/if}<button class="inline" onclick={() => api.go(isValue(to, cable.port) ? { kind: "value", id: cable.to, key: cable.port } : { kind: "socket", id: cable.to, port: cable.port })}>{portName(to, cable.port)}</button>.
+        {#if cable.how}What it is set to stays, and it falls back there.{:else}It carries {kinds[(kind === "any" ? "notes" : kind) as keyof typeof kinds]?.carries}.{/if}</p>
       <div class="deeds main">
         <button aria-pressed={!!cable.off} title={cable.off ? "Let it through again, with the settings it had" : "Nothing goes through until you let it. The settings are kept"} onclick={() => api.cable(cable, { off: cable.off ? undefined : true })}>{#if cable.off}<Play />Let it through{:else}<Pause />Pause{/if}</button>
         <button title="Put a module in this cable" onclick={() => api.insert(cable)}><Plus />Insert</button>
@@ -368,7 +368,7 @@
       {const list = $derived(out ? graph.cables.filter((c) => c.from === node.id && (spot.port === "out" || c.rows?.includes(spot.port.slice(4)))) : inputs(graph, node.id, spot.port))}
       <button class="crumb" onclick={() => api.go({ kind: "module", id: node.id })}><Kind kind={kindOf(graph, node.id)} />{title(node)}<ChevronRight /></button>
       <h2>{portName(node, spot.port)}</h2>
-      {#if out}<p>{spot.port === "out" ? `Here ${title(node)} gives ` : "Here one drum gives "}<Kind kind={spot.port === "out" ? kindOf(graph, node.id) : "rhythm"} word />. It can go to as many places as you like.</p>
+      {#if out}<p>{spot.port === "out" ? `Here ${title(node)} gives ` : node.type === "motionlab" ? `${exitsOf(node).find((o) => "out." + o.id === spot.port)?.name ?? "This output"} gives ` : "Here one drum gives "}<Kind kind={kindAt(graph, node.id, spot.port)} word />. It can go to as many places as you like.</p>
       {:else}<p>Takes {#each accepts(node, spot.port) as k, i}{i ? ", " : ""}<Kind kind={k} word />{/each}. {isValue(node, spot.port) ? purpose(node, spot.port) : node.id === MIXER || moduleOf(node).inputs.find((i) => i.port === spot.port)?.many ? "Several cables can go in here." : "One cable goes in here. A new one takes the place of the old."}</p>{/if}
       <button class="wide strong" onclick={() => api.connect(node.id, spot.port)}><Plus />{out ? "Connect it to something" : list.length ? "Connect something else" : "Connect something"}</button>
       <section aria-label="Connected"><h3>{out ? "Where it leads" : "What is connected"}</h3>{#each list as c (c.from + c.to + c.port)}{@render row(c, !out)}{:else}<p>Nothing yet.</p>{/each}</section>

@@ -5,7 +5,7 @@
   import { Cable as CableIcon, Expand, LayoutDashboard, LayoutGrid, Maximize, Minus, Octagon, PackageOpen, Plus, Redo2, Shrink, Trash2, Undo2, Unplug, X } from "lucide-svelte";
   import { panel as wire } from "../midi.svelte";
   import type { Hands } from "../panel/hands";
-  import { MIXER, find, kindOf, title, type Cable, type Group, type Patch, type Values } from "../patch/graph";
+  import { MIXER, find, gives, title, type Cable, type Group, type Patch, type Values } from "../patch/graph";
   import { moduleOf } from "../patch/modules";
   import Machine from "../portable/Machine.svelte";
   import Plugs from "../portable/Plugs.svelte";
@@ -225,7 +225,7 @@
         q = { io, node: has(c.to) ? c.to : c.from, key: has(c.to) ? c.port : "out" } as const,
         there_ = ports.find((p) => portName(p) === portName(q));
       if (there_) continue;
-      const kind = { sound: "sound", notes: "notes", rhythm: "clock", mod: "control" }[kindOf(graph, c.from) as string] as Port["kind"] | undefined;
+      const kind = { sound: "sound", notes: "notes", rhythm: "clock", mod: "control" }[gives(graph, c) as string] as Port["kind"] | undefined;
       if (kind) ports.push({ ...q, kind, label: title(find(graph, q.node)!) + (io === "in" && c.port !== "in" ? " " + c.port : ""), cables: graph.cables.filter((k) => (io === "in" ? k.to === c.to && k.port === c.port : k.from === c.from) && has(k.from) !== has(k.to) && k.to !== MIXER) });
     }
     return [g.id, ports] as const;

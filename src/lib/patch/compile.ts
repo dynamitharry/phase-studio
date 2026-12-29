@@ -17,6 +17,10 @@ import {
   type Patch,
 } from "./graph";
 import { heardOnly } from "../desk/desk";
+import { quoted } from "../motionlab/quoted";
+import { kindOut, outAt, waysIn } from "../motionlab/module";
+import { named as numbered } from "../motionlab/maths";
+import type { Machine } from "../motionlab/machine";
 import { arranged, begins, endOf, laneOf, moves, patchOf, whole as wholeOf, type Arrange, type Clip, type Curve } from "../song/model";
 import { arpContext } from "./arp";
 import { merged } from "./expansion";
@@ -41,7 +45,7 @@ export type Compiled = {
   tracks: { source?: string; channel: string; label: string }[];
 };
 const reserved = new Set(
-  "n s x note sound stack silence slider sine cosine saw isaw tri square perlin rand irand signal cat seq velocity pan gain m mini if in do let var new for case class const break catch default delete else enum export extends false finally function import instanceof null return super switch this throw true try typeof void while with yield await async static setcpm setcps all each eval arguments hush samples arrange pure run".split(" "),
+  "phaseMotion n s x note sound stack silence slider sine cosine saw isaw tri square perlin rand irand signal cat seq velocity pan gain m mini if in do let var new for case class const break catch default delete else enum export extends false finally function import instanceof null return super switch this throw true try typeof void while with yield await async static setcpm setcps all each eval arguments hush samples arrange pure run".split(" "),
 );
 function words(text: string) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[A-Za-z0-9]+/g) ?? [];
@@ -213,11 +217,49 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
       macros[n.id] = constant(title(n));
       statements.push(`const ${macros[n.id]} = slider(0.5)`);
     }
-  const sweep = (id: string, probe: boolean): Sweep | undefined => {
+  const engines = new Map<string, string>();
+  /** A machine: what is drawn in it, what goes into it, and how its knobs stand. */
+  const machine = (id: string, probe: boolean): string => {
+    const own = !!alter && touched.has(id),
+      name = !probe && !own ? engines.get(id) : undefined;
+    if (name) return name;
+    const n = node(id), m: Machine = n.values.machine,
+      words = (probe: boolean) => {
+        const { value } = reading(n, probe),
+          ins = waysIn(m).flatMap((k) => { const list = inputs(p, id, k.id).map((c) => carried(n, c, probe)).filter((a) => !!a); return list.length ? [`'${k.id}': ${together(list.map(print))}`] : []; }),
+          sets = moduleOf(n).params.map((a) => [a.key, value(a.key)]),
+          levels = m.parts.filter((k) => k.kind === "signal" && k.o.way === "level").map((k) => k.id);
+        return {
+          in: [...ins, ...sets.filter(([k]) => levels.includes(k)).map(([k, v]) => `'${k}': ${v}`)].join(", "),
+          set: sets.filter(([k]) => !levels.includes(k)).map(([k, v]) => `'${k}': ${v}`).join(", "),
+        };
+      };
+    // The same numbers in what is heard and in what is looked at, so that both mean the same run.
+    const seen = words(true), mine = probe ? seen : words(false),
+      extra = [mine.in && `in: { ${mine.in} }`, mine.set && `set: { ${mine.set} }`, `key: ['${p.key.root}', '${p.key.mode}']`, m.again === -1 ? `sections: [${p.sections.map((s) => s.length).join(", ")}]` : "", `ways: '${numbered(JSON.stringify([seen, p.key, m.again === -1 ? p.sections.map((s) => s.length) : 0])).toString(36)}'`].filter(Boolean).join(", "),
+      code = `phaseMotion('${id}', ${quoted(m)}, { ${extra} }${probe ? ", true" : ""})`;
+    if (probe || own) return code;
+    const made = constant(title(n));
+    statements.push(`// ${flat(title(n))} is built in Motion Lab. It moves in Phase only.\nconst ${made} = ${code}`);
+    engines.set(id, made);
+    return made;
+  };
+  /** What comes out of a machine on one cable. */
+  const emitted = (id: string, rows: string[] | undefined, probe: boolean): Line | undefined => {
+    const n = node(id), m: Machine = n.values.machine, first = outAt(m, rows?.[0]);
+    if (n.off || !first || first.kind === "level") return;
+    const list = (rows?.length ? rows : [first.id]).map((r) => `'${r}'`).join(", "), head = `${machine(id, probe)}.out(${list})`;
+    return kindOut(first) === "rhythm" ? { head, calls: [], kind: "rhythm", force: { of: head, code: `${machine(id, probe)}.force(${list})` } } : { head, calls: [], kind: "notes", pitched: true };
+  };
+  const sweep = (id: string, probe: boolean, rows?: string[]): Sweep | undefined => {
     const n = node(id);
     if (n.off) return;
+    if (n.type === "motionlab") {
+      const o = outAt(n.values.machine, rows?.[0]);
+      return o?.kind === "level" ? (low, high, log) => `${machine(id, probe)}.level('${o.id}').${log ? "rangex" : "range"}(${num(low)}, ${num(high)})` : undefined;
+    }
     const trigger = ["envelope", "velocity", "while"].includes(n.type) ? inputs(p, id, "in")[0] : undefined;
-    const l = trigger && line(trigger.from, probe, whole(trigger.from));
+    const l = trigger && (find(p, trigger.from)!.type === "motionlab" ? emitted(trigger.from, trigger.rows, probe) : line(trigger.from, probe, whole(trigger.from)));
     const struck = l && n.type === "velocity" && l.force?.of === l.head && !l.calls.length ? `(${print(l)}).velocity(${l.force.code})` : undefined;
     const make = modules[n.type].sweep!(n.values, struck ?? (l ? print(l) : undefined));
     if (n.type !== "macro" && n.type !== "motion") return make;
@@ -231,9 +273,12 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
   const whole = (id: string) => (find(p, id)!.type === "drums" && apart(p, id).length ? every : undefined);
   const named = (l: Line, name: string): Line => ({ ...l, head: name, calls: [], ...(l.force ? { force: { ...l.force, of: name } } : {}) });
   /** What one cable carries, where a drum machine gives more than one thing. */
-  const carried = (n: Node, c: { from: string; port: string }, probe: boolean) => {
+  const carried = (n: Node, c: { from: string; port: string; rows?: string[] }, probe: boolean) => {
     const from = find(p, c.from)!;
+    if (from.type === "motionlab") return emitted(c.from, c.rows, probe);
     if (n.type === "pick" || n.type === "trigger") return line(c.from, probe, [drumRows.indexOf(n.values.row)], n.type === "trigger");
+    // Some of the drums set something off in a machine, or all of them.
+    if (n.type === "motionlab" && from.type === "drums") return line(c.from, probe, c.rows?.length ? c.rows.map((r) => drumRows.indexOf(r)) : [0], true);
     // Logic Lab counts one drum, in the kit or wherever else it plays.
     if (n.type === "rules" && c.port === "heard" && from.type === "drums") return line(c.from, probe, n.values.drum === "every drum" ? every : [drumRows.indexOf(n.values.drum)], n.values.drum !== "every drum");
     // A kick with another sound, or one that plays elsewhere, still pushes the pump.
@@ -261,7 +306,7 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
     };
     const cable = (key: string) => {
       const c = inputs(p, n.id, key)[0];
-      const move = c ? sweep(c.from, probe) : hand(key);
+      const move = c ? sweep(c.from, probe, c.rows) : hand(key);
       if (!move || !c || ((c.depth ?? 1) === 1 && !c.least)) return move;
       const { depth = 1, least = 0 } = c;
       return (lo: number, hi: number, log?: boolean) => {
@@ -484,6 +529,16 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
   });
   for (const n of p.nodes) {
     if (n.type === MIXER || n.type === "master") continue;
+    if (n.type === "motionlab") {
+      if (n.off) continue;
+      for (const o of (n.values.machine as Machine).outs) {
+        const code = o.kind === "level" ? sweep(n.id, true, [o.id])?.(0, 1) : emitted(n.id, [o.id], true)?.head;
+        if (code) probes[n.id + "." + o.id] = code;
+      }
+      const main = (n.values.machine as Machine).outs[0];
+      if (main) probes[n.id] = probes[n.id + "." + main.id];
+      continue;
+    }
     if (modules[n.type].sweep) {
       const code = sweep(n.id, true)?.(0, 1);
       if (code) probes[n.id] = code;
@@ -495,7 +550,7 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
   // A cable from one drum carries the hits of that drum, however it sounds.
   // One that moves a picture has them all, so that it can be seen what is let through and what is not.
   for (const c of p.cables)
-    for (const row of c.how && find(p, c.from)!.type === "drums" ? drumRows : (c.rows ?? []))
+    for (const row of find(p, c.from)!.type === "motionlab" ? [] : c.how && find(p, c.from)!.type === "drums" ? drumRows : (c.rows ?? []))
       if (!probes[c.from + "." + row]) {
         const out = line(c.from, true, [drumRows.indexOf(row)], true);
         if (out) probes[c.from + "." + row] = out.force ? `(${print(out)}).velocity(${out.force.code})` : print(out);

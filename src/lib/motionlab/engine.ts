@@ -45,9 +45,11 @@ export type State = {
   smooth: Record<string, number>;
   geo: Record<string, number[]>;
   work: number; events: number; tired: number;
+  /** It has said that it starts. */
+  begun?: boolean;
 };
 type Happened = { t: number; n: number; on: string; of: string; it?: It; other?: It; way?: string; deep: number; rule?: string };
-export type Note = { id: number; r: number; q: number; out: string; pitch?: number; force: number; long: number; rule: string; /** Not let go of yet. */ open?: boolean; closed?: number; it?: It; other?: It; read: Record<string, number>; of: string };
+export type Note = { id: number; r: number; q: number; out: string; pitch?: number; force: number; long: number; rule: string; /** Not let go of yet. */ open?: boolean; /** The step in which it was let go of. */ closed?: number; it?: It; other?: It; read: Record<string, number>; of: string };
 /** Something that happened, for the lights and for whoever asks why. */
 export type Mark = { t: number; on: string; of: string; x: number; y: number; by: string; u?: number; rule?: string };
 export type Missed = { t: number; rule: string; why: string; it?: It };
@@ -60,6 +62,8 @@ export type Ways = {
   knob?: (id: string, t: number) => number | undefined;
   key?: { root: number; scale: number[] };
 };
+/** A pause, in steps: from the first one that stands still to the first one that moves again. */
+export type Hold = { from: number; to: number };
 const DT = 1 / STEPS,
   LEVELS = STEPS / 2,
   WORK = 30e6,
@@ -89,7 +93,9 @@ export class Run {
   missed: Missed[] = [];
   trips: Trip[] = [];
   /** Kept as it was at the beginning of bars, to go back to. */
-  private saved: { k: number; s: State }[] = [];
+  private saved: { k: number; s: State; ids: number; wrote: [marks: number, missed: number, trips: number] }[] = [];
+  /** How much was ever written, also what is forgotten since. By time alone nobody knows on which side of a bar line something was written. */
+  private wrote: [marks: number, missed: number, trips: number] = [0, 0, 0];
   private ids = 1;
   private rulesOn = new Map<string, Rule[]>();
   private parts: Record<string, Part[]> = {};
@@ -105,11 +111,12 @@ export class Run {
   private trail: number[][] = [];
   /** Only somebody who looks. It writes nothing down. */
   private quiet = false;
-  private anew: boolean;
   touches: Touch[];
-  constructor(readonly m: Machine, start: number, private ways: Ways = {}, from?: State, more: { was?: Machine; touches?: Touch[]; again?: number } = {}) {
+  /** When it stands still while the song goes on. The one who plays it writes in this list. */
+  readonly holds: readonly Hold[];
+  constructor(readonly m: Machine, start: number, private ways: Ways = {}, from?: State, more: { was?: Machine; touches?: Touch[]; again?: number; holds?: readonly Hold[] } = {}) {
     this.start = start;
-    this.anew = !from;
+    this.holds = more.holds ?? [];
     this.touches = more.touches ?? m.touches ?? [];
     this.again = more.again ?? 0;
     for (const k of m.parts) if (!k.off) (this.parts[k.kind] ??= []).push(k);
@@ -194,6 +201,7 @@ export class Run {
     const kept: State = structuredClone(old);
     this.s = { k: kept.k, ...fresh(), next: kept.next } as State;
     const s = this.first(kept.k);
+    s.begun = kept.begun;
     s.next = Math.max(s.next, kept.next);
     for (const [id, values] of Object.entries(kept.v)) {
       const now = s.v[id], base = was && [...was.parts, ...was.outs, ...was.groups].find((k) => k.id === id), mine = [...this.m.parts, ...this.m.outs, ...this.m.groups].find((k) => k.id === id);
@@ -227,7 +235,7 @@ export class Run {
   }
   /** Go on from another run with a machine that has been changed. */
   static from(old: Run, m: Machine, ways: Ways, touches: Touch[]): Run {
-    return new Run(m, old.s.k / STEPS, ways, old.s, { was: old.m, touches, again: old.again });
+    return new Run(m, old.s.k / STEPS, ways, old.s, { was: old.m, touches, again: old.again, holds: old.holds });
   }
 
   // --- time ------------------------------------------------------------------------------
@@ -236,7 +244,7 @@ export class Run {
   }
   private save() {
     this.saved = this.saved.filter((a) => a.k < this.s.k);
-    this.saved.push({ k: this.s.k, s: structuredClone(this.s) });
+    this.saved.push({ k: this.s.k, s: structuredClone(this.s), ids: this.ids, wrote: [...this.wrote] });
     // Close together near the end, and further apart before that.
     if (this.saved.length > 40) this.saved = this.saved.filter((a, i, all) => i === 0 || i >= all.length - 12 || i % 2 === 0);
   }
@@ -263,18 +271,19 @@ export class Run {
     const k = Math.floor(t * STEPS + 1e-9);
     if (k >= this.s.k) return;
     const from = [...this.saved].reverse().find((a) => a.k <= k) ?? this.saved[0],
-      at = from.k / STEPS;
+      left = <T>(list: T[], i: number) => list.slice(0, Math.max(0, list.length - (this.wrote[i] - from.wrote[i])));
     this.saved = this.saved.filter((a) => a.k <= from.k);
     this.s = structuredClone(from.s);
     for (const [bar, list] of this.notes) {
-      const left = list.filter((n) => n.r < at);
-      for (const n of left) if (n.closed !== undefined && n.closed >= at) ((n.open = true), delete n.closed);
+      const left = list.filter((n) => n.id < from.ids);
+      for (const n of left) if (n.closed !== undefined && n.closed >= from.k) ((n.open = true), delete n.closed);
       if (left.length) this.notes.set(bar, left);
       else this.notes.delete(bar);
     }
-    this.marks = this.marks.filter((a) => a.t < at);
-    this.missed = this.missed.filter((a) => a.t < at);
-    this.trips = this.trips.filter((a) => a.t < at);
+    this.marks = left(this.marks, 0);
+    this.missed = left(this.missed, 1);
+    this.trips = left(this.trips, 2);
+    this.wrote = [...from.wrote];
     this.to(k / STEPS);
   }
   /** As it was at some time, to look at. It leaves this run alone. */
@@ -282,7 +291,7 @@ export class Run {
     const k = Math.floor(t * STEPS + 1e-9),
       from = [...this.saved].reverse().find((a) => a.k <= k) ?? this.saved[0],
       eye = Object.create(Run.prototype) as Run;
-    Object.assign(eye, this, { s: structuredClone(from.s), saved: [], notes: new Map(), levels: new Map(), marks: [], missed: [], trips: [], happened: [], trail: [], shapes: new Map(), quiet: true });
+    Object.assign(eye, this, { s: structuredClone(from.s), saved: [], notes: new Map(), levels: new Map(), marks: [], missed: [], trips: [], wrote: [0, 0, 0], happened: [], trail: [], shapes: new Map(), quiet: true });
     eye.to(t);
     return eye;
   }
@@ -554,6 +563,13 @@ export class Run {
   step() {
     const s = this.s, t = s.k / STEPS;
     if (s.k % STEPS === 0) ((s.work = 0), (s.events = 0));
+    if (this.holds.some((h) => s.k >= h.from && s.k < h.to)) {
+      this.hold(t);
+      s.k++;
+      this.sample(s.k);
+      if (!this.quiet && s.k % STEPS === 0) this.save();
+      return;
+    }
     if (s.tired && s.k < s.tired) {
       s.k++;
       this.sample(s.k);
@@ -564,7 +580,7 @@ export class Run {
     this.happened = [];
     this.count = 0;
     this.follow(t, DT);
-    if (this.anew && s.k === Math.round(this.start * STEPS)) this.say(t, "start", "");
+    if (!s.begun) ((s.begun = true), this.say(t, "start", ""));
     this.move(t);
     this.sense(t);
     this.clocks(t);
@@ -582,10 +598,25 @@ export class Run {
     this.sample(s.k);
     if (!this.quiet && s.k % STEPS === 0) this.save();
   }
+  /** One step of a pause. Whatever has a time is moved along, so that nothing is older or nearer afterwards. */
+  private hold(t: number) {
+    const s = this.s;
+    if (this.holds.some((h) => h.from === s.k)) this.release(() => true, t);
+    this.happened = [];
+    this.byHand(t);
+    for (const w of s.waits) w.t += DT;
+    for (const g of s.glides) ((g.from += DT), (g.to += DT));
+    for (const b of s.bodies) b.born += DT;
+    for (const list of Object.values(s.plants)) for (const k of list) k.born += DT;
+    for (const who of Object.keys(s.last)) s.last[who] += DT;
+    // Since when somebody is in a zone.
+    for (const key of Object.keys(s.touch)) if (key.startsWith("z/")) s.touch[key] += DT;
+  }
   private trip(t: number, rule: string, says: string) {
     const last = this.trips.at(-1);
     if (last && last.rule === rule && last.says === says && t - last.t < 1) return;
     this.trips.push({ t, rule, says });
+    this.wrote[2]++;
     if (this.trips.length > 60) this.trips.shift();
   }
   private sample(k: number) {
@@ -996,6 +1027,19 @@ export class Run {
   private outside(t: number) {
     const s = this.s, end = t + DT;
     for (const p of this.parts.signal ?? []) if (s.o[p.id].way === "in") for (const h of this.ways.hits?.(p.id, t, end) ?? []) this.sent(p.id, h.t, h.note ?? 0, h.force, 0, h.note);
+    this.byHand(t);
+    const due = s.waits.filter((w) => w.t < end);
+    if (due.length) {
+      s.waits = s.waits.filter((w) => w.t >= end);
+      for (const w of due.sort((a, b) => a.t - b.t || a.n - b.n)) {
+        const r = this.m.rules.find((r) => r.id === w.r), a = r?.do[w.a];
+        if (r && a && !r.off) this.act(r, a, w.a, Math.max(w.t, t), w.it, w.other, w.deep, "");
+      }
+    }
+  }
+  /** What fingers do. That works in a pause as well, but nothing answers it then. */
+  private byHand(t: number) {
+    const s = this.s, end = t + DT;
     for (const k of this.touches) {
       if (k.at < t - 1e-9 || k.at >= end - 1e-9) continue;
       const p = partOf(this.m, k.of), b = s.bodies.find((b) => b.p === k.of || "u" + b.u === k.of);
@@ -1017,14 +1061,6 @@ export class Run {
         else ((b.vx = k.x ?? 0), (b.vy = k.y ?? 0));
       } else if (k.do === "move" && s.v[k.of] && "x" in s.v[k.of]) ((s.v[k.of].x = k.x ?? s.v[k.of].x), (s.v[k.of].y = k.y ?? s.v[k.of].y));
     }
-    const due = s.waits.filter((w) => w.t < end);
-    if (due.length) {
-      s.waits = s.waits.filter((w) => w.t >= end);
-      for (const w of due.sort((a, b) => a.t - b.t || a.n - b.n)) {
-        const r = this.m.rules.find((r) => r.id === w.r), a = r?.do[w.a];
-        if (r && a && !r.off) this.act(r, a, w.a, Math.max(w.t, t), w.it, w.other, w.deep, "");
-      }
-    }
   }
   private sent(id: string, t: number, value: number, force: number, deep: number, note?: number) {
     this.s.v[id].value = value;
@@ -1041,6 +1077,7 @@ export class Run {
     let mark: Mark | undefined;
     if (e.it && !this.quiet) {
       this.marks.push(mark = { t: e.t, on: e.on, of: e.of || e.it.part, x: e.other && e.on === "cross" ? e.it.x : e.it.x, y: e.it.y, by: e.it.part, u: e.it.u });
+      this.wrote[0]++;
       if (this.marks.length > 3000) this.marks.splice(0, 1000);
     }
     if (e.on === "leave") this.release((n) => n.it?.u === e.it?.u && n.of === e.of && (n as any).until === "leave", e.t);
@@ -1085,6 +1122,7 @@ export class Run {
     const last = this.missed.at(-1);
     if (last && last.rule === r.id && t - last.t < 1 / 64) return;
     this.missed.push({ t, rule: r.id, why, it });
+    this.wrote[1]++;
     if (this.missed.length > 600) this.missed.splice(0, 200);
   }
   /** Why the conditions say no, or nothing when they say yes. */
@@ -1391,7 +1429,7 @@ export class Run {
     return clamp(base + 12 * up + scale[d - up * scale.length], 0, 127);
   }
   private release(which: (n: Note) => boolean, t: number) {
-    for (let bar = Math.floor(t); bar >= Math.floor(t) - HELD - 1; bar--) for (const n of this.notes.get(bar) ?? []) if (n.open && which(n)) ((n.long = Math.max(1 / 128, t - n.q)), (n.open = false), (n.closed = t));
+    for (let bar = Math.floor(t); bar >= Math.floor(t) - HELD - 1; bar--) for (const n of this.notes.get(bar) ?? []) if (n.open && which(n)) ((n.long = Math.max(1 / 128, t - n.q)), (n.open = false), (n.closed = this.s.k));
   }
   /** What an output plays from one time to another: what begins there, and what still sounds. */
   ring(id: string, from: number, to: number): Note[] {

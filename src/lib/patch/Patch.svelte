@@ -53,6 +53,7 @@
   import LogicLab from "./logic/LogicLab.svelte";
   import MotionLab from "../motionlab/MotionLab.svelte";
   import { heardOf, voiced } from "../motionlab/band";
+  import { hold as holdMotion, sounds as motionHeard, whenChanged as whenMotion } from "../motionlab/runtime";
   import type { Kept } from "../motionlab/capture";
   import type { Out } from "../motionlab/machine";
   import { strung } from "./sound/module";
@@ -2301,6 +2302,9 @@
     if (clock.status === "Stopped" || !find(act, taking.id)) untrack(() => stopTaking(false));
     else if (clock.cycle >= taking.from + taking.bars + 0.02) untrack(() => stopTaking(true));
   });
+  /** Machines of Motion Lab that stand still while the song goes on. It is asked a moment later, since it can be told in the middle of a question. */
+  let stills = $state.raw<Record<string, boolean>>({});
+  $effect(() => whenMotion((id) => queueMicrotask(() => { const is = !!motionHeard(id)?.paused; if (is !== !!stills[id]) stills = { ...stills, [id]: is }; })));
   /** Where a Motion stands, 0 to 1, and when that was last told to the patterns that are drawn. */
   const followed = new Map<string, number>(),
     toldAt = new Map<string, number>();
@@ -3765,6 +3769,9 @@
                         <button class="open-lab" onclick={() => openLab(n.id)}><AudioWaveform />Open Lab</button>
                       {:else if n.type === "motionlab"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><Orbit />Open Lab</button>
+                        {#if clock.status === "Playing" && !n.off}
+                          <button class="open-lab" aria-pressed={!!stills[n.id]} title={stills[n.id] ? "Go on, at the same place in the bar" : "Pause only this machine. The song goes on"} onclick={() => holdMotion(n.id)}>{#if stills[n.id]}<Play />Go on{:else}<Pause />Pause{/if}</button>
+                        {/if}
                       {:else if n.type === "rules"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><Split />Open Lab</button>
                         <select aria-label="Which drum it listens to" title="Which drum it listens to, when a drum machine is patched in" value={n.values.drum} onchange={(e) => (begin(), values(n.id, { drum: e.currentTarget.value }), end())}>

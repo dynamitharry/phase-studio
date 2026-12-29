@@ -166,6 +166,12 @@ export class Bench {
     const p = this.shown;
     return p.touch(k, this.follows ? this.t : Math.min(this.t, p.heard < 0 ? 0 : p.heard));
   }
+  /** Pause it, or let it go on. Behind the song it is only this machine, and the song goes on. */
+  pause() {
+    if (!this.follows) return this.run();
+    this.shown.hold(undefined, this.t);
+    if (this.shown.paused) this.trial.hush();
+  }
   panic() {
     this.trial.hush();
     if (!this.follows) this.running = false;

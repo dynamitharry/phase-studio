@@ -607,6 +607,8 @@ Nobody has decided what your machine is. A **Dot** can move freely or along a pa
 
 **Play it** lets you push and throw things with your fingers. **Write down what I do** remembers it, and plays it again each time. **Perform** hides all but the machine.
 
+**Pause one machine.** While the song plays, **Pause** on the module, or the pause button in the lab, stops only that machine. Its dots, clocks and levels stay where they are, and the rest of the song goes on. **Go on** lets it move again from there, at the same place in the bar as it stopped, so that it is still in time. That can take up to a bar. It does not start over while it is paused, and Stop takes the pause away.
+
 **With the rest of Phase.** Each output is a socket on the module. Notes and hits go to any instrument, and hits also strike things in a World. A level turns any knob, in sound and in pictures. A **Signal** that comes from the patch takes in a drum, notes or a level. Several machines can play in one patch. The timeline shows what they really play. Try **Slow Moons** and **Night Shift** among the patch examples.
 
 **Keep the last** 1 to 8 bars makes a **Kept phrase** of what an output played: notes to edit, and ordinary Strudel in the code. The machine itself needs Phase, and the code says so.

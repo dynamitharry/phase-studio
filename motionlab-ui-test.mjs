@@ -333,6 +333,26 @@ const tests = {
     await page.locator('.tools [title="Undo"]').tap(); await page.waitForTimeout(200); assert.equal(await kept.count(), 0);
     await t.close();
   },
+  /** Only this machine stands still. The song goes on, and the machine comes back in time. */
+  async pause() {
+    const t = await lab({ example: "Night Shift", blank: false }), { page, root } = t, song = () => page.evaluate(() => document.querySelector(".time").textContent);
+    const box = page.locator(".module", { has: page.locator(".title [role=heading]", { hasText: /^Night Shift$/ }) }).first(), still = box.getByRole("button", { name: "Pause", exact: true });
+    assert.equal(await still.count(), 0, "there is nothing to pause before the song plays");
+    await page.getByTitle("Play", { exact: true }).tap(); await still.waitFor(); await page.waitForTimeout(1500);
+    await still.tap(); await box.getByRole("button", { name: "Go on" }).waitFor(); await t.shot("pause-module");
+    const q = await box.locator(".title").boundingBox(); await page.touchscreen.tap(q.x + 14, q.y + q.height / 2); await t.open(); await page.waitForTimeout(600);
+    const dots = () => page.evaluate(() => { const p = motionBench.shown, r = p.run(motionBench.t).seen(motionBench.t); return JSON.stringify([r.s.bodies.map((b) => [b.x, b.y]), r.s.clocks]); });
+    const [a, at, was] = [await dots(), await song(), await t.now()]; await page.waitForTimeout(1200);
+    assert.equal(await dots(), a, "nothing in it moves"); assert.notEqual(await song(), at, "the song goes on"); assert.ok((await t.now()) > was + 0.3);
+    assert.match(await root.locator(".state").innerText(), /Paused, the song goes on/); await t.shot("pause-lab");
+    await root.getByRole("button", { name: "Go on with the song" }).tap();
+    await page.waitForFunction(() => !motionBench.shown.still(motionBench.t), undefined, { timeout: 6000 }); await page.waitForTimeout(400);
+    assert.notEqual(await dots(), a, "it moves again");
+    const held = await page.evaluate(() => { const h = motionBench.shown.holds[0]; return (h.to - h.from) / 192; }); assert.ok(held >= 1 && Number.isInteger(held), "whole bars: " + held);
+    // The same button when it is all that is seen.
+    await root.getByRole("button", { name: "Perform" }).tap(); await root.locator(".stand").getByRole("button", { name: "Pause only this machine" }).tap(); await root.locator(".stand").getByRole("button", { name: "Go on with the song" }).waitFor();
+    await root.getByRole("button", { name: "Leave" }).tap(); await t.close();
+  },
   /** It is there after the page has been closed, and in a second module of its own. */
   async kept() {
     const t = await lab(), { page, root, side } = t;

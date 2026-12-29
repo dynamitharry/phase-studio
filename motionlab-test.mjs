@@ -165,6 +165,60 @@ const tests = {
     // Kept, it is played again the same.
     const again = go({ ...m, touches: [k] }, 3);
     near(times(again)[0], list[0].at, 0.001);
+    // What has been heard is still written there, also what fell exactly on a bar.
+    const c = lab({ parts: [at("clock", "c", { every: 0.25 })], rules: [when({ on: "tick", of: "c" }, M.play("h"), { id: "t" })] }), d = globalThis.phaseMotion("u", JSON.stringify(c), {}).out("h");
+    heard(d, 0, 2.1);
+    const all = onsets(d, 0, 4).map((n) => n.at), marks = R.current("u").run(1).marks.filter((a) => a.t < 4).length;
+    R.current("u").touch({ do: "send", of: "nobody" }, 2);
+    assert.deepEqual(onsets(d, 0, 4).map((n) => n.at), all); assert.equal(R.current("u").run(1).marks.filter((a) => a.t < 4).length, marks);
+  },
+  /** One machine stands still while the song goes on, and goes on from there. */
+  paused() {
+    const ring = [at("path", "ring", {}, {}, { points: M.circle(3) }), at("path", "line", {}, {}, { points: [0, 0, 5, 0] }), at("body", "a", { speed: 1 / 3, at: 0 }, { on: "ring", pace: "laps" })],
+      text = (more) => JSON.stringify(lab({ parts: [...ring, at("clock", "c", { every: 0.25 })], rules: [when({ on: "cross", of: "line" }, M.play("n"), { id: "r" }), when({ on: "tick", of: "c" }, [M.play("h"), { ...M.play("n", { pitch: 12 }), wait: 0.5 }], { id: "t" })], ...more })),
+      begin = (id, more, to = 2.1) => { R.restart(); const p = globalThis.phaseMotion(id, text(more), { ways: "" }); heard(p.out("n", "h"), 0, to); return { p, now: R.current(id) }; },
+      hits = (p, a, b) => onsets(p.out("h"), a, b).map((n) => n.at), laps = (p, a, b) => onsets(p.out("n"), a, b).filter((n) => n.note < 70).map((n) => n.at);
+    let { p, now } = begin("p1");
+    const plain = hits(p, 0, 12), rounds = laps(p, 0, 12), late = onsets(p.out("n"), 0, 12).filter((n) => n.note >= 70).map((n) => n.at);
+    assert.ok(rounds.length >= 3, "it goes round: " + rounds);
+    now.hold();
+    assert.ok(now.paused && now.still(2.2) && !now.still(2));
+    assert.deepEqual(hits(p, 0, 2.1), plain.filter((t) => t < 2.1), "what was heard is as it was");
+    assert.deepEqual(hits(p, 2.11, 9), [], "nothing more while it stands still");
+    const where = () => { const eye = new parts.eye.Eye(), s = eye.look(now, 5); return s.run.s.bodies.map((b) => b.s); }, one = where();
+    heard(p.out("n", "h"), 2.1, 4.6);
+    assert.deepEqual(where(), one, "and it does not move");
+    now.hold();
+    assert.ok(!now.paused && now.still(4.9) && !now.still(5.11), "it waits for the same place in the bar");
+    // Three whole bars later, everything, also what was on its way.
+    const moved = (list) => list.map((t) => (t < 2.1 ? t : t + 3)).filter((t) => t < 12);
+    assert.deepEqual(hits(p, 0, 12), moved(plain), "the clock is as much in time as before");
+    const again = laps(p, 0, 12); moved(rounds).forEach((t, i) => near(again[i], t, 0.002, "lap " + i));
+    // What was thrown before the pause and lands in it is late as well.
+    const after = onsets(p.out("n"), 0, 12).filter((n) => n.note >= 70).map((n) => n.at); moved(late).forEach((t, i) => near(after[i], t, 0.002, "what waits " + i));
+    // It does not start over in a pause, and changing it does not let it go.
+    ({ p, now } = begin("p2", { again: 4 }, 3.1));
+    now.hold();
+    heard(p.out("n", "h"), 3.1, 9.5);
+    assert.equal(now.epoch(9)[0], 0, "still in the first stretch");
+    const other = globalThis.phaseMotion("p2", text({ again: 4, name: "Other" }), { ways: "" });
+    assert.deepEqual(hits(other, 9.5, 14), []); assert.ok(R.current("p2").paused);
+    heard(other.out("n", "h"), 9.5, 9.6);
+    R.current("p2").hold();
+    assert.equal(hits(other, 9.6, 10.09).length, 0); assert.equal(hits(other, 10.11, 12)[0], 10.25);
+    assert.equal(R.current("p2").epoch(12.1)[0], 12, "and starts over with the song again");
+    // Paused twice, changed one's mind, and where the song goes round.
+    ({ p, now } = begin("p3"));
+    now.hold(); heard(p.out("h"), 2.1, 3.5); now.hold(); now.hold();
+    assert.ok(now.paused); assert.equal(now.holds.length, 1); assert.deepEqual(hits(p, 2.11, 8), []);
+    heard(p.out("h"), 0, 0.1);
+    assert.ok(now.paused, "round a loop it is still paused"); assert.deepEqual(hits(p, 0.01, 6), []);
+    now.hold(); assert.ok(hits(p, 0, 4).length > 8);
+    R.restart(); assert.deepEqual(hits(globalThis.phaseMotion("p3", text(), { ways: "" }), 0, 12), plain, "after Stop it plays as it is written");
+    // Paused before its first moment, it begins when it is let go.
+    const first = begin("p4", { parts: [], rules: [when({ on: "start" }, M.play("n"))] }, 0.0001);
+    R.restart(); const q = R.playing("p5", JSON.stringify(lab({ rules: [when({ on: "start" }, M.play("n"))] })), {}); q.hold(true); void first;
+    assert.equal(q.notes("n", 0, 4).length, 0); q.heard = 1.5; q.hold(false); assert.deepEqual(q.notes("n", 0, 4).map((n) => n.q), [2]);
   },
   inputs() {
     const m = lab({ parts: [at("signal", "kick", {}, { way: "in" }, { name: "Kick" }), at("signal", "sway", {}, { way: "level" }, { name: "Sway" }), at("clock", "c", { every: 1 })], knobs: [{ id: "k", name: "K", min: 0, max: 12, value: 0 }], rules: [when({ on: "signal", of: "kick" }, M.play("h", { force: M.read("force") })), when({ on: "tick", of: "c" }, [M.play("n", { pitch: M.read("value", "k") }), M.play("n", { pitch: M.read("value", "sway", [0, 1], [0, 12]) })])] });

@@ -40,7 +40,7 @@ body > div {
   display: flex !important;
   flex-direction: column;
   height: 100%;
-  min-width: 744px;
+  min-width: min(744px, 100%);
   min-height: 540px;
 }
 button,
@@ -917,7 +917,7 @@ footer a:last-child {
   flex-basis: 76px;
   padding: 18px 0;
 }
-@media (max-width: 1250px) {
+@media (max-width: 1320px) {
   header .save {
     display: none;
   }
@@ -1620,14 +1620,15 @@ a {
    between the workspaces and the word Import give way first. */
 header > .relative:has(> .project) {
   flex: 0 1 auto;
-  min-width: 168px;
+  /* Let the truncated title absorb font and inset differences between tablet sizes. */
+  min-width: 120px;
 }
-@media (max-width: 1400px) {
+@media (max-width: 1460px) {
   .workspaces button {
     padding: 0 14px;
   }
 }
-@media (max-width: 1250px) {
+@media (max-width: 1320px) {
   .brand {
     font-size: 0;
     gap: 0;

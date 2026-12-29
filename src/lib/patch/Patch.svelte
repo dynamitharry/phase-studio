@@ -11,7 +11,7 @@
   import Self from "./Patch.svelte";
   import Arranger from "$lib/song/Arranger.svelte";
   import { layers, desk as bench, seated, type Hold, type Layer, type Trip } from "$lib/song/hold.svelte";
-  import { arranged, begins, fadeAt, gate, inPatch, laneOf, localOf, moves, passed, patchOf, played as read, pointed, readAt, round, seenAt, through as clipThrough, turnedTo as openTo, valueAt, withLane, type Arrange, type Clip, type Curve, type Flow } from "$lib/song/model";
+  import { playbackLimit, arranged, begins, fadeAt, gate, inPatch, laneOf, localOf, moves, passed, patchOf, played as read, pointed, readAt, round, seenAt, through as clipThrough, turnedTo as openTo, valueAt, withLane, type Arrange, type Clip, type Curve, type Flow } from "$lib/song/model";
   import { clock, cycleNow } from "$lib/playback.svelte";
   import { ctx, output, repl, scheduled } from "$lib/engine";
   import { webaudioOutput } from "@strudel/web";
@@ -231,6 +231,18 @@
   const sub = untrack(() => layer);
   /** Whether anything says when things play. */
   const timed = $derived((!!graph.song && !graph.song.off) || arranged(graph.arrange));
+  const motionLimit = $derived(playbackLimit(graph));
+  async function playContinuously() {
+    const limit = motionLimit;
+    if (!limit) return;
+    const message = [
+      limit.detail,
+      graph.song && !graph.song.off && "The whole open patch will play from the start on Always. Its clips and their settings stay saved but are bypassed.",
+      graph.song && !graph.song.off && graph.song.end !== "on" && "The entire song will go on without stopping or repeating. Other patches keep their own lanes.",
+      "Any patch end is lifted. Track clips, mutes and transport loops still apply. Undo restores the arrangement.",
+    ].filter(Boolean).join("\n\n");
+    if (await askSure("Play this patch continuously?", message, "Play continuously") && motionLimit === limit) edit(limit.apply());
+  }
   const outer = $derived(graph.song && !graph.song.off ? graph.song : undefined);
   /** What this patch reads between two times of the clock. In a song that is only where it plays. */
   const flows = (from: number, to: number): Flow[] => (timed ? inPatch(act, read(from, to, move)) : read(from, to, move));
@@ -3768,6 +3780,9 @@
                       {:else if n.type === "tone"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><AudioWaveform />Open Lab</button>
                       {:else if n.type === "motionlab"}
+                        {#if motionLimit}
+                          <button class="motion-limit" aria-label={"Arrange: " + motionLimit.detail + ". Play continuously"} title={motionLimit.detail + " · Play continuously…"} onclick={playContinuously}><ChartGantt />{motionLimit.label}</button>
+                        {/if}
                         <button class="open-lab" onclick={() => openLab(n.id)}><Orbit />Open Lab</button>
                         {#if clock.status === "Playing" && !n.off}
                           <button class="open-lab" aria-pressed={!!stills[n.id]} title={stills[n.id] ? "Go on, at the same place in the bar" : "Pause only this machine. The song goes on"} onclick={() => holdMotion(n.id)}>{#if stills[n.id]}<Play />Go on{:else}<Pause />Pause{/if}</button>
@@ -4970,6 +4985,18 @@
     border-top: 1px solid var(--line);
     background: var(--panel);
     cursor: default;
+  }
+  .choice .motion-limit {
+    position: absolute;
+    bottom: 36px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    height: 28px;
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    gap: 6px;
   }
   .choice select {
     flex: 1;

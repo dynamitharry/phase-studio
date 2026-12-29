@@ -586,6 +586,8 @@ In the source, `patch/logic/rules.ts` describes the rules, `patch/logic/engine.t
 
 ### Motion Lab: build your own sequencer
 
+If the song or patch has a time limit, tap the Arrange badge on a Motion Lab module (for example **Clip ends at 4**). **Play continuously** sets the entire open patch to Always in the song and changes active song and patch endings to **goes on**. The song will no longer stop or repeat. Clips stay saved, with their settings bypassed on that patch row. Individual track clips, mutes and transport loops still apply. Undo restores the previous timing. To repeat the same passage instead, choose **begins again** in Arrange.
+
 ![Two lines drawn across a loop, a dot that goes round, and a note each time it passes](docs/motion-lab/first-minute.gif)
 
 **Motion Lab**, under Rhythm in **Add**, is a surface where you build something that moves, and decide what it plays. Press **Open Lab** on the module.

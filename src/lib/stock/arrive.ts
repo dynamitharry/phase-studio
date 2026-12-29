@@ -5,6 +5,7 @@ import { soundTrouble } from "../own.svelte";
 import { uid } from "../patch/graph";
 import { readGlb } from "../world/meshes";
 import { alike, isFile, rewired, type FileKind, type Kind, type Made } from "./kinds";
+import { saveVersion } from "../songs/songs.svelte";
 import { hex, type Coming, type Opened } from "./package";
 import { bytesOf, cleanedNotes, cleanedOrigin, dataOf, folder, freeName, itemOf, keep, newId, notesOf, renamedItem, say, stock, uses, whole, type Item, type Origin } from "./stock.svelte";
 
@@ -85,7 +86,8 @@ export async function install(o: Opened, choose: (m: Meeting) => Choice, more: {
       const kind = c.kind as Made;
       let data = rewired(c.data, names) as any;
       if (m.does === "replace" && m.here) {
-        // It takes the name and the place of the one that was here.
+        // It takes the name and the place of the one that was here. A whole piece can be had back.
+        if (kind === "project") await saveVersion(m.here.id, "Before it was replaced", "", true);
         if (kind === "project" || kind === "portable") data.id = m.here.id;
         data = renamedItem(kind, data, m.here.id === m.here.name || kind !== "project" ? m.here.name : c.name);
       } else {

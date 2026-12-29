@@ -64,7 +64,7 @@ const tests = {
     await page.getByTitle("Library", { exact: true }).click(), await page.getByRole("button", { name: "Save a copy of everything" }).click(), await page.locator(".paper .go").click();
     const link = page.locator(".paper a.go"); await link.waitFor({ timeout: 40000 }); const saved = page.waitForEvent("download"); await link.click(); const file = readFileSync(await (await saved).path()); await c.close();
     const other = await b.newContext(), there = await start(other); await there.getByTitle("Library", { exact: true }).click(), await there.locator(".stock input[type=file]").first().setInputFiles({ name: "all.phase", mimeType: "application/zip", buffer: file });
-    await there.locator(".paper .go").first().click({ timeout: 30000 }), await there.locator(".paper").waitFor({ state: "detached", timeout: 30000 }), await there.waitForTimeout(600);
+    await there.locator(".paper .go", { hasText: "Bring it back" }).click({ timeout: 30000 }), await there.locator(".paper .go", { hasText: "Close" }).click({ timeout: 30000 }), await there.waitForTimeout(600);
     const now = await names(there); for (const n of had) assert.ok(now.some((k) => k === n || k.startsWith(n)), n + " came back"); await other.close();
   },
 };

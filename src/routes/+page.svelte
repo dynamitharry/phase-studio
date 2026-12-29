@@ -40,13 +40,7 @@
     CodeXml,
     AudioLines,
     Check,
-    Copy,
-    Trash2,
-    Pencil,
     X,
-    FileMusic,
-    LayoutGrid,
-    Workflow,
     ChevronUp,
     GripVertical,
     ListMusic,
@@ -77,6 +71,12 @@
   import type { Track } from "$lib/tracks";
   import BrowserPanel from "$lib/Library.svelte";
   import { cancelPreview, registerLibrary } from "$lib/library";
+  import * as songs from "$lib/songs/songs.svelte";
+  import { plain } from "$lib/songs/still.svelte";
+  import Switch from "$lib/songs/Switch.svelte";
+  import Steps from "$lib/songs/Steps.svelte";
+  import Notice from "$lib/songs/Notice.svelte";
+  import type { Sheet } from "$lib/songs/sheet";
   import { own, restoreOwn } from "$lib/own.svelte";
   import { fittedPanel, notesOf, studio } from "$lib/stock/stock.svelte";
   import { keep } from "$lib/keep.svelte";
@@ -428,7 +428,7 @@
     get queued() { return music.queued; },
     get busy() { return music.busy || music.waiting; },
     source: () => music.source(),
-    library: () => db.list.flatMap((k) => (k.patch && k.patch.code === k.code ? [{ id: k.id, name: k.name, bpm: k.bpm, patch: $state.snapshot(k.patch) as any }] : [])),
+    library: () => db.list.flatMap((k) => (!songs.binned(k.id) && k.patch && k.patch.code === k.code ? [{ id: k.id, name: k.name, bpm: k.bpm, patch: $state.snapshot(k.patch) as any }] : [])),
   };
   const modes = ["Piano roll", "Steps", "Waveform"];
   const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
@@ -535,6 +535,9 @@
     });
   }
   async function open(next: Project) {
+    // What was done to the one that is left is written down before it goes.
+    songs.noticed(db.list.map(plain), db.id);
+    songs.leaving();
     gallery = false;
     if (pointing) unpoint();
     music.begin();
@@ -550,6 +553,7 @@
       p.code=code;
     });
     await music.opened();
+    if (db.id === next.id) songs.arrived(p);
   }
   // The editor measures its letters, so it has to look again once they arrive.
   onMount(() => void document.fonts?.ready.then(() => ed?.requestMeasure()));
@@ -573,6 +577,8 @@
       } catch {
         db = { list: [project("Untitled")], id: "" };
       }
+      await songs.restoreSongs().catch(() => {});
+      if (songs.binned(p.id)) db.id = db.list.find((x) => !songs.binned(x.id))?.id ?? (db.list.push(project("Untitled")), db.list.at(-1)!.id);
       if (disposed) return;
       let met=false;
       try{met=!!localStorage.getItem("phase-met")}catch{}
@@ -597,23 +603,31 @@
       if (repl) stop();
     };
   });
+  /** All of it as plain data. Only the ones that have changed are copied. */
+  function whole(): Library {
+    const { list, ...rest } = db;
+    return { ...($state.snapshot(rest) as Omit<Library, "list">), list: list.map(plain) };
+  }
   $effect(() => {
     if (!ready) return;
-    const data = $state.snapshot(db);
+    const data = whole();
     void keep.turn;
     saved = "Saving…";
     let current = true;
-    const persist = () =>
-      save(data)
+    const persist = () => {
+      songs.noticed(data.list, data.id);
+      return save(data)
         .then((yes) => {
           if (current) saved = yes ? "Saved locally" : "Not saved";
         });
+    };
+    const going = () => (persist(), songs.written());
     const timer = setTimeout(persist, 150);
-    window.addEventListener("pagehide", persist);
+    window.addEventListener("pagehide", going);
     return () => {
       current = false;
       clearTimeout(timer);
-      window.removeEventListener("pagehide", persist);
+      window.removeEventListener("pagehide", going);
     };
   });
   $effect(() => {
@@ -679,14 +693,23 @@
     coding = $state(false);
   studio.projects = () => (ready ? db.list : []);
   studio.current = () => p;
+  studio.plain = plain;
+  studio.save = () => save(untrack(whole));
+  studio.open = async (id) => {
+    let next = db.list.find((x) => x.id === id);
+    if (!next) db.list.push(project("Untitled")), (next = db.list.at(-1)!);
+    await open(next);
+  };
   studio.add = (next) => void db.list.push(next);
   studio.swap = (id, next) => {
+    // The tracks of the one that goes are not looked for in the one that comes.
+    if (db.id === id) music.begin();
     db.list = db.list.map((x) => (x.id === id ? { ...next, id } : x));
     if (db.id === id) void open(db.list.find((x) => x.id === id)!);
   };
   studio.drop = (id) => {
     if (db.list.length === 1) db.list.push(project("Untitled"));
-    if (db.id === id) void open(db.list.find((x) => x.id !== id)!);
+    if (db.id === id) void open(db.list.find((x) => x.id !== id && !songs.binned(x.id)) ?? (db.list.push(project("Untitled")), db.list.at(-1)!));
     db.list = db.list.filter((x) => x.id !== id);
   };
   link.keep = (kind, data, name, shot) => keepFrom(kind as Made, data, name, shot);
@@ -697,6 +720,7 @@
   /** Show the library, and this one in it. */
   function browse(key = "") {
     menu = "";
+    collection = false;
     if (key) found = "";
     wanted = key;
     library = true;
@@ -778,15 +802,26 @@
     const name = await askName("Rename the project", it.name, { yes: "Rename" });
     if (name) it.name = name;
   }
-  async function remove() {
+  function twin() {
     menu = "";
-    const id = p.id;
-    if (!(await askSure("Delete " + p.name + "?", "The project is removed from this browser and cannot be brought back. Export it first if you may want it again.", "Delete")) || p.id !== id) return;
-    const next = db.list.find((x) => x.id !== id) ?? project("Untitled");
-    if (db.list.length === 1) db.list.push(next);
-    open(next);
-    db.list = db.list.filter((x) => x.id !== id);
+    // Everything in it, also what this Phase does not know.
+    add({ ...JSON.parse(JSON.stringify(plain(p))), id: crypto.randomUUID(), name: (p.name + " copy").slice(0, 60) });
   }
+  // --- the projects, as a place of their own ------------------------------------------
+  let collection = $state(false),
+    /** What it shows from the start: a view, a set or one song. */
+    startAt = $state.raw({ what: "" }),
+    sheet = $state<Sheet>();
+  function collect(what = "") {
+    menu = "";
+    library = false;
+    startAt = { what };
+    collection = true;
+  }
+  songs.doors.collect = collect;
+  songs.doors.sheet = (s) => ((menu = ""), (sheet = s));
+  songs.doors.library = () => ((collection = false), browse());
+  songs.doors.browse = () => collection;
   const portable = () =>
     /\bset(cps|cpm)\s*\(/i.test(p.code)
       ? p.code
@@ -805,12 +840,18 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     menu = "";
   }
+  /** A backup or a package. What is in it says which, and not what it is called. */
+  async function meet(f: File) {
+    const { isBackup } = await import("$lib/songs/backup");
+    if (await isBackup(f)) (sheet = { is: "restore", file: f });
+    else arriving = f;
+  }
   async function load() {
     const f = file.files?.[0];
     file.value = "";
     if (!f) return;
-    if (/\.phase$/i.test(f.name) || (/\.json$/i.test(f.name) && f.size < 5e6 && /"kind"\s*:\s*"phase-portable"/.test(await f.text()))) {
-      arriving = f;
+    if (/\.phase-backup$/i.test(f.name) || /\.phase$/i.test(f.name) || (/\.json$/i.test(f.name) && f.size < 5e6 && /"kind"\s*:\s*"phase-portable"/.test(await f.text()))) {
+      await meet(f);
       return;
     }
     if (
@@ -845,13 +886,19 @@
       return;
     }
     // A question that is open takes its own keys.
-    if (question()) return;
+    if (question() || sheet) return;
+    if (ready && !busy && !intro && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && !document.querySelector("dialog[open], .paper")) {
+      e.preventDefault();
+      e.stopPropagation();
+      popup("projects");
+      return;
+    }
     if (e.key === "Escape") {
       if (coloursMenu) {coloursMenu=false;coloursButton.focus()}
       else if (driftMenu) {driftMenu=false;driftButton.focus()}
       else if (sending || arriving || given || coding) return;
       else if (publishing) publishing=false;
-      else if (menu) menu = "";
+      else if (menu) { if (menu === "projects") projectButton?.focus(); menu = ""; }
       else if(intro)enter();
       else if(fullscreen)exitStage();
       else expanded = false;
@@ -882,6 +929,7 @@
     }
   }
   const mac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
+  let projectButton = $state<HTMLButtonElement>();
   function popup(name: string) {
     menu = menu === name ? "" : name;
   }
@@ -918,31 +966,21 @@
   <div class="relative">
     <button
       class="project"
+      title={`Projects (${mac ? "⌘" : "Ctrl"} K)`}
+      aria-expanded={menu === "projects"}
+      bind:this={projectButton}
       disabled={!ready || busy}
       onclick={() => popup("projects")}
     >
       <Folder /><strong class="truncate">{p.name}</strong><ChevronDown />
     </button>
     {#if menu === "projects"}
-      <div class="menu">
-        <small>Projects</small>
-        {#each db.list as item}<button onclick={() => open(item)}>
-            {#if item.patch}<Workflow />{:else}<FileMusic />{/if}{item.name}{#if item === p}<Check />{/if}
-          </button>{/each}
-        <hr />
-        <button onclick={create}><Plus />New project</button>
-        <button onclick={() => ((menu = ""), (gallery = true), show("Patch"))}><LayoutGrid />Patch examples</button>
-        <button
-          onclick={renameProject}
-        >
-          <Pencil />Rename
-        </button>
-        <button onclick={() => add(imported({ ...p, name: p.name + " copy" }))}>
-          <Copy />Duplicate
-        </button>
-        <button onclick={remove}><Trash2 />Delete</button>
-      </div>{/if}
+      <Switch {p} {mac} close={() => ((menu = ""), projectButton?.focus())} {create} rename={renameProject} duplicate={twin}
+        open={(id) => { menu = ""; if (id !== p.id) void songs.tried(() => songs.openSong(id)); }}
+        examples={() => ((menu = ""), (gallery = true), show("Patch"))}
+        pack={() => ((menu = ""), (sending = ["project/" + p.id]))} />{/if}
   </div>
+  <Steps locked={!ready || busy} />
   <nav class="workspaces" aria-label="Workspace">
     <button aria-pressed={!["Patch", "Desk", "Perform", "Panel", "Space", "Takes"].includes(view)} disabled={!!queued} onclick={() => show("Code")}>Code</button>
     <button aria-pressed={view === "Patch"} disabled={!ready} onclick={() => show("Patch")}>Patch</button>
@@ -977,11 +1015,11 @@
   <input
     hidden
     type="file"
-    accept=".phase,.json,.js,.txt,.strudel"
+    accept=".phase,.phase-backup,.json,.js,.txt,.strudel"
     bind:this={file}
     onchange={load}
   />
-  <button disabled={!ready || busy} onclick={() => file.click()}>
+  <button title="Import" disabled={!ready || busy} onclick={() => file.click()}>
     <Upload />Import
   </button>
   <div class="relative">
@@ -1475,8 +1513,15 @@
   {#await import("$lib/player/Publish.svelte") then { default: Publish }}<Publish {p} visual={analyzer} still={!pulsing} close={() => (publishing = false)} quiet={halt} />{/await}
 {/if}
 {#if library && ready}
-  {#key wanted + "|" + found}{#await import("$lib/stock/Drawer.svelte") then { default: Drawer }}<Drawer {p} start={wanted} {found} wanted={(bytes, origin) => (given = { bytes, origin })} playing={clock.status === "Playing"} close={() => ((library = false), (found = ""))} go={place} send={(keys) => (sending = keys)} arrive={(f) => (arriving = f)} quiet={halt} {music} />{/await}{/key}
+  {#key wanted + "|" + found}{#await import("$lib/stock/Drawer.svelte") then { default: Drawer }}<Drawer {p} start={wanted} {found} wanted={(bytes, origin) => (given = { bytes, origin })} playing={clock.status === "Playing"} close={() => ((library = false), (found = ""))} go={place} send={(keys) => (sending = keys)} arrive={meet} quiet={halt} {music} />{/await}{/key}
 {/if}
+{#if collection && ready}
+  {#await import("$lib/songs/Projects.svelte") then { default: Projects }}{#key startAt}<Projects {p} start={startAt.what} playing={clock.status === "Playing"} quiet={halt} {create} close={() => (collection = false)} send={(keys) => (sending = keys)} arrive={meet} />{/key}{/await}
+{/if}
+{#if sheet}
+  {#await import("$lib/songs/Sheets.svelte") then { default: Sheets }}<Sheets {sheet} close={() => (sheet = undefined)} />{/await}
+{/if}
+<Notice />
 {#if packing}
   {#await import("$lib/stock/KeepSheet.svelte") then { default: KeepSheet }}<KeepSheet {...packing!} />{/await}
 {/if}
@@ -1531,6 +1576,7 @@
     <p>Update {@render keycaps("Ctrl Enter")}</p>
     <p>Undo / redo {@render keycaps("Ctrl Z / Ctrl Shift Z")}</p>
     <p>Autocomplete {@render keycaps("Ctrl /")}</p>
+    <p>Find a project {@render keycaps("Ctrl K")}</p>
     <h4>In Patch</h4>
     <p>Add a module {@render keycaps("A")}</p>
     <p>Show everything, or what is chosen {@render keycaps("F")}</p>

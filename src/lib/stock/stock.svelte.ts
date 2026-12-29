@@ -12,6 +12,7 @@ import * as voices from "../patch/sound/presets";
 import { shelf as portables, shelve, unshelve } from "../portable/shelf";
 import { copy, find, title, uid } from "../patch/graph";
 import type { Project } from "../projects";
+import { keep as saving, others } from "../keep.svelte";
 import type { Surface } from "../panel/panel";
 import { cleanedItem, isFile, kindOf, nameIn, renamedItem, rewired, writtenIn, type Block, type Data, type FileKind, type Kind, type Made } from "./kinds";
 
@@ -85,6 +86,16 @@ export const studio = {
   /** Put another one in its place. */
   swap: (_id: string, _p: Project) => {},
   drop: (_id: string) => {},
+  open: async (_id: string) => {},
+  /** A plain copy that is made anew only when the project has changed. */
+  plain: (p: Project): Project => $state.snapshot(p) as Project,
+  /** Save now, and answer whether it went well. */
+  save: async () => true,
+  /** Whether it lies in the trash. Then it is in no list here. */
+  binned: (_id: string) => false,
+  trash: async (_ids: string[]) => {},
+  /** What plays a file and is not in any list: the trash, and older versions of songs. */
+  unseen: (_kind: FileKind, _name: string): Use[] => [],
 };
 export const stock = $state({ items: [] as Item[], folders: [] as string[], ready: false, /** Something in it has changed. */ turn: 0 });
 
@@ -123,7 +134,7 @@ function putBlocks(list: Block[]): string | undefined {
 const named = { shader: () => labs().map((k) => k.lab.name || k.name), instrument: () => sounds_().map((v) => v.name), preset: () => blocks().map((b) => b.name) };
 function listed(): [Kind, string, string][] {
   const out: [Kind, string, string][] = [];
-  for (const p of studio.projects()) out.push(["project", p.id, p.name]);
+  for (const p of studio.projects()) if (!studio.binned(p.id)) out.push(["project", p.id, p.name]);
   for (const k of kits()) out.push(["portable", k.id, k.name]);
   for (const kind of ["instrument", "shader", "preset"] as const) for (const n of new Set(named[kind]())) out.push([kind, n, n]);
   for (const kind of ["world", "logic", "panel"] as const) for (const n of Object.keys(kept.made[kind])) out.push([kind, n, n]);
@@ -142,13 +153,19 @@ export function refresh() {
   stock.folders = [...new Set([...kept.folders, ...stock.items.map((i) => i.notes.folder)].filter(Boolean))].sort((a, b) => a.localeCompare(b));
   stock.turn++;
 }
-async function store(next: Kept) {
+/** A new stamp each time it is written, so that another window can see that it was. */
+type Stamped = Kept & { stamp?: string };
+async function store(next: Stamped) {
+  // The other window has a newer one, and would lose what it said.
+  if (saving.trouble === "elsewhere") throw Error("Phase is open in another window, and that one saves. Go on here first, or do it there.");
+  next.stamp = newId();
   await set(KEY, JSON.parse(JSON.stringify(next))).catch(() => {
     throw Error("There is no room left in this browser");
   });
   kept = next;
 }
 let restoring: Promise<void> | undefined;
+others.push(async () => !restoring || (await get<Stamped>(KEY))?.stamp === (kept as Stamped).stamp);
 export const restoreStock = () =>
   (restoring ??= (async () => {
     const raw: any = await get(KEY).catch(() => undefined);
@@ -156,6 +173,7 @@ export const restoreStock = () =>
     const group = (kind: "world" | "logic" | "panel") => Object.fromEntries(Object.entries(raw?.made?.[kind] ?? {}).flatMap(([n, v]) => { const d = cleanedItem(kind, v); return d ? [[n, d]] : []; }));
     kept = {
       version: 1,
+      ...(typeof raw?.stamp === "string" ? { stamp: raw.stamp } : {}),
       notes: Object.fromEntries(Object.entries(raw?.notes ?? {}).map(([k, v]) => [k, cleanedNotes(v)])),
       made: { world: group("world"), logic: group("logic"), panel: group("panel") },
       folders: (Array.isArray(raw?.folders) ? raw.folders : []).filter((f: any) => typeof f === "string").slice(0, 100),
@@ -245,6 +263,17 @@ export async function say(key: string, more: Partial<Notes>) {
   delete plain[key];
   refresh();
 }
+/** Say something about many at once, with one writing. */
+export async function sayAll(keys: string[], more: (n: Notes, key: string) => Partial<Notes>) {
+  await store({ ...kept, notes: { ...kept.notes, ...Object.fromEntries(keys.map((k) => [k, cleanedNotes({ ...notesOf(k), ...more(notesOf(k), k) })])) } });
+  for (const k of keys) delete plain[k];
+  refresh();
+}
+/** Nothing is said about these any more. */
+export async function unsay(keys: string[]) {
+  if (keys.some((k) => k in kept.notes)) await store({ ...kept, notes: Object.fromEntries(Object.entries(kept.notes).filter(([k]) => !keys.includes(k))) });
+  refresh();
+}
 export async function rename(key: string, name: string): Promise<string> {
   const i = itemOf(key)!,
     said = name.trim().slice(0, i.kind === "portable" ? 40 : 60);
@@ -279,13 +308,13 @@ export async function duplicate(key: string): Promise<string> {
   }
   const kind = i.kind as Made,
     data = renamedItem(kind, dataOf(key), kind === "project" ? i.name + " copy" : freeName(kind, i.name + " copy"));
-  if (kind === "project") (data as any).id = newId();
+  if (kind === "project") ((data as any).id = newId()), delete said.fav;
   if (kind === "portable") (data as any).id = "p" + uid();
   return keep(kind, data, { ...said, shot: shotOf(i) });
 }
 
 // --- who needs whom ---------------------------------------------------------------------
-export type Use = { key: string; name: string; kind: Kind };
+export type Use = { key: string; name: string; kind: Kind; /** Only an older version of it does. */ older?: true };
 /** Whether this file is named in there. */
 export function uses(data: any, kind: FileKind, name: string): boolean {
   if (kind === "sound") return new RegExp(`\\b${name.replace(/\W/g, "\\$&")}\\b`).test(JSON.stringify(data));
@@ -301,13 +330,15 @@ export function uses(data: any, kind: FileKind, name: string): boolean {
 }
 /** Everything that would be silent or empty without this file. */
 export const usersOf = (kind: FileKind, name: string): Use[] =>
-  stock.items.filter((i) => !isFile(i.kind)).flatMap((i) => { const d = dataOf(i.key); return d && uses(d, kind, name) ? [{ key: i.key, name: i.name, kind: i.kind }] : []; });
+  [...stock.items.filter((i) => !isFile(i.kind)).flatMap((i) => { const d = dataOf(i.key); return d && uses(d, kind, name) ? [{ key: i.key, name: i.name, kind: i.kind }] : []; }), ...studio.unseen(kind, name)];
 /** Projects with a copy of this portable. They keep it whatever happens here. */
 export const copiesOf = (id: string): Use[] => studio.projects().filter((p) => [p.patch, ...p.scenes.map((s) => s.patch)].flatMap(patchesIn).some((g) => g.groups?.some((k) => k.from === id))).map((p) => ({ key: "project/" + p.id, name: p.name, kind: "project" }));
 export async function remove(key: string, forGood = true) {
   const i = itemOf(key);
   if (!i) return;
   if (!forGood) return say(key, { hidden: true });
+  // A whole piece can always be had back.
+  if (i.kind === "project") return studio.trash([i.id]);
   await take(i.kind, i.id);
   const { [key]: _, ...rest } = kept.notes;
   await store({ ...kept, notes: rest });

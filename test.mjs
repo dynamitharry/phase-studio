@@ -1,5 +1,4 @@
 import { chromium, webkit } from "playwright";
-import { agree } from "./answer.mjs";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 const wk = process.argv.includes("--webkit");
@@ -153,9 +152,9 @@ try {
   await page.locator(".menu").getByText("Duplicate").click();
   await page.getByText("Glass Garden copy", { exact: true }).waitFor();
   await page.locator(".project").click();
-  await page.locator(".menu").getByText("Delete").click();
-  await agree(page);
-  await page.locator(".project").getByText("Midnight Drift").waitFor();
+  await page.locator(".menu").getByText("Move to trash").click();
+  // The one that was open before it waits, without a sound.
+  await page.locator(".project").getByText("Glass Garden", { exact: true }).waitFor();
   assert.deepEqual(failures, []);
   console.log("timeline, waveform and project checks passed");
 } finally {

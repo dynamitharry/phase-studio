@@ -1616,3 +1616,72 @@ a {
     gap: 7px;
   }
 }
+/* The name of what is open can be read at every size. The word beside the sign, the room
+   between the workspaces and the word Import give way first. */
+header > .relative:has(> .project) {
+  flex: 0 1 auto;
+  min-width: 168px;
+}
+@media (max-width: 1400px) {
+  .workspaces button {
+    padding: 0 14px;
+  }
+}
+@media (max-width: 1250px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+    padding: 0 12px;
+  }
+  header > button:not(.liblink):has(> .lucide-upload) {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 1140px) {
+  .workspaces button {
+    padding: 0 10px;
+  }
+}
+@media (max-width: 1000px) {
+  header > .relative:has(> .project) {
+    min-width: 132px;
+  }
+  .workspaces button {
+    padding: 0 7px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 780px) {
+  header > .relative:has(> .project) {
+    min-width: 84px;
+  }
+  .workspaces button {
+    padding: 0 5px;
+  }
+}
+/* On the way through a set, the way to the next song goes before what can be looked up. */
+@media (max-width: 1900px) {
+  header:has(> .steps) .save:not(.unsaved) {
+    display: none;
+  }
+  header:has(> .steps) > .liblink {
+    min-width: 40px;
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 1100px) {
+  header:has(> .steps) > button[title="Keyboard shortcuts"] {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  header:has(> .steps) > .liblink[title="Reference"] {
+    display: none;
+  }
+}
+header .save {
+  flex: none;
+  white-space: nowrap;
+}

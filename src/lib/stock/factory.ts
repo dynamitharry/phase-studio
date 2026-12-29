@@ -11,6 +11,7 @@ import { presets } from "../patch/sound/presets";
 import { starts as worlds } from "../patch/world/starts";
 import { factory as portables } from "../portable/shelf";
 import { patched } from "../projects";
+import { bundled } from "../songs/facts";
 import type { Block, Kind } from "./kinds";
 import type { Origin } from "./stock.svelte";
 
@@ -122,6 +123,8 @@ function gathered(): Made_[] {
   for (const s of logics) add("logic", s.name, s.blurb, ["rules", "melody"], s.make);
   for (const e of examples)
     add("project", e.name, e.blurb, [e.blurb.split(".")[0].toLowerCase()].filter((t) => t.length < 20), () => patched(e.name, e.bpm, e.make(), e.finish));
+  // The pieces in code that lie among the projects from the start. Whoever has changed one finds it whole here.
+  for (const [name, [make]] of bundled()) if (!examples.some((e) => e.name === name)) add("project", name, "A piece in code, to play and take apart", ["code"], () => copy(make()));
   return list;
 }
 let all: Made_[] | undefined;

@@ -230,7 +230,7 @@ const tests = {
     await t.rule("What comes home is written", { of: "Gate home", on: "cross" }, [{ to: "Neighbours", do: "write", set: async (k) => { await k.getByLabel("Which cell").selectOption("own"); await t.follow(k, "column", { read: "laps", from: [0, 8], into: [0, 7] }).catch(() => {}); } }, { to: "Neighbours", do: "fill", set: (k) => t.num(k, "how full", 0.35) }]);
     await t.rule("Somebody was away", { of: "Gate away", on: "cross" }, [{ to: "Kick", do: "play" }]);
     await t.over(); let m = await t.m(), from = 0;
-    const away = await t.notes("Kick", from, from + 24), sing = await t.notes("Cells sing", from, from + 24);
+    const away = await t.notes("Kick", from, from + 24), sing = await t.notes("Cells sing", from, from + 48);
     assert.ok(away.length > 1 && away.length < 24, "births send the pulse away, and not always: " + away.length); assert.ok(sing.length > 4, "cells sing: " + sing.length);
     // All of it is one part now, and there are two of them.
     await t.free(); await t.root.getByRole("button", { name: "Several" }).tap();

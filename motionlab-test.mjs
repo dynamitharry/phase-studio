@@ -348,6 +348,31 @@ const tests = {
     // The library knows them.
     for (const k of opened.items) assert.equal(parts.kinds.moduleFor(k.kind, k.data, k.name).type, "motionlab");
   },
+  continuity() {
+    const m = { ...studies.orbit(), name: "Motion Lab" };
+    const base = patch(["D", "major"], { a: ["synth", {}, "A"] }, ["a > mixer"]);
+    const p = G.connected({ ...base, nodes: [...base.nodes, node({ machine: m })] },
+      { from: "lab", to: base.nodes.find(n => n.name === "A").id, port: "in", rows: ["bells"] });
+    const trace = graph => {
+      R.restart();
+      return onsets(Object.values(run(compile(graph).code))[0], 0, 16);
+    };
+    const { songOf, playbackLimit, empty } = parts.song;
+    const one = songOf(p, "First Light copy", 110);
+    const limited = playbackLimit(one);
+    assert.equal(limited.label, "Clip ends at 4");
+    assert.ok(trace(one).every(n => n.at < 4));
+    const next = limited.apply();
+    assert.equal(playbackLimit(next), undefined);
+    assert.equal(one.song.end, "once");
+    assert.equal(one.song.lanes[0].mode, "clips");
+    assert.deepEqual(next.song.lanes[0].clips, one.song.lanes[0].clips);
+    const full = trace(next);
+    assert.ok(full.some(n => n.at >= 12));
+    assert.deepEqual(full, trace(p), "motion continues in phase across the old clip boundary");
+    const local = { ...one, arrange: { ...empty(), length: 4, end: "repeat" } };
+    assert.deepEqual(trace(playbackLimit(local).apply()), full);
+  },
   examples() {
     for (const name of ["Slow Moons", "Night Shift"]) { const p = parts.examples.find((e) => e.name === name).make(); R.restart(); const t = run(compile(p).code); assert.ok(Object.values(t).every((k) => onsets(k, 0, 8).length), name); }
   },

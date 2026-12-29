@@ -121,7 +121,14 @@ async function tablet() {
     const wide = await page.evaluate(() => document.documentElement.scrollWidth), room = page.viewportSize().width;
     assert.ok(wide <= room, where + " is " + wide + " wide in " + room);
   };
+  await page.evaluate(() => document.fonts.ready.then(() => true));
   await fits("Code");
+  // Check both sides of the header breakpoints with the actual UI fonts.
+  for (const width of [1251, 1320, 1321, 1401, 1460, 1461]) {
+    await page.setViewportSize({ width, height: 900 });
+    await fits("Studio header");
+  }
+  await page.setViewportSize({ width: 744, height: 1133 });
   await page.locator(".workspaces button", { hasText: "Patch" }).tap();
   await page.locator(".gallery button", { hasText: "First Light" }).tap();
   await page.locator("[data-module=chords]").waitFor();

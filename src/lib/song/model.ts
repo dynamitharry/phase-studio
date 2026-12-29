@@ -92,6 +92,32 @@ export const withLane = (a: Arrange, of: string, change: Partial<Lane>): Arrange
   const next = { ...laneOf(a, of), ...change };
   return { ...a, lanes: a.lanes.some((l) => l.of === of) ? a.lanes.map((l) => (l.of === of ? next : l)) : [...a.lanes, next] };
 };
+/** Explain the two independent boundaries on the open patch. Keep the clips for undo and later arranging. */
+export function playbackLimit(p: Patch) {
+  const song = p.song?.off ? undefined : p.song;
+  const lane = song && laneOf(song, song.open);
+  const local = p.arrange?.off ? undefined : p.arrange;
+  const reasons: string[] = [];
+  if (lane?.mode === "off") reasons.push("Patch off");
+  if (lane?.mode === "clips") {
+    const [clip] = lane.clips;
+    reasons.push(!clip ? "No clips" : lane.clips.length === 1 && clip.start === 0
+      ? "Clip ends at " + endOf(clip) : lane.clips.length + (lane.clips.length === 1 ? " clip" : " clips"));
+  }
+  for (const [label, plan] of [["Song", song], ["Patch", local]] as const) {
+    if (plan && plan.end !== "on") reasons.push(label + (plan.end === "once" ? " ends at " : " repeats at ") + whole(plan));
+  }
+  if (!reasons.length) return;
+  return { label: reasons[0], detail: reasons.join(" · "),
+    apply(): Patch {
+      const next = { ...p };
+      if (song) next.song = { ...song, ...withLane(song, song.open, { mode: "always" }), end: "on" };
+      if (local && local.end !== "on") next.arrange = { ...local, end: "on" };
+      return next;
+    },
+  };
+}
+
 export const clip = (start: number, length: number, more: Partial<Clip> = {}): Clip => ({ id: newId(), start: tidyTime(start), length: tidyTime(length), from: "song", offset: 0, rate: 1, ...more });
 const cutAt = (points: Point[], x: number): { v: number; ease?: Ease } => ({ v: valueAt(points, x), ease: points.findLast((p) => p.at <= x)?.ease });
 /** The curves of a part of a clip. At a new edge they stand where they stood. */

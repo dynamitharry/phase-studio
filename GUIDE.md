@@ -251,7 +251,7 @@ If nothing comes through, the Inspector says why: the source is bypassed, muted,
 * **Find** (Ctrl / ⌘ + F) looks for modules, values and groups, also inside groups that are folded.
 * The **overview** in the corner takes you where you press. Beside it are buttons that hide it, fit the selection and go back to the view you had.
 
-**Patch examples**, in the project menu, brings back the examples at any time, sorted into Music, Sound Lab, Logic Lab, Motion Lab, Pictures, Shader Lab and World. The patch you have goes on playing behind them, and an example opens as a project of its own.
+**Patch examples**, in the project menu, brings back the examples at any time, sorted into Music, Sound Lab, Logic Lab, Pictures, Shader Lab and World. The patch you have goes on playing behind them, and an example opens as a project of its own.
 
 **Values**, above a selected module, shows every value in it with its whole name, and they can be changed there too. When the song has more than one section, each value can go its own way through them: drag the middle of a section to move it, or one end to let it rise or fall. Turning the knob afterwards moves the whole journey. A value with a cable follows the cable instead. The lock beside a value keeps it from **Mutate**. The Picture can also have a scene of its own for each section.
 

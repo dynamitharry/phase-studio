@@ -3,8 +3,8 @@
 // answered from there. What has been handed to the scheduler stays as it was: a machine
 // that is changed, or touched, goes on from the first moment that nobody has heard yet.
 import { Fraction, Hap, Pattern, TimeSpan, reify, silence, stack } from "@strudel/web";
-import { cleanedMachine, scales, rootNames, type Machine, type Out, type Touch } from "./machine";
-import { Run, type Note, type Ways } from "./engine";
+import { STEPS, cleanedMachine, scales, rootNames, type Machine, type Out, type Touch } from "./machine";
+import { Run, type Hold, type Note, type Ways } from "./engine";
 import { named } from "./maths";
 
 /** It starts over here even if nobody asked for it, so that any place in a song can be reached. */
@@ -84,22 +84,59 @@ export class Playing {
   hear(from: number, to: number) {
     // Back in the song, round a loop or by hand: it is played as it is written, from the beginning of its stretch.
     if (to < this.heard - 0.25) {
-      if (this.changed) this.pure();
+      if (this.changed) this.pure(from);
       this.heard = to;
     } else this.heard = Math.max(this.heard, to);
-    void from;
   }
   /** It has been changed or touched on the way, and is not what it would be from the start. */
   changed = false;
-  private pure() {
+  private pure(at: number) {
+    // Somebody who has paused it wants it still, also where the song goes round.
+    const still = this.paused;
+    this.holds.length = 0;
+    if (still) this.holds.push({ from: Math.ceil(Math.max(0, at) * STEPS - 1e-6), to: Infinity });
     this.version++;
     this.runs.clear();
     this.touches = this.m.touches ?? [];
     this.changed = false;
     tell(this.id);
   }
+  /** When it stands still while the song goes on, in steps. The runs read the same list. */
+  holds: Hold[] = [];
+  /** Somebody has paused it, and it has not been told to go on. */
+  get paused() { return this.holds.at(-1)?.to === Infinity; }
+  /** It stands still at this time, also when it is about to go on. */
+  still(t: number) {
+    const k = Math.floor(t * STEPS + 1e-6);
+    return this.holds.some((h) => k >= h.from && k < h.to);
+  }
+  /** Stand still while the song goes on, or go on from there. It goes on at the same place in the bar, so that it is as much in time as before. */
+  hold(on = !this.paused, now = 0) {
+    if (on === this.paused) return;
+    // The first step that nobody has heard.
+    const at = Math.ceil(Math.max(this.heard, now, 0) * STEPS - 1e-6), last = this.holds.at(-1);
+    if (!on) last!.to = last!.from + Math.max(0, Math.ceil((at - last!.from) / STEPS)) * STEPS;
+    else if (last && last.to > at) last.to = Infinity;
+    else this.holds.push({ from: at, to: Infinity });
+    this.version++;
+    this.changed = true;
+    for (const [start, r] of [...this.runs]) if (start * STEPS > at) this.runs.delete(start); else r.back(at / STEPS);
+    tell(this.id);
+  }
+  /** It does not start over while it is paused. That waits for the next time. */
+  private skipped(start: number) {
+    const k = Math.round(start * STEPS);
+    return this.holds.find((h) => h.from < k && k < h.to);
+  }
   /** Where the machine last started over before this, and which time that was. */
   epoch(t: number): [start: number, again: number] {
+    for (;;) {
+      const found = this.written(t), h = this.skipped(found[0]);
+      if (!h) return found;
+      t = h.from / STEPS + 1e-9;
+    }
+  }
+  private written(t: number): [start: number, again: number] {
     const { again } = this.m, parts = this.extra.sections;
     if (again === -1 && parts?.length) {
       const total = parts.reduce((a, b) => a + b, 0), round = Math.floor(t / total);
@@ -116,7 +153,7 @@ export class Playing {
     let found: Run | undefined;
     for (const r of this.runs.values()) if (r.start >= start && r.start <= t + 1e-9 && this.epoch(r.start + 1e-9)[0] === start && (!found || r.start > found.start)) found = r;
     if (!found) {
-      found = new Run(this.m, start, this.ways, undefined, { touches: this.touches, again });
+      found = new Run(this.m, start, this.ways, undefined, { touches: this.touches, again, holds: this.holds });
       this.runs.set(start, found);
       if (this.runs.size > 6) for (const key of [...this.runs.keys()].sort((a, b) => Math.abs(b - t) - Math.abs(a - t)).slice(0, this.runs.size - 6)) this.runs.delete(key);
     }
@@ -158,7 +195,11 @@ export class Playing {
     return all.filter((n) => { const key = n.q + "/" + n.pitch; return !seen.has(key) && seen.add(key); });
   }
   /** Where the stretch after this one begins. */
-  private after(start: number) {
+  private after(start: number): number {
+    const next = this.next(start), h = this.skipped(next);
+    return !h ? next : h.to === Infinity ? Infinity : this.after(this.written(h.to / STEPS - 1e-6)[0]);
+  }
+  private next(start: number) {
     const parts = this.extra.sections;
     if (this.m.again === -1 && parts?.length) {
       const total = parts.reduce((a, b) => a + b, 0);
@@ -202,6 +243,7 @@ export class Playing {
   }
   /** The same music with other rules, from here. What has been heard stays written down. */
   take(old: Playing, at: number) {
+    this.holds = old.holds;
     const from = old.run(at);
     if (at <= from.start + 1e-6) return;
     from.back(at);
@@ -253,6 +295,8 @@ export function playing(id: string, text: string, extra: Extra = {}): Playing {
 export const current = (id: string): Playing | undefined => front.get(id) ?? [...all.values()].filter((p) => p.id === id).sort((a, b) => b.used - a.used)[0];
 /** Only one that the song plays right now. */
 export const sounds = (id: string): Playing | undefined => (sounding ? front.get(id) : undefined);
+/** Pause this machine while the song goes on, or let it go on. */
+export const hold = (id: string) => sounds(id)?.hold();
 /** The music has stopped, or jumped. The machines begin again as they were made. */
 export function restart(still = true) {
   sounding = !still;

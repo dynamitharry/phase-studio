@@ -69,7 +69,14 @@
   let running = $state(true), aloud = $state(true), loud = $state(0.5), quiet = $state.raw<string[]>([]), sounding = $state(false);
   $effect(() => { bench.quiet = new Set(quiet); });
   const wake = () => { if (aloud) bench.trial.wake(); };
-  function toggle() { bench.run(!bench.running); running = bench.running; if (running) asked = undefined; }
+  /** Paused while the song goes on, and about to go on with the next bar that fits. */
+  let rests = $state(false), waits = $state(false);
+  function toggle() {
+    bench.pause();
+    rests = bench.follows && bench.shown.paused;
+    running = bench.running;
+    if (running) asked = undefined;
+  }
   function step() {
     const next = bench.step();
     running = false;
@@ -422,7 +429,8 @@
       for (let i = Math.max(0, list.length - 900); i < list.length; i++) { const a = list[i]; if (a.t > t && a.t < t + 1 && a.rule && !first.has(a.rule)) (first.add(a.rule), soon.push(a)); }
     }
     if (Math.abs(here - was) > 0.3 || here < was) trails.clear();
-    if (here !== was) {
+    // In a pause the trails stay as they are.
+    if (here !== was && !(bench.follows && p.still(here))) {
       const most = show ? 150 : 60, live = new Set<number>();
       for (const b of sight.run.s.bodies) {
         const q = sight.at(b.u) ?? [b.x, b.y], line = trails.get(b.u) ?? [];
@@ -488,12 +496,16 @@
     if (picked.length > 1) { const [x0, y0, x1, y1] = roomOf(m, picked.filter((k) => !["clock", "memory", "signal"].includes(partOf(m, k)?.kind ?? ""))), a = toScreen(view, x0, y1), b = toScreen(view, x1, y0); if (Number.isFinite(a[0])) { c.strokeStyle = ink.accent; c.globalAlpha = 0.6; c.setLineDash([2, 4]); c.strokeRect(a[0] - 10, a[1] - 10, b[0] - a[0] + 20, b[1] - a[1] + 20); c.setLineDash([]); c.globalAlpha = 1; } }
   }
   let predict = $state(true);
+  const goes = $derived(follows ? !rests : running),
+    does = $derived(follows ? (rests ? "Go on with the song" : "Pause only this machine") : running ? "Pause the machine" : "Run the machine");
   /** What the panels say. Six times a second is enough to read. */
   function report() {
     const p = bench.shown, t = bench.t, r = p.run(t);
     at = t;
     follows = bench.follows;
     running = bench.running;
+    rests = follows && p.paused;
+    waits = follows && !rests && p.still(t);
     sounding = bench.trial.on;
     if (sight) vals = { ...sight.run.s.v };
     const now: string[] = [], miss: Record<string, string> = {}, last = new Map<string, number>();
@@ -949,17 +961,17 @@
   {#if !show}
     <footer>
       <div class="go">
-        <button class="run" disabled={follows} title={follows ? "It follows the song. Pause the song to stop it here" : ""} aria-label={running ? "Pause the machine" : "Run the machine"} onclick={toggle}>{#if running || follows}<Pause />{:else}<Play />{/if}</button>
+        <button class="run" title={follows ? does + (rests ? ", at the same place in the bar" : ". The song goes on") : does} aria-label={does} onclick={toggle}>{#if goes}<Pause />{:else}<Play />{/if}</button>
         <button disabled={follows} aria-label="One event further" title="One event further ( . )" onclick={step}><SkipForward /></button>
         <button disabled={follows} aria-label="The last bar again" title="The last bar again ( , )" onclick={again}><Rewind /></button>
         <button disabled={follows} aria-label="From the beginning" title="From the beginning" onclick={() => (over(), bench.run(true))}><RotateCcw /></button>
         <button class="panic" aria-label="Silence" title="Silence at once" onclick={() => { bench.panic(); running = bench.running; }}><Octagon /></button>
-        <small class="state">{follows ? "With the song" : running ? (sounding || !m.rules.length ? "By itself" : "By itself, tap for sound") : "Still"}, bar {Math.floor(at) + 1}{#if soonest && !follows}, next in {Math.max(0, soonest.t - at).toFixed(2)}{/if}</small>
+        <small class="state">{rests ? "Paused, the song goes on" : waits ? "Goes on in a moment" : follows ? "With the song" : running ? (sounding || !m.rules.length ? "By itself" : "By itself, tap for sound") : "Still"}, bar {Math.floor(at) + 1}{#if soonest && !follows}, next in {Math.max(0, soonest.t - at).toFixed(2)}{/if}</small>
       </div>
       <Strip {m} {bench} picked={asked} why={ask} hues={answers} />
     </footer>
   {:else}
-    <div class="stand">{@render knobs()}<span class="grow"></span><button aria-label={running ? "Pause" : "Run"} disabled={follows} onclick={toggle}>{#if running || follows}<Pause />{:else}<Play />{/if}</button><button onclick={leave}><X />Leave</button></div>
+    <div class="stand">{@render knobs()}<span class="grow"></span><button aria-label={does} title={does} onclick={toggle}>{#if goes}<Pause />{:else}<Play />{/if}</button><button onclick={leave}><X />Leave</button></div>
   {/if}
 
   {#if choosing}

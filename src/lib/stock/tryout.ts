@@ -69,6 +69,26 @@ export function alone(kind: Kind, data: any, name: string): Project {
   const nodes = kind === "preset" ? (data as Block).nodes : [moduleFor(kind, data, name)!];
   return patched(isFile(kind) ? name.replace(/^own_/, "").replaceAll("_", " ") : name, 104, tidy(ended(beside(blank(), nodes, kind === "preset" ? data.cables : [], kind === "preset" ? data.groups : []), nodes.map((n) => n.id))));
 }
+/** Effects by themselves, and what only turns a value, are heard on something that plays. */
+function heardOn(b: Block): Patch | undefined {
+  const quiet = b.nodes.filter((n) => !b.cables.some((c) => c.from === n.id)),
+    entry = b.nodes.filter((n) => moduleOf(n).group === "Effects" && !b.cables.some((c) => c.to === n.id && c.port === "in")),
+    turns = quiet.length > 0 && quiet.every((n) => moduleOf(n).out === "mod");
+  if (!entry.length && !turns) return;
+  const src = band();
+  let p: Patch = beside(blank(), [...src.nodes.filter((n) => n.id !== MIXER && n.type !== "screen"), ...b.nodes], [...src.cables.filter((c) => c.to !== MIXER), ...b.cables], b.groups);
+  const plays = src.cables.filter((c) => c.to === MIXER).map((c) => c.from);
+  if (entry.length) for (const id of plays) for (const n of entry) p = cable(p, id, n.id);
+  else {
+    const lid: Node = { id: "turned", type: "filter", x: 0, y: 0, values: { ...moduleOf({ type: "filter", values: {} } as Node).defaults } };
+    p = beside(p, [lid]);
+    for (const id of plays) p = cable(p, id, lid.id);
+    p = cable(cable(p, quiet[0].id, lid.id, "cutoff"), lid.id, MIXER);
+  }
+  return ended(p, b.nodes.filter((n) => moduleOf(n).out !== "mod").map((n) => n.id));
+}
+/** What is let past to hear it without its effects. */
+export const effectsIn = (kind: Kind, data: any): string[] => (kind === "preset" ? (data as Block).nodes.filter((n) => moduleOf(n).group === "Effects").map((n) => n.id) : []);
 export function playable(kind: Kind, data: any, name: string): Project {
   if (kind === "project") return data;
   const made = (p: Patch, s?: Surface, bpm = 104): Project => {
@@ -100,6 +120,8 @@ export function playable(kind: Kind, data: any, name: string): Project {
   }
   if (kind === "preset") {
     const b = data as Block;
+    const fed = heardOn(b);
+    if (fed) return made(fed);
     return made(ended(beside(blank(), b.nodes, b.cables, b.groups), b.nodes.map((n) => n.id)));
   }
   if (kind === "model") {

@@ -13,7 +13,8 @@
   import { registerLibrary } from "../library";
   import { giveModels } from "../models.svelte";
   import { givePhotos } from "../photos.svelte";
-  import { painted } from "../patch/graph";
+  import { painted, type Patch } from "../patch/graph";
+  import { compile } from "../patch/compile";
   import PatchView from "../patch/Patch.svelte";
   import Panel from "../panel/Panel.svelte";
   import { hands } from "../panel/hands";
@@ -195,7 +196,21 @@
   onMount(() => {
     // The library may ask for a small picture of what is seen.
     const pose = (e: MessageEvent) => {
-      if (!shut || e.source !== window.parent || !e.data?.phaseLook || !screen?.width) return;
+      if (!shut || e.source !== window.parent) return;
+      // Whoever tries it says how loud, and may hear it without its effects.
+      if (typeof e.data?.phaseLevel === "number" && Number.isFinite(e.data.phaseLevel)) {
+        show.volume = Math.round(100 * Math.max(0, Math.min(1, e.data.phaseLevel)));
+        p.master = show.volume;
+        for (const s of p.scenes) s.master = show.volume;
+      }
+      if (Array.isArray(e.data?.phaseDry) && p.patch) {
+        const dry = new Set(e.data.phaseDry),
+          next = { ...($state.snapshot(p.patch) as Patch) };
+        next.nodes = next.nodes.map((n) => ({ ...n, off: dry.has(n.id) || undefined }));
+        next.code = compile(next).code;
+        void music.fromPatch(next);
+      }
+      if (!e.data?.phaseLook || !screen?.width) return;
       requestAnimationFrame(() => {
         if (!screen?.width) return;
         const c = document.createElement("canvas"),

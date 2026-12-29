@@ -3,8 +3,9 @@
 // the same in the two. Nothing here knows of editors or of storage.
 import { ctx, repl, reset, fader, ways } from "./engine";
 import { evaluate } from "./evaluate";
-import { clock, pause, play, stop } from "./playback.svelte";
-import { connect, lend, levels, mix } from "./audio";
+import { clock, cycleNow, pause, play, stop } from "./playback.svelte";
+import { connect, follow, lend, levels, mix } from "./audio";
+import { FIRST, fade, fetched, retire, takenUp } from "./aside";
 import { fitted, snapshot, type Project, type Scene } from "./projects";
 import type { Track } from "./tracks";
 import { find, place, type Patch } from "./patch/graph";
@@ -26,6 +27,9 @@ export type Hooks = {
   /** Everything stops now. */
   halting?: () => void;
 };
+/** Other music than the project's: its code, what its tracks are called in the project, and which of those sound different. */
+export type Wanted = { code: string; kin: Record<string, string>; hit: string[]; step: "beat" | "bar"; /** How loud the tracks are that the project does not have, 0 to 1. */ level?: number };
+export type Heard = { heard?: true; /** Something newer has been asked for. */ late?: true; why?: string };
 export function session(project: () => Project, hooks: Hooks = {}) {
   const p = $derived(project());
   let dials = $state.raw<Dial[]>([]),
@@ -44,6 +48,9 @@ export function session(project: () => Project, hooks: Hooks = {}) {
   let active = $state("");
   const dirty = $derived(active !== p.code);
   let sourcePattern:any;
+  /** What the clock asks for notes. Reading code puts another one there for a moment. */
+  let air:any;
+  const onAir=(next:any)=>(air=repl.scheduler.pattern=next);
   let move=$state.raw<Position>(beginning);
   /** Somebody has said when things play. */
   const timed=(patch?:Patch)=>!!patch && ((!!patch.song && !patch.song.off) || arranged(patch.arrange));
@@ -69,7 +76,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
   /** To any place in the song, and round a stretch of it if that is wanted. Nothing that sounds is started again:
    *  what is ahead is exchanged at the next cycle, which is further than what has been scheduled. */
   function travelTo(from:number, loop:Part|null, says:string){
-    if(pending||busy||!sourcePattern)return false;
+    if(pending||joining||busy||!sourcePattern)return false;
     if(!(from>=0) || (loop && !(loop.length>0)))return false;
     letGo();
     if(clock.status==="Stopped"){
@@ -79,12 +86,15 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     const at=Math.floor(repl.scheduler.lastEnd)+1;
     // Inside a loop position counts from where it was entered.
     const next:Position=loop?{at:at-(from-loop.start),from:loop.start,loop}:{at,from,loop:null};
-    const target=read(sourcePattern,next);
+    const target=read(sourcePattern,next),
+      tried=aside&&read(aside.source,next);
     const commit=()=>{
-      move=next;pattern=target;repl.scheduler.pattern=target;
+      move=next;pattern=target;
+      if(aside)aside.pattern=tried;
+      onAir(played());
       fresh++;queued="";pending=undefined;
     };
-    repl.scheduler.pattern=stage(pattern,target,at);
+    onAir(stage(played(),tried??target,at));
     pending={at,commit};
     queued=says+" · next cycle";
     return true;
@@ -98,24 +108,26 @@ export function session(project: () => Project, hooks: Hooks = {}) {
   }
 
   function navigate(part:Part, toggleLoop=false){
-    if(pending||busy||!sourcePattern)return;
+    if(pending||joining||busy||!sourcePattern)return;
     letGo();
     const running=clock.status!=="Stopped";
     const at=running?Math.floor(repl.scheduler.lastEnd)+1:0;
     const release=toggleLoop&&move.loop;
     const next:Position={at,from:release&&running?position(at-1,move)+1:part.start,
       loop:release?null:(toggleLoop||move.loop?part:null)};
-    const target=read(sourcePattern,next);
+    const target=read(sourcePattern,next),
+      tried=aside&&read(aside.source,next);
     const commit=()=>{
       move=next;
       pattern=target;
-      repl.scheduler.pattern=target;
+      if(aside)aside.pattern=tried;
+      onAir(played());
       fresh++;
       queued="";
       pending=undefined;
     };
     if(!running){commit();return;}
-    repl.scheduler.pattern=stage(pattern,target,at);
+    onAir(stage(played(),tried??target,at));
     pending={at,commit};
     queued=(release?"Release loop":(next.loop?"Loop ":"Jump ")+part.name)+" · next cycle";
   }
@@ -129,12 +141,14 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     ahead = past;
     move = { at: loop ? loop.start - from : 0, from: loop ? loop.start : from, loop };
     pattern = read(sourcePattern, move);
-    repl.scheduler.pattern = pattern;
+    if (aside) aside.pattern = read(aside.source, move);
+    onAir(played());
     fresh++;
   }
   /** The project becomes the scene that was launched, or glided to. */
   function arrive(copy: Scene, next: Project, result: Awaited<ReturnType<typeof evaluate>>, other: number, ringing = false, at?: number) {
     for (const [control, key] of Object.entries(p.controls.bindings)) if (key === "glide") next.controls.bindings[control] = key;
+    quit();
     bank = other;
     p.code = copy.code;
     p.mix = next.mix;
@@ -145,9 +159,10 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     move=ahead?onward():beginning;
     sourcePattern=result.pattern;
     pattern = transportPattern(sourcePattern, move);
-    tracks = result.tracks;
+    routes = result.tracks;
+    tracks = shown(routes);
     dials = result.dials;
-    repl.scheduler.pattern = pattern;
+    onAir(pattern);
     hooks.wrote?.(p.code);
     active = p.code;
     fresh++;
@@ -183,6 +198,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
   async function prepare(scene: Scene) {
     if (working) await working;
     if (busy) return;
+    quit();
     const far = JSON.parse(JSON.stringify(fitted(scene, p.patch?.played, p.name))) as Scene,
       start = snapshot(p, activeScene || "Before");
     let next = $state<Project>({ ...p, ...far, name: p.name });
@@ -193,7 +209,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     error = "";
     try {
       const result = await evaluate(next, other);
-      repl.scheduler.pattern = pattern;
+      onAir(pattern);
       repl.setCps(cps);
       if (p.id !== id) return;
       const same = alike(far.code, start.code);
@@ -206,14 +222,14 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       // asked of the side that cannot be heard.
       if (!same) {
         const mine = trip;
-        repl.scheduler.pattern = stack(
+        onAir(stack(
           pattern.filterHaps(() => trip !== mine || distance() < 0.998),
           transportPattern(result.pattern, onward()).filterHaps(() => trip === mine && distance() > 0.002),
-        );
+        ));
       }
       travel();
     } catch (e) {
-      repl.scheduler.pattern = pattern;
+      onAir(pattern);
       repl.setCps(cps);
       glideAt = home;
       auto = undefined;
@@ -303,7 +319,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     p.controls.fx = JSON.parse(JSON.stringify(trip.start.controls.fx));
     trip = undefined;
     lend(false);
-    repl.scheduler.pattern = pattern;
+    onAir(pattern);
     mix(p, tracks);
   }
   function ride(cycles?: number) {
@@ -331,6 +347,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       if (busy || pending) return;
     }
     letGo();
+    quit();
     const copy = JSON.parse(JSON.stringify(fitted(scene, p.patch?.played, p.name))) as Scene;
     let next = $state<Project>({ ...p, ...copy, name: p.name });
     const playing = clock.status !== "Stopped",
@@ -357,12 +374,12 @@ export function session(project: () => Project, hooks: Hooks = {}) {
           fader(t.orbit).gain.value =
             m.mute || (solo && !m.solo) ? 0 : m.volume / 100;
         }
-        repl.scheduler.pattern = stage(pattern, transportPattern(result.pattern, onward()), at);
+        onAir(stage(pattern, transportPattern(result.pattern, onward()), at));
         pending = { at, commit: () => commit(at) };
         queued = scene.name + " · cycle " + (at + 1);
       } else commit();
     } catch (e) {
-      repl.scheduler.pattern = pattern;
+      onAir(pattern);
       repl.setCps(cps);
       message(e);
     } finally {
@@ -372,18 +389,34 @@ export function session(project: () => Project, hooks: Hooks = {}) {
   // A patch rewrites the code many times a second while a knob is turned.
   // The transport keeps running and the buttons stay awake.
   let working: Promise<boolean> | undefined;
-  async function fromPatch(patch: Patch) {
-    if (busy || pending || working || !ready) return false;
+  /** `kin` says what a track was called before, for the ones that have another name now. */
+  async function fromPatch(patch: Patch, kin: Record<string, string> = {}) {
+    if (busy || pending || joining || working || !ready) return false;
     const known = new Map(dials.map((d) => [d.key, d.label]));
     const before = new Map(dials.map((d) => [d.label, { key: d.key, value: p.controls.values[d.key] }]));
     p.patch = patch;
     if (p.code === patch.code && active === p.code) return true;
     p.code = patch.code;
     hooks.wrote?.(p.code);
-    working = apply(true);
-    const fine = await working;
-    working = undefined;
-    if (!fine) return true;
+    // The mixer and the effects of a track stay with it when it is called something else.
+    const mine = Object.entries(kin).map(([now, was]) => [now, p.mix[was] && { ...p.mix[was] }, p.controls.fx[was] && { ...p.controls.fx[was] }] as const);
+    for (const [now, m, f] of mine) {
+      if (m) p.mix[now] = m;
+      if (f) p.controls.fx[now] = f;
+      else delete p.controls.fx[now];
+    }
+    // So do the knobs of a controller that turn them.
+    for (const [control, key] of Object.entries(p.controls.bindings))
+      for (const [now, was] of Object.entries(kin)) if (key === was || key.startsWith(was + "/")) p.controls.bindings[control] = now + key.slice(was.length);
+    if (aside?.code === patch.code) adopt(aside);
+    else {
+      renamed = kin;
+      working = apply(true);
+      const fine = await working;
+      working = undefined;
+      renamed = {};
+      if (!fine) return true;
+    }
     // Knobs are found by name, so MIDI follows them through every rewrite.
     for (const [control, key] of Object.entries(p.controls.bindings)) {
       const now = dials.find((d) => d.label === known.get(key));
@@ -404,6 +437,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     if (busy || pending) return false;
     if (!quiet && working) await working;
     letGo();
+    if (!quiet) quit();
     busy = !quiet;
     error = "";
     const code = p.code;
@@ -423,8 +457,16 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       sourcePattern=result.pattern;
       active = code;
       pattern=read(sourcePattern,move);
-      repl.scheduler.pattern=pattern;
-      tracks = result.tracks;
+      onAir(played());
+      routes = result.tracks;
+      // A track that was tried and kept has a place of its own, and stays there.
+      for (const t of routes) {
+        const was = tracks.find((o) => o.id === (renamed[t.id] ?? t.id));
+        if (was && (aside || was.orbit >= FIRST)) t.orbit = was.orbit;
+        // Its number in the list may be the place of another one while something is tried.
+        else if (aside) t.orbit = seat++;
+      }
+      tracks = shown(routes);
       connect(tracks);
       mix(p, tracks);
       fresh++;
@@ -436,6 +478,195 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       busy = false;
     }
   }
+
+  // --- something else in the place of a part of it ---------------------------
+  // The project stays as it is and goes on being the truth. What is heard is
+  // other music, on tracks of its own, that comes in and goes away in time.
+  type Aside = {
+    code: string;
+    /** What a track of it is called in the project. */
+    kin: Record<string, string>;
+    /** The tracks of the project that sound different. */
+    hit: string[];
+    routes: Track[];
+    /** Tracks that the project does not have. */
+    guests: Track[];
+    level: number;
+    dials: Dial[];
+    source: any;
+    pattern: any;
+    keep: () => void;
+  };
+  let aside = $state.raw<Aside>(),
+    routes: Track[] = [],
+    renamed: Record<string, string> = {},
+    joining: { at: number; commit: () => void; drop: () => void; extra: Track[] } | undefined,
+    joinsAt = $state<number>(),
+    ticket = 0,
+    put = $state(0),
+    seat = FIRST;
+  const played = () => aside?.pattern ?? pattern,
+    shown = (list: Track[]) => list.map((t) => ({ ...t }));
+  /** Read code that is not the project's, with the knobs and the mixer that are. */
+  async function other(want: Wanted): Promise<Aside> {
+    let kept = false;
+    const same = new Map<string, string>(),
+      was = (id: string) => want.kin[id] ?? id;
+    const values = new Proxy({} as Record<string, number>, { get: (own, k: string) => (kept ? p.controls.values[k] : same.has(k) ? p.controls.values[same.get(k)!] : own[k]) }),
+      fx = new Proxy({} as Record<string, any>, { get: (_, id: string) => p.controls.fx[kept ? id : was(id)] });
+    const cps = repl.scheduler.cps;
+    let done!: (fine: boolean) => void;
+    working = new Promise((ok) => (done = ok));
+    try {
+      const result = await evaluate({ code: want.code, bpm: p.bpm, mix: { ...p.mix }, controls: { fx, values, bindings: {} } } as unknown as Project, bank);
+      // The same knob with the same value from the start is the same knob.
+      for (const d of result.dials) {
+        const o = d.label !== "Slider" && dials.find((o) => o.label === d.label && o.key.split(":")[1] === d.key.split(":")[1]);
+        if (o) same.set(d.key, o.key);
+      }
+      return { code: want.code, kin: want.kin, hit: want.hit, routes: result.tracks, guests: [], level: want.level ?? 0.8, dials: result.dials, source: result.pattern, pattern: read(result.pattern, move), keep: () => (kept = true) };
+    } finally {
+      repl.scheduler.pattern = air;
+      repl.setCps(cps);
+      working = undefined;
+      done(true);
+    }
+  }
+  /** Hear this in the place of what the project says, or without anything the project again. Only the last one
+   *  that is asked for comes in, and not before everything it plays is here. */
+  async function hear(want?: Wanted, now = false): Promise<Heard> {
+    const mine = ++ticket,
+      id = p.id,
+      late = () => mine !== ticket || p.id !== id;
+    unjoin();
+    if (!want && !aside) return { heard: true };
+    const calm = async () => {
+      while (!late() && (busy || pending || working)) await (working ?? new Promise((ok) => setTimeout(ok, 30)));
+      return !late();
+    };
+    if (!(await calm())) return { late: true };
+    if (!ready || trip || !sourcePattern) return { why: trip ? "The music is between two scenes. Finish the glide first." : "The music is not ready yet." };
+    let next: Aside | undefined;
+    if (want)
+      try {
+        next = await other(want);
+        if (late()) return { late: true };
+        const from = Math.max(0, Math.floor(clock.cycle)),
+          mineOnly = new Set(next.hit);
+        await fetched(next.pattern.queryArc(from, from + 8).filter((h: any) => { const t = want.kin[h.context.phaseId] ?? h.context.phaseId; return mineOnly.has(t) || !tracks.some((o) => o.id === t); }));
+        if (!(await calm())) return { late: true };
+        // The song may have been moved while this was on its way.
+        next.pattern = read(next.source, move);
+      } catch (e) {
+        return late() ? { late: true } : { why: e instanceof Error ? e.message : String(e) };
+      }
+    return (await new Promise<boolean>((came) => join(next, want?.step ?? "beat", now, came))) ? { heard: true } : { late: true };
+  }
+  /** `came` is told when it is in, or that it never will be. */
+  function join(next: Aside | undefined, step: "beat" | "bar", now: boolean, came: (yes: boolean) => void) {
+    const running = clock.status === "Playing" && !now,
+      hit = new Set([...(aside?.hit ?? []), ...(next?.hit ?? [])]),
+      to = next?.routes ?? routes,
+      was = (id: string) => next?.kin[id] ?? id,
+      extra: Track[] = [],
+      guests: Track[] = [],
+      leaving = aside?.guests ?? [];
+    for (const t of to) {
+      const here = tracks.find((o) => o.id === was(t.id));
+      if (here && !(running && hit.has(here.id))) t.orbit = here.orbit;
+      else {
+        t.orbit = seat++;
+        if (here) extra.push({ ...here, orbit: t.orbit });
+        else guests.push(t);
+      }
+    }
+    // Tracks that have nothing to play in the new one go silent with the others.
+    const gone = running ? tracks.filter((t) => hit.has(t.id)) : [],
+      commit = () => {
+        joining = joinsAt = undefined;
+        aside = next;
+        if (next) next.guests = guests;
+        onAir(played());
+        tracks = tracks.map((t) => extra.find((e) => e.id === t.id) ?? t);
+        follow(tracks);
+        mix(p, tracks);
+        for (const { orbit } of [...gone, ...leaving])
+          if (!tracks.some((t) => t.orbit === orbit)) {
+            fade(orbit, 0);
+            setTimeout(() => tracks.some((t) => t.orbit === orbit) || retire(orbit), 1200);
+          }
+        fresh++;
+        came(true);
+      };
+    for (const t of guests) fader(t.orbit).gain.value = next!.level;
+    if (!running) return commit();
+    const s = repl.scheduler,
+      at = step === "bar" ? Math.floor(s.lastEnd) + 1 : (Math.floor(s.lastEnd * 4 + 1e-6) + 1) / 4,
+      when = s.lastTick + s.latency + (at - s.lastBegin) / s.cps;
+    ways.look?.(extra);
+    for (const t of extra) fader(t.orbit).gain.value = loudness(p, tracks, t.id);
+    for (const t of [...gone, ...leaving]) fade(t.orbit, when);
+    onAir(stage(played(), takenUp(next?.pattern ?? pattern, at, (id) => hit.has(was(id)) || guests.some((t) => t.id === id)), at));
+    joinsAt = at;
+    joining = {
+      at,
+      extra,
+      commit,
+      drop: () => {
+        joining = joinsAt = undefined;
+        onAir(played());
+        mix(p, tracks);
+        louder(aside?.level ?? 1);
+        for (const t of [...extra, ...guests]) retire(t.orbit);
+        for (const t of routes) t.orbit = tracks.find((o) => o.id === t.id)?.orbit ?? t.orbit;
+        came(false);
+      },
+    };
+  }
+  /** How loud what is only tried beside the project is. Its own tracks have the mixer. */
+  function louder(level: number) {
+    if (!aside) return;
+    aside.level = level;
+    levels(aside.guests, () => level);
+  }
+  /** What was on its way in stays out, unless some of it has been played. */
+  function unjoin() {
+    if (!joining) return;
+    if (repl.scheduler.lastEnd > joining.at + 1e-6) joining.commit();
+    else joining.drop();
+  }
+  /** The project as it is, at once, before something larger happens. */
+  function quit() {
+    ticket++;
+    if (!aside && !joining) return void put++;
+    if (joining) joining.drop();
+    if (aside) {
+      for (const t of routes) t.orbit = tracks.find((o) => o.id === t.id)?.orbit ?? t.orbit;
+      for (const { orbit } of aside.guests) fade(orbit, 0), setTimeout(() => retire(orbit), 1200);
+      aside = undefined;
+      onAir(pattern);
+      fresh++;
+    }
+    put++;
+  }
+  /** What is heard becomes the project. It goes on, and nothing is started again. */
+  function adopt(it: Aside) {
+    ticket++;
+    it.keep();
+    aside = undefined;
+    dials = it.dials;
+    sourcePattern = it.source;
+    pattern = it.pattern;
+    active = it.code;
+    activeScene = "";
+    routes = it.routes;
+    tracks = shown(routes);
+    for (const t of tracks) p.mix[t.id] ??= { mute: false, solo: false, volume: 80, expanded: false };
+    connect(tracks);
+    mix(p, tracks);
+    fresh++;
+  }
+
   function halt() {
     if (!repl) return;
     hooks.halting?.();
@@ -443,12 +674,17 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     if (pending) {
       pending = undefined;
       queued = "";
-      repl.scheduler.pattern = pattern;
+      onAir(pattern);
     }
+    if (joining) joining.commit();
     stop();
     ahead=0;
     move=beginning;
-    if(sourcePattern)repl.scheduler.pattern=pattern=sourcePattern;
+    if(sourcePattern){
+      pattern=sourcePattern;
+      if(aside)aside.pattern=aside.source;
+      onAir(played());
+    }
     fresh++;
     connect([]);
     reset();
@@ -480,6 +716,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
   }
   /** Another project takes the place of the one that was open. */
   function begin() {
+    quit();
     if (ready) halt();
     hooks.halting?.();
     left = undefined;
@@ -508,6 +745,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
   function pass() {
     carryOn();
     if (pending && clock.cycle >= pending.at) pending.commit();
+    if (joining && clock.cycle >= joining.at) joining.commit();
     // Played once: what rings gets a moment, and then everything stops.
     const a = top();
     if (a?.end === "once" && !move.loop && !pending && clock.status === "Playing" && position(clock.cycle, move) > whole(a) + Math.max(0.5, 2.5 * (repl.scheduler.cps || 0.5))) halt();
@@ -532,7 +770,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     return { ...blend(p.space, trip.far.space, distance()), listener: p.space.listener };
   }
   /** Everything that can be heard now: the tracks here, and those on the other side of a glide. */
-  const sounding = (): { tracks: Track[]; patch?: Patch }[] => [{ tracks, patch: p.patch }, ...(trip ? [{ tracks: trip.result.tracks, patch: trip.far.patch }] : [])];
+  const sounding = (): { tracks: Track[]; patch?: Patch }[] => [{ tracks, patch: p.patch }, ...(joining ? [{ tracks: joining.extra, patch: p.patch }] : []), ...(trip ? [{ tracks: trip.result.tracks, patch: trip.far.patch }] : [])];
   return {
     get dials() { return dials; },
     set dials(v) { dials = v; },
@@ -541,7 +779,13 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     get active() { return active; },
     get activeScene() { return activeScene; },
     get queued() { return queued; },
-    get waiting() { return !!pending; },
+    get waiting() { return !!pending || !!joining; },
+    /** The code that is heard in the place of the project's. */
+    get aside() { return aside?.code; },
+    /** The cycle at which it comes in, or goes away. */
+    get joinsAt() { return joinsAt; },
+    /** Goes up when something larger took over from what was tried. */
+    get put() { return put; },
     get ready() { return ready; },
     get busy() { return busy; },
     get error() { return error; },
@@ -563,7 +807,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     /** How far ahead of the clock the music is, after `seek`. */
     get ahead() { return ahead; },
     localCycle, seek, navigate, travelTo, letLoop, /** Everything as it plays in the song, before any jump. */ source: () => sourcePattern,
-    /** Where an arranged song ends, if it is arranged. */ long: () => (top() ? lengthOf(top()) : 0), launch, glideTo, ride, letGo, fromPatch, apply, halt, toggle, tempo, begin, opened, pass, dial, sight, made: () => wrote, room, sounding, message,
+    /** Where an arranged song ends, if it is arranged. */ long: () => (top() ? lengthOf(top()) : 0), launch, glideTo, ride, letGo, fromPatch, hear, louder, quit, apply, halt, toggle, tempo, begin, opened, pass, dial, sight, made: () => wrote, room, sounding, message,
     choose: (name: string) => (farName = name),
     grab() {
       auto = undefined;

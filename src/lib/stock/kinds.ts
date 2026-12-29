@@ -1,11 +1,12 @@
 // Everything that can lie in the library, and what may be done with it. Only
 // data: nothing in here plays, draws or keeps anything.
-import { MIXER, blank, cleaned, copy, starting, uid, type Area, type Cable, type Group, type Node, type Patch } from "../patch/graph";
+import { MIXER, accepts, blank, cleaned, copy, starting, uid, type Area, type Cable, type Group, type Node, type Patch } from "../patch/graph";
 import { compile } from "../patch/compile";
 import { cleanedLab, type Lab } from "../patch/lab/shader";
 import { worn } from "../patch/lab/module";
 import { cleanedWorld, type World } from "../patch/world/world";
 import { inhabited } from "../patch/world/module";
+import type { Kind as Carried } from "../patch/modules";
 import { cleanedVoice, type Voice } from "../patch/sound/voice";
 import { strung } from "../patch/sound/module";
 import { cleanedRules, minded, type Rules } from "../patch/logic/rules";
@@ -36,7 +37,9 @@ export const files: FileKind[] = ["sound", "picture", "film", "model"];
 export const isFile = (k: string): k is FileKind => (files as string[]).includes(k);
 
 /** Modules with their cables. */
-export type Block = { name: string; nodes: Node[]; cables: Cable[]; groups?: Group[]; areas?: Area[] };
+export type Block = { name: string; nodes: Node[]; cables: Cable[]; groups?: Group[]; areas?: Area[]; /** Where something came in that was not taken along. */ opens?: Socket[] };
+/** A place that waits for a cable, and what it is called. */
+export type Socket = { node: string; port: string; label: string; kind: Carried };
 /** A panel is kept with the patch it plays, so that its controls have something to hold on to. */
 export type Desk = { name: string; surface: Surface; patch?: Patch; bpm?: number };
 export type Data = { project: Project; portable: Portable; instrument: Voice; preset: Block; shader: Lab; world: World; logic: Rules; panel: Desk };
@@ -60,7 +63,12 @@ export function cleanedItem<K extends Made>(kind: K, raw: any): Data[K] | undefi
     }
     const p = Array.isArray(raw.nodes) ? cleaned({ ...blank(), nodes: raw.nodes, cables: raw.cables, groups: raw.groups, areas: raw.areas }) : undefined,
       nodes = p?.nodes.filter((n) => n.id !== MIXER);
-    return nodes?.length ? { name: word(raw.name, 40) || "Preset", nodes, cables: p!.cables.filter((c) => c.to !== MIXER), ...(p!.groups ? { groups: p!.groups } : {}), ...(p!.areas ? { areas: p!.areas } : {}) } : undefined;
+    const opens = (Array.isArray(raw.opens) ? raw.opens : []).slice(0, 40).flatMap((o: any): Socket[] => {
+      const n = nodes?.find((n) => n.id === o?.node),
+        fits = n && typeof o.port === "string" ? accepts(n, o.port) : [];
+      return fits.length ? [{ node: n!.id, port: o.port, label: word(o.label, 40) || "Input", kind: fits.includes(o.kind) ? o.kind : fits[0] }] : [];
+    });
+    return nodes?.length ? { ...(opens.length ? { opens } : {}), name: word(raw.name, 40) || "Preset", nodes, cables: p!.cables.filter((c) => c.to !== MIXER), ...(p!.groups ? { groups: p!.groups } : {}), ...(p!.areas ? { areas: p!.areas } : {}) } : undefined;
   })();
   return made as Data[K] | undefined;
 }
@@ -79,7 +87,7 @@ export function moduleFor(kind: Kind, data: any, name: string): Node | undefined
   if (kind === "shader") return node("vShader", worn({ lab: copy(data) }));
   if (kind === "world") return node("vWorld", inhabited({ world: copy(data) }));
   if (kind === "logic") return node("rules", minded({ ...starting("rules"), rules: copy(data) }));
-  if (kind === "sound") return node("own", starting("own", { sound: name }));
+  if (kind === "sound") return name.startsWith("syn:") ? node("drum", starting("drum", { sound: name })) : node("own", starting("own", { sound: name }));
   if (kind === "picture" || kind === "film") return node("vPhoto", starting("vPhoto", { image: name }));
 }
 /** Its modules, whatever it is. A project and a panel have a patch of their own. */

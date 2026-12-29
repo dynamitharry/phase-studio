@@ -40,6 +40,11 @@ const out = await build({
       export * as panel from "$lib/panel/panel";
       export { playable } from "$lib/stock/tryout";
       export * as library from "$lib/library";
+      export * as swap from "$lib/patch/swap";
+      export * as settle from "$lib/patch/settle";
+      export * as part from "$lib/stock/part";
+      export * as factory from "$lib/stock/factory";
+      export * as seek from "$lib/stock/seek";
     `,
     resolveDir: here("."), loader: "ts",
   },

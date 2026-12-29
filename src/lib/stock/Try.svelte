@@ -5,10 +5,19 @@
   import { onMount } from "svelte";
   import { page, player } from "./glass";
   import type { Parcel } from "../player/pack";
-  let { name, load, shot, whole = false }: { /** It has a page of its own, and is seen at its own size. */ whole?: boolean; name: string; load: () => Promise<{ parcel: Parcel; files: Record<string, Uint8Array<ArrayBuffer>> }>; /** A small picture of it, once there is something to see. */ shot?: (data: string) => void } = $props();
+  let { name, load, shot, whole = false, level = 1, dry }: { /** How loud, 0 to 1. */ level?: number; /** Modules that are let past, to hear it without them. */ dry?: string[]; /** It has a page of its own, and is seen at its own size. */ whole?: boolean; name: string; load: () => Promise<{ parcel: Parcel; files: Record<string, Uint8Array<ArrayBuffer>> }>; /** A small picture of it, once there is something to see. */ shot?: (data: string) => void } = $props();
   let frame = $state<HTMLIFrameElement>()!,
     wrong = $state(""),
     ready = $state(false);
+  // Sent when it opens, and again whenever it is turned.
+  const say = (what: object) => frame?.contentWindow?.postMessage(what, "*");
+  $effect(() => { if (ready) say({ phaseLevel: level }); });
+  let was = false;
+  $effect(() => {
+    if (!ready || !dry || (!dry.length && !was)) return;
+    was = true;
+    say({ phaseDry: [...dry] });
+  });
   onMount(() => {
     let looks: ReturnType<typeof setInterval> | undefined;
     const hear = async (e: MessageEvent) => {

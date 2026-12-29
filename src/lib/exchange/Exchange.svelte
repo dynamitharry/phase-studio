@@ -11,10 +11,12 @@
   import { open, type Coming, type Opened } from "../stock/package";
   import { restoreStock, stock, type Origin } from "../stock/stock.svelte";
   import { askName, askSure } from "../question.svelte";
-  import { appeal, browse, cameFrom, collectionOf, describe, entry, exchange, forgetMe, gathered, known, linkTo, me as whoAmI, mine, moderate, packageOf, pageOf, previewOf, report, reports, scatter, settle, settleNote, Told, wish, withdraw, type Entry, type Me, type Told_, type Whole } from "./client.svelte";
+  import { appeal, browse, cameFrom, collectionOf, collections, describe, entry, exchange, forgetMe, gathered, known, linkTo, me as whoAmI, mine, moderate, packageOf, pageOf, previewOf, report, reports, scatter, settle, settleNote, Told, wish, withdraw, type Entry, type Me, type Told_, type Whole } from "./client.svelte";
   import { keyFile, maker, useKey } from "./maker";
   import { handOff } from "./handoff";
-  let { start = "", playing, quiet, take, version }: {
+  import { listened, view } from "../stock/shelfview.svelte";
+  import type { Facet } from "../stock/seek";
+  let { start = "", playing, quiet, take, version, level = 0.8, tries, swapping }: {
     /** Show this one from the start. */
     start?: string;
     playing: boolean;
@@ -23,10 +25,17 @@
     take: (bytes: Uint8Array<ArrayBuffer>, origin: (c: Coming) => Origin, name: string) => void;
     /** Show one of the kept things, to give it a new version. */
     version: (entry: string) => void;
+    /** How loud what is tried is. */
+    level?: number;
+    /** Something is tried, or nothing any more. */
+    tries?: (name: string) => void;
+    /** A module in the patch that something is wanted for. */
+    swapping?: string;
   } = $props();
-  let q = $state(""),
-    kind = $state(""),
-    tag = $state(""),
+  const s = view.searches.exchange;
+  let q = $state(s.query),
+    kind = $state<string>(["all", "fav", "heard"].includes(s.facet) ? "" : s.facet),
+    tag = $state(s.tag),
     from = $state<{ id: string; name: string }>(),
     list = $state.raw<Entry[]>([]),
     after = $state<string>(),
@@ -34,7 +43,9 @@
     box = $state.raw<Opened>(),
     bytes: Uint8Array<ArrayBuffer> | undefined,
     trying = $state.raw<Coming>(),
-    side = $state<"all" | "mine" | "told">("all"),
+    side = $state<"all" | "mine" | "told" | "sets">("all"),
+    sets = $state.raw<Awaited<ReturnType<typeof collections>>["collections"]>(),
+    set = $state.raw<Awaited<ReturnType<typeof collectionOf>>>(),
     own = $state.raw<Awaited<ReturnType<typeof mine>>>(),
     told = $state.raw<Told_>(),
     self = $state<Me>(),
@@ -67,6 +78,20 @@
       after = got.after;
     });
   }
+  // What is searched for here is remembered with the other two, and a saved search fills it in.
+  $effect(() => {
+    const now = view.searches.exchange;
+    untrack(() => ((q = now.query), (tag = now.tag), (kind = ["all", "fav", "heard"].includes(now.facet) ? "" : now.facet)));
+  });
+  $effect(() => {
+    const next = { query: q, tag, facet: (kind || "all") as Facet | "all" };
+    untrack(() => Object.assign(view.searches.exchange, next));
+  });
+  $effect(() => tries?.(trying ? (it?.name ?? trying.name) : ""));
+  export const stop = () => void (trying = undefined);
+  /** Show one of them. */
+  export const see = (id: string) => show(id);
+  const recent = $derived(view.heard.filter((h) => h.source === "exchange").slice(0, 6));
   let first = true;
   $effect(() => {
     void [q, kind, tag, from, exchange.at];
@@ -97,6 +122,7 @@
   export function back(): boolean {
     if (!it && side === "all") return false;
     if (it) it = box = trying = bytes = undefined;
+    else if (side === "sets" && set) set = undefined;
     else side = "all";
     wrong = notice = "";
     return true;
@@ -110,6 +136,7 @@
   const attempt = (c?: Coming) => tried("Fetching it", async () => {
     const o = await fetched();
     quiet();
+    listened({ key: "exchange/" + it!.id, name: it!.name, kind: it!.kind, source: "exchange" });
     trying = c ?? o.items[0];
   });
   const add = () => tried("Fetching it", async () => {
@@ -179,6 +206,7 @@
   async function undo(c: { id: string; title: string }) {
     if (await askSure(`Take the collection ${c.title} away?`, "Only the list goes. The things in it stay where they are.", "Take it away")) await tried("", async () => { await scatter(c.id); await myself(); });
   }
+  const showSets = () => ((side = "sets"), (set = undefined), tried("Looking", async () => (sets = (await collections()).collections)));
   const showTold = () => ((side = "told"), tried("Looking", async () => (told = await reports())));
   async function drop(e: Entry) {
     if (!(await askSure(`Take ${e.name} back?`, "Nobody can find or fetch it any more. Those who have it keep their copy. What you have in your library is not touched.", "Take it back"))) return;
@@ -230,7 +258,7 @@
 </script>
 
 {#snippet line(e: Entry | Whole)}
-  <li><button class="entry" onclick={() => show(e.id)}><Glyph kind={glyph(e)} shot={previewOf(e)} /><span class="said"><b>{e.name}</b><small>{called(e.kind)} · {e.by}{"state" in e && e.state !== "open" ? " · " + e.state : ""}</small></span></button></li>
+  <li><button class="entry" onclick={() => show(e.id)}><Glyph kind={glyph(e)} shot={previewOf(e)} /><span class="said"><b>{e.name}</b><small>{called(e.kind)} · {e.by}{stock.items.some((i) => cameFrom(i.notes.origin?.url) === e.id) ? " · You have it" : ""}{"state" in e && e.state !== "open" ? " · " + e.state : ""}</small></span></button></li>
 {/snippet}
 
 <div class="exchange" bind:this={rows}>
@@ -240,11 +268,11 @@
     <p>If you know the address of one, write it here. Whoever runs it sees what you search for and publish there, and nothing else.</p>
     <form onsubmit={(e) => { e.preventDefault(); wrong = ""; try { settle(address); } catch (e) { wrong = (e as Error).message; } }}><input aria-label="Address of the Exchange" placeholder="https://" bind:value={address} /><button class="bordered" disabled={!address.trim()}>Use it</button></form>
   {:else if it}
-    <button class="up" onclick={back}><ArrowLeft />{side === "mine" ? "Yours" : "Everything"}</button>
+    <button class="up" onclick={back}><ArrowLeft />{side === "mine" ? "Yours" : side === "sets" ? (set?.title ?? "Collections") : "Everything"}</button>
     <div class="who"><Glyph kind={glyph(it)} shot={previewOf(it)} /><div><h3>{it.name}</h3><small>{called(it.kind)} by {it.by} · version {it.version}</small></div></div>
     {#if it.about}<p>{it.about}</p>{/if}
     {#if it.how}<p><b>How to play it.</b> {it.how}</p>{/if}
-    {#if trying && box}{#key trying}<Try name={trying.name} load={() => tryPacked(box!, trying!)} />{/key}<small>Behind glass: it can be heard and seen, and it reaches nothing that Phase keeps.</small>{/if}
+    {#if trying && box}{#key trying}<Try name={trying.name} {level} load={() => tryPacked(box!, trying!)} />{/key}<small>Behind glass: it can be heard and seen, and it reaches nothing that Phase keeps.</small>{/if}
     <div class="does">
       <button class="bordered" disabled={!!busy} onclick={() => (trying ? (trying = undefined) : attempt())}>{trying ? "Stop trying it" : "Try it"}</button>
       <button class="bordered strong" disabled={!!busy} onclick={add}>{have.length ? (have.some((h) => h.notes.origin?.version === it!.version) ? "Add it again" : `Get version ${it.version}`) : "Add to my library"}</button>
@@ -301,6 +329,18 @@
     {#if own}<small>You are known here as {own.maker}</small>{/if}
     {#if self && own?.items.length}<div class="does"><button onclick={vanish}><Trash2 />Take back everything</button></div>{/if}
     {#if own?.moderates}<div class="does">{#if can("guarded")}<a class="bordered" href={pageOf("/admin")} target="_blank" rel="noreferrer"><Flag />Look after the Exchange</a>{:else}<button class="bordered" onclick={showTold}><Flag />What people have reported</button>{/if}</div>{/if}
+  {:else if side === "sets"}
+    <button class="up" onclick={back}><ArrowLeft />{set ? "Collections" : "Everything"}</button>
+    {#if set}
+      <h3>{set.title}</h3>
+      {#if set.about}<p>{set.about}</p>{/if}
+      <ul>{#each set.items as e (e.id)}{@render line(e)}{/each}</ul>
+      {#if !set.items.length}<p>What was in it has been taken back by those who made it.</p>{/if}
+    {:else}
+      <h3>Collections</h3>
+      {#each sets ?? [] as c (c.id)}<button class="entry" onclick={() => tried("Fetching it", async () => (set = await collectionOf(c.id)))}><Glyph kind="preset" /><span class="said"><b>{c.title}</b><small>{c.count} {c.count === 1 ? "thing" : "things"}</small></span></button>{/each}
+      {#if sets && !sets.length}<p>Nobody has put one together yet.</p>{/if}
+    {/if}
   {:else if side === "told"}
     <button class="up" onclick={() => (side = "mine")}><ArrowLeft />Yours</button>
     <h3>Reported</h3>
@@ -311,7 +351,9 @@
   {:else}
     <label class="seek"><Search /><input type="search" placeholder="Find what others have made" aria-label="Find on the Exchange" bind:value={q} /></label>
     <div class="top"><select aria-label="Kind on the Exchange" bind:value={kind}><option value="">Every kind</option>{#each kinds as k}<option value={k.kind}>{k.many}</option>{/each}</select>
-      {#if tag}<button onclick={() => (tag = "")}>{tag} ×</button>{/if}{#if from}<button onclick={() => (from = undefined)}>by {from.name} ×</button>{/if}<span class="grow"></span><button onclick={showMine}>Yours</button></div>
+      {#if tag}<button onclick={() => (tag = "")}>{tag} ×</button>{/if}{#if from}<button onclick={() => (from = undefined)}>by {from.name} ×</button>{/if}<span class="grow"></span>{#if can("collections")}<button onclick={showSets}>Collections</button>{/if}<button onclick={showMine}>Yours</button></div>
+    {#if swapping}<p>What lies here is added to Mine first. There it can be heard in the place of {swapping}, once you have seen what is in it.</p>{/if}
+    {#if recent.length && !q && !kind && !tag && !from}<div class="inside" role="group" aria-label="Heard last"><small>Heard last</small>{#each recent as h (h.key)}<button onclick={() => show(h.key.slice(9))}>{h.name}</button>{/each}</div>{/if}
     <ul>{#each list as e (e.id)}{@render line(e)}{/each}</ul>
     {#if after}<button class="bordered" onclick={() => search(true)}>Show more</button>{/if}
     {#if pageOf("/")}<small><a href={pageOf("/")} target="_blank" rel="noreferrer">Collections, makers and all of it on pages of its own</a></small>{/if}
@@ -319,7 +361,7 @@
   {/if}
   {#if busy}<p role="status">{busy}…</p>{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
-  {#if wrong}<p class="warn" role="alert">{wrong}</p>{#if !it}<button class="bordered" onclick={() => (side === "mine" ? showMine() : start && !list.length ? show(start) : search())}>Try again</button>{/if}{/if}
+  {#if wrong}<p class="warn" role="alert">{wrong}</p>{#if !it}<button class="bordered" onclick={() => (side === "mine" ? showMine() : side === "sets" ? showSets() : start && !list.length ? show(start) : search())}>Try again</button>{/if}{/if}
   {#if exchange.at && !it && side === "mine"}<small>{exchange.at.replace("https://", "")} <button class="text" onclick={() => { side = "all"; address = exchange.at; settle(""); exchange.at = ""; }}>Another address</button></small>{/if}
 </div>
 

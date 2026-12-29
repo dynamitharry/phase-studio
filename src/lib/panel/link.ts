@@ -1,6 +1,7 @@
 // Where a panel and a room meet the patch. The patch fills this in while it is
 // open, and it says what they want to know of it.
 import type { Pose } from "../world/engine";
+import type { Patch } from "../patch/graph";
 import type { Voice } from "../patch/sound/voice";
 import type { Landing } from "../world/chimes";
 /** A module that passed on what landed, or the chime of the thing itself. */
@@ -38,6 +39,8 @@ export const link = {
   keep: undefined as ((kind: string, data: any, name: string, shot?: string) => Promise<string | undefined>) | undefined,
   /** Things from the library on their way out: to a package, or to Exchange. */
   send: undefined as ((keys: string[]) => void) | undefined,
+  /** Several modules of a patch, to be kept as one thing. A sheet says what goes along first. */
+  pack: undefined as ((patch: Patch, ids: string[], name: string) => Promise<string | undefined>) | undefined,
   /** What is chosen in the patch, to be kept. */
   chosen: undefined as (() => { name: string; keep: () => void } | undefined) | undefined,
   /** Somebody waits to be shown a value. The next one that is turned is the one. */

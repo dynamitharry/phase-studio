@@ -33,6 +33,7 @@
     {/if}
     <div class="choices">
       <button type="button" onclick={() => answer()}>Cancel</button>
+      {#if q.other?.(typed)}<button type="button" onclick={() => answer(q.other!(typed)!.name)}>{q.other(typed)!.label}</button>{/if}
       <button class={["yes", { danger: q.danger }]} disabled={!ready}>{q.says?.(typed) ?? q.yes}</button>
     </div>
   </form>
@@ -85,6 +86,7 @@
   }
   .choices {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
     margin-top: 16px;

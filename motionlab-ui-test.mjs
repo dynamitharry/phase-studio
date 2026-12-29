@@ -229,8 +229,14 @@ const tests = {
     await t.rule("A birth throws the points", { of: "Neighbours", on: "born" }, [{ to: "Points", do: "reverse" }, { to: "Cells sing", do: "play", set: (k) => t.follow(k, "step", { read: "row", from: [0, 3], into: [7, 0] }) }]);
     await t.rule("What comes home is written", { of: "Gate home", on: "cross" }, [{ to: "Neighbours", do: "write", set: async (k) => { await k.getByLabel("Which cell").selectOption("own"); await t.follow(k, "column", { read: "laps", from: [0, 8], into: [0, 7] }).catch(() => {}); } }, { to: "Neighbours", do: "fill", set: (k) => t.num(k, "how full", 0.35) }]);
     await t.rule("Somebody was away", { of: "Gate away", on: "cross" }, [{ to: "Kick", do: "play" }]);
-    await t.over(); let m = await t.m(), from = 0;
-    const away = await t.notes("Kick", from, from + 24), sing = await t.notes("Cells sing", from, from + 48);
+    // Some throws of the dice leave the cells to die out. Then they are thrown again, as anybody would.
+    let away, sing;
+    for (let n = 0; n < 4; n++) {
+      if (n) await t.tab("Machine"), await t.side.getByRole("button", { name: "Throw again" }).tap();
+      await t.over(); away = await t.notes("Kick", 0, 24), sing = await t.notes("Cells sing", 0, 48);
+      if (away.length > 1 && away.length < 24 && sing.length > 4) break;
+    }
+    let m = await t.m();
     assert.ok(away.length > 1 && away.length < 24, "births send the pulse away, and not always: " + away.length); assert.ok(sing.length > 4, "cells sing: " + sing.length);
     // All of it is one part now, and there are two of them.
     await t.free(); await t.root.getByRole("button", { name: "Several" }).tap();

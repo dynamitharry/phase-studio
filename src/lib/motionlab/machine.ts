@@ -205,7 +205,7 @@ export const rootNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", 
 export const grids: [string, string][] = [["", "as it happens"], ["64", "1/64"], ["48", "1/48"], ["32", "1/32"], ["24", "1/24"], ["16", "1/16"], ["12", "1/12"], ["8", "1/8"], ["6", "1/6"], ["4", "1/4"], ["3", "1/3"], ["2", "1/2"], ["1", "a bar"]];
 export const voices: [string, string][] = [["glass", "Glass"], ["pluck", "Pluck"], ["bass", "Bass"], ["soft", "Soft"], ["kick", "Kick"], ["snare", "Snare"], ["hat", "Hat"], ["wood", "Wood"], ["bell", "Bell"]];
 export const outProps: Prop[] = [
-  p("octave", "octave", 0, 8, 1, 4), p("swing", "swing", 0, 0.6, 0.01, 0, "", "How late every second place in the grid is"), p("long", "length", 0.01, 8, 0.01, 0.125, "bars", "Where the rule does not say how long", true), p("force", "force", 0, 1, 0.01, 1), p("most", "at once", 1, 16, 1, 6, "notes", "The softest are left out when there are more"), p("value", "value", -1000, 1000, 0.01, 0, "", "What comes out of a level"), p("smooth", "smooth", 0, 8, 0.01, 0, "bars"),
+  p("octave", "octave", 0, 8, 1, 4), p("step", "higher by", -48, 48, 1, 0, "steps", "Moves everything that is played here, in steps of the scale"), p("swing", "swing", 0, 0.6, 0.01, 0, "", "How late every second place in the grid is"), p("long", "length", 0.01, 8, 0.01, 0.125, "bars", "Where the rule does not say how long", true), p("force", "force", 0, 1, 0.01, 1), p("most", "at once", 1, 16, 1, 6, "notes", "The softest are left out when there are more"), p("value", "value", -1000, 1000, 0.01, 0, "", "What comes out of a level"), p("smooth", "smooth", 0, 8, 0.01, 0, "bars"),
 ];
 export const outChoices: Choice[] = [
   c("grid", "in time", grids, "", "A note waits for the next place in the grid"),
@@ -396,7 +396,7 @@ export function piece(m: Machine, ids: string[], name: string): Piece {
   // A rule comes along when it is about these. One that also needs something else stays.
   const rules = m.rules.filter((r) => (ids.some((id) => mentions(r, id)) || !!own?.rules.includes(r.id)) && !strangers.some((id) => mentions(r, id)));
   const dials = m.knobs.filter((k) => mentions(parts, k.id) || mentions(rules, k.id));
-  return copy({ version: 1, name, parts, rules, outs: m.outs.filter((o) => rules.some((r) => mentions(r, o.id))), knobs: own?.knobs ?? [], ...(dials.length ? { dials } : {}) });
+  return copy({ version: 1, name, parts, rules, outs: without({ ...m, rules: [], groups: [], parts: [] }, strangers).outs.filter((o) => rules.some((r) => mentions(r, o.id)) || ids.some((id) => mentions(o.v, id))), knobs: own?.knobs ?? [], ...(dials.length ? { dials } : {}) });
 }
 /** What the rules that are left behind would have needed. */
 export const leftBehind = (m: Machine, ids: string[]) => m.rules.filter((r) => ids.some((id) => mentions(r, id)) && m.parts.some((k) => !ids.includes(k.id) && mentions(r, k.id)));
@@ -419,7 +419,7 @@ export function placedIn(m: Machine, raw: Piece, dx = 0, dy = 0): { machine: Mac
     if (same) ids.set(o.id, same.id);
     else {
       ids.set(o.id, uid());
-      outs.push({ ...copy(o), id: ids.get(o.id)! });
+      outs.push({ ...renamed(copy(o), ids), id: ids.get(o.id)! });
     }
   }
   const parts = raw.parts.map((k) => moved({ ...renamed(copy(k), ids), id: ids.get(k.id)! }, dx, dy)),

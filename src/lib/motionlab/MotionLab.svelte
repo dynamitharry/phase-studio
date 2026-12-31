@@ -16,7 +16,7 @@
   import { askSure } from "../question.svelte";
   import { answers } from "../patch/faces";
   import {
-    MOST, about, cleanedMachine, blankMachine, broken, called, copy as cloned, group, groupAt, grids, isClosed, isLive, leftBehind, moved, out, outChoices, outOf, outProps, part, partOf, piece, placedIn, propsOf, read, rounder, rule as newRule, play, simpler, uid, without,
+    MOST, about, cleanedMachine, blankMachine, broken, called, circle, copy as cloned, group, groupAt, grids, isClosed, isLive, leftBehind, moved, out, outChoices, outOf, outProps, part, partOf, piece, placedIn, propsOf, read, rounder, rule as newRule, play, simpler, uid, without,
     type Kind, type Machine, type Mechanism, type Out, type Part, type Piece, type Rule,
   } from "./machine";
   import type { Mark, Missed, Note } from "./engine";
@@ -34,6 +34,8 @@
   import RuleCard from "./RuleCard.svelte";
   import Strip from "./Strip.svelte";
   import Thumb from "./Thumb.svelte";
+  import Steer from "./Steer.svelte";
+  import { steers, theremin } from "./steer";
 
   let { id, m, values, key, sections, cps, song, playing, connected, driven, undoable, redoable, set, turn, begin: began, end, undo: undone, redo: redone, close, voice, keepBars, pieces, keepPiece, keepAll }: {
     id: string;
@@ -116,11 +118,11 @@
     tucked = false;
   }
   // How it is looked at is remembered here, and is no part of the machine.
-  let names = $state(false), snap = $state(false), predict = $state(true), wide = $state(1200);
+  let names = $state(false), snap = $state(false), predict = $state(true), full = $state(false), led = $state(true), wide = $state(1200);
   /** Too little room for tools, surface and panel beside each other. */
   const narrow = $derived(wide < 820);
-  try { const k = JSON.parse(localStorage.getItem("phase-motion-view") ?? "{}"); names = k.names === true; snap = k.snap === true; predict = k.predict !== false; } catch {}
-  const looks = () => { try { localStorage.setItem("phase-motion-view", JSON.stringify({ names, snap, predict })); } catch {} };
+  try { const k = JSON.parse(localStorage.getItem("phase-motion-view") ?? "{}"); names = k.names === true; snap = k.snap === true; predict = k.predict !== false; full = k.full === true; led = k.led !== false; } catch {}
+  const looks = () => { try { localStorage.setItem("phase-motion-view", JSON.stringify({ names, snap, predict, full, led })); } catch {} };
   $effect(() => { const small = narrow; untrack(() => (folded = small)); });
   /** Another list begins at its top. Before it is drawn, so that a rule that opens can still come into sight. */
   let scroll = $state<HTMLDivElement>();
@@ -162,7 +164,7 @@
       const on = !to && pathAt(free, 30 / view.z);
       if (on) return put({ ...dotOn(m, on.id, near(on.at), 1) });
       put(part("body", { x, y, speed: near(far * 3), heading }));
-      if (!to) tell("It stands still until something moves it. Drag it out with the Dot tool to throw it, or put a field near it.");
+      if (!to) tell("It stands still. Drag out the next one to throw it, or let its height be the note and drag it to play.");
       return;
     }
     if (t === "emitter") return put(part("emitter", { x, y, ...(to ? { heading, speed: near(Math.max(1, far * 3)) } : {}) }));
@@ -239,7 +241,7 @@
       const c: [number, number] = [n("x"), n("y")], least = 34 / view.z;
       return [{ at: [c[0] + (n("reach") || least), c[1]], pull: (q) => { const far = Math.hypot(q[0] - c[0], q[1] - c[1]); return to({ reach: far < least ? 0 : near(Math.min(40, step_(far))) }); } }];
     }
-    if (((k.kind === "body" && !swings(k.id)) || k.kind === "emitter") && !k.o.on && fixed("x", "y", "heading", "speed")) {
+    if (((k.kind === "body" && !swings(k.id)) || k.kind === "emitter") && !k.o.on && fixed("x", "y", "heading", "speed") && !(k.v.speed === 0 && steers(m, k.id).length)) {
       const from: [number, number] = [n("x"), n("y")], a = (n("heading") * Math.PI) / 180, back = n("speed") < 0 ? -1 : 1, long = Math.max(30 / view.z, Math.abs(n("speed")) / 3) * back;
       return [{ from, at: [from[0] + Math.cos(a) * long, from[1] + Math.sin(a) * long], pull: (q) => { const x = step_(q[0]) - from[0], y = step_(q[1]) - from[1], far = Math.hypot(x, y); return to({ heading: Math.round((Math.atan2(y, x) * 180) / Math.PI), speed: far < 22 / view.z ? 0 : near(Math.min(64, far * 3)) }); } }];
     }
@@ -549,23 +551,49 @@
   let spot: [number, number] | undefined, spotFor = "";
   /** It keeps to one place while the thing moves, or nobody could tap it. */
   function anchor(): [number, number] | undefined {
-    const now = picked.join() + "/" + m.parts.length + "/" + view.z.toFixed(1) + view.x.toFixed(1) + view.y.toFixed(1);
+    // One that stands still takes the offers along when it is dragged.
+    const rests = chosen?.kind === "body" && !chosen.o.on && chosen.v.speed === 0 && typeof chosen.v.x === "number" && typeof chosen.v.y === "number" && !swings(chosen.id) ? [chosen.v.x, chosen.v.y] as [number, number] : undefined;
+    const now = picked.join() + "/" + (rests ?? "") + "/" + m.parts.length + "/" + view.z.toFixed(1) + view.x.toFixed(1) + view.y.toFixed(1);
     if (spotFor === now && spot) return spot;
     spotFor = now;
     const k = partOf(m, picked[0]), r = run();
     if (!k || !r) return (spot = undefined);
     const b = r.s.bodies.find((b) => b.p === k.id);
-    if (b) return (spot = toScreen(view, b.x, b.y));
+    if (b) return (spot = toScreen(view, ...(rests ?? ([b.x, b.y] as [number, number]))));
     if (k.kind === "switch" && known(k.id) && known(k.o.on)) return (spot = toScreen(view, ...(r.at(k.o.on, r.s.v[k.id].at).slice(0, 2) as [number, number])));
     if (["clock", "memory", "signal"].includes(k.kind)) return (spot = [w - 40, h - 20]);
     const [x0, y0, x1, y1] = roomOf(m, [k.id]);
     return (spot = toScreen(view, (x0 + x1) / 2, y1));
+  }
+  /** Where the notes are, for a dot whose place decides them: lines over the surface like on a stave. */
+  function lanes(c: CanvasRenderingContext2D) {
+    const r = run();
+    if (!r) return;
+    for (const p of m.parts) {
+      if (p.kind !== "body") continue;
+      const s = steers(m, p.id).find((k) => k.aim === "step"), v = s?.out.v.step, b = r.s.bodies.find((b) => b.p === p.id);
+      if (!s || !b || !isLive(v) || !v.range || !v.into || !r.s.v[s.out.id]) continue;
+      const [x, y] = toScreen(view, b.x, b.y), up = s.axis === "y", on = Math.round(r.s.v[s.out.id].step), [r0, r1] = v.range, [i0, i1] = v.into;
+      c.save();
+      c.font = `600 11px ${getComputedStyle(document.documentElement).getPropertyValue("--mono") || "monospace"}`;
+      if (chosen === p && !v.curve && !v.then?.length && i1 !== i0) for (let n = Math.ceil(Math.min(i0, i1)); n <= Math.max(i0, i1); n++) {
+        const at = r0 + ((n - i0) * (r1 - r0)) / (i1 - i0), [lx, ly] = toScreen(view, at, at), here = n === on, name = pitchName(r.pitched(s.out.id, n)), close = Math.abs(((r1 - r0) / (i1 - i0)) * view.z) < (up ? 13 : 30);
+        c.globalAlpha = here ? 0.9 : 0.22; c.strokeStyle = c.fillStyle = here ? ink.accent : ink.ink; c.lineWidth = here ? 1.5 : 1;
+        c.beginPath(); if (up) (c.moveTo(0, ly), c.lineTo(w, ly)); else (c.moveTo(lx, 0), c.lineTo(lx, h)); c.stroke();
+        c.globalAlpha = here ? 1 : 0.6;
+        if (here || !close || n % 7 === 0) up ? c.fillText(name, 8, ly - 3) : c.fillText(name, lx + 4, 14);
+      }
+      c.globalAlpha = 1; c.fillStyle = ink.accent;
+      c.fillText(pitchName(r.pitched(s.out.id, on)), x - 9, y - Math.max(8, b.r * view.z) - 7);
+      c.restore();
+    }
   }
   function marks_(c: CanvasRenderingContext2D) {
     c.lineWidth = 1.5;
     c.strokeStyle = ink.accent;
     const line = handles(chosen);
     if (line && line.length === chosen!.points!.length) for (let i = 0; i < line.length; i += 2) { const [x, y] = toScreen(view, line[i], line[i + 1]); c.fillStyle = ink.ground; c.fillRect(x - 4.5, y - 4.5, 9, 9); c.strokeRect(x - 4.5, y - 4.5, 9, 9); }
+    lanes(c);
     for (const g of grips(chosen)) {
       const [x, y] = toScreen(view, ...g.at);
       if (g.from) {
@@ -808,7 +836,9 @@
   const wrong = $derived(broken(m).filter((k) => k.part)), wrongRules = $derived(broken(m).some((k) => k.rule));
   /** Nothing can cross a line while nothing moves. */
   const still = $derived(!m.parts.some((k) => ["body", "emitter"].includes(k.kind)) && !m.rules.length);
-  const nexts = $derived(!show && !tucked && !(narrow && !folded) && tab === "things" && chosen && !many && tool === "pick" ? offers(m, chosen.id, newOut).map((o) => (still && o.says.startsWith("Put a dot") ? { ...o, main: true } : still ? { ...o, main: false } : o)).sort((a, b) => +!!b.main - +!!a.main).slice(0, 5) : []);
+  const beside_ = $derived(!show && !tucked && !(narrow && !folded));
+  const able = $derived(!show && tab === "things" && chosen && !many && tool === "pick" ? offers(m, chosen.id, newOut).map((o) => (still && o.says.startsWith("Put a dot") ? { ...o, main: true } : still ? { ...o, main: false } : o)).sort((a, b) => +!!b.main - +!!a.main).slice(0, 5) : []);
+  const nexts = $derived(beside_ ? able : []);
   function accept(o: (typeof nexts)[number]) {
     const before = m, next = o.do(m);
     wake();
@@ -822,6 +852,22 @@
   const voiceName = (o: Out) => outChoices.find((c) => c.key === "voice")!.options.find(([k]) => k === o.o.voice)?.[1] ?? "";
   const voiceSays = (o: Out) => (connected.includes(o.id) ? `${o.name} plays what it is connected to in the patch.` : `You hear the trial voice ${voiceName(o)}. Connect ${o.name} in the patch to give it an instrument.`);
   /** One thing to do next, for somebody who has not done it before. It is gone as soon as it is done. */
+  /** The three things a machine needs before it is heard as somebody wants it. */
+  const stages = $derived([
+    { says: "Something that moves", how: "A dot, a pendulum, cells or a clock", done: m.parts.some((k) => ["body", "emitter", "clock", "cells", "plant"].includes(k.kind)), act: "Take a dot", go: () => take("body") },
+    { says: "Something that plays", how: "Tap a dot or a line, and choose what it does", done: m.rules.some((r) => r.do.some((a) => a.do === "play")), act: "", go: undefined as (() => void) | undefined },
+    { says: "A sound of its own", how: "Until then you hear a trial voice", done: m.outs.some((o) => connected.includes(o.id)), act: "Choose", go: () => { tab = "sound"; } },
+  ]);
+  /** The note that a dot stands on, when its place decides it. */
+  function noteOf(id: string) {
+    const o = steers(m, id).find((k) => k.aim === "step")?.out, r = sight?.run;
+    return o && vals[o.id] && r?.s.v[o.id] ? pitchName(r.pitched(o.id, vals[o.id].step ?? 0)) : undefined;
+  }
+  /** A loop, a dot on it and a line across: the first machine that most would build. */
+  function loopOf(m: Machine): Machine {
+    const ring = part("path", {}, {}, { points: circle(2.6) }), line = part("path", {}, {}, { points: [0, 0.6, 0, 3.8] }), o = m.outs.find((k) => k.kind === "notes") ?? newOut("notes")(m).machine.outs.at(-1)!;
+    return { ...m, outs: m.outs.includes(o) ? m.outs : [...m.outs, o], parts: [...m.parts, ring, line, part("body", { speed: 1, at: 0 }, { on: ring.id, pace: "laps" })], rules: [...m.rules, newRule({ on: "cross", of: line.id }, [play(o.id)])] };
+  }
   const hint = $derived.by(() => {
     const paths = m.parts.filter((k) => k.kind === "path"), moving = m.parts.some((k) => ["body", "emitter", "clock", "cells", "plant"].includes(k.kind));
     if (tool === "path" || tool === "wall") return dots.length ? "" : "Draw with a finger. A loop closes by itself.";
@@ -931,6 +977,33 @@
   <strong><span>{name}</span><button aria-label="Put these offers away" title="Put these away. Tap it again to see them." onclick={() => (tucked = true)}><X /></button></strong>
 {/snippet}
 
+{#snippet doing()}
+  {#if chosen}
+    {#if chosen.kind === "body"}<Steer {m} id={chosen.id} {once} {tell} add={newOut("notes")} now={noteOf(chosen.id)} />{/if}
+    {#if chosen.kind !== "note"}
+      <h3>What it does</h3>
+      {#each listed as r (r.id)}{@render card(r)}{:else}<p class="hint">{!steers(m, chosen.id).length ? "Nothing in the sound yet." : "Nothing more than that."}{!beside_ && able.length ? " Choose what happens:" : ""}</p>{/each}
+      {#if !beside_ && able.length}<div class="wrap">{#each able as o (o.says)}<button class={{ main: o.main }} onclick={() => accept(o)}><Plus />{o.says}</button>{/each}</div>{/if}
+      <button class="add" onclick={() => addRule(chosen!.id)}><Plus />When something happens to it</button>
+    {/if}
+  {/if}
+{/snippet}
+
+{#snippet lead()}
+  <section class="lead" aria-label="How it is built">
+    {#if !m.parts.length}
+      <h3>Begin with one tap</h3>
+      <button class="big" onclick={() => { wake(); const a = theremin(m, newOut("notes")); once(a.machine); choose([a.id]); tell("Drag the dot. Up is a higher note, right is louder."); }}><b>A dot you play</b><small>Where it stands is the note</small></button>
+      <button class="big" onclick={() => { wake(); once(loopOf(m)); tell("A dot goes round and plays when it passes the line. Drag the line."); }}><b>A loop that plays</b><small>A dot goes round, and passes a line</small></button>
+    {/if}
+    <h3>How it is built</h3>
+    <ol>
+      {#each stages as s, i (s.says)}<li class={{ done: s.done, now: !s.done && stages.slice(0, i).every((k) => k.done) }}><b>{s.done ? "✓" : i + 1}</b><div><span>{s.says}</span><small>{s.how}</small></div>{#if !s.done && s.go}<button onclick={s.go}>{s.act}</button>{/if}</li>{/each}
+    </ol>
+    <button class="small" onclick={() => ((led = false), looks())}>Do not show this again</button>
+  </section>
+{/snippet}
+
 {#snippet card(r: Rule)}
   <RuleCard {m} {r} open={opened === r.id} lit={fired.includes(r.id)} missed={asked ? undefined : why[r.id]} set={setRule} once={ruleOnce} {begin} {end} toggle={() => (opened = opened === r.id ? "" : r.id)} remove={() => removeRule(r)} copy={() => copyRule(r)} shift={(by) => shift(r, by)} look={(ids) => (looked = ids)} />
 {/snippet}
@@ -1010,7 +1083,7 @@
         <div class="scroll" bind:this={scroll} hidden={folded}>
           {#if tab === "things"}
             {#if chosen && !many}
-              <PartPanel {m} k={chosen} now={vals[chosen.id]} {change} set={put_} {begin} {end} dial={(key) => dial(chosen!.id, key)} remove={() => remove([chosen!.id])} copy={() => duplicate([chosen!.id])} back={() => choose([])} {tell} bending={tool === "bend"} bend={() => { tool = tool === "bend" ? "pick" : "bend"; if (tool === "bend") tell("Pull at the line. What is near your finger follows."); }} />
+              <PartPanel {m} k={chosen} now={vals[chosen.id]} {change} set={put_} {begin} {end} dial={(key) => dial(chosen!.id, key)} remove={() => remove([chosen!.id])} copy={() => duplicate([chosen!.id])} back={() => choose([])} {tell} bending={tool === "bend"} {full} all={() => ((full = !full), looks())} does={doing} bend={() => { tool = tool === "bend" ? "pick" : "bend"; if (tool === "bend") tell("Pull at the line. What is near your finger follows."); }} />
             {:else if whole}
               {const g = $derived(whole)}
               <div class="top"><input class="name" aria-label="Name of the mechanism" maxlength="40" value={g.name} onchange={(e) => changeGroup({ ...g, name: e.currentTarget.value.trim() || g.name })} /><button class="small" aria-pressed={!g.off} title={g.off ? "Use it again" : "Leave it out for now"} onclick={() => changeGroup({ ...g, off: g.off ? undefined : true })}>{g.off ? "Off" : "On"}</button></div>
@@ -1022,6 +1095,7 @@
               {#each m.parts.filter((k) => g.parts.includes(k.id) && k.kind === "signal" && k.o.way) as k (k.id)}<p class="sock">{k.o.way === "out" ? "Signal out" : "Way in"} <b>{called(m, k.id)}</b></p>{/each}
               {#each m.outs.filter((o) => m.rules.some((r) => g.rules.includes(r.id) && r.do.some((a) => a.to === o.id))) as o (o.id)}<p class="sock">Output <b>{o.name}</b></p>{/each}
               <p class="hint">Make a knob of any number with the slider sign beside it. A Signal in it can be a way in.</p>
+            {:else if !many && !picked.length && led && stages.some((s) => !s.done)}{@render lead()}
             {/if}
             {#if !chosen || many}
               {#if many}<p class="hint">Tap those that belong together, here or on the surface.</p>{/if}
@@ -1029,7 +1103,6 @@
                 <h3>Mechanisms</h3>
                 {#each m.groups as g (g.id)}<button class={["thing", { off: g.off }]} onclick={() => (picked = g.parts)}><SquareStack /><span>{g.name}</span><small>{g.parts.length} things</small></button>{/each}
               {/if}
-              {#if !m.parts.length}<p class="hint">Nothing here yet. Everything you put on the surface is listed here.</p>{/if}
               {#each [["Without a place", racks], ["On the surface", (Object.keys(about) as Kind[]).filter((k) => !racks.includes(k))]] as [string, Kind[]][] as [head, kinds] (head)}
                 {#if m.parts.some((k) => kinds.includes(k.kind))}
                   <h3>{head}</h3>
@@ -1043,10 +1116,6 @@
                 {/if}
               {/each}
               {#each wrong as q}<button class="hint warn link" onclick={() => choose([q.part!])}>{called(m, q.part)}: {q.says}</button>{/each}
-            {:else}
-              <h3>Rules it is in</h3>
-              {#each listed as r (r.id)}{@render card(r)}{:else}<p class="hint">None yet.</p>{/each}
-              {#if chosen.kind !== "note"}<button class="add" onclick={() => addRule(chosen!.id)}><Plus />When something happens to it</button>{/if}
             {/if}
           {:else if tab === "rules"}
             <p class="hint">All of them are asked, from the top down, each time something happens.</p>
@@ -1283,6 +1352,20 @@
   .knob span { width: 96px; flex-shrink: 0; color: var(--soft); line-height: 1.2; }
   .knob input { flex: 1; }
   .knob output { width: 42px; text-align: right; font: 12px var(--mono); }
+  .lead { margin-bottom: 8px; }
+  .lead .big { width: 100%; margin-bottom: 6px; padding: 10px 12px; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; border: 1px solid var(--edge); }
+  .lead .big:hover { border-color: var(--ink); }
+  .lead .big b { font-weight: 650; color: var(--ink); }
+  .lead small { color: var(--sub); line-height: 1.4; }
+  .lead ol { margin: 0; padding: 0; list-style: none; }
+  .lead li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); color: var(--sub); }
+  .lead li > b { width: 20px; height: 20px; flex-shrink: 0; display: grid; place-items: center; font: 700 11px var(--mono); border: 1px solid var(--edge); }
+  .lead li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .lead li.now { color: var(--ink); }
+  .lead li.now > b { color: var(--bg); background: var(--ink); }
+  .lead li.done > b { color: var(--good); }
+  .lead li button { padding: 6px 9px; border: 1px solid var(--edge); }
+  .lead > .small { padding-left: 0; }
   .try { padding: 9px 11px; border-left: 3px solid var(--accent); background: var(--tint); line-height: 1.5; }
   .answer { position: relative; }
   .answer ol { padding: 0 0 10px 18px; margin: 0; line-height: 1.55; color: var(--soft); }

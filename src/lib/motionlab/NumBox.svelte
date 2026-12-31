@@ -176,6 +176,11 @@
   .more { border-style: dashed; color: var(--sub); }
   .then { display: flex; align-items: center; gap: 4px; }
   .then select { flex: 0 0 74px; }
+  /* Signs that every number has are shown for the one that is looked at. */
+  @media (hover: hover) and (pointer: fine) {
+    .num:not(.live) > .main > .small { opacity: 0; }
+    .num:not(.live):is(:hover, :focus-within) > .main > .small { opacity: 1; }
+  }
   @media (pointer: coarse) {
     .row { min-height: 40px; }
     .chip, select { min-height: 38px; }

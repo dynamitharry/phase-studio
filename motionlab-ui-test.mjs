@@ -11,11 +11,11 @@ const b = await (wk
   ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
   : chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined), args: ["--autoplay-policy=no-user-gesture-required"] }));
 
-async function lab({ w = 1180, h = 820, example = "First Light", blank = true, theme = "", taped = false, more = {} } = {}) {
+async function lab({ w = 1180, h = 820, example = "First Light", blank = true, theme = "", taped = false, full = true, more = {} } = {}) {
   const context = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, acceptDownloads: true, ...more }), page = await context.newPage(), cdp = wk ? undefined : await context.newCDPSession(page);
   page.setDefaultTimeout(8000);
   page.on("pageerror", (e) => failures.push(e.message + " " + (e.stack ?? "").slice(0, 200)));
-  await page.addInitScript((k) => { try { localStorage.setItem("phase-met", "1"); if (k) localStorage.setItem("phase-theme", k); } catch {} }, theme);
+  await page.addInitScript(([k, full]) => { try { localStorage.setItem("phase-met", "1"); if (full && !localStorage.getItem("phase-motion-view")) localStorage.setItem("phase-motion-view", '{"full":true}'); if (k) localStorage.setItem("phase-theme", k); } catch {} }, [theme, full]);
   // Everything that goes to the speakers is written down as well.
   if (taped) await page.addInitScript(() => { const tap = AudioNode.prototype.connect; window.tape = []; AudioNode.prototype.connect = function (to, ...a) { if (to instanceof AudioDestinationNode && !(this instanceof ScriptProcessorNode)) { const c = this.context, p = c.createScriptProcessor(1024, 2, 1); (window.kept_ ??= []).push(p); p.onaudioprocess = (e) => { const l = e.inputBuffer.getChannelData(0), r = e.inputBuffer.getChannelData(1); for (let i = 0; i < l.length; i += 64) { let x = 0; for (let j = i; j < i + 64; j++) x = Math.max(x, Math.abs(l[j]), Math.abs(r[j])); tape.push([e.playbackTime + i / c.sampleRate, x]); } }; tap.call(this, p); tap.call(p, to); } return tap.call(this, to, ...a); }; });
   await page.goto(url);
@@ -536,6 +536,31 @@ const tests = {
     await t.tab("Rules"); await side.getByRole("button", { name: "New rule" }).tap(); await page.waitForTimeout(600); const a = await side.boundingBox(), c = await side.locator(".rule").last().boundingBox(); assert.ok(c.y >= a.y - 1 && c.y < a.y + a.height / 2, "in sight");
     await side.getByRole("button", { name: "Remove this rule" }).tap(); assert.match(await t.say(), /removed/);
     await t.shot("edit"); await t.close();
+  },
+  /** A dot whose place is the note: from the first tap, by hand, and together with what plays already. */
+  async steer() {
+    const t = await lab({ full: false }), { page, root, side } = t, heard = async (name = "Notes") => (await t.notes(name)).at(-1), wait = async (n = 0.3) => { const at = await t.now(); await t.until(at + n); };
+    await side.getByRole("button", { name: /A dot you play/ }).tap(); await wait();
+    let m = await t.m(); assert.deepEqual(m.parts.map((k) => k.kind).sort(), ["body", "clock"]); const middle = await heard(); assert.ok(middle, "it plays at once, by itself");
+    // Dragged up it is higher, dragged down lower, and to the left softer.
+    await t.draw(straight([0, 0], [3, 3])); await wait(); const up = await heard();
+    await t.draw(straight([3, 3], [-4, -3])); await wait(); const down = await heard();
+    assert.ok(up.pitch > middle.pitch && down.pitch < middle.pitch, `${down.pitch} < ${middle.pitch} < ${up.pitch}`); assert.ok(up.force > down.force * 2, `${down.force} < ${up.force}`);
+    assert.match(await side.locator(".steer b").innerText(), /^[A-G]♯?\d$/, "it says which note"); await t.shot("steer");
+    // Only what matters most is shown, and the rest is one tap away.
+    assert.equal(await side.getByText("mass", { exact: true }).count(), 0); await side.getByRole("button", { name: "Everything about it" }).tap(); assert.equal(await side.getByText("mass", { exact: true }).count(), 1); await side.getByRole("button", { name: "Only what matters most" }).tap();
+    // Another pace, another width, and no more.
+    await side.getByLabel("it plays").selectOption("0.0625"); assert.equal((await t.m()).parts.find((k) => k.kind === "clock").v.every, 0.0625);
+    await side.getByLabel("from low to high").selectOption("3"); m = await t.m(); assert.equal(m.outs[0].v.step.into[1], 21);
+    await side.getByLabel("side to side").selectOption(""); await side.getByLabel("up and down").selectOption(""); m = await t.m(); assert.deepEqual([m.outs[0].v.step, m.outs[0].v.force, m.rules.length, m.parts.length], [0, 1, 0, 1], "all as it was before");
+    await side.getByLabel("side to side").selectOption("step"); m = await t.m(); assert.equal(m.outs[0].v.step.read, "x");
+    await t.offer("One more"); await t.pick("Dot 2"); await t.offer("Its height is the note"); m = await t.m(); assert.equal(m.outs.length, 2, "the second dot has a voice of its own");
+    // Without the dot nothing goes on playing for it.
+    await root.locator(".stage").focus(); await page.keyboard.press("Delete"); await page.waitForTimeout(80); m = await t.m(); assert.equal(m.rules.length, 1); assert.equal(m.outs[1].v.step, 0);
+    await t.close();
+    // In a machine that plays, the dot moves what is there.
+    const u = await lab({ full: false }); await u.side.getByRole("button", { name: /A loop that plays/ }).tap(); await u.page.waitForTimeout(100); assert.equal((await u.m()).rules.length, 1);
+    await u.tool("body"); await u.tap(4, 0); await u.offer("Its height is the note"); m = await u.m(); assert.equal(m.rules.length, 1, "nothing more plays"); assert.equal(m.outs[0].v.step.of, m.parts.at(-1).id); await u.page.waitForTimeout(400); assert.match(await u.side.locator(".steer b").innerText(), /5$/, "in the middle of two octaves"); await u.shot("steer-loop"); await u.close();
   },
   /** Upright and in a hand: the surface keeps its room, the panel is pulled up, and nothing is out of reach. */
   async small() {

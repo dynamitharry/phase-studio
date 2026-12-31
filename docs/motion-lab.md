@@ -128,6 +128,7 @@ It was invented by the same hands that made the editor. The brief asks for a tes
 | Two fingers move and never draw, a stroke taken away | Yes | Cannot be played from a test | Not tried |
 | Only the keyboard, less movement | Yes | Yes | Not tried |
 | Handles, points, copies between machines, Undo in the message, back in time | Yes | Yes | Not tried |
+| A dot whose place is the note, by hand and in a machine that plays | Yes | Yes | Not tried |
 | Upright at 390 and 768 wide, everything within reach | Yes | Yes | Not tried |
 | Words against their background in three themes, 4.5 or more | Yes | Not run | Not tried |
 

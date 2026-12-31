@@ -96,6 +96,10 @@ export function hands(node: HTMLElement, h: Hands) {
     h.look({ ...v, x: v.x + (e.deltaX * unit) / v.z, y: v.y - (e.deltaY * unit) / v.z });
   }
   const left = () => h.over?.(undefined);
+  /** The whole touch belongs to the surface. Otherwise the browser takes a quick stroke for a
+   *  swipe of its own, and the next tap, on what is offered beside the stroke, only stops that swipe. */
+  const owned = (e: TouchEvent) => { if (e.target === node && e.cancelable) e.preventDefault(); };
+  node.addEventListener("touchstart", owned, { passive: false });
   node.addEventListener("pointerdown", down);
   node.addEventListener("pointermove", move);
   node.addEventListener("pointerup", up);
@@ -105,6 +109,7 @@ export function hands(node: HTMLElement, h: Hands) {
   return {
     destroy() {
       drop();
+      node.removeEventListener("touchstart", owned);
       node.removeEventListener("pointerdown", down);
       node.removeEventListener("pointermove", move);
       node.removeEventListener("pointerup", up);

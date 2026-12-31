@@ -322,6 +322,8 @@ input[type="range"]::-moz-range-thumb {
 }
 .code {
   width: var(--split);
+  /* As wide as was asked for, whatever the timeline would like. */
+  flex-shrink: 0;
   background: var(--panel);
   overflow: hidden;
 }
@@ -1589,8 +1591,19 @@ a {
 }
 /* The patch steps aside for the library, so that there is always somewhere to put things down. */
 @media (min-width: 1100px) {
+  main.beside.patching {
+    margin-left: 430px;
+  }
+}
+/* And so does everything else, as soon as two halves have room in what is left. */
+@media (min-width: 1240px) {
   main.beside {
     margin-left: 430px;
+  }
+}
+@media (min-width: 1240px) and (max-width: 1500px) {
+  main.beside :is(.bar:has(.switch) > :is(strong, .badge), .monitor:not(.stage) .analyzer-head strong) {
+    display: none;
   }
 }
 /* The smallest tablet, held upright. Export stood half outside. */

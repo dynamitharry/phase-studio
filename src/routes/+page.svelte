@@ -943,8 +943,10 @@
     menu = menu === name ? "" : name;
   }
   function resize(e: PointerEvent) {
-    if (drag)
-      split = Math.max(28, Math.min(60, (100 * e.clientX) / window.innerWidth));
+    if (!drag) return;
+    // Counted from where it begins, which is not the edge of the window while the library is open.
+    const at = document.querySelector("main")!.getBoundingClientRect();
+    split = Math.max(28, Math.min(60, (100 * (e.clientX - at.left)) / at.width));
   }
   function volume() {
     if (p.master) {
@@ -1142,7 +1144,7 @@
   </div>
 </section>
 <main
-  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch" || view === "Desk", whole: view === "Panel" || view === "Space" || view === "Takes", beside: library && (view === "Patch" || view === "Desk"), filming: !!takes.filming }]}
+  class={["flex grow min-h-0", { drag, performing: view === "Perform", patching: view === "Patch" || view === "Desk", whole: view === "Panel" || view === "Space" || view === "Takes", beside: library, filming: !!takes.filming }]}
   style:--split={(view === "Perform" ? 43 : split) + "%"}
 >
   {#if patchOpen && ready}

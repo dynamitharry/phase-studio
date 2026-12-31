@@ -1,4 +1,4 @@
-// On a telephone: every place can be reached with a thumb, and the page is as wide and as high as the glass.
+// On a telephone, and beside the library: every place can be reached with a thumb, and the page is as wide and as high as the glass.
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 const wk = process.argv.includes("--webkit"), only = process.argv.slice(2).filter((a) => !a.startsWith("--")), url = process.env.URL || "http://localhost:5173";
@@ -89,7 +89,40 @@ const lookup = async () => {
   assert.equal(await side.count(), 0, "and goes when something else is pressed");
   await c.close();
 };
-const tests = { lookup, upright: () => walk(390, 844), narrow: () => walk(360, 740), lying: () => walk(844, 390) };
+/** The library stands beside the patch, and the row of the patch has to do with what is left. */
+const beside = async () => {
+  const c = await b.newContext({ viewport: { width: 1440, height: 820 }, serviceWorkers: "block" }), page = await c.newPage();
+  await page.addInitScript(() => localStorage.setItem("phase-met", "1"));
+  await page.goto(url);
+  await page.locator(".lane").first().waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "Patch", exact: true }).click();
+  await page.locator(".gallery button", { hasText: "First Light" }).first().click();
+  await page.locator(".module").first().waitFor();
+  await page.getByTitle("Library", { exact: true }).click();
+  for (const width of [1180, 1240, 1280, 1366, 1440, 1600, 1728, 1920]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.waitForTimeout(150);
+    const ends = await page.locator(".tools:visible > button").last().evaluate((e) => e.getBoundingClientRect().right);
+    assert.ok(ends <= width, `At ${width} the last key ends at ${ends}`);
+  }
+  // Nothing lies under it in the other places either, and the halves are still divided where one points.
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const edge = await page.locator("main").evaluate((e) => e.getBoundingClientRect().left);
+  for (const v of ["Code", "Live", "Panel", "Space"]) {
+    await page.locator(".workspaces").getByRole("button", { name: v, exact: true }).click();
+    assert.equal(await page.locator("main").evaluate((e) => e.getBoundingClientRect().left), edge, v + " steps aside as the patch does");
+  }
+  assert.ok(edge > 400);
+  await page.locator(".workspaces").getByRole("button", { name: "Code", exact: true }).click();
+  const grip = page.getByRole("button", { name: "Resize editor" }), q = await grip.boundingBox();
+  await page.mouse.move(q.x + 4, 500);
+  await page.mouse.down();
+  await page.mouse.move(850, 500, { steps: 4 });
+  await page.mouse.up();
+  assert.ok(Math.abs((await grip.boundingBox()).x - 850) < 12, "the divider is where it was let go");
+  await c.close();
+};
+const tests = { lookup, beside, upright: () => walk(390, 844), narrow: () => walk(360, 740), lying: () => walk(844, 390) };
 let bad = 0;
 for (const [name, test] of Object.entries(tests)) {
   if (only.length && !only.includes(name)) continue;

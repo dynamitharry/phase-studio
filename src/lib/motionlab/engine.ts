@@ -195,6 +195,8 @@ export class Run {
       b.vy = v.speed * sin(rad(v.heading));
       ((b.x = v.x), (b.y = v.y));
     }
+    // One that is to stay where it is put is held, as long as nothing carries it.
+    if (o.still === "yes") b.halt = !b.on && !b.j;
   }
   /** The machine has been changed while it ran. Whatever is still there goes on from where it is. */
   private adopted(old: State, was?: Machine): State {
@@ -218,6 +220,7 @@ export class Run {
       if (!a) continue;
       for (const [key, to] of [["mass", "m"], ["size", "r"], ["bounce", "b"], ["life", "life"], ["kept", "kept"]] as const) if (JSON.stringify(a.v[key]) !== JSON.stringify(p.v[key])) b[to] = s.v[p.id][key];
       ((b.solid = p.o.solid === "yes"), (b.tag = p.o.tag), (b.laps = p.o.pace === "laps"));
+      if ((a.o.still === "yes") !== (p.o.still === "yes") && !b.on && !b.j) b.halt = p.o.still === "yes";
       if (JSON.stringify([a.v.x, a.v.y, a.v.at, a.o.on]) !== JSON.stringify([p.v.x, p.v.y, p.v.at, p.o.on]) || (b.on && !this.track(b.on)) || (b.j && !partOf(this.m, b.j))) this.put(b, p);
       else if (!b.j && !b.on && (this.parts.joint ?? []).some((j) => j.o.form !== "spring" && j.o.a === p.id && partOf(was!, j.id)?.o.a !== p.id)) this.put(b, p);
       else if (JSON.stringify([a.v.speed, a.v.heading]) !== JSON.stringify([p.v.speed, p.v.heading])) this.setBody(b, "speed", s.v[p.id].speed, a.v.heading === p.v.heading ? undefined : s.v[p.id].heading);

@@ -1,18 +1,20 @@
 <script lang="ts">
   // One rule: when this happens, only if that holds, do these things. Closed it is a
   // sentence. Open, every word of the sentence can be exchanged.
-  import { ArrowDown, ArrowUp, Copy, Plus, Trash2, X } from "lucide-svelte";
+  import { ArrowDown, ArrowUp, ChevronDown, Copy, Plus, Trash2, X } from "lucide-svelte";
   import { broken, called, groupAt, outOf, partOf, read, type Action, type Cond, type Machine, type Rule, type When } from "./machine";
   import { boundsOf, deedsFor, doers, eventOf, eventsOf, itIs, keysOf, nameOf, readsOf, saysAct, saysCond, saysRule, signs, tags, targets, words, type Deed } from "./words";
   import NumBox from "./NumBox.svelte";
 
-  let { m, r, open, lit, missed, set, once, begin, end, toggle, remove, copy, shift, look }: {
+  let { m, r, open, lit, missed, full, all, set, once, begin, end, toggle, remove, copy, shift, look }: {
     m: Machine; r: Rule;
     open: boolean;
     /** It has just fired. */
     lit: boolean;
     /** Why it did not, the last time something happened. */
     missed?: string;
+    /** Every choice is shown, and not only those that are made and those that most would make. */
+    full: boolean; all: () => void;
     set: (r: Rule) => void;
     once: (r: Rule) => void;
     begin: () => void; end: () => void;
@@ -96,10 +98,10 @@
           {#each eventsOf(m, r.when.of) as e (e.on)}<option value={e.on}>{e.says.replace("%", r.when.by ? called(m, r.when.by) : "a dot")}</option>{/each}
         </select>
       </div>
-        {#if event?.ways}
+        {#if event?.ways && (full || r.when.way)}
           <div class="line"><span class="tag">which way</span><select aria-label="Which way" value={r.when.way ?? ""} onchange={(e) => { const { way: _, ...w } = r.when; once({ ...r, when: e.currentTarget.value ? { ...w, way: e.currentTarget.value } : w }); }}>{#each event.ways as [k, name] (k)}<option value={k}>{name}</option>{/each}</select></div>
         {/if}
-        {#if event?.by || (r.when.on === "hit" && !r.when.of)}
+        {#if (event?.by || (r.when.on === "hit" && !r.when.of)) && (full || r.when.by)}
           <div class="line"><span class="tag">who</span><select aria-label="By whom" value={r.when.by ?? ""} onchange={(e) => { const { by: _, ...w } = r.when; once({ ...r, when: e.currentTarget.value ? { ...w, by: e.currentTarget.value } : w }); }}><option value="">by any dot</option>{#each doers(m) as k (k)}<option value={k}>only {called(m, k)}</option>{/each}</select></div>
         {/if}
       {#if event?.asks === "passes"}
@@ -132,7 +134,7 @@
         </div>
       {/each}
       {#if r.if.length < 8}<div class="line"><button class="more" onclick={() => once({ ...r, if: [...r.if, freshCond("compare")] })}><Plus />A number</button><button class="more" onclick={() => once({ ...r, if: [...r.if, freshCond("every")] })}><Plus />Every so many</button><button class="more" onclick={() => once({ ...r, if: [...r.if, freshCond("chance")] })}><Plus />Dice</button></div>{/if}
-      <NumBox {m} label="rests for" unit="bars" says="The same thing cannot set it off again before that" value={r.rest} set={(v) => set({ ...r, rest: v as number })} {begin} {end} min={0} max={16} step={0.0078125} log still />
+      {#if full || r.rest}<NumBox {m} label="rests for" unit="bars" says="The same thing cannot set it off again before that" value={r.rest} set={(v) => set({ ...r, rest: v as number })} {begin} {end} min={0} max={16} step={0.0078125} log still />{/if}
 
       <h4>Then</h4>
       {#each r.do as a, i (i)}
@@ -150,10 +152,10 @@
           {#if a.do === "play"}
             {#if o?.kind === "notes"}
               <NumBox {m} label="step" says="Which step of the scale. 0 is the root." value={a.pitch ?? 0} set={(v) => act(i, { ...a, pitch: v }, false)} {begin} {end} min={-21} max={21} step={1} when={r.when} each={a.each} />
-              <div class="line"><span class="tag">sounds with</span><select aria-label="What sounds with it" value={(a.chord ?? []).join(",")} onchange={(e) => { const { chord: _, ...rest } = a; act(i, e.currentTarget.value ? { ...rest, chord: e.currentTarget.value.split(",").map(Number) } : rest); }}>{#if a.chord?.length && !chords.some(([k]) => k === a.chord!.join(","))}<option value={a.chord.join(",")}>steps {a.chord.join(" ")}</option>{/if}{#each chords as [k, says] (k)}<option value={k}>{says}</option>{/each}</select></div>
+              {#if full || a.chord?.length}<div class="line"><span class="tag">sounds with</span><select aria-label="What sounds with it" value={(a.chord ?? []).join(",")} onchange={(e) => { const { chord: _, ...rest } = a; act(i, e.currentTarget.value ? { ...rest, chord: e.currentTarget.value.split(",").map(Number) } : rest); }}>{#if a.chord?.length && !chords.some(([k]) => k === a.chord!.join(","))}<option value={a.chord.join(",")}>steps {a.chord.join(" ")}</option>{/if}{#each chords as [k, says] (k)}<option value={k}>{says}</option>{/each}</select></div>{/if}
             {/if}
             <NumBox {m} label="how hard" value={a.force ?? 0.8} set={(v) => act(i, { ...a, force: v }, false)} {begin} {end} when={r.when} each={a.each} />
-            {#if o?.kind === "notes"}
+            {#if o?.kind === "notes" && (full || a.until || a.long !== undefined)}
               <div class="line"><span class="tag">lasts</span><select aria-label="How long it sounds" value={a.until ? a.until : a.long === undefined ? "out" : "own"} onchange={(e) => { const { until: _u, long: _l, ...rest } = a, v = e.currentTarget.value; act(i, v === "out" ? rest : v === "own" ? { ...rest, long: 0.25 } : { ...rest, until: v as "leave" }); }}><option value="out">as long as the output says</option><option value="own">so long</option>{#if r.when.on === "enter"}<option value="leave">until it leaves again</option>{/if}<option value="release">until a rule lets go of it</option></select></div>
               {#if a.long !== undefined}<NumBox {m} label="length" unit="bars" value={a.long} set={(v) => act(i, { ...a, long: v }, false)} {begin} {end} min={0.01} max={8} step={0.01} log when={r.when} each={a.each} />{/if}
             {/if}
@@ -164,7 +166,7 @@
             {#if a.key === "scale" || a.key === "root"}<div class="line"><span class="tag">to</span><select aria-label="New value" value={a.text ?? ""} onchange={(e) => act(i, { ...a, text: e.currentTarget.value })}>{#each words(a.key) as [k, says] (k)}<option value={k}>{says}</option>{/each}</select></div>
             {:else}
               <NumBox {m} label={a.do === "set" ? "to" : "by"} unit={a.do === "times" ? "×" : b.unit} value={a.value ?? 0} set={(v) => act(i, { ...a, value: v }, false)} {begin} {end} min={a.do === "times" ? -4 : a.do === "add" ? -Math.max(Math.abs(b.min), b.max) : b.min} max={a.do === "times" ? 4 : a.do === "add" ? Math.max(Math.abs(b.min), b.max) : b.max} step={a.do === "times" ? 0.01 : b.step} when={r.when} each={a.each} />
-              <NumBox {m} label="gets there in" unit="bars" value={a.glide ?? 0} set={(v) => { const { glide: _, ...rest } = a; act(i, v ? { ...rest, glide: v as number } : rest, false); }} {begin} {end} min={0} max={16} step={0.01} log still />
+              {#if full || a.glide}<NumBox {m} label="gets there in" unit="bars" value={a.glide ?? 0} set={(v) => { const { glide: _, ...rest } = a; act(i, v ? { ...rest, glide: v as number } : rest, false); }} {begin} {end} min={0} max={16} step={0.01} log still />{/if}
             {/if}
           {:else if d?.asks?.includes("value") && d.value}
             <NumBox {m} label={d.value.label} value={a.value ?? d.value.or} set={(v) => act(i, { ...a, value: v }, false)} {begin} {end} min={d.value.min} max={d.value.max} step={d.value.step} when={r.when} each={a.each} />
@@ -176,7 +178,7 @@
             <div class="line"><span class="tag">where</span><select aria-label="Which cell" value={a.column === undefined ? "" : "own"} onchange={(e) => { const { column: _c, row: _r, ...rest } = a; act(i, e.currentTarget.value ? { ...rest, column: 0, row: 0 } : rest); }}><option value="">under where it happened</option><option value="own">this column and row</option></select></div>
             {#if a.column !== undefined}<NumBox {m} label="column" value={a.column} set={(v) => act(i, { ...a, column: v }, false)} {begin} {end} min={0} max={31} step={1} when={r.when} /><NumBox {m} label="row" value={a.row ?? 0} set={(v) => act(i, { ...a, row: v }, false)} {begin} {end} min={0} max={31} step={1} when={r.when} />{/if}
           {/if}
-          {#if a.do === "play" && (holds.length + tags(m).length > 0 || a.each)}
+          {#if a.do === "play" && ((full && holds.length + tags(m).length > 0) || a.each)}
             <div class="line"><span class="tag">once</span><select aria-label="For which of many" value={a.each ?? ""} onchange={(e) => { const { each: _, column: _c, row: _r, ...rest } = a, k = e.currentTarget.value; act(i, k ? { ...rest, each: k, ...(partOf(m, k)?.kind === "cells" ? { pitch: read("row", "it", [11, 0], [0, 11]) } : {}) } : rest); }}><option value="">for what happened</option>{#each holds as k (k.id)}<option value={k.id}>for each living part of {called(m, k.id)}</option>{/each}{#each tags(m) as t (t)}<option value={t}>for {called(m, t)}</option>{/each}{#each m.parts.filter((k) => k.kind === "body" && (k.id === a.each || r.when.on === "tick")) as k (k.id)}<option value={k.id}>where {called(m, k.id)} is</option>{/each}</select></div>
             {#if partOf(m, a.each)?.kind === "cells"}
               <div class="line"><span class="tag">in</span><select aria-label="In which cells" value={a.column !== undefined ? "column" : a.row !== undefined ? "row" : ""} onchange={(e) => { const { column: _c, row: _r, ...rest } = a, k = e.currentTarget.value; act(i, k ? { ...rest, [k]: 0 } : rest); }}><option value="">all of it</option><option value="column">one column</option><option value="row">one row</option></select></div>
@@ -184,14 +186,14 @@
               {#if a.row !== undefined}<NumBox {m} label="row" value={a.row} set={(v) => act(i, { ...a, row: v }, false)} {begin} {end} min={0} max={31} step={1} when={r.when} />{/if}
             {/if}
           {/if}
-          {#if a.do !== "release"}<NumBox {m} label="waits" unit="bars" value={a.after ?? 0} set={(v) => { const { after: _, ...rest } = a; act(i, v ? { ...rest, after: v } : rest, false); }} {begin} {end} min={0} max={16} step={0.0078125} log when={r.when} />{/if}
-          <p class="hint">{saysAct(m, a, r.when)}</p>
+          {#if a.do !== "release" && (full || a.after)}<NumBox {m} label="waits" unit="bars" value={a.after ?? 0} set={(v) => { const { after: _, ...rest } = a; act(i, v ? { ...rest, after: v } : rest, false); }} {begin} {end} min={0} max={16} step={0.0078125} log when={r.when} />{/if}
         </div>
       {/each}
       {#if r.do.length < 12}<button class="more" onclick={addAct}><Plus />And also</button>{/if}
 
+      <button class="rest" aria-expanded={full} onclick={all}><ChevronDown />{full ? "Only what matters most" : "Everything about it"}</button>
       <div class="foot">
-        <input aria-label="Name of the rule" placeholder="Name of the rule" maxlength="60" value={r.name ?? ""} onchange={(e) => once({ ...r, name: e.currentTarget.value.trim() || undefined })} />
+        <input aria-label="Name of the rule" placeholder="A name for it" maxlength="60" value={r.name ?? ""} onchange={(e) => once({ ...r, name: e.currentTarget.value.trim() || undefined })} />
         <button class="small" aria-label="Earlier" title="Asked earlier than the others" onclick={() => shift(-1)}><ArrowUp /></button>
         <button class="small" aria-label="Later" title="Asked later than the others" onclick={() => shift(1)}><ArrowDown /></button>
         <button class="small" aria-label="Another one like it" title="Another one like it" onclick={copy}><Copy /></button>
@@ -223,6 +225,9 @@
   .small { padding: 8px 7px; color: var(--sub); flex-shrink: 0; }
   .small.out { color: var(--warn); }
   .small:hover { color: var(--ink); }
+  .rest { width: 100%; margin-top: 6px; padding: 8px 0 4px; justify-content: flex-start; color: var(--sub); border-radius: 0; }
+  .rest:hover { color: var(--ink); background: transparent; }
+  .rest[aria-expanded="true"] :global(svg) { transform: rotate(180deg); }
   .word { padding: 5px 9px; border: 1px solid var(--edge); }
   .more { padding: 6px 8px; border: 1px dashed var(--edge); color: var(--sub); }
   .hint { padding: 3px 0 2px; color: var(--sub); line-height: 1.4; }

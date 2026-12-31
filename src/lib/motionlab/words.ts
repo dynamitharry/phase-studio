@@ -2,7 +2,7 @@
 // can be done with it. The editor offers what stands here, so nothing can be chosen that
 // the engine does not know, and every rule can be read out as a sentence.
 import {
-  about, called, isLive, outOf, partOf, part as made, propsOf, play, read, rule, scales, uid,
+  about, called, isClosed, isLive, outOf, partOf, part as made, propsOf, play, read, rule, scales, uid,
   type Action, type Cond, type Kind, type Live, type Machine, type Num, type Out, type Part, type Rule, type When,
 } from "./machine";
 import { steer, steers, takeNote } from "./steer";
@@ -57,7 +57,7 @@ export const events: Record<Kind, Event[]> = {
 };
 export const begins: Event = { on: "start", says: "starts over" };
 export const eventsOf = (m: Machine, id = ""): Event[] => {
-  if (!id) return [begins, { on: "hit", says: "has two dots that meet", by: true }, { on: "cross", says: "has a line or a switch passed by %", by: true }];
+  if (!id) return [begins, { on: "hit", says: "has two dots that meet", by: true }, { on: "cross", says: "has a line or a switch passed by %", by: true, ways: [["", "either way"], ["on", "from its left"], ["back", "from its right"]] }];
   if (id.startsWith("#")) return dots;
   const k = partOf(m, id);
   return k ? events[k.kind] : m.knobs.some((a) => a.id === id) ? [passes] : [];
@@ -134,16 +134,24 @@ export function itIs(m: Machine, w: When): string {
   if (w.on === "passes" && k && k.kind !== "body" && k.kind !== "emitter") return called(m, w.of);
   return "the dot";
 }
+/** What is read, and of whom. A few of them are said in another way than the rest. */
+function whose(what: string, who: string, name = nameOf(what)): string {
+  if (what === "density") return `how full ${who} is`;
+  if (what === "alive" || what === "births" || what === "deaths") return `the number ${{ alive: "alive", births: "born last", deaths: "that died last" }[what]} in ${who}`;
+  if (what === "tips") return `the number of growing tips of ${who}`;
+  if (what === "impact" && who === "the dot") return "how hard it hits";
+  return `the ${name} of ${who}`;
+}
 const plain = (v: number) => String(+v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2));
 /** A number in words. */
 export function saysNum(m: Machine, v: Num | undefined, w?: When, each?: string): string {
   if (v === undefined) return "0";
   if (!isLive(v)) return plain(v);
   const of = v.of ?? "it",
-    whose = v.read === "chance" || v.read === "bar" ? nameOf(v.read) : of === "it" ? `the ${nameOf(v.read)} of ${each ? "each" : w ? itIs(m, w) : "it"}` : of === "other" ? `the ${nameOf(v.read)} of what it met`
-      : partOf(m, of)?.kind === "memory" && v.read === "value" ? called(m, of) : m.knobs.some((k) => k.id === of) ? `the knob ${called(m, of)}` : `the ${propsOf(m, of)?.props.find((a) => a.key === v.read)?.label ?? nameOf(v.read)} of ${called(m, of)}`,
+    said = v.read === "chance" || v.read === "bar" ? nameOf(v.read) : of === "it" ? (each ? `its ${nameOf(v.read)}` : whose(v.read, w ? itIs(m, w) : "it")) : of === "other" ? whose(v.read, "what it met")
+      : partOf(m, of)?.kind === "memory" && v.read === "value" ? called(m, of) : m.knobs.some((k) => k.id === of) ? `the knob ${called(m, of)}` : whose(v.read, called(m, of), propsOf(m, of)?.props.find((a) => a.key === v.read)?.label),
     to = v.read === "distance" ? ` to ${v.to && v.to !== "other" ? called(m, v.to) : "what it met"}` : "";
-  return whose + to + (v.then ?? []).map((k) => ` ${{ "+": "plus", "-": "minus", "*": "times", "/": "over", "%": "round" }[k.op]} ${saysNum(m, k.by, w, each)}`).join("");
+  return said + to + (v.then ?? []).map((k) => ` ${{ "+": "plus", "-": "minus", "*": "times", "/": "over", "%": "round" }[k.op]} ${saysNum(m, k.by, w, each)}`).join("");
 }
 
 // --- doing ------------------------------------------------------------------------------------
@@ -241,11 +249,12 @@ export const words = (key: string): [string, string][] => (key === "scale" ? [["
 export function saysWhen(m: Machine, w: When): string {
   const e = eventOf(m, w), who = w.by ? called(m, w.by) : w.on === "near" ? "another dot" : w.on === "hit" && partOf(m, w.of)?.kind !== "path" ? "anything" : "a dot";
   if (w.on === "start") return "the machine starts over";
-  if (w.on === "cross" && !w.of) return `${w.by ? called(m, w.by) : "a dot"} passes a line or a switch`;
+  if (w.on === "cross" && !w.of) return `${w.by ? called(m, w.by) : "a dot"} passes a line or a switch${w.way === "on" ? " from its left" : w.way === "back" ? " from its right" : ""}`;
   if (w.on === "hit" && !w.of) return w.by ? `${called(m, w.by)} meets another` : "two dots meet";
-  if (w.on === "passes") return `${partOf(m, w.of)?.kind === "memory" && (w.read ?? "value") === "value" ? called(m, w.of) : `the ${nameOf(w.read ?? "value")} of ${called(m, w.of)}`} passes ${saysNum(m, w.level)}${w.way === "up" ? " on the way up" : w.way === "down" ? " on the way down" : ""}`;
-  const name = w.of ? called(m, w.of) : "a dot", way = w.way ? " " + (e?.ways?.find(([k]) => k === w.way)?.[1] ?? "") : "";
-  return `${name} ${(e?.says ?? w.on).replace("%", who)}${way}${w.on === "stay" ? ` ${plain(w.long ?? 0.25)} bars` : ""}`;
+  if (w.on === "passes") return `${partOf(m, w.of)?.kind === "memory" && (w.read ?? "value") === "value" ? called(m, w.of) : whose(w.read ?? "value", called(m, w.of))} passes ${saysNum(m, w.level)}${w.way === "up" ? " on the way up" : w.way === "down" ? " on the way down" : ""}`;
+  // Cells are many, but one that has got a name is one.
+  const name = w.of ? called(m, w.of) : "a dot", one = (s: string) => (partOf(m, w.of)?.name ? s.replace(/^have /, "has ").replace(/^take /, "takes ") : s), way = w.way ? " " + (e?.ways?.find(([k]) => k === w.way)?.[1] ?? "") : "";
+  return `${name} ${one(e?.says ?? w.on).replace("%", who)}${way}${w.on === "stay" ? ` ${plain(w.long ?? 0.25)} bars` : ""}`;
 }
 export const signs: Record<string, string> = { "<": "is below", ">": "is above", "=": "is", "≠": "is not" };
 export function saysCond(m: Machine, k: Cond, w?: When): string {
@@ -255,8 +264,8 @@ export function saysCond(m: Machine, k: Cond, w?: When): string {
 }
 export function saysAct(m: Machine, a: Action, w?: When): string {
   const d = deedsFor(m, a.to, w).find((d) => d.do === a.do), name = a.to === "it" && w ? itIs(m, w) : called(m, a.to), o = outOf(m, a.to),
-    one = partOf(m, a.each)?.kind === "body", each = a.each ? (one ? ` where ${called(m, a.each)} is` : ` for each of ${called(m, a.each)}`) : "", later = a.after ? ` after ${saysNum(m, a.after, w)} ${a.after === 1 ? "bar" : "bars"}` : "";
-  if (a.do === "play") return `${o?.kind === "hits" ? "strike" : "play"} ${name}${o?.kind !== "hits" && isLive(a.pitch) ? `, pitch by ${saysNum(m, a.pitch, w, a.each)}` : ""}${isLive(a.force) ? `, loudness by ${saysNum(m, a.force, w, a.each)}` : ""}${each}${later}`;
+    one = partOf(m, a.each)?.kind === "body", each = a.each ? (one ? ` where ${called(m, a.each)} is` : ` for each ${a.each.startsWith("#") ? "of" : partOf(m, a.each)?.kind === "plant" ? "tip of" : "living cell of"} ${called(m, a.each)}`) : "", later = a.after ? (isLive(a.after) ? `, after as many bars as ${saysNum(m, a.after, w)}` : ` after ${saysNum(m, a.after, w)} ${a.after === 1 ? "bar" : "bars"}`) : "";
+  if (a.do === "play") return `${o?.kind === "hits" ? "strike" : "play"} ${name}${each}${o?.kind !== "hits" && isLive(a.pitch) ? `, pitch by ${saysNum(m, a.pitch, w, a.each)}` : ""}${isLive(a.force) ? `, loudness by ${saysNum(m, a.force, w, a.each)}` : ""}${later}`;
   if (["set", "add", "times"].includes(a.do)) {
     const key = keysOf(m, a.to).find(([k]) => k === (a.key ?? "value"))?.[1].replace(/^every$/, "time between the ticks").replace(/^turned$/, "angle").replace(/^turns$/, "turning speed") ?? a.key, what = a.key === "value" || !a.key ? name : `the ${key} of ${name}`, v = a.text !== undefined && a.value === undefined ? a.text : saysNum(m, a.value, w, a.each);
     return (a.do === "set" ? `set ${what} to ${v}` : a.do === "add" ? `add ${v} to ${what}` : `multiply ${what} by ${v}`) + (a.glide ? ` over ${plain(a.glide)} ${a.glide === 1 ? "bar" : "bars"}` : "") + each + later;
@@ -270,6 +279,30 @@ export function saysRule(m: Machine, r: Rule): string {
 }
 /** Rules that have to do with this, whether they wait for it, change it or read it. */
 export const rulesAbout = (m: Machine, id: string) => m.rules.filter((r) => JSON.stringify(r).includes(`"${id}"`));
+
+/** Rules that wait for any dot, and that this one can set off by getting there. They do not say its name. */
+export function setsOff(m: Machine, id: string): Rule[] {
+  const k = partOf(m, id);
+  if (!k || (k.kind !== "body" && k.kind !== "emitter")) return [];
+  const own = rulesAbout(m, id);
+  return m.rules.filter((r) => {
+    const w = r.when, of = partOf(m, w.of);
+    if (own.includes(r) || r.off || (w.by && w.by !== "#" + k.o.tag)) return false;
+    if (!eventOf(m, w)?.by && !(w.of && w.of === "#" + k.o.tag)) return false;
+    // It never crosses the path that it follows, and goes round no other.
+    if (of?.kind === "path" && k.o.on) return ["lap", "end"].includes(w.on) ? k.o.on === of.id : k.o.on !== of.id;
+    return !["body", "emitter"].includes(of?.kind ?? "");
+  });
+}
+/** What a new rule about this waits for first: something that does happen to it. */
+export function firstOf(m: Machine, id = ""): When {
+  const k = partOf(m, id), on = k && partOf(m, k.o.on);
+  if (k?.kind === "body" && on?.kind === "path") return { on: isClosed(on.points!) || on.o.end === "round" ? "lap" : "end", of: on.id, by: id };
+  if (k?.kind === "body") return { on: m.parts.some((j) => j.kind === "joint" && j.o.form !== "spring" && j.o.a === id) ? "turn" : "hit", of: id };
+  const first: Partial<Record<Kind, string>> = { clock: "tick", zone: "enter", path: k?.o.wall ? "hit" : "cross", cells: "steps", plant: "grew", signal: "signal", emitter: "born", switch: "cross", memory: "passes", field: "near", joint: "passes" };
+  const say = k && first[k.kind];
+  return say ? { on: say, of: id, ...(say === "passes" ? { read: k!.kind === "memory" ? "value" : readsOf(m, id)[0], level: 1 } : say === "near" ? { level: 1 } : {}) } : { on: "start" };
+}
 
 // --- what to do next --------------------------------------------------------------------------------
 export type Offer = { says: string; more?: string; do: (m: Machine) => Machine; main?: boolean };
@@ -309,9 +342,10 @@ export function offers(m: Machine, id: string, add: (kind: Out["kind"]) => (m: M
       else if (!has.some((s) => s.axis === "x") && !has.some((s) => s.aim === "force")) list.push({ says: "Further right, louder", main: true, do: (m) => steer(m, id, free.id, "x", "force") });
     }
     if (k.kind === "body" && k.o.on) list.push({ says: "Go the other way", main: true, do: (m) => part(m, id, (k) => ({ ...k, v: { ...k.v, speed: isLive(k.v.speed) ? k.v.speed : -(k.v.speed as number) } })) });
-    if (k.kind === "body") list.push({ says: "One more, a little faster", do: (m) => ({ ...m, parts: [...m.parts, { ...JSON.parse(JSON.stringify(partOf(m, id))), id: uid(), name: undefined, v: { ...k.v, speed: isLive(k.v.speed) ? k.v.speed : +(((k.v.speed as number) || 1) * 1.5).toFixed(3) } }] }) });
-    if (!mine.some((r) => r.when.on === "hit")) list.push(sound({ on: "hit", of: id }, "Play when it hits something", "notes", {}, !k.o.on));
-    if (k.kind === "emitter") list.push({ says: "Send one out every beat", main: true, do: (m) => { const c = { ...blank("clock"), v: { ...blank("clock").v, every: 0.25 } }; return rules({ ...m, parts: [...m.parts, c] }, rule({ on: "tick", of: c.id }, [{ do: "spawn", to: id, value: 1 }])); } });
+    if (k.kind === "body" && !k.o.on && k.v.speed === 0) list.push({ says: "One more beside it", do: (m) => ({ ...m, parts: [...m.parts, { ...JSON.parse(JSON.stringify(k)), id: uid(), name: undefined, v: { ...k.v, x: isLive(k.v.x) ? k.v.x : +(k.v.x + 1.2).toFixed(3) } }] }) });
+    else if (k.kind === "body") list.push({ says: "One more, a little faster", do: (m) => ({ ...m, parts: [...m.parts, { ...JSON.parse(JSON.stringify(partOf(m, id))), id: uid(), name: undefined, v: { ...k.v, speed: isLive(k.v.speed) ? k.v.speed : +(((k.v.speed as number) || 1) * 1.5).toFixed(3) } }] }) });
+    if (k.kind === "emitter" && !m.rules.some((r) => r.do.some((a) => a.do === "spawn" && a.to === id))) list.push({ says: "Send one out every beat", main: true, do: (m) => { const c = { ...blank("clock"), v: { ...blank("clock").v, every: 0.25 } }; return rules({ ...m, parts: [...m.parts, c] }, rule({ on: "tick", of: c.id }, [{ do: "spawn", to: id, value: 1 }])); } });
+    if (!mine.some((r) => r.when.on === "hit")) list.push(sound({ on: "hit", of: id }, "Play when it hits something", "notes", {}, k.kind === "body" && !k.o.on && !steers(m, id).length));
     if (tuneable("pitch")) list.push(tune("Higher up, higher note", "pitch", read("y", "it", [-4, 4], [0, 9]), true));
   } else if (k.kind === "zone") {
     if (!mine.some((r) => r.when.on === "enter")) list.push(sound({ on: "enter", of: id }, "Play a note when a dot comes in", "notes"));

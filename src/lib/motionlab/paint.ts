@@ -113,9 +113,11 @@ export function paint(c: CanvasRenderingContext2D, v: View, m: Machine, sight: S
   c.globalAlpha = 1;
   if (show.quiet) return;
   // What has just happened spreads out from where it did. What is about to, closes in.
+  // A clock, a memory and a signal are nowhere, so nothing is drawn for them.
+  const nowhere = (a: Mark) => a.on === "start" || ["clock", "memory", "signal"].includes(partOf(m, a.of)?.kind ?? "");
   for (const a of show.marks ?? []) {
     const age = t - a.t;
-    if (age < 0 || age > 0.35 || !a.rule || !Number.isFinite(a.x)) continue;
+    if (age < 0 || age > 0.35 || nowhere(a) || !a.rule || !Number.isFinite(a.x)) continue;
     const [x, y] = toScreen(v, a.x, a.y);
     c.strokeStyle = ink.accent;
     c.globalAlpha = 1 - age / 0.35;
@@ -124,7 +126,7 @@ export function paint(c: CanvasRenderingContext2D, v: View, m: Machine, sight: S
   }
   for (const a of show.soon ?? []) {
     const left = a.t - t;
-    if (left < 0 || !Number.isFinite(a.x)) continue;
+    if (left < 0 || nowhere(a) || !Number.isFinite(a.x)) continue;
     const [x, y] = toScreen(v, a.x, a.y), g = Math.max(0, 1 - left);
     c.globalAlpha = 0.25 + 0.55 * g;
     c.strokeStyle = ink.ink;

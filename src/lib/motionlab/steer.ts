@@ -71,6 +71,6 @@ export function takeNote(m: Machine, id: string, add: (m: Machine) => { machine:
 }
 /** A dot to play with at once. */
 export function theremin(m: Machine, add: (m: Machine) => { machine: Machine; id: string }): { machine: Machine; id: string } {
-  const dot: Part = { ...part("body", { speed: 0, size: 0.24 }), id: uid() }, next = takeNote({ ...m, parts: [...m.parts, dot] }, dot.id, add), o = steers(next, dot.id)[0].out;
+  const dot: Part = { ...part("body", { speed: 0, size: 0.24 }, { still: "yes" }), id: uid() }, next = takeNote({ ...m, parts: [...m.parts, dot] }, dot.id, add), o = steers(next, dot.id)[0].out;
   return { machine: steer(next, dot.id, o.id, "x", "force"), id: dot.id };
 }

@@ -130,6 +130,8 @@ It was invented by the same hands that made the editor. The brief asks for a tes
 | Handles, points, copies between machines, Undo in the message, back in time | Yes | Yes | Not tried |
 | A dot whose place is the note, by hand and in a machine that plays | Yes | Yes | Not tried |
 | Upright at 390 and 768 wide, everything within reach | Yes | Yes | Not tried |
+| On its side at 844 by 390 and 667 by 375, everything within reach | Yes | Yes | Not tried |
+| Held arrows undone in one step, a comparison left halfway, a ninth snapshot, one Esc too many | Yes | Yes | Not tried |
 | Words against their background in three themes, 4.5 or more | Yes | Not run | Not tried |
 
 The first-sound times are those of a script that knows where to press. A person takes longer.

@@ -10,7 +10,7 @@
   // study does can be done from here.
   import { onMount, untrack } from "svelte";
   import {
-    ArrowLeft, Bookmark, Camera, Circle, CircleHelp, Dices, Eraser, Expand, Library, ListMusic, Magnet, Minus, Octagon, PanelRightClose, PanelRightOpen, Pause, Play, Plus, Redo2, RotateCcw, Scan, Shuffle, SkipForward, SlidersVertical,
+    ArrowLeft, Bookmark, Camera, ChevronDown, Circle, CircleHelp, Dices, Eraser, Expand, Library, ListMusic, Magnet, Minus, Octagon, PanelRightClose, PanelRightOpen, Pause, Play, Plus, Redo2, RotateCcw, Scan, Shuffle, SkipForward, SlidersVertical,
     SquareStack, Trash2, Type, Undo2, Volume2, VolumeX, X, Rewind,
   } from "lucide-svelte";
   import { askSure } from "../question.svelte";
@@ -23,10 +23,11 @@
   import { AHEAD, Bench } from "./bench";
   import { MOST_KEPT, passage, settled, type Kept } from "./capture";
   import { Eye, roomOf, type Sight } from "./eye";
+  import { burst, letGo } from "./burst";
   import { hands, type Spot } from "./gestures";
   import { fitted, grid, paint, toScreen, toWorld, tone, under, type Ink, type View } from "./paint";
   import { studies } from "./studies";
-  import { dotOn, offers, rulesAbout, saysRule, saysWhen, nameOf } from "./words";
+  import { dotOn, firstOf, offers, rulesAbout, saysRule, saysWhen, setsOff, nameOf } from "./words";
   import { signOf, toolbox, tools, type Tool } from "./tools";
   import Keys from "./Keys.svelte";
   import NumBox from "./NumBox.svelte";
@@ -65,8 +66,8 @@
   } = $props();
 
   /** A step that can be undone. What the last message offered to take back is then not the last thing any more. */
-  const begin = () => { offer = undefined; began(); };
-  const undo = () => { offer = undefined; undone(); }, redo = () => { offer = undefined; redone(); };
+  const begin = () => { letGo(); offer = undefined; began(); };
+  const undo = () => { letGo(); offer = undefined; notice = ""; undone(); }, redo = () => { letGo(); offer = undefined; notice = ""; redone(); };
   const once = (next: Machine) => (begin(), set(next), end());
   let notice = $state(""), offer = $state.raw<{ says: string; do: () => void }>(), noticed: ReturnType<typeof setTimeout>;
   /** Something said over the surface, for as long as it takes to read. */
@@ -76,6 +77,8 @@
     clearTimeout(noticed);
     noticed = setTimeout(() => ((notice = ""), (offer = undefined)), more ? 8000 : 3000 + text.length * 45);
   }
+  /** Somebody goes on, so what was said has been read. What can be taken back stays its time. */
+  const said = () => { if (!offer) notice = ""; };
   const andUndo = { says: "Undo", do: () => { undo(); notice = ""; } };
 
   // --- what plays -------------------------------------------------------------------------
@@ -116,20 +119,27 @@
     picked = [...new Set(ids.flatMap((k) => { const g = groupAt(m, k); return g?.shut ? g.parts : [k]; }))];
     if (picked.length && !show) tab = "things";
     tucked = false;
+    said();
   }
   // How it is looked at is remembered here, and is no part of the machine.
-  let names = $state(false), snap = $state(false), predict = $state(true), full = $state(false), led = $state(true), wide = $state(1200);
+  let names = $state(false), snap = $state(false), predict = $state(true), full = $state(false), led = $state(true), shut = $state(false), wide = $state(1200), across = $state(1200), high = $state(900);
   /** Too little room for tools, surface and panel beside each other. */
-  const narrow = $derived(wide < 820);
-  try { const k = JSON.parse(localStorage.getItem("phase-motion-view") ?? "{}"); names = k.names === true; snap = k.snap === true; predict = k.predict !== false; full = k.full === true; led = k.led !== false; } catch {}
-  const looks = () => { try { localStorage.setItem("phase-motion-view", JSON.stringify({ names, snap, predict, full, led })); } catch {} };
-  $effect(() => { const small = narrow; untrack(() => (folded = small)); });
+  const narrow = $derived(wide < 820 && !(high < 480 && across > high));
+  /** A phone on its side. The lab then has the whole screen, or there would be nothing left of the surface. */
+  const short = $derived(high < 480 && across > high);
+  try { const k = JSON.parse(localStorage.getItem("phase-motion-view") ?? "{}"); names = k.names === true; snap = k.snap === true; predict = k.predict !== false; full = k.full === true; led = k.led !== false; shut = k.shut === true; aloud = k.aloud !== false; if (k.loud >= 0 && k.loud <= 1) loud = k.loud; } catch {}
+  untrack(() => { bench.aloud = aloud; bench.trial.volume(loud); });
+  const looks = () => { try { localStorage.setItem("phase-motion-view", JSON.stringify({ names, snap, predict, full, led, shut, aloud, loud })); } catch {} };
+  $effect(() => { const small = narrow || short; untrack(() => (folded = small || shut)); });
+  /** Put away, or brought back. On a wide screen it stays so the next time. */
+  function fold(yes = !folded) { folded = yes; if (!narrow && !short) ((shut = yes), looks()); }
   /** Another list begins at its top. Before it is drawn, so that a rule that opens can still come into sight. */
   let scroll = $state<HTMLDivElement>();
   $effect.pre(() => { void tab; void picked; untrack(() => scroll && (scroll.scrollTop = 0)); });
   function turnTo(k: typeof tab) {
     folded = narrow && tab === k && !folded;
     tab = k;
+    said();
     if (k !== "why") asked = undefined;
   }
   function take(t: Tool, now = false) {
@@ -241,9 +251,9 @@
       const c: [number, number] = [n("x"), n("y")], least = 34 / view.z;
       return [{ at: [c[0] + (n("reach") || least), c[1]], pull: (q) => { const far = Math.hypot(q[0] - c[0], q[1] - c[1]); return to({ reach: far < least ? 0 : near(Math.min(40, step_(far))) }); } }];
     }
-    if (((k.kind === "body" && !swings(k.id)) || k.kind === "emitter") && !k.o.on && fixed("x", "y", "heading", "speed") && !(k.v.speed === 0 && steers(m, k.id).length)) {
-      const from: [number, number] = [n("x"), n("y")], a = (n("heading") * Math.PI) / 180, back = n("speed") < 0 ? -1 : 1, long = Math.max(30 / view.z, Math.abs(n("speed")) / 3) * back;
-      return [{ from, at: [from[0] + Math.cos(a) * long, from[1] + Math.sin(a) * long], pull: (q) => { const x = step_(q[0]) - from[0], y = step_(q[1]) - from[1], far = Math.hypot(x, y); return to({ heading: Math.round((Math.atan2(y, x) * 180) / Math.PI), speed: far < 22 / view.z ? 0 : near(Math.min(64, far * 3)) }); } }];
+    if (((k.kind === "body" && !swings(k.id)) || k.kind === "emitter") && !k.o.on && fixed("x", "y", "heading", "speed") && !(k.o.still === "yes" || (k.v.speed === 0 && steers(m, k.id).length))) {
+      const from: [number, number] = [n("x"), n("y")], a = (n("heading") * Math.PI) / 180, back = n("speed") < 0 ? -1 : 1, long = Math.max(46 / view.z, Math.abs(n("speed")) / 3) * back;
+      return [{ from, at: [from[0] + Math.cos(a) * long, from[1] + Math.sin(a) * long], pull: (q) => { const x = step_(q[0]) - from[0], y = step_(q[1]) - from[1], far = Math.hypot(x, y); return to({ heading: Math.round((Math.atan2(y, x) * 180) / Math.PI), speed: far < 46 / view.z ? 0 : near(Math.min(64, far * 3)) }); } }];
     }
     return [];
   }
@@ -314,6 +324,7 @@
   }
   function down(s: Spot) {
     wake();
+    said();
     choosing = false;
     const t = tool;
     if (t === "path" || t === "wall") {
@@ -598,7 +609,8 @@
       const [x, y] = toScreen(view, ...g.at);
       if (g.from) {
         const [a, b] = toScreen(view, ...g.from), d = Math.hypot(x - a, y - b) || 1, dx = (x - a) / d, dy = (y - b) / d;
-        c.setLineDash([3, 4]); c.beginPath(); c.arc(a, b, 7, 0, 7); c.stroke(); c.beginPath(); c.moveTo(a + dx * 9, b + dy * 9); c.lineTo(x - dx * 8, y - dy * 8); c.stroke(); c.setLineDash([]);
+        const rest = chosen!.v.speed === 0, gone = rest ? 20 : 9;
+        c.setLineDash([3, 4]); if (!rest) { c.beginPath(); c.arc(a, b, 7, 0, 7); c.stroke(); } c.beginPath(); c.moveTo(a + dx * gone, b + dy * gone); c.lineTo(x - dx * 8, y - dy * 8); c.stroke(); c.setLineDash([]);
       }
       c.fillStyle = ink.ground; c.beginPath(); if (g.from || chosen!.kind === "field") c.arc(x, y, 6, 0, 7); else c.rect(x - 5.5, y - 5.5, 11, 11); c.fill(); c.stroke();
     }
@@ -638,7 +650,7 @@
     const bad = r.trips.findLast((a) => a.t <= t && a.t > t - 2);
     if (bad?.says !== trip?.says || bad?.rule !== trip?.rule) trip = bad;
     const s = sight?.run.s;
-    counts = s ? `${s.bodies.length} dots · ${s.waits.length} waiting · ${Math.round((s.work / 30e6) * 100)}% of the work a bar may take` : "";
+    counts = s ? `${s.bodies.length} ${s.bodies.length === 1 ? "dot" : "dots"} · ${s.waits.length} waiting · ${Math.round((s.work / 30e6) * 100)}% of the work a bar may take` : "";
     if (tab === "why" && !asked && !reading) {
       const notes = m.outs.flatMap((o) => (o.kind === "level" ? [] : p.notes(o.id, Math.max(0, t - 2), t + 0.001))).map((note) => ({ note, t: note.r })), missed = r.missed.filter((a) => a.t <= t && a.t > t - 2).map((missed) => ({ missed, t: missed.t }));
       past = [...notes, ...missed].filter((a) => a.t <= t).sort((a, b) => b.t - a.t).slice(0, 24);
@@ -656,7 +668,7 @@
     };
     loop();
     (window as any).motionBench = Object.assign(bench, { look: () => view });
-    return () => { cancelAnimationFrame(req); clearTimeout(noticed); clearTimeout(slept); bench.close(); if ((window as any).motionBench === bench) delete (window as any).motionBench; if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); };
+    return () => { letGo(); cancelAnimationFrame(req); clearTimeout(noticed); clearTimeout(slept); bench.close(); if ((window as any).motionBench === bench) delete (window as any).motionBench; if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); };
   });
   let first = true;
   $effect(() => { void w; void h; void show; untrack(() => { if (first || show || narrow) fit(); if (w > 100) first = false; }); });
@@ -715,6 +727,7 @@
     const name = ids.length === 1 ? called(m, ids[0]) : (whole?.name ?? `${ids.length} things`), next = without(m, ids), less = m.rules.length - next.rules.length;
     once(next);
     picked = [];
+    many = false;
     tell(`${name} removed${less ? `, and ${less} ${less === 1 ? "rule" : "rules"} with it` : ""}.`, andUndo);
   }
   function removeRule(r: Rule) {
@@ -743,6 +756,7 @@
     const p = piece(m, free, ""), left = leftBehind(m, free), g = group(`Mechanism ${m.groups.length + 1}`, free, p.rules.map((r) => r.id));
     once({ ...m, groups: [...m.groups, g] });
     picked = free;
+    many = false;
     tell(left.length ? `${left.length} ${left.length === 1 ? "rule" : "rules"} also need something outside it, and stay in the machine.` : "It is one thing now, with a pace of its own. Keep it in the library, or make a copy.");
   }
   const changeGroup = (g: Mechanism, done = true) => (done ? once : set)({ ...m, groups: m.groups.map((k) => (k.id === g.id ? g : k)) });
@@ -771,27 +785,38 @@
   type Shot = { name: string; m: Machine };
   const shelf = () => "phase-motion-shots-" + id;
   let shots = $state.raw<Shot[]>([]), mine = $state.raw<Machine>(), tried = $state(-1);
-  onMount(() => { try { const list = JSON.parse(localStorage.getItem(shelf()) ?? "[]"); if (Array.isArray(list)) shots = list.slice(-8).flatMap((k) => (k?.m && Array.isArray(k.m.parts) ? [{ name: String(k.name ?? "Snapshot").slice(0, 60), m: cleanedMachine(k.m) }] : [])); } catch {} });
-  function snap_(name?: string) {
-    shots = [...shots, { name: name ?? `Snapshot ${shots.length + 1}`, m: cloned(m) }].slice(-8);
-    try { localStorage.setItem(shelf(), JSON.stringify(shots)); } catch { tell("There is no room to keep it after the page closes. It is here until then."); return; }
-    if (!name) tell("Kept as it is now. Go on, and compare whenever you like.");
+  const keepShots = () => { try { localStorage.setItem(shelf(), JSON.stringify(shots)); return true; } catch { return false; } };
+  const kept_ = (k: any): Shot[] => (k?.m && Array.isArray(k.m.parts) ? [{ name: String(k.name ?? "Snapshot").slice(0, 60), m: cleanedMachine(k.m) }] : []);
+  onMount(() => {
+    try { const list = JSON.parse(localStorage.getItem(shelf()) ?? "[]"); if (Array.isArray(list)) shots = list.slice(-8).flatMap(kept_); } catch {}
+    // The lab was left while another one was compared with. What had been put aside is not lost.
+    try { const [aside] = kept_({ m: JSON.parse(localStorage.getItem(shelf() + "-mine") ?? "null") }); localStorage.removeItem(shelf() + "-mine"); if (aside) { snap_("Yours before comparing", aside.m); tell("You left while comparing. What was yours is under Snapshots."); } } catch {}
+  });
+  /** Room for eight. One that was kept by itself goes before one that somebody has asked for. */
+  function snap_(name?: string, of = m) {
+    const next = Math.max(0, ...shots.map((s) => +(/^Snapshot (\d+)$/.exec(s.name)?.[1] ?? 0))) + 1;
+    let list = [...shots], lost = "";
+    if (list.length >= 8) { const free = (n: number) => n !== tried, own = list.findIndex((s, n) => free(n) && s.name.startsWith("Before ")), i = own >= 0 ? own : list.findIndex((_, n) => free(n)); if (i < tried) tried--; lost = list[i].name; list = list.filter((_, n) => n !== i); }
+    shots = [...list, { name: name ?? `Snapshot ${next}`, m: cloned(of) }];
+    if (!keepShots()) return tell("There is no room to keep it after the page closes. It is here until then.");
+    if (!name) tell(lost ? `Kept as it is now. There is room for eight, so ${lost} is gone.` : "Kept as it is now. Go on, and compare whenever you like.");
   }
   function compare(i: number) {
-    if (tried < 0) mine = m;
-    if (tried === i) { once(mine!); tried = -1; mine = undefined; return; }
+    if (tried < 0) { mine = m; try { localStorage.setItem(shelf() + "-mine", JSON.stringify(m)); } catch {} }
+    if (tried === i) { once(mine!); settle(); return; }
     once(cloned(shots[i].m));
     tried = i;
   }
-  function settle() { tried = -1; mine = undefined; }
-  function rename(i: number, name: string) { shots = shots.map((s, n) => (n === i ? { ...s, name } : s)); try { localStorage.setItem(shelf(), JSON.stringify(shots)); } catch {} }
-  function forget(i: number) { shots = shots.filter((_, n) => n !== i); if (tried >= 0) settle(); try { localStorage.setItem(shelf(), JSON.stringify(shots)); } catch {} }
+  function settle() { tried = -1; mine = undefined; try { localStorage.removeItem(shelf() + "-mine"); } catch {} }
+  function rename(i: number, name: string) { shots = shots.map((s, n) => (n === i ? { ...s, name } : s)); keepShots(); }
+  function forget(i: number) { shots = shots.filter((_, n) => n !== i); if (tried >= 0) settle(); keepShots(); }
   const something = $derived(m.parts.length > 0 || m.rules.length > 0);
   async function load(next: Machine, name: string) {
     const had = something;
     if (had) {
       if (name === "Blank" && !(await askSure("Clear the surface?", "Everything on it goes. A snapshot is kept first, and Undo brings it back too.", "Clear"))) return;
-      snap_(`Before ${name}`);
+      // While another one is compared with, it is the one that was put aside that would be lost.
+      if (tried >= 0 && mine) snap_("Yours before comparing", mine); else snap_(`Before ${name}`);
     }
     const turned = Object.fromEntries(next.knobs.map((k) => [k.id, k.value]));
     begin();
@@ -817,12 +842,13 @@
   }
   function addRule(of?: string) {
     if (m.rules.length >= MOST.rules) return tell(`There is room for ${MOST.rules} rules.`);
-    const k = partOf(m, of), first = k?.kind === "clock" ? "tick" : k?.kind === "zone" ? "enter" : k?.kind === "path" ? (k.o.wall ? "hit" : "cross") : k?.kind === "cells" ? "steps" : k?.kind === "plant" ? "grew" : k?.kind === "signal" ? "signal" : k?.kind === "body" ? "turn" : k?.kind === "emitter" ? "born" : k?.kind === "switch" ? "cross" : "start",
-      r = newRule({ on: first, ...(k && first !== "start" ? { of } : {}) }, [play(m.outs[0].id)]);
+    const r = newRule(firstOf(m, of), [play((m.outs.find((o) => o.kind !== "level") ?? m.outs[0]).id)]);
     once({ ...m, rules: [...m.rules, r] });
     opened = r.id;
     tab = "rules";
   }
+  /** What a new rule is most likely about: something that is waited for often, and that no rule waits for yet. */
+  const likely = () => { const free = (k: Part) => !m.rules.some((r) => r.when.of === k.id), rides = (k: Part) => m.parts.some((q) => q.o.on === k.id), order = ["clock", "zone", "path", "cells", "plant", "signal", "switch", "body", "emitter"]; return m.parts.filter((k) => order.includes(k.kind)).sort((a, b) => +free(b) - +free(a) || +rides(a) - +rides(b) || order.indexOf(a.kind) - order.indexOf(b.kind))[0]; };
   const setRule = (r: Rule) => set({ ...m, rules: m.rules.map((k) => (k.id === r.id ? r : k)) });
   const ruleOnce = (r: Rule) => (begin(), setRule(r), end());
   function shift(r: Rule, by: number) {
@@ -833,6 +859,7 @@
     once({ ...m, rules: list });
   }
   const listed = $derived(tab === "things" && picked.length ? m.rules.filter((r) => picked.some((k) => rulesAbout(m, k).includes(r))) : m.rules);
+  const off = $derived(chosen ? setsOff(m, chosen.id) : []);
   const wrong = $derived(broken(m).filter((k) => k.part)), wrongRules = $derived(broken(m).some((k) => k.rule));
   /** Nothing can cross a line while nothing moves. */
   const still = $derived(!m.parts.some((k) => ["body", "emitter"].includes(k.kind)) && !m.rules.length);
@@ -847,7 +874,7 @@
     const made = next.rules.find((r) => !before.rules.some((k) => k.id === r.id));
     if (made) { opened = made.id; if (made.do[0].do === "play") tell(voiceSays(outOf(next, made.do[0].to)!)); }
     const born = next.parts.find((k) => !before.parts.some((q) => q.id === k.id) && k.kind === "body");
-    if (born && !made) tell("Another dot, in a time of its own. Tap it to change how fast it goes.");
+    if (born && !made) tell(born.v.speed === 0 && !born.o.on ? "Another dot. Tap it to choose what its place decides." : "Another dot, in a time of its own. Tap it to change how fast it goes.");
   }
   const voiceName = (o: Out) => outChoices.find((c) => c.key === "voice")!.options.find(([k]) => k === o.o.voice)?.[1] ?? "";
   const voiceSays = (o: Out) => (connected.includes(o.id) ? `${o.name} plays what it is connected to in the patch.` : `You hear the trial voice ${voiceName(o)}. Connect ${o.name} in the patch to give it an instrument.`);
@@ -868,16 +895,20 @@
     const ring = part("path", {}, {}, { points: circle(2.6) }), line = part("path", {}, {}, { points: [0, 0.6, 0, 3.8] }), o = m.outs.find((k) => k.kind === "notes") ?? newOut("notes")(m).machine.outs.at(-1)!;
     return { ...m, outs: m.outs.includes(o) ? m.outs : [...m.outs, o], parts: [...m.parts, ring, line, part("body", { speed: 1, at: 0 }, { on: ring.id, pace: "laps" })], rules: [...m.rules, newRule({ on: "cross", of: line.id }, [play(o.id)])] };
   }
+  /** An empty surface says how to begin, until a tool is taken. In the panel instead when that covers most of it. */
+  const hello = $derived(!show && !m.parts.length && tool === "pick" && !(narrow && !folded));
   const hint = $derived.by(() => {
     const paths = m.parts.filter((k) => k.kind === "path"), moving = m.parts.some((k) => ["body", "emitter", "clock", "cells", "plant"].includes(k.kind));
     if (tool === "path" || tool === "wall") return dots.length ? "" : "Draw with a finger. A loop closes by itself.";
-    if (!m.parts.length) return "Take Path and draw a crooked loop, or begin from a study.";
+    if (!m.parts.length) return "";
     if (!moving && paths.length) return "Now something that moves: take Dot and tap the line.";
     if (moving && !m.rules.length && m.parts.some((k) => k.kind === "body" && k.o.on) && paths.length < 2) return "Draw another line across its way.";
-    if (!m.rules.length && picked.length === 0) return "Tap a line and choose what happens when it is crossed.";
+    if (!m.rules.length && picked.length === 0) return paths.length ? "Tap a line and choose what happens when it is crossed." : "Tap it, and choose what it does.";
     return "";
   });
+  let leaving = -1e9;
   function typed(e: KeyboardEvent) {
+    if (e.key !== "Escape") leaving = -1e9;
     if ((e.target as Element).closest?.("input:not([type=range]), select, textarea, dialog") || document.querySelector("dialog[open]")) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") return void (e.preventDefault(), e.shiftKey ? redo() : undo());
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d" && picked.length) return void (e.preventDefault(), duplicate());
@@ -902,11 +933,13 @@
       else if (asked) asked = undefined;
       else if (tool !== "pick") ((tool = "pick"), (kept = false));
       else if (picked.length) picked = [];
-      else close();
+      // One Esc too many is easily pressed, so it takes two to leave.
+      else if (performance.now() - leaving < 2500) close();
+      else ((leaving = performance.now()), tell("Esc once more goes back to the patch."));
     } else if ((e.key === "Delete" || e.key === "Backspace") && picked.length && !show) remove(picked);
     else if (by && picked.length && (e.target as Element) === stage) {
       const far = e.shiftKey ? 1 : 0.1;
-      once({ ...m, parts: m.parts.map((k) => (picked.includes(k.id) ? (k.kind === "body" && k.o.on && !isLive(k.v.at) ? { ...k, v: { ...k.v, at: near((((k.v.at as number) + (by[0] || by[1]) * far * 0.1) % 1 + 1) % 1) } } : moved(k, by[0] * far, by[1] * far)) : k)) });
+      burst("move " + picked.join(), begin, () => set({ ...m, parts: m.parts.map((k) => (picked.includes(k.id) ? (k.kind === "body" && k.o.on && !isLive(k.v.at) ? { ...k, v: { ...k.v, at: near((((k.v.at as number) + (by[0] || by[1]) * far * 0.1) % 1 + 1) % 1) } } : moved(k, by[0] * far, by[1] * far)) : k)) }), end);
     } else if (e.key === "Enter" && (e.target as Element) === stage && tool !== "pick" && tool !== "hand") place(tool, [view.x, view.y]);
     else if (e.key === ".") step();
     else if (e.key === ",") again();
@@ -914,7 +947,7 @@
     else if (e.key.toLowerCase() === "r") toggle();
     else if (show) return;
     else if (e.key === "?") helping = !helping;
-    else if (e.key === "\\") folded = !folded;
+    else if (e.key === "\\") fold();
     else if (e.key === "0") fit();
     else if (e.key === "+" || e.key === "=") zoom(1.25);
     else if (e.key === "-") zoom(0.8);
@@ -935,6 +968,7 @@
     slept = setTimeout(() => (awake = false), 2600);
   }
   function outside(e: PointerEvent) {
+    leaving = -1e9;
     if (choosing && !(e.target as Element).closest?.(".shelf, .from, dialog")) choosing = false;
     if (helping && !(e.target as Element).closest?.(".keys, .ask")) helping = false;
   }
@@ -946,7 +980,7 @@
     wake();
     choosing = helping = false;
     stir();
-    tell("Push, throw and tap. Esc leaves.");
+    tell(matchMedia("(pointer: coarse)").matches ? "Push, throw and tap." : "Push, throw and tap. Esc leaves.");
     void root?.requestFullscreen?.().catch(() => {});
   }
   function leave() {
@@ -956,16 +990,18 @@
     requestAnimationFrame(fit);
   }
   /** A slider moved with the keys is a step that can be undone too. */
-  const byKeys = (e: KeyboardEvent) => { if (/^(Arrow|Home|End|Page)/.test(e.key)) begin(); };
+  const byKeys = (id: string) => (e: KeyboardEvent) => { if (/^(Arrow|Home|End|Page)/.test(e.key)) burst("knob " + id, begin, () => {}, end); };
   const made = studies.map((s) => ({ ...s, m: s.make() }));
+  /** What stands beside its name in the list: what it is, unless the name says so already, and where it goes. */
+  const beingOf = (k: Part) => [k.name ? about[k.kind].title.toLowerCase() : "", k.o.on && partOf(m, k.o.on) ? "on " + called(m, k.o.on) : ""].filter(Boolean).join(", ");
   const racks: Kind[] = ["clock", "memory", "signal"];
 </script>
 
-<svelte:window onkeydown={(e) => (stir(), typed(e))} onpointerdown={outside} onfullscreenchange={() => { if (show && !document.fullscreenElement && document.fullscreenEnabled) leave(); }} />
+<svelte:window bind:innerWidth={across} bind:innerHeight={high} onkeydown={(e) => (stir(), typed(e))} onpointerdown={outside} onfullscreenchange={() => { if (show && !document.fullscreenElement && document.fullscreenEnabled) leave(); }} />
 
 {#snippet knobs()}
   {#each m.knobs as k (k.id)}
-    <label class="knob"><span>{k.name}</span><input type="range" min={k.min} max={k.max} step={(k.max - k.min) / 200} value={values[k.id] ?? k.value} style:--v={((((values[k.id] ?? k.value) as number) - k.min) / (k.max - k.min)) * 100 + "%"} disabled={!!driven[k.id]} title={driven[k.id] ? `Moved by ${driven[k.id]}` : ""} onpointerdown={begin} onpointerup={end} onpointercancel={end} onkeydown={byKeys} onchange={end} oninput={(e) => { turn({ [k.id]: +e.currentTarget.value }); if (recording) touched({ do: "set", of: k.id, value: +e.currentTarget.value }); }} /><output>{+(vals[k.id]?.value ?? values[k.id] ?? k.value).toFixed(k.max - k.min > 20 ? 0 : 2)}{k.unit ?? ""}</output></label>
+    <label class="knob"><span>{k.name}</span><input type="range" min={k.min} max={k.max} step={(k.max - k.min) / 200} value={values[k.id] ?? k.value} style:--v={((((values[k.id] ?? k.value) as number) - k.min) / (k.max - k.min)) * 100 + "%"} disabled={!!driven[k.id]} title={driven[k.id] ? `Moved by ${driven[k.id]}` : ""} onpointerdown={begin} onpointerup={end} onpointercancel={end} onkeydown={byKeys(k.id)} oninput={(e) => { turn({ [k.id]: +e.currentTarget.value }); if (recording) touched({ do: "set", of: k.id, value: +e.currentTarget.value }); }} /><output>{+(vals[k.id]?.value ?? values[k.id] ?? k.value).toFixed(k.max - k.min > 20 ? 0 : 2)}{k.unit ?? ""}</output></label>
   {/each}
 {/snippet}
 
@@ -982,20 +1018,25 @@
     {#if chosen.kind === "body"}<Steer {m} id={chosen.id} {once} {tell} add={newOut("notes")} now={noteOf(chosen.id)} />{/if}
     {#if chosen.kind !== "note"}
       <h3>What it does</h3>
-      {#each listed as r (r.id)}{@render card(r)}{:else}<p class="hint">{!steers(m, chosen.id).length ? "Nothing in the sound yet." : "Nothing more than that."}{!beside_ && able.length ? " Choose what happens:" : ""}</p>{/each}
+      {#each listed as r (r.id)}{@render card(r)}{/each}
+      {#if off.length}<p class="hint">{listed.length ? "It can also set these off" : "By itself nothing, but it can set these off"}:</p>{#each off.slice(0, 5) as r (r.id)}<button class="sets" onpointerenter={() => (looked = [r.when.of ?? ""])} onpointerleave={() => (looked = [])} onclick={() => { looked = []; tab = "rules"; opened = r.id; }}>{saysRule(m, r)}</button>{/each}{#if off.length > 5}<p class="hint">And {off.length - 5} more, under Rules.</p>{/if}{/if}
+      {#if !listed.length && !(off.length && beside_)}<p class="hint">{off.length ? "" : !steers(m, chosen.id).length ? "Nothing in the sound yet." : "Nothing more than that."}{!beside_ && able.length ? " Choose what happens:" : ""}</p>{/if}
       {#if !beside_ && able.length}<div class="wrap">{#each able as o (o.says)}<button class={{ main: o.main }} onclick={() => accept(o)}><Plus />{o.says}</button>{/each}</div>{/if}
       <button class="add" onclick={() => addRule(chosen!.id)}><Plus />When something happens to it</button>
     {/if}
   {/if}
 {/snippet}
 
+{#snippet begins()}
+  <h3>Begin with one tap</h3>
+  <button class="big" onclick={() => { wake(); const a = theremin(m, newOut("notes")); once(a.machine); choose([a.id]); tucked = true; if (narrow) folded = true; tell("Drag the dot. Up is a higher note, right is louder."); }}><b>A dot you play</b><small>Where it stands is the note</small></button>
+  <button class="big" onclick={() => { wake(); once(loopOf(m)); if (narrow) folded = true; requestAnimationFrame(fit); tell("A dot goes round and plays when it passes the line. Drag the line."); }}><b>A loop that plays</b><small>A dot goes round, and passes a line</small></button>
+  <button class="big" onclick={() => (choosing = true)}><b>Something that is made</b><small>Take a whole machine apart</small></button>
+{/snippet}
+
 {#snippet lead()}
   <section class="lead" aria-label="How it is built">
-    {#if !m.parts.length}
-      <h3>Begin with one tap</h3>
-      <button class="big" onclick={() => { wake(); const a = theremin(m, newOut("notes")); once(a.machine); choose([a.id]); tell("Drag the dot. Up is a higher note, right is louder."); }}><b>A dot you play</b><small>Where it stands is the note</small></button>
-      <button class="big" onclick={() => { wake(); once(loopOf(m)); tell("A dot goes round and plays when it passes the line. Drag the line."); }}><b>A loop that plays</b><small>A dot goes round, and passes a line</small></button>
-    {/if}
+    {#if !m.parts.length && !hello}{@render begins()}{/if}
     <h3>How it is built</h3>
     <ol>
       {#each stages as s, i (s.says)}<li class={{ done: s.done, now: !s.done && stages.slice(0, i).every((k) => k.done) }}><b>{s.done ? "✓" : i + 1}</b><div><span>{s.says}</span><small>{s.how}</small></div>{#if !s.done && s.go}<button onclick={s.go}>{s.act}</button>{/if}</li>{/each}
@@ -1005,10 +1046,10 @@
 {/snippet}
 
 {#snippet card(r: Rule)}
-  <RuleCard {m} {r} open={opened === r.id} lit={fired.includes(r.id)} missed={asked ? undefined : why[r.id]} set={setRule} once={ruleOnce} {begin} {end} toggle={() => (opened = opened === r.id ? "" : r.id)} remove={() => removeRule(r)} copy={() => copyRule(r)} shift={(by) => shift(r, by)} look={(ids) => (looked = ids)} />
+  <RuleCard {m} {r} {full} all={() => ((full = !full), looks())} open={opened === r.id} lit={fired.includes(r.id)} missed={asked ? undefined : why[r.id]} set={setRule} once={ruleOnce} {begin} {end} toggle={() => (opened = opened === r.id ? "" : r.id)} remove={() => removeRule(r)} copy={() => copyRule(r)} shift={(by) => shift(r, by)} look={(ids) => (looked = ids)} />
 {/snippet}
 
-<div class={["lab", { show, narrow, open: !folded, asleep: show && !awake }]} data-lab="motion" bind:this={root} bind:clientWidth={wide} onpointermove={stir} onpointerdown={stir} role="presentation">
+<div class={["lab", { show, narrow, short: short && !show, open: !folded, asleep: show && !awake }]} data-lab="motion" bind:this={root} bind:clientWidth={wide} onpointermove={stir} onpointerdown={stir} role="presentation">
   {#if !show}
     <header>
       <button class="back" onclick={close}><ArrowLeft />Patch</button>
@@ -1047,7 +1088,7 @@
       <canvas bind:this={canvas} style:width={w + "px"} style:height={h + "px"}></canvas>
       {#if notice || (hint && !show && !choosing)}<p class={["next", { said: notice }]} role="status">{notice || hint}{#if notice && offer}<button onclick={() => offer?.do()}>{offer.says}</button>{/if}</p>{/if}
       {#if !show}
-        {#if folded && !narrow}<button class="unfold" title="The panel ( \ )" onclick={() => (folded = false)}><PanelRightOpen />Panel</button>{/if}
+        {#if folded && !narrow}<button class="unfold" title="The panel ( \ )" onclick={() => fold(false)}><PanelRightOpen />Panel</button>{/if}
         <div class="corner">
           <div class="zoom"><button title="Further away ( − )" aria-label="Further away" onclick={() => zoom(0.8)}><Minus /></button><button title="Everything in sight ( 0 )" aria-label="Everything in sight" onclick={fit}><Scan /></button><button title="Nearer ( + )" aria-label="Nearer" onclick={() => zoom(1.25)}><Plus /></button></div>
           <button aria-label="Several" aria-pressed={many} title="Tap several, or draw round them" onclick={() => { many = !many; tool = "pick"; tell(many ? "Tap one after the other, or draw a frame round them." : ""); }}><SquareStack /><span>Several</span></button>
@@ -1071,6 +1112,7 @@
           </div>
         {/if}
       {/if}
+      {#if hello}<div class="hello" role="group" aria-label="Begin">{@render begins()}<p class="hint">Or take a tool and draw.</p></div>{/if}
       {#if slow}<p class="working" role="status">Working out how it got here. It is silent until then.</p>{/if}
     </div>
 
@@ -1078,7 +1120,7 @@
       <aside class={{ folded }}>
         <nav>
           {#each [["things", "Things"], ["rules", "Rules"], ["sound", "Sound"], ["why", "Why"], ["machine", "Machine"]] as const as [k, name] (k)}<button aria-pressed={tab === k} onclick={() => turnTo(k)}>{name}{#if k === "things" ? wrong.length : k === "rules" && wrongRules}<i title="Something here points at nothing"></i>{/if}</button>{/each}
-          <button class="fold" aria-label={folded ? "Show the panel" : "Hide the panel"} title={folded ? "Show the panel ( \\ )" : "Hide the panel ( \\ )"} aria-expanded={!folded} onclick={() => (folded = !folded)}><PanelRightClose /></button>
+          <button class="fold" aria-label={folded ? "Show the panel" : "Hide the panel"} title={folded ? "Show the panel ( \\ )" : "Hide the panel ( \\ )"} aria-expanded={!folded} onclick={() => fold()}><PanelRightClose /></button>
         </nav>
         <div class="scroll" bind:this={scroll} hidden={folded}>
           {#if tab === "things"}
@@ -1109,7 +1151,7 @@
                   {#each m.parts.filter((k) => kinds.includes(k.kind)) as k (k.id)}
                     {const Sign = $derived(signOf(k.kind))}
                     <div class="pair">
-                      <button class={["thing", { off: k.off, on: picked.includes(k.id) }]} aria-pressed={picked.includes(k.id)} onpointerenter={() => (looked = [k.id])} onpointerleave={() => (looked = [])} onclick={(e) => (many || e.shiftKey ? (picked = picked.includes(k.id) ? picked.filter((q) => q !== k.id) : [...picked, k.id]) : choose([k.id]))}><Sign color={picked.includes(k.id) ? "currentColor" : tone(shown_, k.kind)} /><span>{called(m, k.id)}</span><small>{k.kind === "clock" ? `every ${isLive(k.v.every) ? "…" : +(k.v.every as number).toFixed(3)}` : k.kind === "memory" || k.kind === "signal" ? +(vals[k.id]?.value ?? 0).toFixed(2) : about[k.kind].title.toLowerCase()}</small></button>
+                      <button class={["thing", { off: k.off, on: picked.includes(k.id) }]} aria-pressed={picked.includes(k.id)} onpointerenter={() => (looked = [k.id])} onpointerleave={() => (looked = [])} onclick={(e) => (many || e.shiftKey ? (picked = picked.includes(k.id) ? picked.filter((q) => q !== k.id) : [...picked, k.id]) : choose([k.id]))}><Sign color={picked.includes(k.id) ? "currentColor" : tone(shown_, k.kind)} /><span>{called(m, k.id)}</span><small>{k.kind === "clock" ? `every ${isLive(k.v.every) ? "…" : +(k.v.every as number).toFixed(3)}` : k.kind === "memory" || k.kind === "signal" ? +(vals[k.id]?.value ?? 0).toFixed(2) : beingOf(k)}</small></button>
                       {#if k.kind === "signal" && k.o.way !== "level"}<button class="small" title="Send it once, by hand" onclick={() => (wake(), touched({ do: "send", of: k.id, value: 1 }))}>Send</button>{/if}
                     </div>
                   {/each}
@@ -1120,9 +1162,9 @@
           {:else if tab === "rules"}
             <p class="hint">All of them are asked, from the top down, each time something happens.</p>
             {#each m.rules as r (r.id)}{@render card(r)}{/each}
-            <button class="add" onclick={() => addRule(m.parts.find((k) => k.kind !== "note")?.id)}><Plus />New rule</button>
+            <button class="add" onclick={() => addRule(picked[0] ?? likely()?.id)}><Plus />New rule</button>
           {:else if tab === "sound"}
-            <div class="wrap"><button aria-pressed={aloud} onclick={() => { aloud = !aloud; bench.aloud = aloud; if (aloud) wake(); else bench.trial.hush(); }}>{#if aloud}<Volume2 />{:else}<VolumeX />{/if}Trial voices</button><input class="grow" type="range" min="0" max="1" step="0.01" aria-label="How loud the trial voices are" value={loud} style:--v={loud * 100 + "%"} oninput={(e) => { loud = +e.currentTarget.value; bench.trial.volume(loud); }} /></div>
+            <div class="wrap"><button aria-pressed={aloud} onclick={() => { aloud = !aloud; bench.aloud = aloud; looks(); if (aloud) wake(); else bench.trial.hush(); }}>{#if aloud}<Volume2 />{:else}<VolumeX />{/if}Trial voices</button><input class="grow" type="range" min="0" max="1" step="0.01" aria-label="How loud the trial voices are" value={loud} style:--v={loud * 100 + "%"} oninput={(e) => { loud = +e.currentTarget.value; bench.trial.volume(loud); }} onchange={looks} /></div>
             {#each m.outs as o, i (o.id)}
               <section class={["out", { off: o.off }]} style:--hue={answers[i % answers.length]}>
                 <div class="top"><input class="name" aria-label="Name of the output" maxlength="24" value={o.name} onchange={(e) => changeOut({ ...o, name: e.currentTarget.value.trim() || o.name })} />
@@ -1136,16 +1178,17 @@
                   <NumBox {m} label="smooth" unit="bars" value={o.v.smooth} set={(v) => changeOut({ ...o, v: { ...o.v, smooth: v } }, false)} {begin} {end} min={0} max={2} step={0.01} still />
                 {:else}
                   {@render trial(o)}
-                  {#each outChoices.filter((c) => o.kind === "notes" || c.key === "grid" || c.key === "voice") as c (c.key)}
+                  {#each outChoices.filter((c) => (o.kind === "notes" || c.key === "grid" || c.key === "voice") && (full || ["grid", "scale", "voice"].includes(c.key) || (o.o[c.key] ?? c.value) !== c.value)) as c (c.key)}
                     <div class="line"><label for={o.id + c.key} title={c.says}>{c.label}</label><select id={o.id + c.key} value={o.o[c.key]} onchange={(e) => changeOut({ ...o, o: { ...o.o, [c.key]: e.currentTarget.value } })}>{#each c.options as [v, name] (v)}<option value={v}>{name}</option>{/each}</select></div>
                   {/each}
-                  {#each outProps.filter((p) => !["value", "smooth"].includes(p.key) && (o.kind === "notes" || ["swing", "force"].includes(p.key)) && !(p.key === "swing" && !o.o.grid)) as p (p.key)}
+                  {#each outProps.filter((p) => !["value", "smooth"].includes(p.key) && (o.kind === "notes" || ["swing", "force"].includes(p.key)) && !(p.key === "swing" && !o.o.grid) && (full || ["octave", "force"].includes(p.key) || isLive(o.v[p.key]) || o.v[p.key] !== p.value)) as p (p.key)}
                     <NumBox {m} label={p.label} value={o.v[p.key]} set={(v) => changeOut({ ...o, v: { ...o.v, [p.key]: v } }, false)} {begin} {end} min={p.min} max={p.max} step={p.step} unit={p.unit} log={p.log} says={p.says} now={vals[o.id]?.[p.key]} or={p.value} dial={() => dial(o.id, p.key)} />
                   {/each}
                   <div class="line"><button class="do" title="As notes of their own in the patch, that can be edited and exported as Strudel" onclick={() => capture(o)}><ListMusic />Keep the last</button><select aria-label="How many bars" value={keptBars} onchange={(e) => (keptBars = +e.currentTarget.value)}>{#each [1, 2, 4, 8] as n (n)}<option value={n}>{n} {n === 1 ? "bar" : "bars"}</option>{/each}</select></div>
                 {/if}
               </section>
             {/each}
+            <button class="rest" aria-expanded={full} onclick={() => ((full = !full), looks())}><ChevronDown />{full ? "Only what matters most" : "Everything about them"}</button>
             {#if m.outs.length < MOST.outs}<div class="wrap">{#each [["notes", "Notes"], ["hits", "Drum hits"], ["level", "A movement"]] as [k, name] (k)}<button onclick={() => once(newOut(k as Out["kind"])(m).machine)}><Plus />{name}</button>{/each}</div>{/if}
             <p class="hint">Hits at the same moment sound together, up to “at once”. A note in time waits for the next place in the grid and is never early. What you change is heard after {Math.round(AHEAD * 1000)} milliseconds at the latest, or after what the song has already sent off.</p>
           {:else if tab === "why"}
@@ -1280,7 +1323,7 @@
   .asleep .stage { cursor: none; }
   canvas { display: block; pointer-events: none; }
   .next { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); width: max-content; max-width: 88%; padding: 7px 13px; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--edge); pointer-events: none; line-height: 1.4; }
-  .next.said { color: var(--bg); background: var(--ink); border-color: var(--ink); max-width: min(520px, 88%); width: max-content; }
+  .next.said { color: var(--bg); background: var(--ink); border-color: var(--ink); max-width: min(640px, 88%); width: max-content; }
   .next button { display: inline-flex; margin: -4px -7px -4px 10px; padding: 4px 9px; color: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; pointer-events: auto; }
   .next button:hover { color: var(--ink); background: var(--bg); }
   .working { position: absolute; left: 12px; bottom: 48px; color: var(--warn); pointer-events: none; }
@@ -1352,10 +1395,18 @@
   .knob span { width: 96px; flex-shrink: 0; color: var(--soft); line-height: 1.2; }
   .knob input { flex: 1; }
   .knob output { width: 42px; text-align: right; font: 12px var(--mono); }
+  .sets { width: 100%; margin-bottom: 5px; padding: 7px 10px; justify-content: flex-start; text-align: left; white-space: normal; line-height: 1.45; color: var(--soft); border-left: 3px solid var(--edge); border-radius: 0; }
+  .sets:hover { color: var(--ink); background: var(--lift); }
+  .hello { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%); width: min(300px, 90%); padding: 2px 14px 6px; background: var(--panel); border: 1px solid var(--edge); }
+  .hello .hint { padding: 4px 0; }
+  .big { width: 100%; margin-bottom: 6px; padding: 10px 12px; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; white-space: normal; border: 1px solid var(--edge); }
+  .big:hover { border-color: var(--ink); }
+  .big b { font-weight: 650; color: var(--ink); }
+  .big small { color: var(--sub); line-height: 1.4; }
+  .rest { width: 100%; margin-bottom: 8px; padding: 6px 0; justify-content: flex-start; color: var(--sub); border-radius: 0; }
+  .rest:hover { color: var(--ink); background: transparent; }
+  .rest[aria-expanded="true"] :global(svg) { transform: rotate(180deg); }
   .lead { margin-bottom: 8px; }
-  .lead .big { width: 100%; margin-bottom: 6px; padding: 10px 12px; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; border: 1px solid var(--edge); }
-  .lead .big:hover { border-color: var(--ink); }
-  .lead .big b { font-weight: 650; color: var(--ink); }
   .lead small { color: var(--sub); line-height: 1.4; }
   .lead ol { margin: 0; padding: 0; list-style: none; }
   .lead li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); color: var(--sub); }
@@ -1418,12 +1469,22 @@
   .narrow .title { flex: 1 1 60px; width: 60px; }
   .narrow header .grow { display: none; }
   .narrow .bubble { top: auto; bottom: 54px; right: 0; max-width: none; flex-direction: row; overflow-x: auto; scrollbar-width: none; transform: none !important; border-width: 1px 0; }
-  .narrow .bubble > * { flex-shrink: 0; }
-  .narrow .bubble button { white-space: nowrap; border-top: 0; border-left: 1px solid var(--line); }
-  .narrow .bubble strong { flex-direction: row-reverse; padding: 0 10px 0 0; }
-  .narrow .bubble strong button { border: 0; }
-  .narrow .bubble strong span { max-width: 110px; }
-  @media (max-width: 560px) { header button span, .corner button span { display: none; } .starts { grid-template-columns: 1fr 1fr; } .next { top: 8px; padding: 6px 10px; font-size: 12px; } .next, .next.said { max-width: 96%; } header .back { padding: 0 10px; } .stand .knob { width: 100%; } .narrow.open .rail { display: none; } }
+  :is(.narrow, .short) .bubble > * { flex-shrink: 0; }
+  :is(.narrow, .short) .bubble button { white-space: nowrap; border-top: 0; border-left: 1px solid var(--line); }
+  :is(.narrow, .short) .bubble strong { flex-direction: row-reverse; padding: 0 10px 0 0; }
+  :is(.narrow, .short) .bubble strong button { border: 0; }
+  :is(.narrow, .short) .bubble strong span { max-width: 110px; }
+  .short .bubble { top: auto; bottom: 54px; right: 0; max-width: none; flex-direction: row; overflow-x: auto; scrollbar-width: none; transform: none !important; border-width: 1px 0; }
+  @media (max-width: 560px) { header button span, .corner button span { display: none; } .starts { grid-template-columns: 1fr 1fr; } .next { top: 8px; padding: 6px 10px; font-size: 12px; } .next, .next.said { max-width: 96%; } header .back { padding: 0 10px; } .title { margin: 0; padding: 6px; font-size: 13px; } header button { padding: 0 8px; } .stand .knob { width: 100%; } .narrow.open .rail { display: none; } }
+  /* A phone on its side has width and no height. */
+  .short { position: fixed; z-index: 80; }
+  .short header button:not(.back) span { display: none; }
+  .short footer { height: 50px; }
+  .short .go { grid-template-rows: 1fr; }
+  .short .state, .short .corner button span { display: none; }
+  .short .next { top: 6px; padding: 5px 10px; font-size: 12px; }
+  .short .hello { width: min(560px, 96%); display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 6px; }
+  .short .hello :is(h3, .hint) { grid-column: 1 / -1; }
   @media (pointer: coarse) {
     nav button { height: 42px; }
     select { height: 38px; }

@@ -28,16 +28,16 @@
   const swings = $derived(k.kind === "body" && m.parts.some((j) => j.kind === "joint" && j.o.form !== "spring" && j.o.a === k.id));
   /** Numbers that do nothing now are not shown. */
   const numbers = $derived(a.props.filter((p) => !(
-    (k.kind === "body" && ((k.o.on && ["x", "y", "heading"].includes(p.key)) || (!k.o.on && p.key === "at") || (swings && ["x", "y", "heading", "speed"].includes(p.key)))) ||
+    (k.kind === "body" && ((k.o.on && ["x", "y", "heading"].includes(p.key)) || (!k.o.on && p.key === "at") || (swings && ["x", "y", "heading", "speed"].includes(p.key)) || (k.o.still === "yes" && !k.o.on && ["speed", "heading"].includes(p.key)))) ||
     (k.kind === "emitter" && !k.o.on && p.key === "at") ||
     (k.kind === "joint" && (k.o.form === "spring" ? ["pull", "start"].includes(p.key) || (!!k.o.b && ["x", "y"].includes(p.key)) : p.key === "stiff")) ||
     (k.kind === "field" && ((k.o.form !== "flow" && p.key === "turn"))) ||
     (k.kind === "path" && p.key === "morph" && !k.o.into) ||
     ((k.kind === "zone" || k.kind === "field") && k.o.follow && ["x", "y"].includes(p.key))
   )));
-  const choices = $derived(a.choices.filter((c) => !(k.kind === "path" && c.key === "next" && k.o.end !== "on") && !(k.kind === "path" && c.key === "end" && k.o.wall === "yes") && !(k.kind === "joint" && c.key === "b" && k.o.form !== "spring") && !(k.kind === "body" && c.key === "pace" && !k.o.on)));
+  const choices = $derived(a.choices.filter((c) => !(k.kind === "path" && c.key === "next" && k.o.end !== "on") && !(k.kind === "path" && c.key === "end" && k.o.wall === "yes") && !(k.kind === "joint" && c.key === "b" && k.o.form !== "spring") && !(k.kind === "body" && c.key === "pace" && !k.o.on) && !(k.kind === "body" && c.key === "still" && (k.o.on || swings))));
   /** What is changed most, for each kind of thing. */
-  const first: Record<string, string[]> = { body: ["on", "speed", "size"], emitter: ["on", "speed", "heading", "most"], path: ["wall", "end", "next"], switch: ["on", "to", "open"], joint: ["form", "a", "b", "length", "pull", "stiff"], field: ["form", "strength", "reach"], zone: ["form", "w", "h"], cells: ["edge"], plant: ["reach", "bend", "fork"], clock: ["every"], memory: ["value", "high", "over"], signal: ["way", "value"], note: ["text"] };
+  const first: Record<string, string[]> = { body: ["on", "still", "speed", "size"], emitter: ["on", "speed", "heading", "most"], path: ["wall", "end", "next"], switch: ["on", "to", "open"], joint: ["form", "a", "b", "length", "pull", "stiff"], field: ["form", "strength", "reach"], zone: ["form", "w", "h"], cells: ["edge"], plant: ["reach", "bend", "fork"], clock: ["every"], memory: ["value", "high", "over"], signal: ["way", "value"], note: ["text"] };
   /** Something that follows something else is never out of sight. */
   const shown = (key: string) => full || first[k.kind].includes(key) || isLive(k.v[key]) || (key === "tag" && !!k.o.tag);
   const rest = $derived([...choices, ...numbers].filter((c) => !first[k.kind].includes(c.key)).length);

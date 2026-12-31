@@ -3,6 +3,7 @@
   // is used for every number in the lab, so whatever can be set can also be moved.
   import { Activity, ArrowLeftRight, ChevronDown, Plus, SlidersVertical, X } from "lucide-svelte";
   import { called, isLive, type Live, type Machine, type Num, type Op, type When } from "./machine";
+  import { burst } from "./burst";
   import { nameOf, readsOf, saysNum, sources, spanOf } from "./words";
   import NumBox from "./NumBox.svelte";
 
@@ -50,6 +51,8 @@
   };
   const neat = (v: number) => +Math.max(min, Math.min(max, Math.round(v / step) * step)).toFixed(5);
   const once = (v: Num) => (begin(), set(v), end());
+  /** With the arrow keys: many taps are one step to undo. */
+  const nudge = (by: number) => burst(id, begin, () => set(neat((value as number) + by * step)), end);
   const change = (more: Partial<Live>) => once({ ...live!, ...more });
   const who = $derived(sources(m, when, each));
   function follow() {
@@ -89,9 +92,9 @@
     {:else}
       <input id={id} class="slide" type="range" min="0" max="1" step="0.001" value={toSlide(value as number)} style:--v={toSlide(value as number) * 100 + "%"} aria-valuetext={`${show(value as number)} ${unit}`} title={or === undefined ? says : `${says ? says + ". " : ""}Double-click for ${show(or)}`} ondblclick={() => or !== undefined && once(or)} onpointerdown={begin} onpointerup={end} onpointercancel={end} onkeydown={(e) => {
         const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
-        if (by) (e.preventDefault(), once(neat((value as number) + by * step * (e.shiftKey ? 10 : 1))));
+        if (by) (e.preventDefault(), nudge(by * (e.shiftKey ? 10 : 1)));
       }} oninput={(e) => set(fromSlide(+e.currentTarget.value))} />
-      <input class="typed" inputmode="decimal" aria-label={`${label} as a number`} value={show(value as number)} onfocus={(e) => e.currentTarget.select()} onkeydown={(e) => { const by = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (by) (e.preventDefault(), once(neat((value as number) + by * step * (e.shiftKey ? 10 : 1)))); }} onchange={(e) => { const v = typed(e.currentTarget.value); if (Number.isFinite(v)) once(+Math.max(min, Math.min(max, v)).toFixed(5)); e.currentTarget.value = show(value as number); }} />
+      <input class="typed" inputmode="decimal" aria-label={`${label} as a number`} value={show(value as number)} onfocus={(e) => e.currentTarget.select()} onkeydown={(e) => { const by = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (by) (e.preventDefault(), nudge(by * (e.shiftKey ? 10 : 1))); }} onchange={(e) => { const v = typed(e.currentTarget.value); if (Number.isFinite(v)) once(+Math.max(min, Math.min(max, v)).toFixed(5)); e.currentTarget.value = show(value as number); }} />
       {#if unit}<small>{unit}</small>{/if}
       {#if !still}<button class="small" aria-label={`Let ${label} follow something`} title="Let it follow something" onclick={follow}><Activity /></button>{/if}
       {#if dial}<button class="small" aria-label={`Make ${label} a knob`} title="Make it a knob of the machine" onclick={dial}><SlidersVertical /></button>{/if}

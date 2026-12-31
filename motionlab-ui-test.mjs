@@ -117,7 +117,7 @@ const tests = {
   async first() {
     for (const [w, h] of [[1180, 820], [1024, 768]]) {
       const t = await lab({ w, h }), t0 = Date.now();
-      assert.match(await t.say(), /Take Path/, "it says what to do first");
+      assert.equal(await t.root.locator(".hello .big").count(), 3, "it says how to begin");
       await t.tool("path"); await t.draw(loop(3.6, 2.6));
       let m = await t.m();
       assert.equal(m.parts.length, 1); const p = m.parts[0].points;
@@ -242,7 +242,7 @@ const tests = {
     await t.free(); await t.root.getByRole("button", { name: "Several" }).tap();
     for (const k of m.parts) { await t.tab("Things"); const row = t.side.locator(".thing:not([aria-pressed=true])", { hasText: k.name }); if (await row.count()) await row.first().tap(); }
     await t.root.getByRole("button", { name: "Make them one mechanism" }).tap();
-    await t.root.getByRole("button", { name: "Several" }).tap();
+    assert.equal(await t.root.getByRole("button", { name: "Several" }).getAttribute("aria-pressed"), "false", "they are gathered, and one thing is chosen at a time again");
     const name = t.side.getByLabel("Name of the mechanism"); await name.fill("Junction"); await name.press("Enter");
     await t.side.getByRole("button", { name: "Keep in the library" }).tap(); await t.page.locator("dialog[open], [role=dialog]").getByRole("button", { name: "Keep" }).last().tap(); await t.page.waitForTimeout(500);
     await t.side.getByRole("button", { name: "Another copy" }).tap(); await t.num(t.side, "pace", 0.75);
@@ -471,7 +471,7 @@ const tests = {
       outs: [{ id: "n", name: "Notes", kind: "notes", v: { most: 16 }, o: {} }], knobs: [], groups: [] };
     const id = await page.evaluate(() => motionBench.playing.id ?? motionBench.said.id);
     await page.evaluate(([id, wild]) => localStorage.setItem("phase-motion-shots-" + id, JSON.stringify([{ name: "Runaway", m: wild }])), [id, num(wild)]);
-    await page.keyboard.press("Escape"); await root.waitFor({ state: "detached" }); await t.open(); await t.tab("Machine");
+    await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await root.waitFor({ state: "detached" }); await t.open(); await t.tab("Machine");
     await side.locator(".thing", { hasText: "Runaway" }).tap(); await page.waitForTimeout(2500);
     const says = await root.locator(".bar.warn").innerText(); assert.match(says, /rule/, "it says which rule: " + says); await t.shot("runaway");
     const t0 = Date.now(); await root.locator(".bar.warn").getByRole("button", { name: "Leave it out" }).tap({ timeout: 4000 }); assert.ok(Date.now() - t0 < 3000, "the page still answers");
@@ -540,7 +540,7 @@ const tests = {
   /** A dot whose place is the note: from the first tap, by hand, and together with what plays already. */
   async steer() {
     const t = await lab({ full: false }), { page, root, side } = t, heard = async (name = "Notes") => (await t.notes(name)).at(-1), wait = async (n = 0.3) => { const at = await t.now(); await t.until(at + n); };
-    await side.getByRole("button", { name: /A dot you play/ }).tap(); await wait();
+    await root.getByRole("button", { name: /A dot you play/ }).tap(); await wait();
     let m = await t.m(); assert.deepEqual(m.parts.map((k) => k.kind).sort(), ["body", "clock"]); const middle = await heard(); assert.ok(middle, "it plays at once, by itself");
     // Dragged up it is higher, dragged down lower, and to the left softer.
     await t.draw(straight([0, 0], [3, 3])); await wait(); const up = await heard();
@@ -554,13 +554,39 @@ const tests = {
     await side.getByLabel("from low to high").selectOption("3"); m = await t.m(); assert.equal(m.outs[0].v.step.into[1], 21);
     await side.getByLabel("side to side").selectOption(""); await side.getByLabel("up and down").selectOption(""); m = await t.m(); assert.deepEqual([m.outs[0].v.step, m.outs[0].v.force, m.rules.length, m.parts.length], [0, 1, 0, 1], "all as it was before");
     await side.getByLabel("side to side").selectOption("step"); m = await t.m(); assert.equal(m.outs[0].v.step.read, "x");
-    await t.offer("One more"); await t.pick("Dot 2"); await t.offer("Its height is the note"); m = await t.m(); assert.equal(m.outs.length, 2, "the second dot has a voice of its own");
+    await t.free(); await t.pick("Dot"); await t.offer("One more"); await t.pick("Dot 2"); await t.offer("Its height is the note"); m = await t.m(); assert.equal(m.outs.length, 2, "the second dot has a voice of its own");
     // Without the dot nothing goes on playing for it.
     await root.locator(".stage").focus(); await page.keyboard.press("Delete"); await page.waitForTimeout(80); m = await t.m(); assert.equal(m.rules.length, 1); assert.equal(m.outs[1].v.step, 0);
     await t.close();
     // In a machine that plays, the dot moves what is there.
-    const u = await lab({ full: false }); await u.side.getByRole("button", { name: /A loop that plays/ }).tap(); await u.page.waitForTimeout(100); assert.equal((await u.m()).rules.length, 1);
+    const u = await lab({ full: false }); await u.root.getByRole("button", { name: /A loop that plays/ }).tap(); await u.page.waitForTimeout(100); assert.equal((await u.m()).rules.length, 1);
     await u.tool("body"); await u.tap(4, 0); await u.offer("Its height is the note"); m = await u.m(); assert.equal(m.rules.length, 1, "nothing more plays"); assert.equal(m.outs[0].v.step.of, m.parts.at(-1).id); await u.page.waitForTimeout(400); assert.match(await u.side.locator(".steer b").innerText(), /5$/, "in the middle of two octaves"); await u.shot("steer-loop"); await u.close();
+  },
+  /** What a hand does without meaning to, and what nobody should have to find out. */
+  async slips() {
+    const t = await lab({ full: false }), { page, root, side } = t, undo = root.getByRole("button", { name: "Undo", exact: true }), key = async (k, n = 1) => { for (let i = 0; i < n; i++) await page.keyboard.press(k); await page.waitForTimeout(60); };
+    await root.getByRole("button", { name: /A loop that plays/ }).tap(); await page.waitForTimeout(150); assert.equal(await root.locator(".hello").count(), 0);
+    // Many taps of an arrow are one step back, on the surface and in a number.
+    await t.pick("Path 2"); const x = async () => (await t.m()).parts[1].points[0] + ((await t.m()).parts[1].v.x ?? 0), from = await x(); await root.locator(".stage").focus(); await key("ArrowRight", 6); assert.ok((await x()) > from + 0.5); await undo.tap(); await page.waitForTimeout(80); assert.equal(await x(), from, "one step");
+    await t.pick("Dot"); const speed = async () => (await t.m()).parts[2].v.speed; await side.getByLabel("speed as a number").focus(); await key("ArrowUp", 5); assert.ok((await speed()) > 1.2); await undo.tap(); await page.waitForTimeout(80); assert.equal(await speed(), 1);
+    // The dot says what it sets off, and leads there.
+    await side.locator(".sets", { hasText: "Path 2 is crossed by a dot" }).tap(); assert.equal(await side.locator(".rule .says[aria-expanded=true]").count(), 1); assert.equal(await side.getByText("rests for").count(), 0); await side.getByRole("button", { name: "Everything about it" }).tap(); assert.equal(await side.getByText("rests for").count(), 1); await side.getByRole("button", { name: "Only what matters most" }).tap();
+    // Leaving in the middle of a comparison loses nothing.
+    await root.getByRole("button", { name: "Snapshot", exact: true }).tap(); await t.free(); await t.pick("Path 2"); await root.locator(".stage").focus(); await key("Delete"); await t.tab("Machine"); await side.locator(".thing", { hasText: "Snapshot 1" }).tap(); await page.waitForTimeout(80); assert.equal((await t.m()).parts.length, 3);
+    await root.locator(".back").tap(); await root.waitFor({ state: "detached" }); await t.open(); await t.tab("Machine"); await side.locator(".thing", { hasText: "Yours before comparing" }).tap(); await page.waitForTimeout(80); assert.equal((await t.m()).parts.length, 2, "what was put aside is there"); await root.getByRole("button", { name: "Go on from this one" }).tap();
+    // Nine are one too many. The one that nobody asked for goes first.
+    for (let i = 0; i < 8; i++) await root.getByRole("button", { name: "Snapshot", exact: true }).tap(); const list = await side.locator(".shot .thing > span").allInnerTexts(); assert.equal(list.length, 8); assert.equal(new Set(list).size, 8, "each has a name of its own: " + list); assert.match(await t.say(), /is gone/);
+    // One Esc too many does not throw anybody out, and what is done between two of them counts.
+    await t.free(); await page.waitForTimeout(2600); await root.locator(".stage").focus(); await key("Escape"); assert.match(await t.say(), /Esc once more/); await key("0"); await key("Escape"); assert.equal(await root.count(), 1); await key("Escape"); await root.waitFor({ state: "detached" }); await t.close();
+  },
+  /** A phone on its side: the lab has all of the screen, and what is needed is in it. */
+  async sideways() {
+    for (const [w, h] of [[844, 390], [667, 375]]) {
+      const t = await lab({ w, h, full: false }), { page, root } = t; await root.getByRole("button", { name: /A dot you play/ }).tap(); await page.waitForTimeout(300);
+      const s = await root.locator(".stage").boundingBox(); assert.ok(s.height > 240 && s.width > w * 0.7, `room to play: ${s.width} x ${s.height}`);
+      for (const k of ["footer .run", ".strip", ".back", ".unfold", ".zoom", "[aria-label=Undo]", "[aria-label=Redo]"]) { const b = await root.locator(k).first().boundingBox(); assert.ok(b && b.y >= 0 && b.y + b.height <= h + 1 && b.x >= 0 && b.x + b.width <= w + 1, `${k} is within reach: ${JSON.stringify(b)}`); }
+      await t.draw(straight([0, 0], [2, 1.5])); assert.ok((await t.m()).parts[0].v.y > 1, "it is played"); await t.shot(`sideways-${w}`); await t.close();
+    }
   },
   /** Upright and in a hand: the surface keeps its room, the panel is pulled up, and nothing is out of reach. */
   async small() {

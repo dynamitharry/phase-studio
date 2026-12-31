@@ -30,6 +30,29 @@ const tests = {
     assert.equal(o.v.step.of, machine.parts.find((k) => k.kind === "body").id); assert.deepEqual(M.broken(machine), []);
     assert.equal(M.piece(m, ["c"], "").outs.find((k) => k.v.step?.of), undefined, "what stays behind is not pointed at");
   },
+  still() {
+    // A dot that is to stay where it is put is not blown away, and is where it was when the field is gone.
+    const field = at("field", "f", { x: 3, y: 0, strength: 8 }), m = (still) => lab({ parts: [at("body", "d", { x: 0, y: 2, speed: 0 }, { still }), field] }), place = (m) => { const b = go(m, 2).s.bodies.find((b) => b.p === "d"); return [b.x, b.y]; };
+    assert.deepEqual(place(m("yes")), [0, 2]); assert.notDeepEqual(place(m("")), [0, 2], "the others go along as before");
+    // On a path it goes as usual, and a line that sweeps over it is still crossed.
+    const ring = lab({ parts: [at("path", "ring", {}, {}, { points: M.circle(3) }), at("body", "a", { speed: 1 }, { on: "ring", pace: "laps", still: "yes" })], rules: [when({ on: "lap", of: "ring" }, M.play("n"))] });
+    assert.ok(times(go(ring, 4)).length >= 3);
+    const swept = lab({ parts: [at("path", "arm", {}, { pivot: "start" }, { points: [0, 0, 4, 0] }), at("body", "s", { x: 0, y: 2, speed: 0 }, { still: "yes" })], rules: [when({ on: "cross", of: "arm" }, M.play("n")), when({ on: "start" }, { do: "set", to: "arm", key: "turn", value: 180, glide: 2 })] });
+    assert.equal(times(go(swept, 3)).length, 1);
+  },
+  sentences() {
+    const m = lab({ parts: [at("path", "ring", {}, {}, { points: M.circle(3), name: "Ring" }), at("path", "line", {}, {}, { points: [0, 0, 5, 0], name: "Line" }), at("body", "a", { speed: 1 }, { on: "ring" }), at("cells", "c", {}, {}, { name: "Dish" })] }), says = (w, a) => words.saysRule(m, when(w, a));
+    // A dot that plays by passing a line says so, though the rule does not name it.
+    m.rules = [when({ on: "cross", of: "line" }, M.play("n")), when({ on: "cross", of: "ring" }, M.play("n")), when({ on: "lap", of: "ring" }, M.play("n")), when({ on: "cross", of: "line", by: "somebody" }, M.play("n"))];
+    assert.deepEqual(words.setsOff(m, "a").map((r) => m.rules.indexOf(r)), [0, 2]); assert.deepEqual(words.setsOff(m, "line"), []);
+    // What a new rule waits for can happen.
+    assert.deepEqual(words.firstOf(m, "a"), { on: "lap", of: "ring", by: "a" }); assert.deepEqual(words.firstOf(m), { on: "start" });
+    for (const kind of Object.keys(M.about).filter((k) => k !== "note")) { const q = lab({ parts: [at(kind, "k")] }), w = words.firstOf(q, "k"); assert.ok(words.eventOf(q, w) && w.of === "k", kind); }
+    assert.equal(says({ on: "steps", of: "c" }, M.play("h")), "When Dish takes a step, strike Hits.");
+    assert.equal(says({ on: "born", of: "c" }, { ...M.play("h"), after: M.read("column", "it") }), "When Dish has a cell born, strike Hits, after as many bars as the column of that cell.");
+    assert.match(says({ on: "steps", of: "c" }, M.play("n", { each: "c", pitch: M.read("row", "it") })), /play Notes for each living cell of Dish, pitch by its row\.$/);
+    assert.notEqual(says({ on: "cross", way: "on" }, M.play("n")), says({ on: "cross", way: "back" }, M.play("n")), "one way does not read like the other");
+  },
   crossings() {
     const m = lab({ parts: [at("path", "ring", {}, { gate: "" }, { points: M.circle(3) }), at("path", "line", {}, {}, { points: [0, 0, 5, 0] }), at("body", "a", { speed: 1, at: 0.5 }, { on: "ring", pace: "laps" })],
       rules: [when({ on: "cross", of: "line" }, M.play("n"))] });

@@ -16,6 +16,8 @@ async function lab({ w = 1180, h = 820, example = "First Light", blank = true, t
   page.setDefaultTimeout(8000);
   page.on("pageerror", (e) => failures.push(e.message + " " + (e.stack ?? "").slice(0, 200)));
   await page.addInitScript(([k, full]) => { try { localStorage.setItem("phase-met", "1"); if (full && !localStorage.getItem("phase-motion-view")) localStorage.setItem("phase-motion-view", '{"full":true}'); if (k) localStorage.setItem("phase-theme", k); } catch {} }, [theme, full]);
+  // The last things a finger did, and what they met. A failure tells of them.
+  await page.addInitScript(() => { window.touched_ = []; for (const k of ["pointerdown", "pointerup", "pointercancel", "click"]) addEventListener(k, (e) => { touched_.push(`${Math.round(e.timeStamp)} ${k} ${Math.round(e.clientX)},${Math.round(e.clientY)} ${e.target.closest?.("button")?.textContent.trim().slice(0, 30) || e.target.className?.baseVal || e.target.className || e.target.tagName}`); if (touched_.length > 16) touched_.shift(); }, true); });
   // Everything that goes to the speakers is written down as well.
   if (taped) await page.addInitScript(() => { const tap = AudioNode.prototype.connect; window.tape = []; AudioNode.prototype.connect = function (to, ...a) { if (to instanceof AudioDestinationNode && !(this instanceof ScriptProcessorNode)) { const c = this.context, p = c.createScriptProcessor(1024, 2, 1); (window.kept_ ??= []).push(p); p.onaudioprocess = (e) => { const l = e.inputBuffer.getChannelData(0), r = e.inputBuffer.getChannelData(1); for (let i = 0; i < l.length; i += 64) { let x = 0; for (let j = i; j < i + 64; j++) x = Math.max(x, Math.abs(l[j]), Math.abs(r[j])); tape.push([e.playbackTime + i / c.sampleRate, x]); } }; tap.call(this, p); tap.call(p, to); } return tap.call(this, to, ...a); }; });
   await page.goto(url);
@@ -616,10 +618,25 @@ const tests = {
   },
 };
 let bad = 0;
+/** What there was to see when it failed. On another computer nobody can look for themselves. */
+async function tells(name) {
+  if (failures.length) console.log("   on the page:", failures.slice(-3).join("\n   "));
+  for (const c of b.contexts()) {
+    for (const p of c.pages()) {
+      const seen = await Promise.race([new Promise((done) => setTimeout(done, 4000, "the page does not answer")), p.evaluate(() => {
+        const m = window.motionBench?.shown.m;
+        return JSON.stringify({ parts: m?.parts.map((k) => k.kind), rules: m?.rules.map((r) => r.when.on), at: window.motionBench?.t, runs: window.motionBench?.running, sound: window.motionBench?.trial.ctx?.state, says: document.querySelector(".next")?.innerText, offers: [...document.querySelectorAll(".bubble button")].map((k) => k.innerText) }) + "\n   " + touched_.join("\n   ");
+      }).catch((e) => String(e))]);
+      console.log("   " + seen);
+      for (const dir of new Set([shots, process.env.CHECKS_KEEP].filter(Boolean))) await p.screenshot({ path: `${dir}/failed-${name}.png`, timeout: 4000 }).catch(() => {});
+    }
+    await c.close().catch(() => {});
+  }
+}
 for (const [name, test] of Object.entries(tests)) {
   if (only.length && !only.includes(name)) continue;
   try { const t0 = Date.now(), had = failures.length; await test(); assert.deepEqual(failures.slice(had), [], "nothing went wrong on the page"); console.log("ok", name, ((Date.now() - t0) / 1000).toFixed(0) + " s"); }
-  catch (e) { bad++; console.log("NOT OK", name, "\n  ", String(e.stack ?? e).split("\n").slice(0, 14).join("\n   ")); for (const c of b.contexts()) for (const p of c.pages()) { if (shots) await p.screenshot({ path: `${shots}/failed-${name}.png` }).catch(() => {}); await c.close().catch(() => {}); } }
+  catch (e) { bad++; console.log("NOT OK", name, "\n  ", String(e.stack ?? e).split("\n").slice(0, 14).join("\n   ")); await tells(name); }
 }
 await b.close();
 process.exit(bad ? 1 : 0);

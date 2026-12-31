@@ -44,7 +44,18 @@ async function open(example, size = { width: 1440, height: 900 }) {
       const q = await page.locator(".ar-tick").evaluateAll((l) => l.map((e) => [+e.textContent, e.getBoundingClientRect().left]));
       return q[0][1] + ((cycle - q[0][0]) * (q[1][1] - q[0][1])) / (q[1][0] - q[0][0]);
     },
+    /** The ruler takes its new width a frame after something beside it was opened or put away. */
+    async still() {
+      const at = () => page.locator(".ar-tick").evaluateAll((l) => l.map((e) => e.textContent + "@" + e.getBoundingClientRect().left).join());
+      for (let was = "", same = 0, n = 0; same < 3 && n < 60; n++) {
+        const now = await at();
+        same = now === was ? same + 1 : 0;
+        was = now;
+        await page.waitForTimeout(25);
+      }
+    },
     async pull(name, from, to, where = 0.5) {
+      await t.still();
       const box = await t.lane(name).boundingBox(), y = box.y + box.height * where, a = await t.x(from), z = await t.x(to);
       await t.move(a, y, z, y);
     },

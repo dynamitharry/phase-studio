@@ -34,6 +34,8 @@
     else delete root.dataset.terminal;
     for (const [key, value] of Object.entries({ bg, panel, line, accent }))
       root.style.setProperty("--" + key, value);
+    // The page is painted with these before the program has come (app.html).
+    try { localStorage.setItem("phase-first", bg + " " + accent); } catch {}
   }
   onMount(() => {
     try {

@@ -10,7 +10,7 @@ import { handed, playable, type Handed } from "../patch/hand";
 import { find, type Patch } from "../patch/graph";
 import { compile } from "../patch/compile";
 import { run } from "../patch/live";
-import { BRIEF, ORBIT, byHand, fade, type Handle } from "../patch/sound/preview";
+import { BRIEF, ORBIT, byHand, fade, onTime, type Handle } from "../patch/sound/preview";
 import { clock } from "../playback.svelte";
 
 /** A note by hand, when it begins to sound and when it is let go. A recording listens to this. */
@@ -230,6 +230,7 @@ export function hands(project: () => Project, tracks: () => Track[]) {
       }),
     );
     // It was let go before it had begun. A quick tap is still heard.
+    if (h.gone && mine === turn) await onTime();
     if (h.gone || mine !== turn) close(h, mine === turn ? BRIEF : 0.02);
   }
   function lift(id: string) {

@@ -556,6 +556,7 @@
     if (db.id === next.id) songs.arrived(p);
   }
   // The editor measures its letters, so it has to look again once they arrive.
+  onMount(() => document.getElementById("begins")?.remove());
   onMount(() => void document.fonts?.ready.then(() => ed?.requestMeasure()));
   onMount(() => {
     try{restorePalettes();setPalette(named(localStorage.getItem("phase-palette")||"Theme"));setPulse(localStorage.getItem("phase-pulse")!=="false");beatBoost=localStorage.getItem("phase-fluid-beat")!=="false";const saved=localStorage.getItem("phase-visual");if(saved&&visualModes.includes(saved))analyzer=saved}catch{}
@@ -621,7 +622,14 @@
           if (current) saved = yes ? "Saved locally" : "Not saved";
         });
     };
-    const going = () => (persist(), songs.written());
+    // What was done last may still be on its way from the patch, so it is asked for once more.
+    const going = () => {
+      link.leaving?.();
+      const last = whole();
+      songs.noticed(last.list, last.id);
+      void save(last);
+      songs.written();
+    };
     const timer = setTimeout(persist, 150);
     window.addEventListener("pagehide", going);
     return () => {

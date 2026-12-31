@@ -33,7 +33,6 @@
   import Wire from "./Wire.svelte";
   import { OWN, direct, hearing, nestable, paintFaces, prepared, tracksHeard } from "$lib/cinema";
   import { yours, type Thread } from "$lib/weave";
-  import WorldView from "./world/World.svelte";
   import { triggers, type World } from "./world/world";
   import { directed, strikes } from "./world/director";
   import type { Pose, Stroke } from "$lib/world/engine";
@@ -47,17 +46,14 @@
   import { adopt, forget, own } from "$lib/own.svelte";
   import Sheet from "./Sheet.svelte";
   import { surface } from "./canvas";
-  import SoundLab from "./sound/SoundLab.svelte";
   import { fromSynth } from "./sound/voice";
   import type { Note, Rules } from "./logic/rules";
-  import LogicLab from "./logic/LogicLab.svelte";
-  import MotionLab from "../motionlab/MotionLab.svelte";
   import { heardOf, voiced } from "../motionlab/band";
   import { hold as holdMotion, sounds as motionHeard, whenChanged as whenMotion } from "../motionlab/runtime";
   import type { Kept } from "../motionlab/capture";
   import type { Out } from "../motionlab/machine";
   import { strung } from "./sound/module";
-  import LabView from "./lab/Lab.svelte";
+  import { editors, fetchEditor, fetchEditors } from "./editors.svelte";
   import { byHand, written, loopsOf, type Lab } from "./lab/shader";
   import { codeTexts, textsOf } from "./lab/host";
   import { shownOn } from "$lib/cinema";
@@ -784,6 +780,7 @@
   };
   const inLab = $derived(lab && !detached ? graph.nodes.find((n) => n.id === lab && labs.includes(n.type)) : undefined);
   /** The small picture keeps clear of the drawer. */
+  $effect(() => { if (inLab && !(inLab.type in editors.here)) void fetchEditor(inLab.type); });
   const drawn = $derived(bench.open && !!trip && visible && !cased && !inLab && !tabled && !gallery && !!p.patch);
   $effect(() => {
     if (!drawn) return;
@@ -3347,6 +3344,7 @@
   });
   $effect(() => live.close);
   onMount(() => {
+    fetchEditors();
     try {
       const raw = JSON.parse(localStorage.getItem("phase-blocks") || "[]");
       if (Array.isArray(raw))
@@ -3401,7 +3399,16 @@
     frame = requestAnimationFrame(loop);
     if (layer) return () => (cancelAnimationFrame(frame), layers.delete(layer));
     window.addEventListener("keydown", keys);
+    // The page goes away, and there is no time to hear if the code is right. It was written here, and it is read again when the page is back.
+    link.leaving = () => {
+      if (!(waiting || sending) || detached || !p.patch || owner !== p.id) return;
+      const last = { ...copy(graph), code: made.code };
+      seen = last.code;
+      p.patch = last;
+      p.code = last.code;
+    };
     return () => {
+      link.leaving = undefined;
       cancelAnimationFrame(frame);
       cancelAnimationFrame(gliding);
       clearTimeout(press);
@@ -4290,8 +4297,8 @@
           inside={(id) => { edit(opened(graph, id)); visiting = id; onPatch?.(); requestAnimationFrame(() => fit()); }}
           panic={() => (grip.panic(), halt?.())} {hues} />
         {/key}
-      {:else if inLab?.type === "vWorld"}
-        {const n = $derived(inLab)}
+      {:else if inLab?.type === "vWorld" && editors.here.vWorld}
+        {const n = $derived(inLab), WorldView = editors.here.vWorld}
         {#key n.id}
           <WorldView
             id={n.id}
@@ -4323,8 +4330,8 @@
             {dropModel}
           />
         {/key}
-      {:else if inLab?.type === "tone"}
-        {const n = $derived(inLab)}
+      {:else if inLab?.type === "tone" && editors.here.tone}
+        {const n = $derived(inLab), SoundLab = editors.here.tone}
         {#key n.id}
           <SoundLab
             voice={n.values.voice}
@@ -4358,8 +4365,8 @@
             time={() => ({ cycle: clock.status === "Stopped" ? 0 : cycleNow(), cps: repl.scheduler.cps || 0.5 })}
           />
         {/key}
-      {:else if inLab?.type === "rules"}
-        {const n = $derived(inLab)}
+      {:else if inLab?.type === "rules" && editors.here.rules}
+        {const n = $derived(inLab), LogicLab = editors.here.rules}
         {#key n.id}
           <LogicLab
             rules={n.values.rules}
@@ -4384,8 +4391,8 @@
             keep={(from, notes) => keepBars(n, from, notes)}
           />
         {/key}
-      {:else if inLab?.type === "motionlab"}
-        {const n = $derived(inLab)}
+      {:else if inLab?.type === "motionlab" && editors.here.motionlab}
+        {const n = $derived(inLab), MotionLab = editors.here.motionlab}
         {#key n.id}
           <MotionLab
             id={n.id}
@@ -4414,8 +4421,8 @@
             keepAll={() => { const it = machineOf(n); void link.keep?.(it.kind, copy(it.data), it.name); }}
           />
         {/key}
-      {:else if inLab?.type === "vShader"}
-        {const n = $derived(inLab)}
+      {:else if inLab?.type === "vShader" && editors.here.vShader}
+        {const n = $derived(inLab), LabView = editors.here.vShader}
         {#key n.id}
           <LabView
             id={n.id}
@@ -4441,6 +4448,15 @@
             chooseImage={labImage}
           />
         {/key}
+      {:else if inLab}
+        <div class="fetching" role="status">
+          {#if editors.missing(inLab.type)}
+            <p>This editor could not be fetched. Is there a connection? Your patch is as it was.</p>
+            {#if editors.missing(inLab.type) > 1}<button onclick={() => location.reload()}>Load Phase again</button>
+            {:else}<button onclick={() => void fetchEditor(inLab!.type)}>Try again</button>{/if}
+          {/if}
+          <button onclick={closeLab}>Back to the patch</button>
+        </div>
       {/if}
       {#if inspecting && visible && !cased && !tabled && !inLab}
         <Inspector {graph} spot={spotted} held={held_} trail={trail.filter((k) => alive(k) && !alike(k, spotted)).length} {here} looks={pictures} {api} />
@@ -5466,6 +5482,27 @@
   .banner .strong {
     background: var(--accent);
     color: var(--on);
+  }
+  /* Said only when it takes a while, or it would blink. */
+  .fetching {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 10px;
+    background: var(--bg);
+    animation: fetching 0.2s 0.4s backwards;
+  }
+  .fetching p {
+    max-width: 34ch;
+    margin: 0;
+    text-align: center;
+    color: var(--sub);
+  }
+  @keyframes fetching {
+    from { opacity: 0; }
   }
   .drawer {
     width: 380px;

@@ -50,6 +50,13 @@ type Held = { id: string; note: number; gone: boolean; handles: Handle[]; ready:
 
 /** Seconds that a tap rings when it was over before its sound had begun. A slow instrument is barely heard in less. */
 export const BRIEF = 0.35;
+/** The clock of the sound stands still while the page is busy. On a slow computer the first note
+ *  takes longer to build than a tap rings, and counted from the old time it would be over before
+ *  anybody heard it. After this the clock is right. */
+export async function onTime() {
+  const was = ctx.currentTime;
+  for (let i = 0; i < 40 && ctx.currentTime === was && ctx.state === "running"; i++) await new Promise((done) => setTimeout(done, 5));
+}
 export function player() {
   let voice: Voice,
     values: Values = {},
@@ -121,6 +128,7 @@ export function player() {
     );
     await h.ready;
     // It was let go before it had begun.
+    if (h.gone && mine === turn) await onTime();
     if (h.gone || mine !== turn) close(h, mine === turn ? BRIEF : 0.02);
     else if (long !== undefined) setTimeout(() => held.get(id) === h && held.delete(id), long * 1000);
   }

@@ -4,7 +4,7 @@
 // - a project that is damaged is laid aside, and taken from the copy of last time if it is there,
 // - when there is no room it is said, and tried again with the next change,
 // - two windows never write over each other. One of them saves, and the other says that it does not.
-import { get, set } from "idb-keyval";
+import { get, set, createStore } from "idb-keyval";
 import type { Library, Project } from "./projects";
 
 const MAIN = "phase-v1",
@@ -124,11 +124,23 @@ export async function kept(): Promise<Library | undefined> {
   return { ...base, list: next, id: next.some((p) => p.id === base.id) ? base.id : next[0].id };
 }
 let asked = false;
+/** The same place as everything else that is kept here. Told to finish at once: when the page is
+ *  on its way out there is nobody left to say that the last thing was the last. */
+let place: ReturnType<typeof createStore> | undefined;
+const write = (data: Library) =>
+  (place ??= createStore("keyval-store", "keyval"))("readwrite", (store) => {
+    store.put(data, MAIN);
+    store.transaction.commit?.();
+    return new Promise<void>((done, not) => {
+      store.transaction.oncomplete = () => done();
+      store.transaction.onabort = store.transaction.onerror = () => not(store.transaction.error);
+    });
+  });
 /** Answers whether it is saved. */
 export async function put(data: Library, returning: boolean): Promise<boolean> {
   if (!may) return false;
   try {
-    await set(MAIN, data);
+    await write(data);
   } catch {
     if (may) keep.trouble = "full";
     return false;

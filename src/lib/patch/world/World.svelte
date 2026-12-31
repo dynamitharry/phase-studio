@@ -830,4 +830,11 @@
     header .back { padding: 0 8px; }
     header button { padding-inline: 6px; }
   }
+  /* On a telephone the world is above, with its things and their values below. */
+  @media (max-width: 600px) {
+    .body { flex-direction: column; }
+    .scene { flex: 1 1 50%; min-height: 0; }
+    aside { width: auto; height: 50%; border-left: 0; border-top: 1px solid var(--line); }
+    .things { max-height: 34%; }
+  }
 </style>

@@ -5755,4 +5755,52 @@
       width: 58px;
     }
   }
+  /* With the library open the row has 430 less. The words go first, then what is found elsewhere as
+     well, and whatever is still too much is drawn sideways. */
+  @media (min-width: 1100px) and (max-width: 1979px) {
+    :global(main.beside) .tools {
+      overflow: auto hidden;
+      scrollbar-width: none;
+    }
+    :global(main.beside) .tools > :global(*) {
+      flex-shrink: 0;
+    }
+    :global(main.beside) .tools :is(.word, .versions) {
+      display: none;
+    }
+  }
+  @media (min-width: 1100px) and (max-width: 1699px) {
+    :global(main.beside) .tools :is(.spare, .amount, .roomy, .wide, label small) {
+      display: none;
+    }
+    :global(main.beside) .tools .gap {
+      width: 4px;
+    }
+    :global(main.beside) .tools .add {
+      padding: 0 12px;
+      margin-right: 2px;
+    }
+  }
+  @media (min-width: 1100px) and (max-width: 1239px) {
+    :global(main.beside) .tools label select:last-child {
+      width: 72px;
+    }
+  }
+  /* On a telephone the row is drawn sideways, with nothing squeezed. */
+  @media (max-width: 600px) {
+    .tools {
+      overflow: auto hidden;
+      scrollbar-width: none;
+    }
+    .tools > :global(*) {
+      flex-shrink: 0;
+    }
+    /* There is no room for a small map of a small picture. */
+    .map {
+      display: none;
+    }
+    .mapbar {
+      left: 12px;
+    }
+  }
 </style>

@@ -534,4 +534,46 @@
       min-width: 38px;
     }
   }
+  @media (max-width: 600px) {
+    .side {
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .list {
+      flex: none;
+      overflow: visible;
+    }
+  }
+  /* A low screen: beside each other again, and each drawn by itself. */
+  @media (max-height: 539px) and (min-width: 601px) {
+    .takes {
+      grid-template-columns: 236px minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+    .side {
+      flex-direction: column;
+      overflow-y: auto;
+      border-right: 1px solid var(--line);
+      border-bottom: 0;
+    }
+    .next,
+    .list button,
+    .small {
+      width: auto;
+      border-inline: 0;
+    }
+    .next,
+    .list button {
+      border-bottom: 1px solid var(--line);
+    }
+    .list {
+      display: block;
+      flex: none;
+      overflow: visible;
+    }
+    .main {
+      overflow-y: auto;
+    }
+  }
 </style>

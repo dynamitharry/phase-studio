@@ -536,4 +536,13 @@
     .small { padding: 9px; }
     .to > button:not(.small, .more), .rule .more { height: 34px; }
   }
+  /* On a telephone the three columns are one, and drawn upwards together. */
+  @media (max-width: 600px) {
+    .bars { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .bar { flex: 1 0 44px; }
+    .why { flex-wrap: wrap; }
+    .body { flex-direction: column; overflow-y: auto; }
+    aside, .answers, main { width: auto; flex: none; overflow: visible; border: 0; border-bottom: 1px solid var(--line); }
+    .shelf { left: 8px; right: 8px; width: auto; max-height: calc(100% - 60px); overflow: auto; }
+  }
 </style>

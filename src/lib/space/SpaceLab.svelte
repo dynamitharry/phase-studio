@@ -584,4 +584,33 @@
     color: #050506;
     background: var(--accent);
   }
+  /* On a telephone the room lies between what is in it and what is said of it. */
+  @media (max-width: 600px) {
+    .tools {
+      overflow: auto hidden;
+      scrollbar-width: none;
+    }
+    .tools > :global(*) {
+      flex-shrink: 0;
+    }
+    .work {
+      flex-direction: column;
+    }
+    aside {
+      width: auto;
+      max-height: 38%;
+      border-left: 0;
+      border-top: 1px solid var(--line);
+    }
+    .list {
+      width: auto;
+      max-height: 24%;
+      border-right: 0;
+      border-top: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .side {
+      height: 72px;
+    }
+  }
 </style>

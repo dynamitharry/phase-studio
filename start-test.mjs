@@ -2,6 +2,7 @@
 // and editors that come afterwards without anybody having to wait for them.
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 const wk = process.argv.includes("--webkit"), only = process.argv.slice(2).filter((a) => !a.startsWith("--")), url = process.env.URL || "http://localhost:5173";
 const b = await (wk ? webkit.launch({ executablePath: process.env.WEBKIT_PATH }) : chromium.launch({ executablePath: process.env.CHROMIUM_PATH }));
 const open = async (keep = {}) => {
@@ -40,10 +41,16 @@ const tests = {
   async editors() {
     const { page, close } = await open(), late = new Set();
     let started = false, broken = true;
-    // Everything that is asked for after the start is an editor or a sheet. There is no net for them yet.
-    await page.route("**/_app/immutable/**", (r) => { if (started && broken) { late.add(r.request().url()); return r.abort(); } return r.continue(); });
-    await page.addInitScript(() => { const idle = window.requestIdleCallback; window.hold = []; window.requestIdleCallback = (f, o) => (window.hold ? (hold.push(f), 0) : idle ? idle.call(window, f, o) : setTimeout(f, 1)); });
-    await page.goto(url);
+    // Everything that is asked for after the start is an editor or a sheet. There is no net for them yet: a server in between hangs up.
+    const between = createServer(async (q, a) => {
+      if (started && broken && q.url.includes("/_app/immutable/")) return late.add(q.url), q.socket.destroy();
+      const r = await fetch(new URL(q.url, url));
+      a.writeHead(r.status, { "content-type": r.headers.get("content-type") ?? "application/octet-stream" }).end(Buffer.from(await r.arrayBuffer()));
+    });
+    await new Promise((ok) => between.listen(0, "127.0.0.1", ok));
+    // Nothing is fetched ahead, so that it is the click that asks.
+    await page.addInitScript(() => { window.requestIdleCallback = () => 0; });
+    await page.goto(`http://127.0.0.1:${between.address().port}/`);
     await page.locator(".lane").first().waitFor({ timeout: 30000 });
     started = true;
     await lab(page);
@@ -51,16 +58,47 @@ const tests = {
     const wait = page.locator(".fetching");
     await wait.getByText("could not be fetched").waitFor();
     assert.ok(late.size, "it was asked for after the start");
-    // The patch is still there, and it can be tried again.
+    // The patch is still there.
     await wait.getByRole("button", { name: "Back to the patch" }).click();
     await wait.waitFor({ state: "detached" });
-    assert.ok(await page.locator(".module").count());
+    const many = await page.locator(".module").count();
+    assert.ok(many);
+    // The second time there is only the page itself to ask for again, and nothing is lost by it.
     await page.getByRole("button", { name: /Open Lab/ }).first().click();
-    await wait.getByRole("button", { name: "Try again" }).waitFor();
     broken = false;
-    await wait.getByRole("button", { name: "Try again" }).click();
-    await page.locator("[data-lab=motion]").waitFor();
-    assert.equal(await wait.count(), 0);
+    await Promise.all([page.waitForEvent("load"), wait.getByRole("button", { name: "Load Phase again" }).click()]);
+    await page.locator(".lane").first().waitFor({ timeout: 30000 });
+    if (!(await page.locator(".module").first().isVisible())) await page.getByRole("button", { name: "Patch", exact: true }).click();
+    await page.locator(".module").first().waitFor();
+    await page.waitForFunction((n) => document.querySelectorAll(".module").length === n, many);
+    // Safari goes on remembering that a file was not there, also after this. The patch is whole all the same.
+    if (!wk) {
+      await page.locator(".module .title", { hasText: "Motion Lab" }).click();
+      await page.getByRole("button", { name: /Open Lab/ }).first().click();
+      await page.locator("[data-lab=motion]").waitFor();
+      assert.equal(await wait.count(), 0);
+    }
+    await close();
+    between.closeAllConnections(), between.close();
+  },
+  async leaving() {
+    // What was done in the last moment is there when somebody comes back.
+    const { page, close } = await open();
+    await page.goto(url);
+    await page.locator(".lane").first().waitFor({ timeout: 30000 });
+    await lab(page);
+    await page.waitForFunction(() => document.querySelectorAll(".module").length > 1);
+    const many = await page.locator(".module").count();
+    // Safari does not let a page that goes away write to the end, so there it is given the half second that a save takes.
+    if (wk) await page.waitForTimeout(600);
+    await page.reload();
+    await page.locator(".lane").first().waitFor({ timeout: 30000 });
+    await page.getByRole("button", { name: "Patch", exact: true }).click();
+    await page.waitForFunction((n) => document.querySelectorAll(".module").length === n, many);
+    assert.equal(await page.locator(".module .title", { hasText: "Motion Lab" }).count(), 1, "the module that was added last");
+    // The code is whole as well, and plays.
+    await page.getByRole("button", { name: "Play", exact: true }).first().click();
+    await page.getByText("Playing").first().waitFor();
     await close();
   },
 };

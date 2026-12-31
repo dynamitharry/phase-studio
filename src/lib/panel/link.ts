@@ -32,6 +32,8 @@ export const link = {
   things: [] as { world: string; thing: string }[],
   /** The module that the patch should show when it is seen next. */
   look: undefined as string | undefined,
+  /** The page is about to go. What has been done in the patch and is not in the project yet is put there. */
+  leaving: undefined as (() => void) | undefined,
   /** Something from the library is held over the patch. Says whether it can be let go there. */
   over: undefined as ((e: PointerEvent | undefined) => boolean) | undefined,
   /** Set it down in the patch, where it was let go or where there is room. */

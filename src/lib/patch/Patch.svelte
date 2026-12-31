@@ -3399,7 +3399,16 @@
     frame = requestAnimationFrame(loop);
     if (layer) return () => (cancelAnimationFrame(frame), layers.delete(layer));
     window.addEventListener("keydown", keys);
+    // The page goes away, and there is no time to hear if the code is right. It was written here, and it is read again when the page is back.
+    link.leaving = () => {
+      if (!(waiting || sending) || detached || !p.patch || owner !== p.id) return;
+      const last = { ...copy(graph), code: made.code };
+      seen = last.code;
+      p.patch = last;
+      p.code = last.code;
+    };
     return () => {
+      link.leaving = undefined;
       cancelAnimationFrame(frame);
       cancelAnimationFrame(gliding);
       clearTimeout(press);
@@ -4443,7 +4452,8 @@
         <div class="fetching" role="status">
           {#if editors.missing(inLab.type)}
             <p>This editor could not be fetched. Is there a connection? Your patch is as it was.</p>
-            <button onclick={() => void fetchEditor(inLab!.type)}>Try again</button>
+            {#if editors.missing(inLab.type) > 1}<button onclick={() => location.reload()}>Load Phase again</button>
+            {:else}<button onclick={() => void fetchEditor(inLab!.type)}>Try again</button>{/if}
           {/if}
           <button onclick={closeLab}>Back to the patch</button>
         </div>

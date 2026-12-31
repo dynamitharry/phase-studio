@@ -622,7 +622,14 @@
           if (current) saved = yes ? "Saved locally" : "Not saved";
         });
     };
-    const going = () => (persist(), songs.written());
+    // What was done last may still be on its way from the patch, so it is asked for once more.
+    const going = () => {
+      link.leaving?.();
+      const last = whole();
+      songs.noticed(last.list, last.id);
+      void save(last);
+      songs.written();
+    };
     const timer = setTimeout(persist, 150);
     window.addEventListener("pagehide", going);
     return () => {

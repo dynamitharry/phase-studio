@@ -105,7 +105,7 @@ export class Run {
   private levelled: Out[];
   private ahead: number;
   private hash: Record<string, number> = {};
-  private shapes = new Map<string, { key: string; line: Float64Array; far: Float64Array; box: number[] }[]>();
+  private shapes = new Map<string, { key: number[]; line: Float64Array; far: Float64Array; box: number[] }[]>();
   private happened: Happened[] = [];
   private count = 0;
   private trail: number[][] = [];
@@ -305,13 +305,13 @@ export class Run {
   }
   /** The line of a path as it is now: its points, and how far along each of them is. */
   line(id: string, v = this.s.v[id]) {
-    const p = partOf(this.m, id)!,
-      key = `${v.x} ${v.y} ${v.turn} ${v.size} ${v.twist} ${v.morph}`;
     let known = this.shapes.get(id);
     if (!known) this.shapes.set(id, (known = []));
-    let l = known.find((a) => a.key === key);
+    // Asked for thousands of times in a bar, so the numbers are compared as they are.
+    let l: (typeof known)[number] | undefined;
+    for (const a of known) { const k = a.key; if (k[0] === v.x && k[1] === v.y && k[2] === v.turn && k[3] === v.size && k[4] === v.twist && k[5] === v.morph) { l = a; break; } }
     if (!l) {
-      const other = v.morph ? partOf(this.m, p.o.into)?.points : undefined,
+      const p = partOf(this.m, id)!, key = [v.x, v.y, v.turn, v.size, v.twist, v.morph], other = v.morph ? partOf(this.m, p.o.into)?.points : undefined,
         line = shaped(p.points!, v as any, p.o.pivot, other),
         n = line.length / 2,
         far = new Float64Array(n),
@@ -812,8 +812,12 @@ export class Run {
       const l = now.line, n = l.length / 2;
       let best: { d: number; qx: number; qy: number; nx: number; ny: number; u: number; wx: number; wy: number; through: boolean } | undefined, close = false;
       s.work += n;
+      // Where a wall stands still, only the pieces beside the way the dot went can be hit.
+      const near = r * 1.08 + 0.02, stands = was === now, left = Math.min(x0, b.x) - near, right = Math.max(x0, b.x) + near, low = Math.min(y0, b.y) - near, high = Math.max(y0, b.y) + near;
       for (let i = 1; i < n; i++) {
-        const ax = l[2 * i - 2], ay = l[2 * i - 1], dx = l[2 * i] - ax, dy = l[2 * i + 1] - ay, q = dx * dx + dy * dy;
+        const ax = l[2 * i - 2], ay = l[2 * i - 1], ex_ = l[2 * i], ey_ = l[2 * i + 1];
+        if (stands && ((ax < left && ex_ < left) || (ax > right && ex_ > right) || (ay < low && ey_ < low) || (ay > high && ey_ > high))) continue;
+        const dx = ex_ - ax, dy = ey_ - ay, q = dx * dx + dy * dy;
         if (!q) continue;
         const w1 = clamp(((b.x - ax) * dx + (b.y - ay) * dy) / q), qx = ax + dx * w1, qy = ay + dy * w1, ex = b.x - qx, ey = b.y - qy, d = Math.sqrt(ex * ex + ey * ey);
         // Where it came from says which side it belongs on.

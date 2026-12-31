@@ -341,4 +341,23 @@
     border: 0;
     outline: 1px solid var(--edge);
   }
+  @media (max-width: 600px) {
+    .two {
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .form {
+      width: auto;
+      overflow: visible;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .see {
+      flex: none;
+      height: 80%;
+    }
+    .sizes {
+      flex-wrap: wrap;
+    }
+  }
 </style>

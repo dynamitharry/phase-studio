@@ -872,4 +872,12 @@
     .x { padding: 9px; }
     .hands { height: 128px; }
   }
+  /* On a telephone: the voice, the keys, and below them what moves it. */
+  @media (max-width: 600px) {
+    .body { flex-direction: column; }
+    .work { min-height: 0; }
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    aside { width: auto; height: 34%; border-left: 0; border-top: 1px solid var(--line); }
+    .shelf { left: 8px; right: 8px; width: auto; }
+  }
 </style>

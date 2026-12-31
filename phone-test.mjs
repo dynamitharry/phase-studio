@@ -51,6 +51,25 @@ const walk = async (width, height) => {
   const last = page.locator(".tools:visible > button").last();
   await last.scrollIntoViewIfNeeded();
   await met(last, "The last key of the patch");
+  // The editors, and the places that are opened with one press more.
+  for (const [n, word] of [["Motion Lab", "Motion Lab"], ["Sound Lab", "Sound Lab"], ["Logic Lab", "Logic Lab"], ["Shader Lab", "Shader"], ["World Lab", "World"]]) {
+    await page.locator(".tools:visible .add").first().tap();
+    await page.getByPlaceholder("Find a module").fill(word);
+    await page.locator("button", { hasText: new RegExp("^\\s*" + word, "i") }).first().tap();
+    await page.getByRole("button", { name: /^(Open|See|Shape).*(Lab|World|sound|does|inside)/ }).first().tap();
+    const back = page.getByRole("button", { name: /^(Back to )?Patch$/ }).last();
+    await back.waitFor();
+    await fits(n);
+    await met(back, `The way out of ${n}`);
+    await back.tap();
+    await page.waitForTimeout(200);
+  }
+  await page.getByRole("button", { name: "Space", exact: true }).tap();
+  await page.getByRole("button", { name: "Turn the room on" }).tap();
+  await fits("Space with a room");
+  await page.locator(".totakes").scrollIntoViewIfNeeded();
+  await page.locator(".totakes").tap();
+  await fits("Takes");
   assert.deepEqual(bad, []);
   await c.close();
 };

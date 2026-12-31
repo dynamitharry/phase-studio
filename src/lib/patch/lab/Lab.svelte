@@ -1049,4 +1049,12 @@
       display: inline;
     }
   }
+  /* On a telephone: the picture, how it is made, and the knobs. */
+  @media (max-width: 600px) {
+    .body { flex-direction: column; }
+    aside { display: contents; }
+    .view canvas { max-height: 24vh; object-fit: contain; }
+    .work { order: 1; min-height: 0; }
+    .side { order: 2; flex: none; max-height: 30%; border-top: 1px solid var(--line); background: var(--panel); }
+  }
 </style>

@@ -1,11 +1,11 @@
 <script lang="ts">
   // Everything about one thing on the surface: what it is called, what it is, every number
   // of it, and the rules it is in.
-  import { Copy, FlipHorizontal2, Trash2 } from "lucide-svelte";
+  import { ArrowLeft, Copy, FlipHorizontal2, Trash2 } from "lucide-svelte";
   import { about, called, circle, evenly, groupAt, spiral, type Machine, type Num, type Part } from "./machine";
   import NumBox from "./NumBox.svelte";
 
-  let { m, k, now, change, set, begin, end, dial, remove, copy, tell, bend, bending }: {
+  let { m, k, now, change, set, begin, end, dial, remove, copy, tell, bend, bending, back }: {
     m: Machine; k: Part;
     now?: Record<string, number>;
     /** The part as it will be, as one step that can be undone. */
@@ -16,6 +16,8 @@
     remove: () => void; copy: () => void;
     tell: (s: string) => void;
     bend: () => void; bending: boolean;
+    /** To the list of everything. */
+    back: () => void;
   } = $props();
   const a = $derived(about[k.kind]);
   const swings = $derived(k.kind === "body" && m.parts.some((j) => j.kind === "joint" && j.o.form !== "spring" && j.o.a === k.id));
@@ -62,9 +64,10 @@
 </script>
 
 <div class="part">
+  <button class="all" onclick={back}><ArrowLeft />All things</button>
   <div class="top">
     <input class="name" aria-label="Name" maxlength="40" placeholder={called(m, k.id)} value={k.name ?? ""} onchange={(e) => change({ ...k, name: e.currentTarget.value.trim() || undefined })} />
-    <button class="small" aria-pressed={!k.off} title={k.off ? "Use it again" : "Leave it out for now"} onclick={() => change({ ...k, off: k.off ? undefined : true })}>{k.off ? "Off" : "On"}</button>
+    <button class={["small", { out: k.off }]} aria-pressed={!k.off} title={k.off ? "Use it again" : "Leave it out for now"} onclick={() => change({ ...k, off: k.off ? undefined : true })}>{k.off ? "Off" : "On"}</button>
     <button class="small" aria-label="Another one like it" title="Another one like it" onclick={copy}><Copy /></button>
     <button class="small" aria-label={`Remove ${called(m, k.id)}`} title="Remove it" onclick={remove}><Trash2 /></button>
   </div>
@@ -107,12 +110,15 @@
     {/if}
   {/each}
   {#each numbers as p (p.key)}
-    <NumBox {m} label={p.label} value={k.v[p.key]} set={(v) => num(p.key, v)} {begin} {end} min={p.min} max={p.max} step={p.step} unit={k.kind === "body" && p.key === "speed" && k.o.pace === "laps" ? "laps" : p.unit} log={p.log} says={p.says} now={now?.[p.key]} dial={() => dial(p.key)} />
+    <NumBox {m} label={p.label} value={k.v[p.key]} set={(v) => num(p.key, v)} {begin} {end} min={p.min} max={p.max} step={p.step} unit={k.kind === "body" && p.key === "speed" && k.o.pace === "laps" ? "laps" : p.unit} log={p.log} says={p.says} now={now?.[p.key]} or={p.value} dial={() => dial(p.key)} />
   {/each}
 </div>
 
 <style>
   .top { display: flex; align-items: center; }
+  .all { padding: 4px 8px 4px 0; color: var(--sub); }
+  .all:hover { color: var(--ink); background: transparent; }
+  .small.out { color: var(--warn); }
   .name { flex: 1; min-width: 0; padding: 6px 6px 6px 0; font: 750 15px var(--display); color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid transparent; outline: none; }
   .name:hover, .name:focus { border-bottom-color: var(--edge); }
   .name::placeholder { color: var(--ink); }
@@ -140,6 +146,7 @@
   .near button[aria-pressed="true"] { background: var(--good); border-color: var(--good); }
   .near i { width: 17px; height: 17px; background: var(--ink); }
   @media (pointer: coarse) {
+    .all { min-height: 38px; }
     select, .line input { height: 38px; }
     .small { padding: 11px 9px; }
     .wrap button { padding: 10px; }

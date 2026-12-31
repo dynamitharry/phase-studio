@@ -6,7 +6,7 @@
   import { nameOf, readsOf, saysNum, sources, spanOf } from "./words";
   import NumBox from "./NumBox.svelte";
 
-  let { m, label, value, set, begin, end, min = 0, max = 1, step = 0.01, unit = "", log = false, says = "", when, each, now, dial, deep = 0, still = false }: {
+  let { m, label, value, set, begin, end, min = 0, max = 1, step = 0.01, unit = "", log = false, says = "", when, each, now, dial, or, deep = 0, still = false }: {
     m: Machine;
     label: string;
     value: Num;
@@ -21,6 +21,8 @@
     now?: number;
     /** Make it a knob of the machine. */
     dial?: () => void;
+    /** What it is before anybody has changed it. */
+    or?: number;
     deep?: number;
     /** Only a number that is written down. */
     still?: boolean;
@@ -68,6 +70,8 @@
     else delete l.to;
     once({ ...l, ...(live!.range ? { range: spanOf(m, l) } : {}) });
   }
+  /** What somebody wrote, with a comma or a point. */
+  const typed = (s: string) => parseFloat(s.replace(",", ".").replace("−", "-"));
   const pair = (key: "range" | "into", i: 0 | 1, v: number) => { if (!Number.isFinite(v)) return; const p = [...live![key]!] as [number, number]; p[i] = v; change({ [key]: p }); };
   const curve = $derived.by(() => {
     const k = (live?.curve ?? 0) * 6, up = !live?.into || live.into[1] >= live.into[0];
@@ -77,17 +81,17 @@
 </script>
 
 <div class={["num", { live: !!live, deep: deep > 0 }]}>
-  <div class="row">
+  <div class="row main">
     <label for={id} title={says}>{label}</label>
     {#if live}
       <button class="chip" id={id} aria-expanded={open} title={when ? "Read at the moment the rule fires" : "Followed all the time"} onclick={() => (open = !open)}><Activity /><span>{saysNum(m, live, when, each)}</span>{#if now !== undefined}<b>{show(now)}</b>{/if}<ChevronDown /></button>
       <button class="small" aria-label={`${label}: a number that stays the same`} title="A number that stays the same" onclick={() => once(neat(now ?? live!.into?.[0] ?? min))}><X /></button>
     {:else}
-      <input id={id} class="slide" type="range" min="0" max="1" step="0.001" value={toSlide(value as number)} style:--v={toSlide(value as number) * 100 + "%"} aria-valuetext={`${show(value as number)} ${unit}`} onpointerdown={begin} onpointerup={end} onkeydown={(e) => {
+      <input id={id} class="slide" type="range" min="0" max="1" step="0.001" value={toSlide(value as number)} style:--v={toSlide(value as number) * 100 + "%"} aria-valuetext={`${show(value as number)} ${unit}`} title={or === undefined ? says : `${says ? says + ". " : ""}Double-click for ${show(or)}`} ondblclick={() => or !== undefined && once(or)} onpointerdown={begin} onpointerup={end} onpointercancel={end} onkeydown={(e) => {
         const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
         if (by) (e.preventDefault(), once(neat((value as number) + by * step * (e.shiftKey ? 10 : 1))));
       }} oninput={(e) => set(fromSlide(+e.currentTarget.value))} />
-      <input class="typed" inputmode="decimal" aria-label={`${label} as a number`} value={show(value as number)} onfocus={(e) => e.currentTarget.select()} onchange={(e) => { const v = parseFloat(e.currentTarget.value.replace(",", ".")); if (Number.isFinite(v)) once(+Math.max(min, Math.min(max, v)).toFixed(5)); e.currentTarget.value = show(value as number); }} />
+      <input class="typed" inputmode="decimal" aria-label={`${label} as a number`} value={show(value as number)} onfocus={(e) => e.currentTarget.select()} onkeydown={(e) => { const by = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (by) (e.preventDefault(), once(neat((value as number) + by * step * (e.shiftKey ? 10 : 1)))); }} onchange={(e) => { const v = typed(e.currentTarget.value); if (Number.isFinite(v)) once(+Math.max(min, Math.min(max, v)).toFixed(5)); e.currentTarget.value = show(value as number); }} />
       {#if unit}<small>{unit}</small>{/if}
       {#if !still}<button class="small" aria-label={`Let ${label} follow something`} title="Let it follow something" onclick={follow}><Activity /></button>{/if}
       {#if dial}<button class="small" aria-label={`Make ${label} a knob`} title="Make it a knob of the machine" onclick={dial}><SlidersVertical /></button>{/if}
@@ -116,12 +120,12 @@
       {/if}
       {#if live.range && live.into}
         <div class="map">
-          <span>from</span><input inputmode="decimal" aria-label="Lowest that is read" value={show(live.range[0])} onchange={(e) => pair("range", 0, parseFloat(e.currentTarget.value))} /><input inputmode="decimal" aria-label="Highest that is read" value={show(live.range[1])} onchange={(e) => pair("range", 1, parseFloat(e.currentTarget.value))} />
+          <span>from</span><input inputmode="decimal" aria-label="Lowest that is read" value={show(live.range[0])} onchange={(e) => pair("range", 0, typed(e.currentTarget.value))} /><input inputmode="decimal" aria-label="Highest that is read" value={show(live.range[1])} onchange={(e) => pair("range", 1, typed(e.currentTarget.value))} />
           <svg viewBox="0 0 44 28" aria-hidden="true"><polyline points={curve} /></svg>
-          <span>into</span><input inputmode="decimal" aria-label="What the lowest becomes" value={show(live.into[0])} onchange={(e) => pair("into", 0, parseFloat(e.currentTarget.value))} /><input inputmode="decimal" aria-label="What the highest becomes" value={show(live.into[1])} onchange={(e) => pair("into", 1, parseFloat(e.currentTarget.value))} />
+          <span>into</span><input inputmode="decimal" aria-label="What the lowest becomes" value={show(live.into[0])} onchange={(e) => pair("into", 0, typed(e.currentTarget.value))} /><input inputmode="decimal" aria-label="What the highest becomes" value={show(live.into[1])} onchange={(e) => pair("into", 1, typed(e.currentTarget.value))} />
           <button class="small" title="The other way round" aria-label="The other way round" onclick={() => change({ into: [live!.into![1], live!.into![0]] })}><ArrowLeftRight /></button>
         </div>
-        <div class="row"><span>bend</span><input class="slide" type="range" min="-1" max="1" step="0.05" aria-label="Bend of the curve" value={live.curve ?? 0} style:--v={((live.curve ?? 0) + 1) * 50 + "%"} onpointerdown={begin} onpointerup={end} oninput={(e) => set({ ...live!, curve: +e.currentTarget.value })} /></div>
+        <div class="row"><span>bend</span><input class="slide" type="range" min="-1" max="1" step="0.05" aria-label="Bend of the curve" value={live.curve ?? 0} style:--v={((live.curve ?? 0) + 1) * 50 + "%"} onpointerdown={begin} onpointerup={end} onpointercancel={end} oninput={(e) => set({ ...live!, curve: +e.currentTarget.value })} /></div>
         <div class="row wrap">
           <button aria-pressed={!live.loose} title="Never outside the two numbers" onclick={() => change({ loose: !live!.loose })}>Stays inside</button>
           <button onclick={() => { const { range: _r, into: _i, curve: _c, loose: _l, ...rest } = live!; once(rest); }}>As it is</button>
@@ -129,7 +133,7 @@
       {:else}
         <div class="row wrap"><button onclick={() => change({ range: spanOf(m, live!), into: max - min <= 60 ? [min, max] : [0, 10] })}>Fit it into a range</button></div>
       {/if}
-      {#if !when}<div class="row"><span>smooth</span><input class="slide" type="range" min="0" max="2" step="0.02" aria-label="How slowly it follows" value={live.smooth ?? 0} style:--v={(live.smooth ?? 0) * 50 + "%"} onpointerdown={begin} onpointerup={end} oninput={(e) => set({ ...live!, smooth: +e.currentTarget.value })} /><small>{show(live.smooth ?? 0)} bars</small></div>{/if}
+      {#if !when}<div class="row"><span>smooth</span><input class="slide" type="range" min="0" max="2" step="0.02" aria-label="How slowly it follows" value={live.smooth ?? 0} style:--v={(live.smooth ?? 0) * 50 + "%"} onpointerdown={begin} onpointerup={end} onpointercancel={end} oninput={(e) => set({ ...live!, smooth: +e.currentTarget.value })} /><small>{show(live.smooth ?? 0)} bars</small></div>{/if}
       {#each live.then ?? [] as k, i (i)}
         <div class="then">
           <select aria-label="What is done with it" value={k.op} onchange={(e) => op(i, { op: e.currentTarget.value as Op["op"] })}><option value="+">plus</option><option value="-">minus</option><option value="*">times</option><option value="/">divided by</option><option value="%">what is left over by</option></select>
@@ -178,5 +182,9 @@
     .small { padding: 10px 7px; }
     .typed, .map input { padding: 9px 5px; }
     .slide { height: 36px; }
+    /* A finger needs the whole width to be exact: the name and the number above, the slider below. */
+    .num:not(.live, .deep) > .main { flex-wrap: wrap; gap: 0 6px; padding: 3px 0 5px; }
+    .num:not(.live, .deep) > .main > label { flex: 1; width: auto; }
+    .num:not(.live, .deep) > .main > .slide { order: 1; flex: 1 0 100%; }
   }
 </style>

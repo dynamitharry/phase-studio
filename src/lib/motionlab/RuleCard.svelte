@@ -59,40 +59,51 @@
   }
   const chords: [string, string][] = [["", "one note"], ["0,2", "a third"], ["0,4", "a fifth"], ["0,2,4", "a triad"], ["0,2,4,6", "a seventh chord"], ["0,7", "an octave"]];
   const holds = $derived(m.parts.filter((k) => k.kind === "cells" || k.kind === "plant"));
+  /** A rule that is opened comes into sight, also when it is new and last in a long list. */
+  let card = $state<HTMLElement>();
+  $effect(() => {
+    if (!open || !card) return;
+    const list = card.closest(".scroll");
+    if (!list) return;
+    const a = card.getBoundingClientRect(), b = list.getBoundingClientRect();
+    if (a.top < b.top || a.bottom > b.bottom) list.scrollBy({ top: a.top - b.top - 8, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  });
   const deed = (a: Action) => deedsFor(m, a.to, r.when).find((d) => d.do === a.do);
   const about = $derived([r.when.of, r.when.by, ...r.do.map((a) => a.to)].filter((k): k is string => !!k && !!partOf(m, k)));
 </script>
 
-<article class={["rule", { lit, off: r.off || groupAt(m, r.id)?.off }]} data-rule={r.id}>
-  <div class="head">
+<article bind:this={card} class={["rule", { lit, off: r.off || groupAt(m, r.id)?.off }]} data-rule={r.id}>
+  <div class="heads">
     <button class="says" aria-expanded={open} onclick={toggle} onpointerenter={() => look(about)} onpointerleave={() => look([])}>
       {#if r.name}<b>{r.name}</b>{/if}<span>{saysRule(m, r)}</span>
       {#if groupAt(m, r.id)}<small>in {groupAt(m, r.id)!.name}</small>{/if}
       {#if missed}<small class="missed">Not the last time: {missed}</small>{/if}
       {#each wrong as w}<small class="wrong">{w}</small>{/each}
     </button>
-    <button class="small" aria-pressed={!r.off} title={r.off ? "Use this rule again" : "Leave it out for now"} onclick={() => once({ ...r, off: r.off ? undefined : true })}>{r.off ? "Off" : "On"}</button>
+    <button class={["small", { out: r.off }]} aria-pressed={!r.off} title={r.off ? "Use this rule again" : "Leave it out for now"} onclick={() => once({ ...r, off: r.off ? undefined : true })}>{r.off ? "Off" : "On"}</button>
   </div>
   {#if open}
     <div class="body">
       <h4>When</h4>
-      <div class="line">
+      <div class="line"><span class="tag">what</span>
         <select aria-label="What it waits for" value={r.when.of ?? ""} onchange={(e) => waitFor(e.currentTarget.value)}>
           {#if r.when.of && !kinds.some(([k]) => k === r.when.of)}<option value={r.when.of}>something that is gone</option>{/if}
           {#each kinds as [k, name] (k)}<option value={k}>{name}</option>{/each}
         </select>
+      </div>
+      <div class="line"><span class="tag">does this</span>
         <select aria-label="What happens to it" value={r.when.on} onchange={(e) => once({ ...r, when: filled({ on: e.currentTarget.value, ...(r.when.of ? { of: r.when.of } : {}), ...(r.when.by ? { by: r.when.by } : {}) }) })}>
           {#each eventsOf(m, r.when.of) as e (e.on)}<option value={e.on}>{e.says.replace("%", r.when.by ? called(m, r.when.by) : "a dot")}</option>{/each}
         </select>
+      </div>
         {#if event?.ways}
-          <select aria-label="Which way" value={r.when.way ?? ""} onchange={(e) => { const { way: _, ...w } = r.when; once({ ...r, when: e.currentTarget.value ? { ...w, way: e.currentTarget.value } : w }); }}>{#each event.ways as [k, name] (k)}<option value={k}>{name}</option>{/each}</select>
+          <div class="line"><span class="tag">which way</span><select aria-label="Which way" value={r.when.way ?? ""} onchange={(e) => { const { way: _, ...w } = r.when; once({ ...r, when: e.currentTarget.value ? { ...w, way: e.currentTarget.value } : w }); }}>{#each event.ways as [k, name] (k)}<option value={k}>{name}</option>{/each}</select></div>
         {/if}
         {#if event?.by || (r.when.on === "hit" && !r.when.of)}
-          <select aria-label="By whom" value={r.when.by ?? ""} onchange={(e) => { const { by: _, ...w } = r.when; once({ ...r, when: e.currentTarget.value ? { ...w, by: e.currentTarget.value } : w }); }}><option value="">by any dot</option>{#each doers(m) as k (k)}<option value={k}>only {called(m, k)}</option>{/each}</select>
+          <div class="line"><span class="tag">who</span><select aria-label="By whom" value={r.when.by ?? ""} onchange={(e) => { const { by: _, ...w } = r.when; once({ ...r, when: e.currentTarget.value ? { ...w, by: e.currentTarget.value } : w }); }}><option value="">by any dot</option>{#each doers(m) as k (k)}<option value={k}>only {called(m, k)}</option>{/each}</select></div>
         {/if}
-      </div>
       {#if event?.asks === "passes"}
-        <div class="line"><select aria-label="Which value is watched" value={r.when.read ?? "value"} onchange={(e) => once({ ...r, when: { ...r.when, read: e.currentTarget.value } })}>{#each (r.when.of ? readsOf(m, r.when.of) : []) as k (k)}<option value={k}>{nameOf(k)}</option>{/each}</select></div>
+        <div class="line"><span class="tag">watched</span><select aria-label="Which value is watched" value={r.when.read ?? "value"} onchange={(e) => once({ ...r, when: { ...r.when, read: e.currentTarget.value } })}>{#each (r.when.of ? readsOf(m, r.when.of) : []) as k (k)}<option value={k}>{nameOf(k)}</option>{/each}</select></div>
         <NumBox {m} label="passes" value={r.when.level ?? 0} set={(v) => set({ ...r, when: { ...r.when, level: v } })} {begin} {end} min={-100} max={100} step={0.01} />
       {:else if event?.asks === "near"}
         <NumBox {m} label="nearer than" value={r.when.level ?? 1} set={(v) => set({ ...r, when: { ...r.when, level: v } })} {begin} {end} min={0} max={20} step={0.05} />
@@ -194,7 +205,7 @@
   .rule { margin-bottom: 7px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); border-left: 3px solid var(--edge); transition: border-color 0.25s; }
   .rule.lit { border-left-color: var(--accent); transition: none; }
   .rule.off .says { opacity: 0.45; }
-  .head { display: flex; align-items: flex-start; }
+  .heads { display: flex; align-items: flex-start; }
   .says { flex: 1; min-width: 0; display: block; padding: 8px 6px 8px 10px; text-align: left; white-space: normal; line-height: 1.45; color: var(--soft); }
   .says b { display: block; color: var(--ink); }
   .says small { display: block; margin-top: 3px; color: var(--sub); }
@@ -203,14 +214,14 @@
   .body { padding: 0 10px 8px; }
   h4 { padding: 8px 0 3px; font: 750 12px var(--display); color: var(--ink); }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 2px 0; }
-  .tag { width: 84px; color: var(--sub); }
+  .tag { width: 84px; flex-shrink: 0; color: var(--sub); }
   .block { margin-bottom: 7px; padding: 5px 7px; background: var(--lift); }
   select { flex: 1; min-width: 0; max-width: 100%; height: 28px; padding: 0 20px 0 7px; font: 12px var(--ui); color: var(--ink); border: 1px solid var(--edge); background-color: var(--panel); }
-  .line > select { flex-basis: 45%; }
-  .block .line > select { flex-basis: 40%; }
+  .line > .tag + select { flex-basis: 0; }
   button { font: 12px var(--ui); gap: 4px; }
   button[aria-pressed="true"] { color: var(--ink); background: transparent; }
   .small { padding: 8px 7px; color: var(--sub); flex-shrink: 0; }
+  .small.out { color: var(--warn); }
   .small:hover { color: var(--ink); }
   .word { padding: 5px 9px; border: 1px solid var(--edge); }
   .more { padding: 6px 8px; border: 1px dashed var(--edge); color: var(--sub); }

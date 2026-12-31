@@ -1,16 +1,22 @@
+<script lang="ts" module>
+  import type { Piece as Copied } from "./machine";
+  /** What was copied, also when another machine is opened. */
+  let board: Copied | undefined;
+</script>
+
 <script lang="ts">
   // Motion Lab: a surface to draw on, things that move, and rules about what happens
   // between them. Everything that is seen here is what the engine plays, and everything a
   // study does can be done from here.
   import { onMount, untrack } from "svelte";
   import {
-    ArrowLeft, Bookmark, Camera, Circle, CircleDot, Clock, Dices, Eraser, Expand, Grid3x3, Hand, Library, ListMusic, Magnet, MousePointer2, MoveUpRight, Octagon, Pause, Play, Plus, Radio, Redo2, RotateCcw, Scan, Shuffle, SkipForward,
-    Spline, Sprout, SquareStack, StickyNote, Trash2, Undo2, Volume2, VolumeX, Waves, X, Rewind, Sigma, Split, Wind, BrickWall,
+    ArrowLeft, Bookmark, Camera, Circle, CircleHelp, Dices, Eraser, Expand, Library, ListMusic, Magnet, Minus, Octagon, PanelRightClose, PanelRightOpen, Pause, Play, Plus, Redo2, RotateCcw, Scan, Shuffle, SkipForward, SlidersVertical,
+    SquareStack, Trash2, Type, Undo2, Volume2, VolumeX, X, Rewind,
   } from "lucide-svelte";
   import { askSure } from "../question.svelte";
   import { answers } from "../patch/faces";
   import {
-    MOST, about, cleanedMachine, blankMachine, broken, called, copy as cloned, group, groupAt, grids, isClosed, isLive, leftBehind, moved, out, outChoices, outOf, outProps, part, partOf, piece, placedIn, propsOf, read, rounder, rule as newRule, play, simpler, uid, without,
+    MOST, about, cleanedMachine, blankMachine, broken, called, circle, copy as cloned, group, groupAt, grids, isClosed, isLive, leftBehind, moved, out, outChoices, outOf, outProps, part, partOf, piece, placedIn, propsOf, read, rounder, rule as newRule, play, simpler, uid, without,
     type Kind, type Machine, type Mechanism, type Out, type Part, type Piece, type Rule,
   } from "./machine";
   import type { Mark, Missed, Note } from "./engine";
@@ -18,15 +24,20 @@
   import { MOST_KEPT, passage, settled, type Kept } from "./capture";
   import { Eye, roomOf, type Sight } from "./eye";
   import { hands, type Spot } from "./gestures";
-  import { fitted, grid, paint, toScreen, toWorld, under, type Ink, type View } from "./paint";
+  import { fitted, grid, paint, toScreen, toWorld, tone, under, type Ink, type View } from "./paint";
   import { studies } from "./studies";
   import { dotOn, offers, rulesAbout, saysRule, saysWhen, nameOf } from "./words";
+  import { signOf, toolbox, tools, type Tool } from "./tools";
+  import Keys from "./Keys.svelte";
   import NumBox from "./NumBox.svelte";
   import PartPanel from "./PartPanel.svelte";
   import RuleCard from "./RuleCard.svelte";
   import Strip from "./Strip.svelte";
+  import Thumb from "./Thumb.svelte";
+  import Steer from "./Steer.svelte";
+  import { steers, theremin } from "./steer";
 
-  let { id, m, values, key, sections, cps, song, playing, connected, driven, undoable, redoable, set, turn, begin, end, undo, redo, close, voice, keepBars, pieces, keepPiece, keepAll }: {
+  let { id, m, values, key, sections, cps, song, playing, connected, driven, undoable, redoable, set, turn, begin: began, end, undo: undone, redo: redone, close, voice, keepBars, pieces, keepPiece, keepAll }: {
     id: string;
     m: Machine;
     values: Record<string, any>;
@@ -53,13 +64,19 @@
     keepAll: () => void;
   } = $props();
 
+  /** A step that can be undone. What the last message offered to take back is then not the last thing any more. */
+  const begin = () => { offer = undefined; began(); };
+  const undo = () => { offer = undefined; undone(); }, redo = () => { offer = undefined; redone(); };
   const once = (next: Machine) => (begin(), set(next), end());
-  let notice = $state(""), noticed: ReturnType<typeof setTimeout>;
-  function tell(text: string) {
+  let notice = $state(""), offer = $state.raw<{ says: string; do: () => void }>(), noticed: ReturnType<typeof setTimeout>;
+  /** Something said over the surface, for as long as it takes to read. */
+  function tell(text: string, more?: { says: string; do: () => void }) {
     notice = text;
+    offer = more;
     clearTimeout(noticed);
-    noticed = setTimeout(() => (notice = ""), 6000);
+    noticed = setTimeout(() => ((notice = ""), (offer = undefined)), more ? 8000 : 3000 + text.length * 45);
   }
+  const andUndo = { says: "Undo", do: () => { undo(); notice = ""; } };
 
   // --- what plays -------------------------------------------------------------------------
   const extra = $derived({ key, sections, set: Object.fromEntries(m.knobs.map((k) => [k.id, values[k.id] ?? k.value])) });
@@ -89,27 +106,7 @@
   const over = () => (bench.over(), (asked = undefined), trails.clear());
 
   // --- what is chosen -----------------------------------------------------------------------
-  type Tool = "pick" | "bend" | "path" | "wall" | "body" | "emitter" | "zone" | "field" | "pendulum" | "spring" | "cells" | "plant" | "switch" | "note" | "hand" | "clock" | "memory" | "signal";
-  const tools: { id: Tool; label: string; says: string; icon: typeof Circle }[] = [
-    { id: "pick", label: "Choose", says: "Tap something to choose it. Drag it to move it. Drag beside it to move the surface.", icon: MousePointer2 },
-    { id: "hand", label: "Play it", says: "Play the machine by hand: throw a dot, prune a plant, write a cell. Nothing you do here changes the design.", icon: Hand },
-    { id: "path", label: "Path", says: "Draw a line or a loop. Or tap from place to place, and tap the last place again.", icon: Spline },
-    { id: "body", label: "Dot", says: "Tap a path to put a dot on it, or an empty place to let one go. Drag to throw it.", icon: CircleDot },
-    { id: "wall", label: "Wall", says: "Draw something that dots bounce off.", icon: BrickWall },
-    { id: "zone", label: "Zone", says: "Tap, or drag out a place that knows who is in it.", icon: Scan },
-    { id: "field", label: "Field", says: "Tap for a force everywhere, or drag out how far it is felt.", icon: Magnet },
-    { id: "emitter", label: "Emitter", says: "Tap, or drag the way it sends dots.", icon: MoveUpRight },
-    { id: "pendulum", label: "Pendulum", says: "Tap where it hangs, or drag from there to the weight.", icon: Waves },
-    { id: "spring", label: "Spring", says: "Tap a dot, then another dot or an empty place.", icon: Wind },
-    { id: "switch", label: "Switch", says: "Tap a path where it leads over to another one.", icon: Split },
-    { id: "cells", label: "Cells", says: "Tap, or drag out a field of cells.", icon: Grid3x3 },
-    { id: "plant", label: "Plant", says: "Tap where the seed is.", icon: Sprout },
-    { id: "note", label: "Words", says: "Tap where the words are to stand.", icon: StickyNote },
-    { id: "clock", label: "Clock", says: "Something that ticks in a time of its own.", icon: Clock },
-    { id: "memory", label: "Memory", says: "A number that rules write and read.", icon: Sigma },
-    { id: "signal", label: "Signal", says: "A name that rules send and listen for, or a way in from the patch.", icon: Radio },
-  ];
-  let tool = $state<Tool>("pick"), kept = $state(false), picked = $state.raw<string[]>([]), many = $state(false), over_ = $state<string>(), tab = $state<"things" | "rules" | "sound" | "why" | "machine">("things"), opened = $state(""), looked = $state.raw<string[]>([]), choosing = $state(false), show = $state(false), folded = $state(false);
+  let tool = $state<Tool>("pick"), kept = $state(false), picked = $state.raw<string[]>([]), many = $state(false), over_ = $state<string>(), tab = $state<"things" | "rules" | "sound" | "why" | "machine">("things"), opened = $state(""), looked = $state.raw<string[]>([]), choosing = $state(false), helping = $state(false), show = $state(false), folded = $state(false), tucked = $state(false), tuning = $state("");
   let asked = $state.raw<{ note?: Note; missed?: Missed; t: number; trace?: string[] }>();
   const chosen = $derived(picked.length === 1 ? partOf(m, picked[0]) : undefined);
   const whole = $derived(m.groups.find((g) => picked.length > 0 && g.parts.length === picked.length && g.parts.every((k) => picked.includes(k))));
@@ -118,6 +115,22 @@
     // A mechanism that is shut is chosen as one thing.
     picked = [...new Set(ids.flatMap((k) => { const g = groupAt(m, k); return g?.shut ? g.parts : [k]; }))];
     if (picked.length && !show) tab = "things";
+    tucked = false;
+  }
+  // How it is looked at is remembered here, and is no part of the machine.
+  let names = $state(false), snap = $state(false), predict = $state(true), full = $state(false), led = $state(true), wide = $state(1200);
+  /** Too little room for tools, surface and panel beside each other. */
+  const narrow = $derived(wide < 820);
+  try { const k = JSON.parse(localStorage.getItem("phase-motion-view") ?? "{}"); names = k.names === true; snap = k.snap === true; predict = k.predict !== false; full = k.full === true; led = k.led !== false; } catch {}
+  const looks = () => { try { localStorage.setItem("phase-motion-view", JSON.stringify({ names, snap, predict, full, led })); } catch {} };
+  $effect(() => { const small = narrow; untrack(() => (folded = small)); });
+  /** Another list begins at its top. Before it is drawn, so that a rule that opens can still come into sight. */
+  let scroll = $state<HTMLDivElement>();
+  $effect.pre(() => { void tab; void picked; untrack(() => scroll && (scroll.scrollTop = 0)); });
+  function turnTo(k: typeof tab) {
+    folded = narrow && tab === k && !folded;
+    tab = k;
+    if (k !== "why") asked = undefined;
   }
   function take(t: Tool, now = false) {
     wake();
@@ -139,15 +152,19 @@
     back();
   }
   const near = (v: number) => +v.toFixed(3);
+  /** A place, or how far something is moved: anywhere, or in halves. */
+  const step_ = (v: number) => (snap ? Math.round(v * 2) / 2 : near(v));
   /** Something new here. `to` is where the finger let go, when it was dragged. */
   function place(t: Tool, at: [number, number], to?: [number, number]) {
+    const free = at;
+    if (snap) ((at = [step_(at[0]), step_(at[1])]), to && (to = [step_(to[0]), step_(to[1])]));
     const [x, y] = [near(at[0]), near(at[1])], far = to ? Math.hypot(to[0] - at[0], to[1] - at[1]) : 0, heading = to ? near((Math.atan2(to[1] - at[1], to[0] - at[0]) * 180) / Math.PI) : 0;
     if (t === "path" || t === "wall") return put(part("path", {}, t === "wall" ? { wall: "yes", gate: "yes" } : {}, { points: [near(x - 2), y, near(x + 2), y] }));
     if (t === "body") {
-      const on = !to && pathAt(at, 30 / view.z);
+      const on = !to && pathAt(free, 30 / view.z);
       if (on) return put({ ...dotOn(m, on.id, near(on.at), 1) });
       put(part("body", { x, y, speed: near(far * 3), heading }));
-      if (!to) tell("It stands still until something moves it. Drag it out with the Dot tool to throw it, or put a field near it.");
+      if (!to) tell("It stands still. Drag out the next one to throw it, or let its height be the note and drag it to play.");
       return;
     }
     if (t === "emitter") return put(part("emitter", { x, y, ...(to ? { heading, speed: near(Math.max(1, far * 3)) } : {}) }));
@@ -161,12 +178,12 @@
       return put(part("joint", { x, y, length: near(to ? Math.max(0.4, far) : 3), start: to ? near((Math.atan2(to[0] - x, y - to[1]) * 180) / Math.PI) : 60 }, { form: "swing", a: b.id }), [b]);
     }
     if (t === "switch") {
-      const paths = m.parts.filter((k) => k.kind === "path" && k.o.wall !== "yes"), on = pathAt(at, 40 / view.z) ?? (paths[0] && { id: paths[0].id, at: 0.5 }), other = paths.filter((k) => k.id !== on?.id).map((k) => ({ id: k.id, near: nearest(k.id, at) })).sort((a, b) => a.near.far - b.near.far)[0];
+      const paths = m.parts.filter((k) => k.kind === "path" && k.o.wall !== "yes"), on = pathAt(free, 40 / view.z) ?? (paths[0] && { id: paths[0].id, at: 0.5 }), other = paths.filter((k) => k.id !== on?.id).map((k) => ({ id: k.id, near: nearest(k.id, at) })).sort((a, b) => a.near.far - b.near.far)[0];
       if (!on || !other) return tell("A switch needs two paths: one it stands on, and one it leads to.");
       return put(part("switch", { at: near(on.at), toAt: near(other.near.at) }, { on: on.id, to: other.id }));
     }
     if (t === "spring") {
-      const hit = m.parts.find((k) => k.kind === "body" && far_(k.id, at) < 30 / view.z);
+      const hit = m.parts.find((k) => k.kind === "body" && far_(k.id, free) < 30 / view.z);
       if (!held) { if (!hit) return tell("Tap the dot it is to hold first."); held = hit.id; return tell("Now another dot, or an empty place."); }
       if (hit?.id === held) return;
       const long = hit ? far_(held, spotOf(hit.id) ?? at) : far_(held, at);
@@ -193,7 +210,8 @@
   let sight: Sight | undefined;
   const eye = new Eye(), trails = new Map<number, number[]>();
   const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const fit = () => { view = fitted(m.parts.length ? roomOf(m) : [-6, -4.5, 6, 4.5], w, h, show ? 40 : 56, 130); };
+  const fit = () => { view = fitted(m.parts.length ? roomOf(m) : [-6, -4.5, 6, 4.5], w, h, show ? 40 : Math.min(56, w * 0.12, h * 0.12), 130); };
+  const zoom = (by: number) => (view = { ...view, z: Math.max(4, Math.min(400, view.z * by)) });
   const change = (k: Part) => once({ ...m, parts: m.parts.map((q) => (q.id === k.id ? k : q)) });
   const put_ = (k: Part) => set({ ...m, parts: m.parts.map((q) => (q.id === k.id ? k : q)) });
   /** A point of a line, moved over the surface, as it is written in a line that may be turned and stretched. */
@@ -209,7 +227,54 @@
     for (let i = 0; i < line.length; i += 2) { const [x, y] = toScreen(view, line[i], line[i + 1]), q = Math.hypot(x - s.x, y - s.y); if (q < d) ((d = q), (best = i / 2)); }
     return best;
   }
-  const corner = (k?: Part): [number, number] | undefined => (k && (k.kind === "zone" || k.kind === "cells") && !isLive(k.v.w) && !isLive(k.v.h) && !k.o.follow ? [(k.v.x as number) + (k.v.w as number) / 2, (k.v.y as number) - (k.v.h as number) / 2] : undefined);
+  type Grip = { at: [number, number]; /** Where its line begins, when it has one. */ from?: [number, number]; pull: (q: [number, number]) => Part };
+  /** What can be pulled at in the thing that is chosen: its corners, how far it is felt, and which way it is sent. */
+  function grips(k?: Part): Grip[] {
+    if (!k || many || !known(k.id)) return [];
+    const n = (key: string) => k.v[key] as number, fixed = (...keys: string[]) => keys.every((a) => typeof k.v[a] === "number"), to = (v: Record<string, number>): Part => ({ ...k, v: { ...k.v, ...v } });
+    if ((k.kind === "zone" || k.kind === "cells") && fixed("x", "y", "w", "h") && !k.o.follow)
+      return [[1, -1], [1, 1], [-1, 1], [-1, -1]].map(([sx, sy]) => {
+        const ox = n("x") - (sx * n("w")) / 2, oy = n("y") - (sy * n("h")) / 2;
+        return { at: [n("x") + (sx * n("w")) / 2, n("y") + (sy * n("h")) / 2], pull: (q) => { const w = Math.max(0.3, sx * (step_(q[0]) - ox)), h = Math.max(0.3, sy * (step_(q[1]) - oy)); return to({ w: near(w), h: near(h), x: near(ox + (sx * w) / 2), y: near(oy + (sy * h) / 2) }); } };
+      });
+    if (k.kind === "field" && fixed("x", "y", "reach") && !k.o.follow) {
+      const c: [number, number] = [n("x"), n("y")], least = 34 / view.z;
+      return [{ at: [c[0] + (n("reach") || least), c[1]], pull: (q) => { const far = Math.hypot(q[0] - c[0], q[1] - c[1]); return to({ reach: far < least ? 0 : near(Math.min(40, step_(far))) }); } }];
+    }
+    if (((k.kind === "body" && !swings(k.id)) || k.kind === "emitter") && !k.o.on && fixed("x", "y", "heading", "speed") && !(k.v.speed === 0 && steers(m, k.id).length)) {
+      const from: [number, number] = [n("x"), n("y")], a = (n("heading") * Math.PI) / 180, back = n("speed") < 0 ? -1 : 1, long = Math.max(30 / view.z, Math.abs(n("speed")) / 3) * back;
+      return [{ from, at: [from[0] + Math.cos(a) * long, from[1] + Math.sin(a) * long], pull: (q) => { const x = step_(q[0]) - from[0], y = step_(q[1]) - from[1], far = Math.hypot(x, y); return to({ heading: Math.round((Math.atan2(y, x) * 180) / Math.PI), speed: far < 22 / view.z ? 0 : near(Math.min(64, far * 3)) }); } }];
+    }
+    return [];
+  }
+  const swings = (k: string) => m.parts.some((j) => j.kind === "joint" && j.o.form !== "spring" && j.o.a === k);
+  /** The same place tapped twice, soon after each other. */
+  let tapped = { of: "", t: 0 };
+  function twice(of: string) {
+    const now = performance.now(), yes = tapped.of === of && now - tapped.t < 380;
+    tapped = { of: yes ? "" : of, t: now };
+    return yes;
+  }
+  function lessPoint(k: Part, i: number) {
+    const n = k.points!.length / 2, round = isClosed(k.points!);
+    if (n <= (round ? 4 : 2)) return tell("A line needs the points it has left.");
+    const p = k.points!.filter((_, a) => Math.floor(a / 2) !== i);
+    // A loop begins and ends in the same place, also when that place is taken away.
+    if (round && (i === 0 || i === n - 1)) { if (i === 0) p.splice(-2, 2, p[0], p[1]); else p.splice(0, 2, p.at(-2)!, p.at(-1)!); }
+    change({ ...k, points: p });
+  }
+  function morePoint(k: Part, s: Spot) {
+    const line = handles(k);
+    if (!line || line.length !== k.points!.length || line.length >= MOST.points * 2) return;
+    let best = 0, u = 0, far = Infinity;
+    for (let i = 0; i < line.length / 2 - 1; i++) {
+      const [ax, ay] = toScreen(view, line[2 * i], line[2 * i + 1]), [bx, by] = toScreen(view, line[2 * i + 2], line[2 * i + 3]), dx = bx - ax, dy = by - ay, q = dx * dx + dy * dy, v = q ? Math.max(0, Math.min(1, ((s.x - ax) * dx + (s.y - ay) * dy) / q)) : 0, d = Math.hypot(ax + dx * v - s.x, ay + dy * v - s.y);
+      if (d < far) ((far = d), (best = i), (u = v));
+    }
+    const p = [...k.points!], a = 2 * best;
+    p.splice(a + 2, 0, near(p[a] + (p[a + 2] - p[a]) * u), near(p[a + 1] + (p[a + 3] - p[a + 1]) * u));
+    change({ ...k, points: p });
+  }
   function bend(k: Part, at: [number, number], from: Part, start: [number, number]): Part {
     // What is near the finger follows it, and the rest less and less.
     const p = from.points!, n = p.length / 2, round = isClosed(p), long = [0];
@@ -297,18 +362,14 @@
     if (chosen && i >= 0) {
       const from = chosen, round = isClosed(from.points!), n = from.points!.length / 2;
       return drag((q) => {
-        const [dx, dy] = within(from, q.at[0] - s.at[0], q.at[1] - s.at[1]), points = [...from.points!];
+        const [dx, dy] = within(from, step_(q.at[0] - s.at[0]), step_(q.at[1] - s.at[1])), points = [...from.points!];
         for (const a of round && (i === 0 || i === n - 1) ? [0, n - 1] : [i]) ((points[2 * a] = near(from.points![2 * a] + dx)), (points[2 * a + 1] = near(from.points![2 * a + 1] + dy)));
         return { ...before, parts: before.parts.map((k) => (k.id === from.id ? { ...from, points } : k)) };
-      });
+      }, () => { if (twice(from.id + "/" + i)) lessPoint(from, i); });
     }
-    const c = corner(chosen);
-    if (chosen && c) {
-      const [x, y] = toScreen(view, ...c), from = chosen;
-      if (Math.hypot(x - s.x, y - s.y) < (s.coarse ? 28 : 14)) {
-        const left = (from.v.x as number) - (from.v.w as number) / 2, top = (from.v.y as number) + (from.v.h as number) / 2;
-        return drag((q) => { const nw = near(Math.max(0.3, q.at[0] - left)), nh = near(Math.max(0.3, top - q.at[1])); return { ...before, parts: before.parts.map((k) => (k.id === from.id ? { ...from, v: { ...from.v, w: nw, h: nh, x: near(left + nw / 2), y: near(top - nh / 2) } } : k)) }; });
-      }
+    for (const g of grips(chosen)) {
+      const [x, y] = toScreen(view, ...g.at);
+      if (Math.hypot(x - s.x, y - s.y) < (s.coarse ? 26 : 12)) return drag((q) => { const next = g.pull(q.at); return { ...before, parts: before.parts.map((k) => (k.id === next.id ? next : k)) }; });
     }
     // Cells that are chosen are written in.
     const cells = chosen?.kind === "cells" && known(chosen.id) ? run()?.cellAt(chosen.id, ...s.at) : undefined;
@@ -344,14 +405,14 @@
     if (!had) choose([hit]);
     const ids = had ? picked : picked.length ? picked : [hit], r = run();
     return drag((q) => {
-      const dx = q.at[0] - s.at[0], dy = q.at[1] - s.at[1];
+      const dx = step_(q.at[0] - s.at[0]), dy = step_(q.at[1] - s.at[1]);
       return { ...before, parts: before.parts.map((k) => {
         if (!ids.includes(k.id)) return k;
         if (k.kind === "body" && k.o.on) return ids.length > 1 || !r || isLive(k.v.at) ? k : { ...k, v: { ...k.v, at: near(r.nearest(k.o.on, ...q.at)) } };
         if (k.kind === "body") {
           const j = before.parts.find((j) => j.kind === "joint" && j.o.form !== "spring" && j.o.a === k.id);
           if (j) return k;
-          if (ids.length === 1 && r && !isLive(k.v.x) && !isLive(k.v.y)) return { ...k, v: { ...k.v, x: near(q.at[0]), y: near(q.at[1]) } };
+          if (ids.length === 1 && r && !isLive(k.v.x) && !isLive(k.v.y)) return { ...k, v: { ...k.v, x: step_(q.at[0]), y: step_(q.at[1]) } };
         }
         if (k.kind === "joint" && !ids.includes(k.id)) return k;
         if (k.kind === "switch") return ids.length === 1 && r && partOf(m, k.o.on) && !isLive(k.v.at) ? { ...k, v: { ...k.v, at: near(r.nearest(k.o.on, ...q.at)) } } : k;
@@ -361,6 +422,10 @@
         const b = k.kind === "joint" && k.o.form !== "spring" && !ids.includes(k.id) && ids.length === 1 && ids[0] === k.o.a;
         return b ? { ...k, v: { ...k.v, start: near((Math.atan2(q.at[0] - (k.v.x as number), (k.v.y as number) - q.at[1]) * 180) / Math.PI) } } : k;
       }) };
+    }, () => {
+      tucked = false;
+      const k = partOf(m, hit);
+      if (had && k?.kind === "path" && picked.length === 1 && twice(k.id)) morePoint(k, s);
     });
   }
   /** Fingers on the surface. It is asked once, and looks up everything when it happens. */
@@ -390,6 +455,7 @@
 
   // --- pictures ---------------------------------------------------------------------------------------
   let ink: Ink = { ground: "#050506", ink: "#eee", dim: "#999", line: "#2b2b30", accent: "#a88cff" };
+  let shown_ = $state.raw<Ink>(ink);
   function inks() {
     if (!stage) return;
     const probe = document.createElement("i"), all = {} as Record<string, string>;
@@ -397,6 +463,8 @@
     for (const [k, v] of [["ground", "--bg"], ["ink", "--ink"], ["dim", "--sub"], ["line", "--line"], ["accent", "--accent"]]) ((probe.style.color = `var(${v})`), (all[k] = getComputedStyle(probe).color));
     probe.remove();
     ink = { ...(all as any), light: lightness(all.ground) > 0.5 };
+    // Pictures in the panels are drawn again only when the colours are others.
+    if (JSON.stringify(shown_) !== JSON.stringify(ink)) shown_ = ink;
   }
   function lightness(color: string) {
     const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
@@ -407,6 +475,8 @@
   }
   let vals = $state.raw<Record<string, Record<string, number>>>({}), fired = $state.raw<string[]>([]), why = $state.raw<Record<string, string>>({}), trip = $state.raw<{ rule: string; says: string }>(), slow = $state(false), at = $state(0), follows = $state(false), counts = $state(""), soonest = $state.raw<Mark>();
   let past = $state.raw<({ note: Note; missed?: undefined; t: number } | { note?: undefined; missed: Missed; t: number })[]>([]);
+  /** Somebody is about to press something in the list, so it stands still. */
+  let reading = $state(false);
   let was = 0;
   function frame() {
     const c = canvas?.getContext("2d");
@@ -443,42 +513,95 @@
     }
     was = here;
     const trace = asked?.trace;
-    paint(c, view, drawable(), sight, ink, { build: !show, picked: show ? [] : picked, over: show ? undefined : over_, marks, soon: show || !predict ? [] : soon, trails: calm() ? undefined : trails, lit: trace ?? looked, ...(trace ? { only: trace } : {}) });
+    paint(c, view, drawable(), sight, ink, { build: !show, picked: show ? [] : picked, over: show ? undefined : over_, marks, soon: show || !predict ? [] : soon, trails: calm() ? undefined : trails, lit: trace ?? looked, names: names && !show, ...(trace ? { only: trace } : {}) });
     if (!show) marks_(c);
     soonest = soon.sort((a, b) => a.t - b.t)[0];
     // The offers stand by what is chosen, and go along with it.
     if (bubble) {
       const place = anchor();
       if (place) {
-        const bw = bubble.offsetWidth, bh = bubble.offsetHeight, x = Math.max(8, Math.min(w - bw - 8, place[0] + 26)), up = place[1] - bh - 20, y = place[1] === 0 ? 74 : up > 8 ? up : Math.min(h - bh - 8, place[1] + 30);
+        const [x, y] = beside(place, bubble.offsetWidth, bubble.offsetHeight);
         bubble.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       }
     }
   }
+  let laid: [number, number] = [0, 0], laidFor = "";
+  /** Where the offers hide least of what they are about, and nothing that is said or pressed. */
+  function beside(at: [number, number], bw: number, bh: number): [number, number] {
+    const key = spotFor + "/" + bw + "/" + bh + "/" + w + "/" + h;
+    if (laidFor === key) return laid;
+    laidFor = key;
+    const k = partOf(m, picked[0]), pts: [number, number][] = [at];
+    if (picked.length === 1 && k) {
+      const r = run(), line = k.kind === "path" && r && known(k.id) ? r.line(k.id).line : undefined;
+      if (line) for (let i = 0; i < line.length; i += 2) pts.push(toScreen(view, line[i], line[i + 1]));
+      for (const g of grips(k)) pts.push(toScreen(view, ...g.at));
+    }
+    if (!pts[1] && k && !["clock", "memory", "signal", "body"].includes(k.kind)) { const [a, b, c, d] = roomOf(m, picked); for (const x of [a, c]) for (const y of [b, d]) pts.push(toScreen(view, x, y)); }
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), top = 64, low = h - bh - 54,
+      put = (x: number, y: number): [number, number] => [Math.max(8, Math.min(w - bw - 8, x)), Math.max(top, Math.min(low, y))],
+      all = [put(x1 + 24, y0 - 12), put(x1 + 24, at[1] - bh / 2), put(x0 - bw - 24, y0 - 12), put(at[0] + 26, y0 - bh - 22), put(at[0] + 26, y1 + 26), put(w, 0), put(0, 0), put(w, h), put(0, h)];
+    let least = Infinity;
+    for (const q of all) {
+      const under = pts.filter((p) => p[0] > q[0] - 14 && p[0] < q[0] + bw + 14 && p[1] > q[1] - 14 && p[1] < q[1] + bh + 14).length / pts.length, cost = under * 4000 + Math.hypot(q[0] + bw / 2 - at[0], q[1] + bh / 2 - at[1]);
+      if (cost < least) ((least = cost), (laid = q));
+    }
+    return laid;
+  }
   let spot: [number, number] | undefined, spotFor = "";
   /** It keeps to one place while the thing moves, or nobody could tap it. */
   function anchor(): [number, number] | undefined {
-    const now = picked.join() + "/" + m.parts.length + "/" + view.z.toFixed(1) + view.x.toFixed(1) + view.y.toFixed(1);
+    // One that stands still takes the offers along when it is dragged.
+    const rests = chosen?.kind === "body" && !chosen.o.on && chosen.v.speed === 0 && typeof chosen.v.x === "number" && typeof chosen.v.y === "number" && !swings(chosen.id) ? [chosen.v.x, chosen.v.y] as [number, number] : undefined;
+    const now = picked.join() + "/" + (rests ?? "") + "/" + m.parts.length + "/" + view.z.toFixed(1) + view.x.toFixed(1) + view.y.toFixed(1);
     if (spotFor === now && spot) return spot;
     spotFor = now;
     const k = partOf(m, picked[0]), r = run();
     if (!k || !r) return (spot = undefined);
     const b = r.s.bodies.find((b) => b.p === k.id);
-    if (b) return (spot = toScreen(view, b.x, b.y));
+    if (b) return (spot = toScreen(view, ...(rests ?? ([b.x, b.y] as [number, number]))));
     if (k.kind === "switch" && known(k.id) && known(k.o.on)) return (spot = toScreen(view, ...(r.at(k.o.on, r.s.v[k.id].at).slice(0, 2) as [number, number])));
     if (["clock", "memory", "signal"].includes(k.kind)) return (spot = [w - 40, h - 20]);
-    // Something large would be hidden by it, so it stands in the corner.
     const [x0, y0, x1, y1] = roomOf(m, [k.id]);
-    if (Math.max(x1 - x0, y1 - y0) * view.z > 150) return (spot = [w, 0]);
     return (spot = toScreen(view, (x0 + x1) / 2, y1));
+  }
+  /** Where the notes are, for a dot whose place decides them: lines over the surface like on a stave. */
+  function lanes(c: CanvasRenderingContext2D) {
+    const r = run();
+    if (!r) return;
+    for (const p of m.parts) {
+      if (p.kind !== "body") continue;
+      const s = steers(m, p.id).find((k) => k.aim === "step"), v = s?.out.v.step, b = r.s.bodies.find((b) => b.p === p.id);
+      if (!s || !b || !isLive(v) || !v.range || !v.into || !r.s.v[s.out.id]) continue;
+      const [x, y] = toScreen(view, b.x, b.y), up = s.axis === "y", on = Math.round(r.s.v[s.out.id].step), [r0, r1] = v.range, [i0, i1] = v.into;
+      c.save();
+      c.font = `600 11px ${getComputedStyle(document.documentElement).getPropertyValue("--mono") || "monospace"}`;
+      if (chosen === p && !v.curve && !v.then?.length && i1 !== i0) for (let n = Math.ceil(Math.min(i0, i1)); n <= Math.max(i0, i1); n++) {
+        const at = r0 + ((n - i0) * (r1 - r0)) / (i1 - i0), [lx, ly] = toScreen(view, at, at), here = n === on, name = pitchName(r.pitched(s.out.id, n)), close = Math.abs(((r1 - r0) / (i1 - i0)) * view.z) < (up ? 13 : 30);
+        c.globalAlpha = here ? 0.9 : 0.22; c.strokeStyle = c.fillStyle = here ? ink.accent : ink.ink; c.lineWidth = here ? 1.5 : 1;
+        c.beginPath(); if (up) (c.moveTo(0, ly), c.lineTo(w, ly)); else (c.moveTo(lx, 0), c.lineTo(lx, h)); c.stroke();
+        c.globalAlpha = here ? 1 : 0.6;
+        if (here || !close || n % 7 === 0) up ? c.fillText(name, 8, ly - 3) : c.fillText(name, lx + 4, 14);
+      }
+      c.globalAlpha = 1; c.fillStyle = ink.accent;
+      c.fillText(pitchName(r.pitched(s.out.id, on)), x - 9, y - Math.max(8, b.r * view.z) - 7);
+      c.restore();
+    }
   }
   function marks_(c: CanvasRenderingContext2D) {
     c.lineWidth = 1.5;
     c.strokeStyle = ink.accent;
     const line = handles(chosen);
     if (line && line.length === chosen!.points!.length) for (let i = 0; i < line.length; i += 2) { const [x, y] = toScreen(view, line[i], line[i + 1]); c.fillStyle = ink.ground; c.fillRect(x - 4.5, y - 4.5, 9, 9); c.strokeRect(x - 4.5, y - 4.5, 9, 9); }
-    const q = corner(chosen);
-    if (q) { const [x, y] = toScreen(view, ...q); c.fillStyle = ink.ground; c.fillRect(x - 6, y - 6, 12, 12); c.strokeRect(x - 6, y - 6, 12, 12); }
+    lanes(c);
+    for (const g of grips(chosen)) {
+      const [x, y] = toScreen(view, ...g.at);
+      if (g.from) {
+        const [a, b] = toScreen(view, ...g.from), d = Math.hypot(x - a, y - b) || 1, dx = (x - a) / d, dy = (y - b) / d;
+        c.setLineDash([3, 4]); c.beginPath(); c.arc(a, b, 7, 0, 7); c.stroke(); c.beginPath(); c.moveTo(a + dx * 9, b + dy * 9); c.lineTo(x - dx * 8, y - dy * 8); c.stroke(); c.setLineDash([]);
+      }
+      c.fillStyle = ink.ground; c.beginPath(); if (g.from || chosen!.kind === "field") c.arc(x, y, 6, 0, 7); else c.rect(x - 5.5, y - 5.5, 11, 11); c.fill(); c.stroke();
+    }
     for (const pts of [drawing, dots]) if (pts?.length) {
       c.strokeStyle = ink.ink; c.lineWidth = tool === "wall" ? 4 : 2; c.beginPath();
       for (let i = 0; i < pts.length; i += 2) { const [x, y] = toScreen(view, pts[i], pts[i + 1]); i ? c.lineTo(x, y) : c.moveTo(x, y); }
@@ -495,7 +618,6 @@
     if (box) { const [x0, y0] = toScreen(view, ...box.from), [x1, y1] = toScreen(view, ...box.to); c.strokeStyle = ink.accent; c.setLineDash([4, 4]); c.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); c.setLineDash([]); }
     if (picked.length > 1) { const [x0, y0, x1, y1] = roomOf(m, picked.filter((k) => !["clock", "memory", "signal"].includes(partOf(m, k)?.kind ?? ""))), a = toScreen(view, x0, y1), b = toScreen(view, x1, y0); if (Number.isFinite(a[0])) { c.strokeStyle = ink.accent; c.globalAlpha = 0.6; c.setLineDash([2, 4]); c.strokeRect(a[0] - 10, a[1] - 10, b[0] - a[0] + 20, b[1] - a[1] + 20); c.setLineDash([]); c.globalAlpha = 1; } }
   }
-  let predict = $state(true);
   const goes = $derived(follows ? !rests : running),
     does = $derived(follows ? (rests ? "Go on with the song" : "Pause only this machine") : running ? "Pause the machine" : "Run the machine");
   /** What the panels say. Six times a second is enough to read. */
@@ -517,7 +639,7 @@
     if (bad?.says !== trip?.says || bad?.rule !== trip?.rule) trip = bad;
     const s = sight?.run.s;
     counts = s ? `${s.bodies.length} dots · ${s.waits.length} waiting · ${Math.round((s.work / 30e6) * 100)}% of the work a bar may take` : "";
-    if (tab === "why" && !asked) {
+    if (tab === "why" && !asked && !reading) {
       const notes = m.outs.flatMap((o) => (o.kind === "level" ? [] : p.notes(o.id, Math.max(0, t - 2), t + 0.001))).map((note) => ({ note, t: note.r })), missed = r.missed.filter((a) => a.t <= t && a.t > t - 2).map((missed) => ({ missed, t: missed.t }));
       past = [...notes, ...missed].filter((a) => a.t <= t).sort((a, b) => b.t - a.t).slice(0, 24);
     }
@@ -534,10 +656,10 @@
     };
     loop();
     (window as any).motionBench = Object.assign(bench, { look: () => view });
-    return () => { cancelAnimationFrame(req); clearTimeout(noticed); bench.close(); if ((window as any).motionBench === bench) delete (window as any).motionBench; if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); };
+    return () => { cancelAnimationFrame(req); clearTimeout(noticed); clearTimeout(slept); bench.close(); if ((window as any).motionBench === bench) delete (window as any).motionBench; if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); };
   });
   let first = true;
-  $effect(() => { void w; void h; void show; untrack(() => { if (first || show) fit(); if (w > 100) first = false; }); });
+  $effect(() => { void w; void h; void show; untrack(() => { if (first || show || narrow) fit(); if (w > 100) first = false; }); });
 
   // --- why ---------------------------------------------------------------------------------------------
   function ask(q: { note?: Note; missed?: Missed; t: number }) {
@@ -560,16 +682,17 @@
   };
   const changeOut = (o: Out, done = true) => (done ? once : set)({ ...m, outs: m.outs.map((k) => (k.id === o.id ? o : k)) });
   let alone = $state<{ id: string; was: Record<string, boolean> }>();
+  /** Only this one is heard, and still is: an undo or a mute ends it. */
+  const only = $derived(alone && m.outs.some((o) => o.id === alone!.id) && m.outs.every((o) => o.kind === "level" || !!o.off === (o.id !== alone!.id)) ? alone.id : "");
   function solo(o: Out) {
-    if (alone) {
-      const was = alone.was, same = alone.id === o.id;
+    const was = only ? alone!.was : Object.fromEntries(m.outs.map((k) => [k.id, !!k.off]));
+    if (only === o.id) {
       once({ ...m, outs: m.outs.map((k) => ({ ...k, off: was[k.id] || undefined })) });
       alone = undefined;
-      if (same) return;
-      return tell("Everything is heard again. Tap once more for this one alone.");
+      return;
     }
-    alone = { id: o.id, was: Object.fromEntries(m.outs.map((k) => [k.id, !!k.off])) };
-    once({ ...m, outs: m.outs.map((k) => ({ ...k, off: k.id === o.id || k.kind === "level" ? undefined : true })) });
+    alone = { id: o.id, was };
+    once({ ...m, outs: m.outs.map((k) => ({ ...k, off: k.id === o.id ? undefined : k.kind === "level" ? k.off : true })) });
   }
   let keptBars = $state(4);
   function capture(o: Out) {
@@ -588,7 +711,31 @@
     once(own ? placed.machine : { ...placed.machine, groups: placed.machine.groups.slice(0, -1) });
     picked = g.parts;
   }
-  const remove = (ids: string[]) => { once(without(m, ids)); picked = []; };
+  function remove(ids: string[]) {
+    const name = ids.length === 1 ? called(m, ids[0]) : (whole?.name ?? `${ids.length} things`), next = without(m, ids), less = m.rules.length - next.rules.length;
+    once(next);
+    picked = [];
+    tell(`${name} removed${less ? `, and ${less} ${less === 1 ? "rule" : "rules"} with it` : ""}.`, andUndo);
+  }
+  function removeRule(r: Rule) {
+    once({ ...m, rules: m.rules.filter((k) => k.id !== r.id) });
+    if (asked) asked = undefined;
+    tell(`${r.name ? `“${r.name}”` : "The rule"} removed.`, andUndo);
+  }
+  function copyRule(r: Rule) {
+    if (m.rules.length >= MOST.rules) return tell(`There is room for ${MOST.rules} rules.`);
+    const c = { ...cloned(r), id: uid() };
+    once({ ...m, rules: [...m.rules, c] });
+    opened = c.id;
+  }
+  function paste() {
+    if (!board) return tell("Nothing is copied yet.");
+    if (m.parts.length + board.parts.length > MOST.parts || m.rules.length + board.rules.length > MOST.rules) return tell("There is no room for it.");
+    const placed = placedIn(m, board, 0.8, -0.8), g = placed.machine.groups.at(-1)!;
+    once(board.name ? placed.machine : { ...placed.machine, groups: placed.machine.groups.slice(0, -1) });
+    picked = g.parts;
+    tab = "things";
+  }
   function gather() {
     const free = picked.filter((k) => !groupAt(m, k));
     if (!free.length) return tell("They belong to a mechanism already.");
@@ -625,7 +772,7 @@
   const shelf = () => "phase-motion-shots-" + id;
   let shots = $state.raw<Shot[]>([]), mine = $state.raw<Machine>(), tried = $state(-1);
   onMount(() => { try { const list = JSON.parse(localStorage.getItem(shelf()) ?? "[]"); if (Array.isArray(list)) shots = list.slice(-8).flatMap((k) => (k?.m && Array.isArray(k.m.parts) ? [{ name: String(k.name ?? "Snapshot").slice(0, 60), m: cleanedMachine(k.m) }] : [])); } catch {} });
-  function snap(name?: string) {
+  function snap_(name?: string) {
     shots = [...shots, { name: name ?? `Snapshot ${shots.length + 1}`, m: cloned(m) }].slice(-8);
     try { localStorage.setItem(shelf(), JSON.stringify(shots)); } catch { tell("There is no room to keep it after the page closes. It is here until then."); return; }
     if (!name) tell("Kept as it is now. Go on, and compare whenever you like.");
@@ -637,12 +784,14 @@
     tried = i;
   }
   function settle() { tried = -1; mine = undefined; }
+  function rename(i: number, name: string) { shots = shots.map((s, n) => (n === i ? { ...s, name } : s)); try { localStorage.setItem(shelf(), JSON.stringify(shots)); } catch {} }
   function forget(i: number) { shots = shots.filter((_, n) => n !== i); if (tried >= 0) settle(); try { localStorage.setItem(shelf(), JSON.stringify(shots)); } catch {} }
   const something = $derived(m.parts.length > 0 || m.rules.length > 0);
   async function load(next: Machine, name: string) {
-    if (something) {
+    const had = something;
+    if (had) {
       if (name === "Blank" && !(await askSure("Clear the surface?", "Everything on it goes. A snapshot is kept first, and Undo brings it back too.", "Clear"))) return;
-      snap(`Before ${name}`);
+      snap_(`Before ${name}`);
     }
     const turned = Object.fromEntries(next.knobs.map((k) => [k.id, k.value]));
     begin();
@@ -657,7 +806,7 @@
     bench.tell(say());
     requestAnimationFrame(() => { if (!bench.follows) { bench.over(); bench.run(true); } fit(); trails.clear(); });
     tab = name === "Blank" ? "things" : "machine";
-    if (something && name !== "Blank") tell("Yours is under Snapshots. Undo brings it back.");
+    if (name === "Blank" ? had : true) tell(name === "Blank" ? "The surface is clear. What was there is under Snapshots." : had ? `This is ${name}. Yours is under Snapshots.` : `This is ${name}. Take it apart, and see what happens.`, had ? andUndo : undefined);
   }
   function startHere() {
     const r = run();
@@ -684,10 +833,12 @@
     once({ ...m, rules: list });
   }
   const listed = $derived(tab === "things" && picked.length ? m.rules.filter((r) => picked.some((k) => rulesAbout(m, k).includes(r))) : m.rules);
-  const wrong = $derived(broken(m).filter((k) => k.part));
+  const wrong = $derived(broken(m).filter((k) => k.part)), wrongRules = $derived(broken(m).some((k) => k.rule));
   /** Nothing can cross a line while nothing moves. */
   const still = $derived(!m.parts.some((k) => ["body", "emitter"].includes(k.kind)) && !m.rules.length);
-  const nexts = $derived(!show && chosen && !many && tool === "pick" ? offers(m, chosen.id, newOut).map((o) => (still && o.says.startsWith("Put a dot") ? { ...o, main: true } : still ? { ...o, main: false } : o)).sort((a, b) => +!!b.main - +!!a.main).slice(0, 5) : []);
+  const beside_ = $derived(!show && !tucked && !(narrow && !folded));
+  const able = $derived(!show && tab === "things" && chosen && !many && tool === "pick" ? offers(m, chosen.id, newOut).map((o) => (still && o.says.startsWith("Put a dot") ? { ...o, main: true } : still ? { ...o, main: false } : o)).sort((a, b) => +!!b.main - +!!a.main).slice(0, 5) : []);
+  const nexts = $derived(beside_ ? able : []);
   function accept(o: (typeof nexts)[number]) {
     const before = m, next = o.do(m);
     wake();
@@ -701,6 +852,22 @@
   const voiceName = (o: Out) => outChoices.find((c) => c.key === "voice")!.options.find(([k]) => k === o.o.voice)?.[1] ?? "";
   const voiceSays = (o: Out) => (connected.includes(o.id) ? `${o.name} plays what it is connected to in the patch.` : `You hear the trial voice ${voiceName(o)}. Connect ${o.name} in the patch to give it an instrument.`);
   /** One thing to do next, for somebody who has not done it before. It is gone as soon as it is done. */
+  /** The three things a machine needs before it is heard as somebody wants it. */
+  const stages = $derived([
+    { says: "Something that moves", how: "A dot, a pendulum, cells or a clock", done: m.parts.some((k) => ["body", "emitter", "clock", "cells", "plant"].includes(k.kind)), act: "Take a dot", go: () => take("body") },
+    { says: "Something that plays", how: "Tap a dot or a line, and choose what it does", done: m.rules.some((r) => r.do.some((a) => a.do === "play")), act: "", go: undefined as (() => void) | undefined },
+    { says: "A sound of its own", how: "Until then you hear a trial voice", done: m.outs.some((o) => connected.includes(o.id)), act: "Choose", go: () => { tab = "sound"; } },
+  ]);
+  /** The note that a dot stands on, when its place decides it. */
+  function noteOf(id: string) {
+    const o = steers(m, id).find((k) => k.aim === "step")?.out, r = sight?.run;
+    return o && vals[o.id] && r?.s.v[o.id] ? pitchName(r.pitched(o.id, vals[o.id].step ?? 0)) : undefined;
+  }
+  /** A loop, a dot on it and a line across: the first machine that most would build. */
+  function loopOf(m: Machine): Machine {
+    const ring = part("path", {}, {}, { points: circle(2.6) }), line = part("path", {}, {}, { points: [0, 0.6, 0, 3.8] }), o = m.outs.find((k) => k.kind === "notes") ?? newOut("notes")(m).machine.outs.at(-1)!;
+    return { ...m, outs: m.outs.includes(o) ? m.outs : [...m.outs, o], parts: [...m.parts, ring, line, part("body", { speed: 1, at: 0 }, { on: ring.id, pace: "laps" })], rules: [...m.rules, newRule({ on: "cross", of: line.id }, [play(o.id)])] };
+  }
   const hint = $derived.by(() => {
     const paths = m.parts.filter((k) => k.kind === "path"), moving = m.parts.some((k) => ["body", "emitter", "clock", "cells", "plant"].includes(k.kind));
     if (tool === "path" || tool === "wall") return dots.length ? "" : "Draw with a finger. A loop closes by itself.";
@@ -714,10 +881,22 @@
     if ((e.target as Element).closest?.("input:not([type=range]), select, textarea, dialog") || document.querySelector("dialog[open]")) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") return void (e.preventDefault(), e.shiftKey ? redo() : undo());
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d" && picked.length) return void (e.preventDefault(), duplicate());
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") return void (e.preventDefault(), redo());
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !show && !getSelection()?.toString()) {
+      const k = e.key.toLowerCase();
+      if (k === "a" && m.parts.length) return void (e.preventDefault(), (tool = "pick"), choose(m.parts.map((q) => q.id)));
+      if ((k === "c" || k === "x") && picked.length) {
+        board = piece(m, picked, whole?.name ?? "");
+        if (k === "x") remove(picked); else tell(`${chosen ? called(m, chosen.id) : (whole?.name ?? `${picked.length} things`)} copied. It can be put in another machine too.`);
+        return void e.preventDefault();
+      }
+      if (k === "v") return void (e.preventDefault(), paste());
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     if (e.key === "Escape") {
       if (show) leave();
+      else if (helping) helping = false;
       else if (choosing) choosing = false;
       else if (dots.length) dots = [];
       else if (asked) asked = undefined;
@@ -731,17 +910,43 @@
     } else if (e.key === "Enter" && (e.target as Element) === stage && tool !== "pick" && tool !== "hand") place(tool, [view.x, view.y]);
     else if (e.key === ".") step();
     else if (e.key === ",") again();
-    else return;
+    else if (e.repeat) return;
+    else if (e.key.toLowerCase() === "r") toggle();
+    else if (show) return;
+    else if (e.key === "?") helping = !helping;
+    else if (e.key === "\\") folded = !folded;
+    else if (e.key === "0") fit();
+    else if (e.key === "+" || e.key === "=") zoom(1.25);
+    else if (e.key === "-") zoom(0.8);
+    else {
+      const t = tools.find((t) => t.key === e.key.toLowerCase());
+      if (!t || e.shiftKey) return;
+      take(t.id);
+    }
     e.preventDefault();
     e.stopPropagation();
   }
-  let root = $state<HTMLDivElement>();
+  let root = $state<HTMLDivElement>(), awake = $state(true), slept: ReturnType<typeof setTimeout>;
+  /** On a wall there is only the machine, until somebody reaches for it. */
+  function stir() {
+    if (!show) return;
+    awake = true;
+    clearTimeout(slept);
+    slept = setTimeout(() => (awake = false), 2600);
+  }
+  function outside(e: PointerEvent) {
+    if (choosing && !(e.target as Element).closest?.(".shelf, .from, dialog")) choosing = false;
+    if (helping && !(e.target as Element).closest?.(".keys, .ask")) helping = false;
+  }
   function perform() {
     show = true;
     picked = [];
     asked = undefined;
     tool = "hand";
     wake();
+    choosing = helping = false;
+    stir();
+    tell("Push, throw and tap. Esc leaves.");
     void root?.requestFullscreen?.().catch(() => {});
   }
   function leave() {
@@ -750,14 +955,17 @@
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     requestAnimationFrame(fit);
   }
+  /** A slider moved with the keys is a step that can be undone too. */
+  const byKeys = (e: KeyboardEvent) => { if (/^(Arrow|Home|End|Page)/.test(e.key)) begin(); };
+  const made = studies.map((s) => ({ ...s, m: s.make() }));
   const racks: Kind[] = ["clock", "memory", "signal"];
 </script>
 
-<svelte:window onkeydown={typed} onfullscreenchange={() => { if (show && !document.fullscreenElement && document.fullscreenEnabled) leave(); }} />
+<svelte:window onkeydown={(e) => (stir(), typed(e))} onpointerdown={outside} onfullscreenchange={() => { if (show && !document.fullscreenElement && document.fullscreenEnabled) leave(); }} />
 
 {#snippet knobs()}
   {#each m.knobs as k (k.id)}
-    <label class="knob"><span>{k.name}</span><input type="range" min={k.min} max={k.max} step={(k.max - k.min) / 200} value={values[k.id] ?? k.value} style:--v={((((values[k.id] ?? k.value) as number) - k.min) / (k.max - k.min)) * 100 + "%"} disabled={!!driven[k.id]} title={driven[k.id] ? `Moved by ${driven[k.id]}` : ""} onpointerdown={begin} onpointerup={end} oninput={(e) => { turn({ [k.id]: +e.currentTarget.value }); if (recording) touched({ do: "set", of: k.id, value: +e.currentTarget.value }); }} /><output>{+(vals[k.id]?.value ?? values[k.id] ?? k.value).toFixed(k.max - k.min > 20 ? 0 : 2)}{k.unit ?? ""}</output></label>
+    <label class="knob"><span>{k.name}</span><input type="range" min={k.min} max={k.max} step={(k.max - k.min) / 200} value={values[k.id] ?? k.value} style:--v={((((values[k.id] ?? k.value) as number) - k.min) / (k.max - k.min)) * 100 + "%"} disabled={!!driven[k.id]} title={driven[k.id] ? `Moved by ${driven[k.id]}` : ""} onpointerdown={begin} onpointerup={end} onpointercancel={end} onkeydown={byKeys} onchange={end} oninput={(e) => { turn({ [k.id]: +e.currentTarget.value }); if (recording) touched({ do: "set", of: k.id, value: +e.currentTarget.value }); }} /><output>{+(vals[k.id]?.value ?? values[k.id] ?? k.value).toFixed(k.max - k.min > 20 ? 0 : 2)}{k.unit ?? ""}</output></label>
   {/each}
 {/snippet}
 
@@ -765,15 +973,51 @@
   <p class="hint">{connected.includes(o.id) ? "Connected in the patch, and heard there." : `Not connected. What you hear is the trial voice ${voiceName(o)}.`}{#if !connected.includes(o.id)} <button class="do" onclick={() => { voice([o.id]); tell(`${o.name} has an instrument in the patch now. It is heard when the song plays.`); }}>Give it an instrument</button>{/if}</p>
 {/snippet}
 
-<div class={["lab", { show }]} data-lab="motion" bind:this={root}>
+{#snippet tag(name: string)}
+  <strong><span>{name}</span><button aria-label="Put these offers away" title="Put these away. Tap it again to see them." onclick={() => (tucked = true)}><X /></button></strong>
+{/snippet}
+
+{#snippet doing()}
+  {#if chosen}
+    {#if chosen.kind === "body"}<Steer {m} id={chosen.id} {once} {tell} add={newOut("notes")} now={noteOf(chosen.id)} />{/if}
+    {#if chosen.kind !== "note"}
+      <h3>What it does</h3>
+      {#each listed as r (r.id)}{@render card(r)}{:else}<p class="hint">{!steers(m, chosen.id).length ? "Nothing in the sound yet." : "Nothing more than that."}{!beside_ && able.length ? " Choose what happens:" : ""}</p>{/each}
+      {#if !beside_ && able.length}<div class="wrap">{#each able as o (o.says)}<button class={{ main: o.main }} onclick={() => accept(o)}><Plus />{o.says}</button>{/each}</div>{/if}
+      <button class="add" onclick={() => addRule(chosen!.id)}><Plus />When something happens to it</button>
+    {/if}
+  {/if}
+{/snippet}
+
+{#snippet lead()}
+  <section class="lead" aria-label="How it is built">
+    {#if !m.parts.length}
+      <h3>Begin with one tap</h3>
+      <button class="big" onclick={() => { wake(); const a = theremin(m, newOut("notes")); once(a.machine); choose([a.id]); tell("Drag the dot. Up is a higher note, right is louder."); }}><b>A dot you play</b><small>Where it stands is the note</small></button>
+      <button class="big" onclick={() => { wake(); once(loopOf(m)); tell("A dot goes round and plays when it passes the line. Drag the line."); }}><b>A loop that plays</b><small>A dot goes round, and passes a line</small></button>
+    {/if}
+    <h3>How it is built</h3>
+    <ol>
+      {#each stages as s, i (s.says)}<li class={{ done: s.done, now: !s.done && stages.slice(0, i).every((k) => k.done) }}><b>{s.done ? "✓" : i + 1}</b><div><span>{s.says}</span><small>{s.how}</small></div>{#if !s.done && s.go}<button onclick={s.go}>{s.act}</button>{/if}</li>{/each}
+    </ol>
+    <button class="small" onclick={() => ((led = false), looks())}>Do not show this again</button>
+  </section>
+{/snippet}
+
+{#snippet card(r: Rule)}
+  <RuleCard {m} {r} open={opened === r.id} lit={fired.includes(r.id)} missed={asked ? undefined : why[r.id]} set={setRule} once={ruleOnce} {begin} {end} toggle={() => (opened = opened === r.id ? "" : r.id)} remove={() => removeRule(r)} copy={() => copyRule(r)} shift={(by) => shift(r, by)} look={(ids) => (looked = ids)} />
+{/snippet}
+
+<div class={["lab", { show, narrow, open: !folded, asleep: show && !awake }]} data-lab="motion" bind:this={root} bind:clientWidth={wide} onpointermove={stir} onpointerdown={stir} role="presentation">
   {#if !show}
     <header>
       <button class="back" onclick={close}><ArrowLeft />Patch</button>
       <input class="title" aria-label="Name of the machine" maxlength="40" value={m.name} onchange={(e) => { const name = e.currentTarget.value.trim(); if (name) once({ ...m, name }); else e.currentTarget.value = m.name; }} />
-      <button aria-expanded={choosing} onclick={() => (choosing = !choosing)}><Bookmark />Begin from</button>
-      <button title="Keep this version, to compare with" onclick={() => snap()}><Camera />Snapshot</button>
+      <button aria-label="Begin from" class="from" aria-expanded={choosing} onclick={() => ((choosing = !choosing), (helping = false))}><Bookmark /><span>Begin from</span></button>
+      <button aria-label="Snapshot" title="Keep this version, to compare with" onclick={() => snap_()}><Camera /><span>Snapshot</span></button>
       <span class="grow"></span>
-      <button title="Only the machine, over the whole screen" onclick={perform}><Expand />Perform</button>
+      <button aria-label="Perform" title="Only the machine, over the whole screen" onclick={perform}><Expand /><span>Perform</span></button>
+      <button class="ask" aria-label="Gestures and keys" title="Gestures and keys ( ? )" aria-expanded={helping} onclick={() => ((helping = !helping), (choosing = false))}><CircleHelp /></button>
       <button aria-label="Undo" title="Undo" disabled={!undoable} onclick={undo}><Undo2 /></button>
       <button aria-label="Redo" title="Redo" disabled={!redoable} onclick={redo}><Redo2 /></button>
     </header>
@@ -788,33 +1032,41 @@
   <div class="body">
     {#if !show}
       <div class="rail" role="toolbar" aria-label="Tools" aria-orientation="vertical">
-        {#each tools as t (t.id)}
-          <button class={{ kept: tool === t.id && kept }} aria-pressed={tool === t.id} title={t.says} data-tool={t.id} onclick={(e) => take(t.id, e.detail === 0 && !["pick", "hand", "spring"].includes(t.id))}><t.icon /><span>{t.label}</span></button>
+        {#each toolbox as g (g.name)}
+          <div class="kin" role="group" aria-label={g.name}>
+            {#each g.tools as t (t.id)}
+              <button class={{ kept: tool === t.id && kept }} aria-pressed={tool === t.id} title={`${t.says} ( ${t.key.toUpperCase()} )`} data-tool={t.id} style:--hue={t.kind ? tone(shown_, t.kind) : undefined} onclick={(e) => take(t.id, e.detail === 0 && !["pick", "hand", "spring"].includes(t.id))}><t.icon /><span>{t.label}</span></button>
+            {/each}
+          </div>
         {/each}
       </div>
     {/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class={["stage", tool]} bind:this={stage} bind:clientWidth={w} bind:clientHeight={h} tabindex="0" role="application" aria-label={`The surface of ${m.name}. ${m.parts.length} things and ${m.rules.length} rules. Everything on it is listed under Things.`}
-      {@attach reach}>
+    <div class={["stage", tool, { over: !!over_ && tool === "pick" }]} bind:this={stage} bind:clientWidth={w} bind:clientHeight={h} tabindex="0" role="application" aria-label={`The surface of ${m.name}. ${m.parts.length} things and ${m.rules.length} rules. Everything on it is listed under Things.`}
+      {@attach reach} oncontextmenu={(e) => e.preventDefault()}>
       <canvas bind:this={canvas} style:width={w + "px"} style:height={h + "px"}></canvas>
+      {#if notice || (hint && !show && !choosing)}<p class={["next", { said: notice }]} role="status">{notice || hint}{#if notice && offer}<button onclick={() => offer?.do()}>{offer.says}</button>{/if}</p>{/if}
       {#if !show}
-        {#if (notice || hint) && !choosing}<p class={["next", { said: notice }]} role="status">{notice || hint}</p>{/if}
+        {#if folded && !narrow}<button class="unfold" title="The panel ( \ )" onclick={() => (folded = false)}><PanelRightOpen />Panel</button>{/if}
         <div class="corner">
-          <button title="Everything in sight" aria-label="Everything in sight" onclick={fit}><Scan /></button>
-          <button aria-pressed={many} title="Tap several, or draw round them" onclick={() => { many = !many; tool = "pick"; tell(many ? "Tap one after the other, or draw a frame round them." : ""); }}><SquareStack />Several</button>
-          <button aria-pressed={predict} title="Rings where something is about to happen" onclick={() => (predict = !predict)}><Circle />Ahead</button>
+          <div class="zoom"><button title="Further away ( − )" aria-label="Further away" onclick={() => zoom(0.8)}><Minus /></button><button title="Everything in sight ( 0 )" aria-label="Everything in sight" onclick={fit}><Scan /></button><button title="Nearer ( + )" aria-label="Nearer" onclick={() => zoom(1.25)}><Plus /></button></div>
+          <button aria-label="Several" aria-pressed={many} title="Tap several, or draw round them" onclick={() => { many = !many; tool = "pick"; tell(many ? "Tap one after the other, or draw a frame round them." : ""); }}><SquareStack /><span>Several</span></button>
+          <button aria-label="Ahead" aria-pressed={predict} title="Rings where something is about to happen" onclick={() => ((predict = !predict), looks())}><Circle /><span>Ahead</span></button>
+          <button aria-label="Names" aria-pressed={names} title="Say what everything is called" onclick={() => ((names = !names), looks())}><Type /><span>Names</span></button>
+          <button aria-label="Steps" aria-pressed={snap} title="What is put or moved goes in even steps" onclick={() => ((snap = !snap), looks())}><Magnet /><span>Steps</span></button>
         </div>
-        {#if nexts.length || (picked.length > 1)}
+        {#if nexts.length || (picked.length > 1 && !tucked && !(narrow && !folded))}
           <div class="bubble" bind:this={bubble} role="group" aria-label={`What to do with ${chosen ? called(m, chosen.id) : "these"}`}>
             {#if picked.length > 1}
-              <strong>{whole?.name ?? `${picked.length} things`}</strong>
+              {@render tag(whole?.name ?? `${picked.length} things`)}
               {#if !whole}<button class="main" onclick={gather}><SquareStack />Make them one mechanism</button>{/if}
               <button onclick={() => duplicate()}><Plus />Another copy</button>
               {#if whole}<button onclick={() => keepPiece(piece(m, whole!.parts, whole!.name))}><Library />Keep in the library</button><button onclick={() => { const g = whole!; changeGroup({ ...g, shut: g.shut ? undefined : true }); if (g.shut) picked = []; }}>{whole.shut ? "Open its inside" : "Close it"}</button>{/if}
               <button onclick={() => remove(picked)}><Trash2 />Remove</button>
             {:else if chosen}
-              <strong>{called(m, chosen.id)}</strong>
+              {@render tag(called(m, chosen.id))}
               {#each nexts as o (o.says)}<button class={{ main: o.main }} onclick={() => accept(o)}>{o.says}</button>{/each}
+              {#if folded}<button onclick={() => ((folded = false), (tab = "things"))}><SlidersVertical />All about it</button>{/if}
             {/if}
           </div>
         {/if}
@@ -825,12 +1077,13 @@
     {#if !show}
       <aside class={{ folded }}>
         <nav>
-          {#each [["things", "Things"], ["rules", "Rules"], ["sound", "Sound"], ["why", "Why"], ["machine", "Machine"]] as const as [k, name] (k)}<button aria-pressed={tab === k} onclick={() => { tab = k; folded = false; if (k !== "why") asked = undefined; }}>{name}</button>{/each}
+          {#each [["things", "Things"], ["rules", "Rules"], ["sound", "Sound"], ["why", "Why"], ["machine", "Machine"]] as const as [k, name] (k)}<button aria-pressed={tab === k} onclick={() => turnTo(k)}>{name}{#if k === "things" ? wrong.length : k === "rules" && wrongRules}<i title="Something here points at nothing"></i>{/if}</button>{/each}
+          <button class="fold" aria-label={folded ? "Show the panel" : "Hide the panel"} title={folded ? "Show the panel ( \\ )" : "Hide the panel ( \\ )"} aria-expanded={!folded} onclick={() => (folded = !folded)}><PanelRightClose /></button>
         </nav>
-        <div class="scroll">
+        <div class="scroll" bind:this={scroll} hidden={folded}>
           {#if tab === "things"}
             {#if chosen && !many}
-              <PartPanel {m} k={chosen} now={vals[chosen.id]} {change} set={put_} {begin} {end} dial={(key) => dial(chosen!.id, key)} remove={() => remove([chosen!.id])} copy={() => duplicate([chosen!.id])} {tell} bending={tool === "bend"} bend={() => { tool = tool === "bend" ? "pick" : "bend"; if (tool === "bend") tell("Pull at the line. What is near your finger follows."); }} />
+              <PartPanel {m} k={chosen} now={vals[chosen.id]} {change} set={put_} {begin} {end} dial={(key) => dial(chosen!.id, key)} remove={() => remove([chosen!.id])} copy={() => duplicate([chosen!.id])} back={() => choose([])} {tell} bending={tool === "bend"} {full} all={() => ((full = !full), looks())} does={doing} bend={() => { tool = tool === "bend" ? "pick" : "bend"; if (tool === "bend") tell("Pull at the line. What is near your finger follows."); }} />
             {:else if whole}
               {const g = $derived(whole)}
               <div class="top"><input class="name" aria-label="Name of the mechanism" maxlength="40" value={g.name} onchange={(e) => changeGroup({ ...g, name: e.currentTarget.value.trim() || g.name })} /><button class="small" aria-pressed={!g.off} title={g.off ? "Use it again" : "Leave it out for now"} onclick={() => changeGroup({ ...g, off: g.off ? undefined : true })}>{g.off ? "Off" : "On"}</button></div>
@@ -842,6 +1095,7 @@
               {#each m.parts.filter((k) => g.parts.includes(k.id) && k.kind === "signal" && k.o.way) as k (k.id)}<p class="sock">{k.o.way === "out" ? "Signal out" : "Way in"} <b>{called(m, k.id)}</b></p>{/each}
               {#each m.outs.filter((o) => m.rules.some((r) => g.rules.includes(r.id) && r.do.some((a) => a.to === o.id))) as o (o.id)}<p class="sock">Output <b>{o.name}</b></p>{/each}
               <p class="hint">Make a knob of any number with the slider sign beside it. A Signal in it can be a way in.</p>
+            {:else if !many && !picked.length && led && stages.some((s) => !s.done)}{@render lead()}
             {/if}
             {#if !chosen || many}
               {#if many}<p class="hint">Tap those that belong together, here or on the surface.</p>{/if}
@@ -849,27 +1103,23 @@
                 <h3>Mechanisms</h3>
                 {#each m.groups as g (g.id)}<button class={["thing", { off: g.off }]} onclick={() => (picked = g.parts)}><SquareStack /><span>{g.name}</span><small>{g.parts.length} things</small></button>{/each}
               {/if}
-              {#if !m.parts.length}<p class="hint">Nothing here yet. Everything you put on the surface is listed here.</p>{/if}
               {#each [["Without a place", racks], ["On the surface", (Object.keys(about) as Kind[]).filter((k) => !racks.includes(k))]] as [string, Kind[]][] as [head, kinds] (head)}
                 {#if m.parts.some((k) => kinds.includes(k.kind))}
                   <h3>{head}</h3>
                   {#each m.parts.filter((k) => kinds.includes(k.kind)) as k (k.id)}
+                    {const Sign = $derived(signOf(k.kind))}
                     <div class="pair">
-                      <button class={["thing", { off: k.off, on: picked.includes(k.id) }]} aria-pressed={picked.includes(k.id)} onpointerenter={() => (looked = [k.id])} onpointerleave={() => (looked = [])} onclick={() => (many ? (picked = picked.includes(k.id) ? picked.filter((q) => q !== k.id) : [...picked, k.id]) : choose([k.id]))}><span>{called(m, k.id)}</span><small>{k.kind === "clock" ? `every ${isLive(k.v.every) ? "…" : +(k.v.every as number).toFixed(3)}` : k.kind === "memory" || k.kind === "signal" ? +(vals[k.id]?.value ?? 0).toFixed(2) : about[k.kind].title.toLowerCase()}</small></button>
+                      <button class={["thing", { off: k.off, on: picked.includes(k.id) }]} aria-pressed={picked.includes(k.id)} onpointerenter={() => (looked = [k.id])} onpointerleave={() => (looked = [])} onclick={(e) => (many || e.shiftKey ? (picked = picked.includes(k.id) ? picked.filter((q) => q !== k.id) : [...picked, k.id]) : choose([k.id]))}><Sign color={picked.includes(k.id) ? "currentColor" : tone(shown_, k.kind)} /><span>{called(m, k.id)}</span><small>{k.kind === "clock" ? `every ${isLive(k.v.every) ? "…" : +(k.v.every as number).toFixed(3)}` : k.kind === "memory" || k.kind === "signal" ? +(vals[k.id]?.value ?? 0).toFixed(2) : about[k.kind].title.toLowerCase()}</small></button>
                       {#if k.kind === "signal" && k.o.way !== "level"}<button class="small" title="Send it once, by hand" onclick={() => (wake(), touched({ do: "send", of: k.id, value: 1 }))}>Send</button>{/if}
                     </div>
                   {/each}
                 {/if}
               {/each}
               {#each wrong as q}<button class="hint warn link" onclick={() => choose([q.part!])}>{called(m, q.part)}: {q.says}</button>{/each}
-            {:else}
-              <h3>Rules it is in</h3>
-              {#each listed as r (r.id)}<RuleCard {m} {r} open={opened === r.id} lit={fired.includes(r.id)} missed={why[r.id]} set={setRule} once={ruleOnce} {begin} {end} toggle={() => (opened = opened === r.id ? "" : r.id)} remove={() => once({ ...m, rules: m.rules.filter((k) => k.id !== r.id) })} copy={() => { const c = { ...cloned(r), id: uid() }; once({ ...m, rules: [...m.rules, c] }); opened = c.id; }} shift={(by) => shift(r, by)} look={(ids) => (looked = ids)} />{:else}<p class="hint">None yet.</p>{/each}
-              {#if chosen.kind !== "note"}<button class="add" onclick={() => addRule(chosen!.id)}><Plus />When something happens to it</button>{/if}
             {/if}
           {:else if tab === "rules"}
             <p class="hint">All of them are asked, from the top down, each time something happens.</p>
-            {#each m.rules as r (r.id)}<RuleCard {m} {r} open={opened === r.id} lit={fired.includes(r.id)} missed={why[r.id]} set={setRule} once={ruleOnce} {begin} {end} toggle={() => (opened = opened === r.id ? "" : r.id)} remove={() => once({ ...m, rules: m.rules.filter((k) => k.id !== r.id) })} copy={() => { const c = { ...cloned(r), id: uid() }; once({ ...m, rules: [...m.rules, c] }); opened = c.id; }} shift={(by) => shift(r, by)} look={(ids) => (looked = ids)} />{/each}
+            {#each m.rules as r (r.id)}{@render card(r)}{/each}
             <button class="add" onclick={() => addRule(m.parts.find((k) => k.kind !== "note")?.id)}><Plus />New rule</button>
           {:else if tab === "sound"}
             <div class="wrap"><button aria-pressed={aloud} onclick={() => { aloud = !aloud; bench.aloud = aloud; if (aloud) wake(); else bench.trial.hush(); }}>{#if aloud}<Volume2 />{:else}<VolumeX />{/if}Trial voices</button><input class="grow" type="range" min="0" max="1" step="0.01" aria-label="How loud the trial voices are" value={loud} style:--v={loud * 100 + "%"} oninput={(e) => { loud = +e.currentTarget.value; bench.trial.volume(loud); }} /></div>
@@ -877,8 +1127,8 @@
               <section class={["out", { off: o.off }]} style:--hue={answers[i % answers.length]}>
                 <div class="top"><input class="name" aria-label="Name of the output" maxlength="24" value={o.name} onchange={(e) => changeOut({ ...o, name: e.currentTarget.value.trim() || o.name })} />
                   <button class="small" aria-pressed={!!o.off} title="Silent, but still there" onclick={() => changeOut({ ...o, off: o.off ? undefined : true })}>Mute</button>
-                  {#if o.kind !== "level"}<button class="small" aria-pressed={alone?.id === o.id} title="Only this one" onclick={() => solo(o)}>Solo</button>{/if}
-                  {#if m.outs.length > 1}<button class="small" aria-label={`Remove ${o.name}`} title="Remove it" onclick={() => once(without(m, [o.id]))}><Trash2 /></button>{/if}
+                  {#if o.kind !== "level"}<button class="small" aria-pressed={only === o.id} title="Only this one" onclick={() => solo(o)}>Solo</button>{/if}
+                  {#if m.outs.length > 1}<button class="small" aria-label={`Remove ${o.name}`} title="Remove it" onclick={() => { once(without(m, [o.id])); tell(`${o.name} removed.`, andUndo); }}><Trash2 /></button>{/if}
                 </div>
                 {#if o.kind === "level"}
                   <p class="hint">A movement for others to follow: a filter, a shader, a reverb. <meter min="0" max="1" value={bench.shown.run(at).level(o.id, at)}></meter></p>
@@ -890,7 +1140,7 @@
                     <div class="line"><label for={o.id + c.key} title={c.says}>{c.label}</label><select id={o.id + c.key} value={o.o[c.key]} onchange={(e) => changeOut({ ...o, o: { ...o.o, [c.key]: e.currentTarget.value } })}>{#each c.options as [v, name] (v)}<option value={v}>{name}</option>{/each}</select></div>
                   {/each}
                   {#each outProps.filter((p) => !["value", "smooth"].includes(p.key) && (o.kind === "notes" || ["swing", "force"].includes(p.key)) && !(p.key === "swing" && !o.o.grid)) as p (p.key)}
-                    <NumBox {m} label={p.label} value={o.v[p.key]} set={(v) => changeOut({ ...o, v: { ...o.v, [p.key]: v } }, false)} {begin} {end} min={p.min} max={p.max} step={p.step} unit={p.unit} log={p.log} says={p.says} now={vals[o.id]?.[p.key]} dial={() => dial(o.id, p.key)} />
+                    <NumBox {m} label={p.label} value={o.v[p.key]} set={(v) => changeOut({ ...o, v: { ...o.v, [p.key]: v } }, false)} {begin} {end} min={p.min} max={p.max} step={p.step} unit={p.unit} log={p.log} says={p.says} now={vals[o.id]?.[p.key]} or={p.value} dial={() => dial(o.id, p.key)} />
                   {/each}
                   <div class="line"><button class="do" title="As notes of their own in the patch, that can be edited and exported as Strudel" onclick={() => capture(o)}><ListMusic />Keep the last</button><select aria-label="How many bars" value={keptBars} onchange={(e) => (keptBars = +e.currentTarget.value)}>{#each [1, 2, 4, 8] as n (n)}<option value={n}>{n} {n === 1 ? "bar" : "bars"}</option>{/each}</select></div>
                 {/if}
@@ -918,20 +1168,25 @@
                   <h3>Nothing was played</h3>
                   <ol>{#if r}<li>{saysWhen(m, r.when)}, in {bars(asked.missed.t)}</li>{/if}<li>but <b>{asked.missed.why}</b></li></ol>
                 {/if}
-                {#if r}<RuleCard {m} {r} open={opened === r.id} lit={false} set={setRule} once={ruleOnce} {begin} {end} toggle={() => (opened = opened === r.id ? "" : r.id)} remove={() => { once({ ...m, rules: m.rules.filter((k) => k.id !== r.id) }); asked = undefined; }} copy={() => {}} shift={(by) => shift(r, by)} look={() => {}} />{/if}
+                {#if r}{@render card(r)}{/if}
               </div>
             {:else}
               <p class="hint">Tap a note below the surface, or one here, to see what made it. A cross is something that happened without being played.</p>
+              <div role="presentation" onpointerenter={() => (reading = true)} onpointerleave={() => ((reading = false), (looked = []))}>
               {#each past as q, i (i)}
-                <button class="thing" onclick={() => ask(q)}>{#if q.note}<span>{outOf(m, q.note.out)?.name}{outOf(m, q.note.out)?.kind === "hits" ? "" : " " + pitchName(q.note.pitch)}</span><small>{called(m, q.note.it?.part ?? q.note.of)}, {bars(q.t)}</small>{:else}<span class="warn">× {q.missed!.why}</span><small>{bars(q.t)}</small>{/if}</button>
+                <button class="thing" onclick={() => { reading = false; looked = []; ask(q); }} onpointerenter={() => (looked = (q.note ? [q.note.of, q.note.it?.part] : [q.missed!.it?.part]).filter((k): k is string => !!k))}>{#if q.note}<span>{outOf(m, q.note.out)?.name}{outOf(m, q.note.out)?.kind === "hits" ? "" : " " + pitchName(q.note.pitch)}</span><small>{called(m, q.note.it?.part ?? q.note.of)}, {bars(q.t)}</small>{:else}<span class="warn">× {q.missed!.why}</span><small>{bars(q.t)}</small>{/if}</button>
               {:else}<p class="hint">Nothing in the last two bars.</p>{/each}
+              </div>
             {/if}
           {:else}
             {#if m.about}<div class="try"><b>Try this</b><p>{m.about}</p></div>{/if}
-            {#if m.knobs.length}<h3>Knobs</h3>{@render knobs()}
-              {#each m.knobs as k (k.id)}
-                <div class="line small-line"><input aria-label="Name of the knob" maxlength="24" value={k.name} onchange={(e) => once({ ...m, knobs: m.knobs.map((q) => (q.id === k.id ? { ...q, name: e.currentTarget.value.trim() || q.name } : q)) })} />{#each ["min", "max"] as const as side (side)}<input class="tiny" inputmode="decimal" aria-label={side === "min" ? "Lowest" : "Highest"} value={k[side]} onchange={(e) => { const v = parseFloat(e.currentTarget.value.replace(",", ".")); if (Number.isFinite(v) && (side === "min" ? v < k.max : v > k.min)) once({ ...m, knobs: m.knobs.map((q) => (q.id === k.id ? { ...q, [side]: v } : q)) }); else e.currentTarget.value = String(k[side]); }} />{/each}<button class="small" aria-label={`Remove the knob ${k.name}`} title="Remove it" onclick={() => once(without({ ...m, parts: m.parts.map((p) => ({ ...p, v: Object.fromEntries(Object.entries(p.v).map(([a, v]) => [a, isLive(v) && v.of === k.id && !v.then?.length && !v.range ? (values[k.id] ?? k.value) : v])) })) }, [k.id]))}><X /></button></div>
-              {/each}
+            {#if m.knobs.length}<div class="top"><h3>Knobs</h3><button class="small" aria-pressed={tuning === "knobs"} onclick={() => (tuning = tuning === "knobs" ? "" : "knobs")}>Edit</button></div>
+              {#if tuning !== "knobs"}{@render knobs()}{:else}
+                <div class="line small-line head_" aria-hidden="true"><span>name</span><small>lowest</small><small>highest</small></div>
+                {#each m.knobs as k (k.id)}
+                  <div class="line small-line"><input aria-label="Name of the knob" maxlength="24" value={k.name} onchange={(e) => once({ ...m, knobs: m.knobs.map((q) => (q.id === k.id ? { ...q, name: e.currentTarget.value.trim() || q.name } : q)) })} />{#each ["min", "max"] as const as side (side)}<input class="tiny" inputmode="decimal" aria-label={side === "min" ? "Lowest" : "Highest"} value={k[side]} onchange={(e) => { const v = parseFloat(e.currentTarget.value.replace(",", ".")); if (Number.isFinite(v) && (side === "min" ? v < k.max : v > k.min)) once({ ...m, knobs: m.knobs.map((q) => (q.id === k.id ? { ...q, [side]: v } : q)) }); else e.currentTarget.value = String(k[side]); }} />{/each}<button class="small" aria-label={`Remove the knob ${k.name}`} title="Remove it" onclick={() => once(without({ ...m, parts: m.parts.map((p) => ({ ...p, v: Object.fromEntries(Object.entries(p.v).map(([a, v]) => [a, isLive(v) && v.of === k.id && !v.then?.length && !v.range ? (values[k.id] ?? k.value) : v])) })) }, [k.id]))}><X /></button></div>
+                {/each}
+              {/if}
             {/if}
             <h3>Dice</h3>
             <div class="wrap"><button title="Another throw" onclick={() => once({ ...m, seed: Math.floor(Math.random() * 1000) })}><Dices />Throw again</button><button aria-pressed={m.locked} title="The same throws every time it starts over" onclick={() => once({ ...m, locked: !m.locked })}>{m.locked ? "The same each time" : "New each time"}</button><small>number {m.seed}</small></div>
@@ -948,7 +1203,7 @@
             <div class="wrap"><button aria-pressed={recording} onclick={() => { recording = !recording; tell(recording ? "What you do with Play it and the knobs is written down with its time, and done again." : "Not written down any more."); if (recording) tool = "hand"; }}><Circle />Write down what I do</button>{#if m.touches?.length}<button onclick={() => { const { touches: _, ...rest } = m; once(rest as Machine); }}>Forget {m.touches.length} {m.touches.length === 1 ? "touch" : "touches"}</button>{/if}</div>
             <p class="hint">The same design, dice and written touches give the same music each time. A touch that is not written down, or a cable from something live, does not come back.</p>
             <h3>Snapshots</h3>
-            {#each shots as s, i (i)}<div class="pair"><button class={["thing", { on: tried === i }]} aria-pressed={tried === i} onclick={() => compare(i)}><span>{s.name}</span><small>{tried === i ? "heard now" : "compare"}</small></button><button class="small" aria-label={`Forget ${s.name}`} onclick={() => forget(i)}><X /></button></div>{:else}<p class="hint">None yet. A snapshot is kept in this browser.</p>{/each}
+            {#each shots as s, i (s)}<div class="pair shot"><button class={["thing", { on: tried === i }]} aria-pressed={tried === i} title={tried === i ? "Back to yours" : "See and hear this one. Yours is kept aside."} onclick={() => compare(i)}><div class="pic"><Thumb m={s.m} ink={shown_} w={72} h={46} /></div><span>{s.name}</span><small>{tried === i ? "heard now" : "compare"}</small></button><button class="small" aria-label={`Forget ${s.name}`} title="Forget it" onclick={() => forget(i)}><X /></button></div>{#if tried === i}<div class="line small-line"><input aria-label="Name of the snapshot" maxlength="60" value={s.name} onchange={(e) => { const name = e.currentTarget.value.trim(); if (name) rename(i, name); else e.currentTarget.value = s.name; }} /></div>{/if}{:else}<p class="hint">None yet. A snapshot is kept in this browser.</p>{/each}
             <h3>Room</h3>
             <p class="hint">{counts}</p>
             <div class="wrap"><button onclick={keepAll}><Library />Keep the machine in the library</button></div>
@@ -961,14 +1216,14 @@
   {#if !show}
     <footer>
       <div class="go">
-        <button class="run" title={follows ? does + (rests ? ", at the same place in the bar" : ". The song goes on") : does} aria-label={does} onclick={toggle}>{#if goes}<Pause />{:else}<Play />{/if}</button>
-        <button disabled={follows} aria-label="One event further" title="One event further ( . )" onclick={step}><SkipForward /></button>
-        <button disabled={follows} aria-label="The last bar again" title="The last bar again ( , )" onclick={again}><Rewind /></button>
         <button disabled={follows} aria-label="From the beginning" title="From the beginning" onclick={() => (over(), bench.run(true))}><RotateCcw /></button>
+        <button disabled={follows} aria-label="The last bar again" title="The last bar again ( , )" onclick={again}><Rewind /></button>
+        <button class="run" title={(follows ? does + (rests ? ", at the same place in the bar" : ". The song goes on") : does) + " ( R )"} aria-label={does} onclick={toggle}>{#if goes}<Pause />{:else}<Play />{/if}</button>
+        <button disabled={follows} aria-label="One event further" title="One event further ( . )" onclick={step}><SkipForward /></button>
         <button class="panic" aria-label="Silence" title="Silence at once" onclick={() => { bench.panic(); running = bench.running; }}><Octagon /></button>
         <small class="state">{rests ? "Paused, the song goes on" : waits ? "Goes on in a moment" : follows ? "With the song" : running ? (sounding || !m.rules.length ? "By itself" : "By itself, tap for sound") : "Still"}, bar {Math.floor(at) + 1}{#if soonest && !follows}, next in {Math.max(0, soonest.t - at).toFixed(2)}{/if}</small>
       </div>
-      <Strip {m} {bench} picked={asked} why={ask} hues={answers} />
+      <Strip {m} {bench} picked={asked} why={ask} hues={answers} scrub={(t) => { if (bench.running) bench.run(false); running = false; asked = undefined; bench.seek(t); }} />
     </footer>
   {:else}
     <div class="stand">{@render knobs()}<span class="grow"></span><button aria-label={does} title={does} onclick={toggle}>{#if goes}<Pause />{:else}<Play />{/if}</button><button onclick={leave}><X />Leave</button></div>
@@ -977,17 +1232,17 @@
   {#if choosing}
     <div class="shelf" role="dialog" aria-label="Begin from">
       <div class="top"><h3>Begin from</h3><button class="small" aria-label="Close" onclick={() => (choosing = false)}><X /></button></div>
-      <button class="load" onclick={() => load({ ...blankMachine(), name: "Motion Lab", outs: m.outs.length && !something ? m.outs : [{ ...out("Notes"), id: "notes" }] }, "Blank")}><b>Blank</b><small>An empty surface. Draw, set something moving, decide what counts.</small></button>
-      {#each studies as s (s.name)}<button class="load" onclick={() => load(s.make(), s.name)}><b>{s.name}</b><small>{s.says}</small></button>{/each}
-      {#if pieces.length || studies.length}
-        <h3>Put a mechanism in this one</h3>
-        <div class="wrap pad">
-          {#each pieces as p (p.id)}<button onclick={() => insert(p.piece)}><Plus />{p.name}</button>{/each}
-          {#each studies as s (s.name)}<button onclick={() => { const q = s.make(); insert(piece(q, q.parts.map((k) => k.id), s.name)); }}><Plus />{s.name}</button>{/each}
-        </div>
+      <div class="starts">
+        <div class="start"><button class="load" onclick={() => load({ ...blankMachine(), name: "Motion Lab", outs: m.outs.length && !something ? m.outs : [{ ...out("Notes"), id: "notes" }] }, "Blank")}><div class="pic empty"><Plus /></div><b>Blank</b><small>An empty surface. Draw, set something moving, decide what counts.</small></button></div>
+        {#each made as s (s.name)}<div class="start"><button class="load" onclick={() => load(s.make(), s.name)}><div class="pic"><Thumb m={s.m} ink={shown_} /></div><b>{s.name}</b><small>{s.says}</small></button>{#if something}<button class="also" title={`Put all of ${s.name} beside what is here`} onclick={() => { const q = s.make(); insert(piece(q, q.parts.map((k) => k.id), s.name)); }}><Plus />Add to this one</button>{/if}</div>{/each}
+      </div>
+      {#if pieces.length}
+        <h3>Put in a mechanism of yours</h3>
+        <div class="wrap">{#each pieces as p (p.id)}<button onclick={() => insert(p.piece)}><Plus />{p.name}</button>{/each}</div>
       {/if}
     </div>
   {/if}
+  {#if helping}<Keys close={() => (helping = false)} />{/if}
 </div>
 
 <style>
@@ -1008,30 +1263,49 @@
   .bar.warn { box-shadow: inset 3px 0 var(--warn); color: var(--ink); }
   .bar button { padding: 5px 10px; border: 1px solid var(--edge); }
   .body { flex: 1; min-height: 0; display: flex; }
-  .rail { width: 116px; flex-shrink: 0; display: grid; grid-template-columns: 1fr 1fr; align-content: start; overflow-y: auto; scrollbar-width: none; background: var(--panel); border-right: 1px solid var(--line); padding: 3px 0; }
-  .rail button { min-width: 0; height: 52px; padding: 0 2px; flex-direction: column; justify-content: center; gap: 4px; font-size: 11px; color: var(--soft); border-radius: 0; }
-  .rail button[aria-pressed="true"] { color: var(--bg); }
+  .rail { width: 122px; flex-shrink: 0; overflow-y: auto; scrollbar-width: thin; background: var(--panel); border-right: 1px solid var(--line); }
+  .kin { display: grid; grid-template-columns: 1fr 1fr; padding: 3px 0; }
+  .kin + .kin { border-top: 1px solid var(--line); }
+  .rail button { min-width: 0; height: 46px; padding: 0 2px; flex-direction: column; justify-content: center; gap: 3px; font-size: 11px; color: var(--soft); border-radius: 0; }
+  .rail button :global(svg) { color: var(--hue, currentColor); }
+  .rail button[aria-pressed="true"], .rail button[aria-pressed="true"] :global(svg) { color: var(--bg); }
   .rail button.kept { box-shadow: inset 0 -4px var(--accent); }
   .stage { flex: 1; min-width: 0; position: relative; overflow: hidden; outline: none; touch-action: none; cursor: default; }
   .stage:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
   .stage:not(.pick, .hand) { cursor: crosshair; }
   .stage.hand { cursor: grab; }
+  .stage.pick { cursor: grab; }
+  .stage.pick.over { cursor: pointer; }
+  .stage:active:is(.pick, .hand) { cursor: grabbing; }
+  .asleep .stage { cursor: none; }
   canvas { display: block; pointer-events: none; }
   .next { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); width: max-content; max-width: 88%; padding: 7px 13px; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--edge); pointer-events: none; line-height: 1.4; }
   .next.said { color: var(--bg); background: var(--ink); border-color: var(--ink); max-width: min(520px, 88%); width: max-content; }
+  .next button { display: inline-flex; margin: -4px -7px -4px 10px; padding: 4px 9px; color: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; pointer-events: auto; }
+  .next button:hover { color: var(--ink); background: var(--bg); }
   .working { position: absolute; left: 12px; bottom: 48px; color: var(--warn); pointer-events: none; }
-  .corner { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 4px; }
+  .corner { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
+  .corner button { pointer-events: auto; }
+  .corner .zoom { display: flex; }
+  .corner .zoom button + button { border-left: 0; }
+  .unfold { position: absolute; right: 10px; top: 10px; height: 30px; background: var(--panel); border: 1px solid var(--line); }
   .corner button { height: 30px; padding: 0 9px; background: var(--panel); border: 1px solid var(--line); color: var(--soft); }
   .corner button[aria-pressed="true"] { color: var(--ink); background: var(--panel); border-color: var(--ink); }
   .bubble { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: stretch; min-width: 170px; max-width: 250px; background: var(--panel); border: 1px solid var(--ink); }
-  .bubble strong { padding: 6px 10px 5px; font: 750 12px var(--display); color: var(--sub); }
+  .bubble strong { display: flex; align-items: center; padding-left: 10px; font: 750 12px var(--display); color: var(--sub); }
+  .bubble strong span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bubble strong button { min-height: 0; padding: 7px 8px; border: 0; color: var(--sub); }
   .bubble button { justify-content: flex-start; min-height: 32px; padding: 6px 10px; text-align: left; white-space: normal; border-top: 1px solid var(--line); border-radius: 0; color: var(--soft); }
   .bubble .main { color: var(--ink); font-weight: 600; }
   .bubble button:hover { color: var(--bg); background: var(--ink); }
-  aside { width: 312px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); }
+  aside { width: 340px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); }
   nav { display: flex; flex-shrink: 0; border-bottom: 1px solid var(--line); }
-  nav button { flex: 1; height: 34px; padding: 0; justify-content: center; border-radius: 0; color: var(--sub); }
+  nav button { position: relative; flex: 1; height: 36px; padding: 0; justify-content: center; border-radius: 0; color: var(--sub); }
   nav button[aria-pressed="true"] { color: var(--ink); background: transparent; box-shadow: inset 0 -2px var(--ink); }
+  nav i { position: absolute; top: 7px; right: 5px; width: 6px; height: 6px; background: var(--warn); }
+  nav .fold { flex: 0 0 34px; border-left: 1px solid var(--line); }
+  aside.folded { display: none; }
+  .scroll[hidden] { display: none; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px 24px; }
   h3 { padding: 12px 0 5px; font: 750 13px var(--display); }
   .hint { padding: 0 0 8px; color: var(--sub); line-height: 1.5; }
@@ -1052,6 +1326,7 @@
   .thing { flex: 1; width: 100%; min-width: 0; min-height: 31px; padding: 5px 7px; justify-content: flex-start; text-align: left; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--ink); }
   .thing span { flex: 1; min-width: 0; white-space: normal; line-height: 1.35; }
   .thing small { color: var(--sub); }
+  .thing :global(svg) { width: 14px; height: 14px; }
   .thing.off { opacity: 0.5; }
   .thing:not([aria-pressed="true"]):hover { background: var(--lift); }
   .thing[aria-pressed="true"], .thing[aria-pressed="true"] small { color: var(--bg); }
@@ -1066,36 +1341,89 @@
   select { flex: 1; min-width: 0; height: 28px; padding: 0 20px 0 7px; font: 12px var(--ui); color: var(--ink); border: 1px solid var(--edge); background-color: var(--lift); }
   .small-line input { flex: 1; min-width: 0; height: 26px; padding: 0 6px; font: 12px var(--ui); color: var(--ink); background: var(--lift); border: 1px solid transparent; }
   .small-line .tiny { flex: 0 0 54px; text-align: right; }
+  .head_ { min-height: 0; color: var(--sub); }
+  .head_ span { flex: 1; }
+  .head_ small { flex: 0 0 54px; text-align: right; }
+  .head_ small:last-child { margin-right: 34px; }
+  .shot .pic { width: 72px; flex-shrink: 0; margin: 0 4px 0 -3px; }
   meter { width: 90px; height: 9px; }
   input[type="range"] { min-width: 40px; width: auto; height: 28px; }
   .knob { display: flex; align-items: center; gap: 8px; min-height: 34px; }
   .knob span { width: 96px; flex-shrink: 0; color: var(--soft); line-height: 1.2; }
   .knob input { flex: 1; }
   .knob output { width: 42px; text-align: right; font: 12px var(--mono); }
+  .lead { margin-bottom: 8px; }
+  .lead .big { width: 100%; margin-bottom: 6px; padding: 10px 12px; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; border: 1px solid var(--edge); }
+  .lead .big:hover { border-color: var(--ink); }
+  .lead .big b { font-weight: 650; color: var(--ink); }
+  .lead small { color: var(--sub); line-height: 1.4; }
+  .lead ol { margin: 0; padding: 0; list-style: none; }
+  .lead li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); color: var(--sub); }
+  .lead li > b { width: 20px; height: 20px; flex-shrink: 0; display: grid; place-items: center; font: 700 11px var(--mono); border: 1px solid var(--edge); }
+  .lead li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .lead li.now { color: var(--ink); }
+  .lead li.now > b { color: var(--bg); background: var(--ink); }
+  .lead li.done > b { color: var(--good); }
+  .lead li button { padding: 6px 9px; border: 1px solid var(--edge); }
+  .lead > .small { padding-left: 0; }
   .try { padding: 9px 11px; border-left: 3px solid var(--accent); background: var(--tint); line-height: 1.5; }
   .answer { position: relative; }
   .answer ol { padding: 0 0 10px 18px; margin: 0; line-height: 1.55; color: var(--soft); }
   .answer li { list-style: decimal; padding: 2px 0; }
   .answer b { color: var(--ink); }
   .right { position: absolute; right: 0; top: 6px; }
-  footer { height: 92px; flex-shrink: 0; display: flex; background: var(--panel); border-top: 1px solid var(--line); }
+  footer { align-items: stretch; padding: 0; gap: 0; height: 92px; flex-shrink: 0; display: flex; background: var(--panel); border-top: 1px solid var(--line); }
   .go { width: 230px; flex-shrink: 0; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: 1fr 26px; border-right: 1px solid var(--line); }
   .go button { justify-content: center; border-radius: 0; color: var(--ink); }
   .go button:disabled { opacity: 0.35; }
   .go button:not(:disabled):hover { color: var(--bg); background: var(--ink); }
+  .go .run { color: var(--bg); background: var(--ink); }
+  .go .run:not(:disabled):hover { background: var(--accent); }
   .go .panic { color: var(--bad); }
   .state { grid-column: 1 / -1; font-size: 11px; font-variant-numeric: tabular-nums; align-self: center; padding-left: 10px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .shelf { position: absolute; z-index: 6; top: 42px; left: 300px; width: 350px; max-height: calc(100% - 60px); overflow-y: auto; padding: 0 14px 8px; background: var(--panel); border: 2px solid var(--ink); }
-  .load { width: 100%; display: block; padding: 8px 4px; text-align: left; white-space: normal; border-top: 1px solid var(--line); border-radius: 0; }
-  .load b, .load small { display: block; line-height: 1.45; }
-  .load b { color: var(--ink); font-size: 13px; }
+  .shelf { position: absolute; z-index: 6; top: 50px; left: 50%; transform: translateX(-50%); width: min(900px, calc(100% - 16px)); max-height: calc(100% - 60px); overflow-y: auto; padding: 0 16px 14px; background: var(--panel); border: 2px solid var(--ink); }
+  .shelf .top { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+  .shelf h3 { font-size: 15px; }
+  .starts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .start { display: flex; flex-direction: column; border: 1px solid var(--line); }
+  .start:hover, .start:focus-within { border-color: var(--ink); }
+  .load { flex: 1; width: 100%; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 0; padding: 0 0 9px; text-align: left; white-space: normal; border-radius: 0; }
+  .load b, .load small { display: block; padding: 0 10px; line-height: 1.45; }
+  .load b { padding-top: 7px; color: var(--ink); font-size: 13px; }
   .load small { color: var(--sub); }
+  .empty { aspect-ratio: 200 / 104; display: grid; place-items: center; background: var(--bg); }
+  .also { padding: 8px; border-top: 1px solid var(--line); color: var(--sub); }
   .load:hover { background: var(--lift); }
-  .stand { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; padding: 8px 18px 14px; opacity: 0.4; transition: opacity 0.3s; }
-  .stand:hover, .stand:focus-within { opacity: 1; }
+  .stand { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; padding: 8px 18px 14px; transition: opacity 0.5s; }
+  .asleep .stand:not(:hover, :has(:focus-visible)) { opacity: 0; }
   .stand .knob { width: 260px; }
   .stand button { height: 40px; padding: 0 14px; }
-  @media (max-width: 1100px) { aside { width: 292px; } .rail { width: 108px; } .go { width: 216px; } .shelf { left: 200px; } }
+  @media (max-width: 1100px) { aside { width: 310px; } .rail { width: 116px; } .go { width: 216px; } }
+  /* Upright, or in a hand: the surface on top, the tools under it, and the panel to be pulled up. */
+  .narrow .body { flex-direction: column; }
+  .narrow .stage { flex: 1 1 160px; min-height: 120px; }
+  .narrow.open .corner { display: none; }
+  .narrow .rail { order: 1; width: auto; display: flex; overflow: auto hidden; scrollbar-width: none; border-right: 0; border-top: 1px solid var(--line); }
+  .narrow .kin { display: flex; padding: 0 3px; }
+  .narrow .kin + .kin { border-top: 0; border-left: 1px solid var(--line); }
+  .narrow .rail button { width: 62px; height: 50px; }
+  .narrow aside, .narrow aside.folded { order: 2; flex: 0 1 auto; min-height: 42px; display: flex; width: auto; border-left: 0; border-top: 1px solid var(--line); }
+  .narrow .scroll { flex: 0 1 min(40vh, 400px); }
+  .narrow aside.folded nav { border-bottom: 0; }
+  .narrow aside.folded nav button[aria-pressed="true"] { color: var(--sub); box-shadow: none; }
+  .narrow .fold :global(svg) { transform: rotate(90deg); }
+  .narrow .folded .fold :global(svg) { transform: rotate(-90deg); }
+  .narrow footer { flex-direction: column; height: 116px; }
+  .narrow .go { width: auto; height: 60px; flex-shrink: 0; grid-template-rows: 1fr 20px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .narrow .title { flex: 1 1 60px; width: 60px; }
+  .narrow header .grow { display: none; }
+  .narrow .bubble { top: auto; bottom: 54px; right: 0; max-width: none; flex-direction: row; overflow-x: auto; scrollbar-width: none; transform: none !important; border-width: 1px 0; }
+  .narrow .bubble > * { flex-shrink: 0; }
+  .narrow .bubble button { white-space: nowrap; border-top: 0; border-left: 1px solid var(--line); }
+  .narrow .bubble strong { flex-direction: row-reverse; padding: 0 10px 0 0; }
+  .narrow .bubble strong button { border: 0; }
+  .narrow .bubble strong span { max-width: 110px; }
+  @media (max-width: 560px) { header button span, .corner button span { display: none; } .starts { grid-template-columns: 1fr 1fr; } .next { top: 8px; padding: 6px 10px; font-size: 12px; } .next, .next.said { max-width: 96%; } header .back { padding: 0 10px; } .stand .knob { width: 100%; } .narrow.open .rail { display: none; } }
   @media (pointer: coarse) {
     nav button { height: 42px; }
     select { height: 38px; }
@@ -1103,8 +1431,9 @@
     .thing { min-height: 42px; }
     .wrap button, .do, .bar button { padding: 10px 11px; }
     .bubble button { min-height: 42px; }
-    .corner button { height: 40px; }
+    .corner button { height: 40px; min-width: 40px; }
+    .unfold { height: 40px; }
+    .fold { min-width: 42px; }
     .knob { min-height: 42px; }
-    .stand { opacity: 0.8; }
   }
 </style>

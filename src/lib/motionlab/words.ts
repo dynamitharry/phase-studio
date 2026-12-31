@@ -5,6 +5,7 @@ import {
   about, called, isLive, outOf, partOf, part as made, propsOf, play, read, rule, scales, uid,
   type Action, type Cond, type Kind, type Live, type Machine, type Num, type Out, type Part, type Rule, type When,
 } from "./machine";
+import { steer, steers, takeNote } from "./steer";
 
 export type Event = {
   on: string;
@@ -254,7 +255,7 @@ export function saysCond(m: Machine, k: Cond, w?: When): string {
 }
 export function saysAct(m: Machine, a: Action, w?: When): string {
   const d = deedsFor(m, a.to, w).find((d) => d.do === a.do), name = a.to === "it" && w ? itIs(m, w) : called(m, a.to), o = outOf(m, a.to),
-    each = a.each ? ` for each of ${called(m, a.each)}` : "", later = a.after ? ` after ${saysNum(m, a.after, w)} ${a.after === 1 ? "bar" : "bars"}` : "";
+    one = partOf(m, a.each)?.kind === "body", each = a.each ? (one ? ` where ${called(m, a.each)} is` : ` for each of ${called(m, a.each)}`) : "", later = a.after ? ` after ${saysNum(m, a.after, w)} ${a.after === 1 ? "bar" : "bars"}` : "";
   if (a.do === "play") return `${o?.kind === "hits" ? "strike" : "play"} ${name}${o?.kind !== "hits" && isLive(a.pitch) ? `, pitch by ${saysNum(m, a.pitch, w, a.each)}` : ""}${isLive(a.force) ? `, loudness by ${saysNum(m, a.force, w, a.each)}` : ""}${each}${later}`;
   if (["set", "add", "times"].includes(a.do)) {
     const key = keysOf(m, a.to).find(([k]) => k === (a.key ?? "value"))?.[1].replace(/^every$/, "time between the ticks").replace(/^turned$/, "angle").replace(/^turns$/, "turning speed") ?? a.key, what = a.key === "value" || !a.key ? name : `the ${key} of ${name}`, v = a.text !== undefined && a.value === undefined ? a.text : saysNum(m, a.value, w, a.each);
@@ -302,6 +303,11 @@ export function offers(m: Machine, id: string, add: (kind: Out["kind"]) => (m: M
     const other = m.parts.find((q) => q.kind === "path" && q.id !== id && q.points!.length > 6);
     if (on.length && other) list.push({ says: `Add a switch over to ${called(m, other.id)}`, do: (m) => ({ ...m, parts: [...m.parts, { ...blank("switch"), o: { on: id, to: other.id } }] }) });
   } else if (k.kind === "body" || k.kind === "emitter") {
+    if (k.kind === "body") {
+      const has = steers(m, id), free = has[0]?.out;
+      if (!has.length) list.push({ says: "Its height is the note", main: true, do: (m) => takeNote(m, id, add("notes")) });
+      else if (!has.some((s) => s.axis === "x") && !has.some((s) => s.aim === "force")) list.push({ says: "Further right, louder", main: true, do: (m) => steer(m, id, free.id, "x", "force") });
+    }
     if (k.kind === "body" && k.o.on) list.push({ says: "Go the other way", main: true, do: (m) => part(m, id, (k) => ({ ...k, v: { ...k.v, speed: isLive(k.v.speed) ? k.v.speed : -(k.v.speed as number) } })) });
     if (k.kind === "body") list.push({ says: "One more, a little faster", do: (m) => ({ ...m, parts: [...m.parts, { ...JSON.parse(JSON.stringify(partOf(m, id))), id: uid(), name: undefined, v: { ...k.v, speed: isLive(k.v.speed) ? k.v.speed : +(((k.v.speed as number) || 1) * 1.5).toFixed(3) } }] }) });
     if (!mine.some((r) => r.when.on === "hit")) list.push(sound({ on: "hit", of: id }, "Play when it hits something", "notes", {}, !k.o.on));

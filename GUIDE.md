@@ -597,12 +597,18 @@ If the song or patch has a time limit, tap the Arrange badge on a Motion Lab mod
 3. Draw another line across its way, and choose **Play a note when crossed**. You hear a trial voice at once, without the song.
 4. Choose **Higher up, higher note**, and drag the line.
 
-Nobody has decided what your machine is. A **Dot** can move freely or along a path. A line can be a track, a wall, something that is crossed, or all three. There are also **Zone**, **Field** (gravity, a magnet, wind or a whirl), **Emitter**, **Pendulum**, **Spring**, **Switch**, **Cells**, **Plant**, **Words**, **Clock**, **Memory** and **Signal**. **Begin from** has six machines to take apart: Orbit, Pinball, Railway, Organism, Pendulum and Cellular. They are drawings like yours, made with the same parts.
+**The quickest way in** is on the right, while the surface is empty. **A dot you play** puts out a dot whose place is the note: drag it up for higher notes, and to the right for louder ones. **A loop that plays** draws the four steps above for you.
 
-* **Things** has everything on the surface. Tap one to change it. The small curve beside a number lets the number follow something else, like the speed of a dot or the distance between two of them. The sliders beside it make it a knob on the module.
+**Let a dot decide the note.** Tap any dot and choose **Its height is the note**. Lines over the surface show where each note is. If nothing plays yet, the dot plays by itself, eight times a bar. If something does, the dot moves all that is played on that output. Under **What its place decides** you choose what up and down and side to side mean: the note, how loud or how long. There you also choose how many octaves it covers and how often it plays. A dot on a path, on a pendulum or in a field plays a melody of its own making. A second dot gets an output of its own.
+
+Nobody has decided what your machine is. A **Dot** can move freely or along a path. A line can be a track, a wall, something that is crossed, or all three. There are also **Zone**, **Field** (gravity, a magnet, wind or a whirl), **Emitter**, **Pendulum**, **Spring**, **Switch**, **Cells**, **Plant**, **Words**, **Clock**, **Memory** and **Signal**. **Begin from** has six machines to take apart: Orbit, Pinball, Railway, Organism, Pendulum and Cellular. They are drawings like yours, made with the same parts. If you already have something on the surface, it is kept under Snapshots.
+
+**By hand.** Tap something to choose it, and drag it to move it. What is chosen has handles: the corners of a zone, how far a field is felt, which way a dot or an emitter sets off. Double-tap a chosen line for one more point, and double-tap a point to take it away. **Steps** makes everything go in even steps, and **Names** says what everything is called. What you remove is told at the top, with **Undo** beside it.
+
+* **Things** has everything on the surface. Tap one to see what it does, and below that what it is like. The numbers that matter most are shown, and **Everything about it** has the rest. The small curve beside a number lets the number follow something else, like the speed of a dot or the distance between two of them. The sliders beside it make it a knob on the module.
 * **Rules** say what happens: *When Hand is crossed by a moon, play Moons.* A rule waits for one thing, can ask for more (a value, a throw of the dice, every third time), and can do many things, now or later. What it does can change the machine itself: move a line, turn gravity round, throw a switch, grow a branch.
 * **Sound** has the outputs. Each is **notes**, **hits** or a **level** that moves, and each has its own time: as it happens, or held until the next step of a grid, with swing. Each has its own scale, or that of the patch. **Give it an instrument** puts one in the patch and connects it.
-* **Why** says what made a note: which thing, which rule and which values. What did not play is there too, with a cross: *the dice said no: 95 against 70%.* Tap a note in the strip below to go straight there.
+* **Why** says what made a note: which thing, which rule and which values. What did not play is there too, with a cross: *the dice said no: 95 against 70%.* Tap a note in the strip below to go straight there, or drag the strip to go back and forth in time.
 * **Machine** has the dice, what happens when a new section begins, snapshots to compare, and **Start from here**, which makes this moment the beginning. **Clear the surface** asks first, and can be undone.
 
 **Several** chooses many things. **Make them one mechanism** gives them a name and lets you copy them, move them as one and keep them in the library, to put in another machine.
@@ -621,7 +627,9 @@ Nobody has decided what your machine is. A **Dot** can move freely or along a pa
 
 **When it is too much.** There is room for 160 dots, 1500 events in a bar and 24 things that set each other off. Beyond that the machine is held back, a line at the top says which rule did it, and **Leave it out** turns the rule off. The rest of the song goes on.
 
-**From the keyboard.** Tab reaches everything. With a tool chosen, Enter puts it in the middle, the arrows move what is chosen, and Shift moves it further. `.` goes to the next event and `,` plays the last bar again.
+**From the keyboard.** Tab reaches everything. With a tool chosen, Enter puts it in the middle, the arrows move what is chosen, and Shift moves it further. Every tool has a letter. R runs or pauses, `.` goes to the next event and `,` plays the last bar again. Copy and paste work between machines too. `0` puts everything in sight, `\` hides the panel, and `?` shows all the keys and gestures.
+
+**On a small screen** the surface is on top, the tools are in a row below it, and the panel is pulled up when you tap one of its tabs. Tap the same tab again to put it away.
 
 In the source, `motionlab/machine.ts` describes a machine, `motionlab/engine.ts` moves it, `motionlab/runtime.ts` answers Strudel, and `motionlab/MotionLab.svelte` is the screen. How it was tested is in [docs/motion-lab.md](docs/motion-lab.md#what-was-built).
 

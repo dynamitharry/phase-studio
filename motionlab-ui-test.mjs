@@ -11,11 +11,11 @@ const b = await (wk
   ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
   : chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined), args: ["--autoplay-policy=no-user-gesture-required"] }));
 
-async function lab({ w = 1180, h = 820, example = "First Light", blank = true, theme = "", taped = false, more = {} } = {}) {
+async function lab({ w = 1180, h = 820, example = "First Light", blank = true, theme = "", taped = false, full = true, more = {} } = {}) {
   const context = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, acceptDownloads: true, ...more }), page = await context.newPage(), cdp = wk ? undefined : await context.newCDPSession(page);
   page.setDefaultTimeout(8000);
   page.on("pageerror", (e) => failures.push(e.message + " " + (e.stack ?? "").slice(0, 200)));
-  await page.addInitScript((k) => { try { localStorage.setItem("phase-met", "1"); if (k) localStorage.setItem("phase-theme", k); } catch {} }, theme);
+  await page.addInitScript(([k, full]) => { try { localStorage.setItem("phase-met", "1"); if (full && !localStorage.getItem("phase-motion-view")) localStorage.setItem("phase-motion-view", '{"full":true}'); if (k) localStorage.setItem("phase-theme", k); } catch {} }, [theme, full]);
   // Everything that goes to the speakers is written down as well.
   if (taped) await page.addInitScript(() => { const tap = AudioNode.prototype.connect; window.tape = []; AudioNode.prototype.connect = function (to, ...a) { if (to instanceof AudioDestinationNode && !(this instanceof ScriptProcessorNode)) { const c = this.context, p = c.createScriptProcessor(1024, 2, 1); (window.kept_ ??= []).push(p); p.onaudioprocess = (e) => { const l = e.inputBuffer.getChannelData(0), r = e.inputBuffer.getChannelData(1); for (let i = 0; i < l.length; i += 64) { let x = 0; for (let j = i; j < i + 64; j++) x = Math.max(x, Math.abs(l[j]), Math.abs(r[j])); tape.push([e.playbackTime + i / c.sampleRate, x]); } }; tap.call(this, p); tap.call(p, to); } return tap.call(this, to, ...a); }; });
   await page.goto(url);
@@ -497,6 +497,84 @@ const tests = {
     assert.equal((await t.m()).parts.length, 0, "nothing was drawn"); assert.ok((await page.evaluate(() => motionBench.look().z)) > was * 1.1, "it came nearer");
     await t.draw(straight([-2, 1], [2, 1]), false); await send("touchCancel"); await page.waitForTimeout(120); assert.equal((await t.m()).parts.length, 0, "a stroke that is taken away is nothing");
     await t.close();
+  },
+  /** What a hand does to a design again and again: pulling, taking away, taking back, copying, and going back in time. */
+  async edit() {
+    const t = await lab(), { page, root, side } = t, key = async (k) => { await root.locator(".stage").focus(); await page.keyboard.press(k); await page.waitForTimeout(80); }, mod = process.platform === "darwin" ? "Meta+" : "Control+";
+    const twice = async (x, y) => { const p = await t.at(x, y); await page.mouse.click(p.x, p.y); await page.mouse.click(p.x, p.y); await page.waitForTimeout(80); }, count = async () => (await t.m()).parts.length;
+    // A line gets one more point, and loses it again.
+    await t.tool("path"); await t.tap(-3, 0); await t.tap(3, 0); await t.tap(3, 0); await page.waitForTimeout(500);
+    const points = async () => (await t.m()).parts[0].points.length / 2;
+    assert.equal(await points(), 2); await twice(1, 0); assert.equal(await points(), 3, "one more point"); await page.waitForTimeout(500);
+    await twice(1, 0); assert.equal(await points(), 2, "and without it"); await page.waitForTimeout(500);
+    await twice(3, 0); assert.equal(await points(), 2, "a line keeps its two ends");
+    // The offers can be put away, and come back with a tap.
+    await root.getByRole("button", { name: "Put these offers away" }).tap(); assert.equal(await root.locator(".bubble").count(), 0); await page.waitForTimeout(500); await t.tap(-1, 0); await root.locator(".bubble").waitFor();
+    // Every corner of a zone, how far a field is felt, and which way an emitter sends.
+    await t.tool("zone"); await t.tap(0, 2); let k = (await t.m()).parts.at(-1), v = k.v, right = v.x + v.w / 2, low = v.y - v.h / 2;
+    await t.draw(straight([v.x - v.w / 2, v.y + v.h / 2], [v.x - v.w / 2 - 1, v.y + v.h / 2 + 0.5])); v = (await t.m()).parts.at(-1).v;
+    assert.ok(Math.abs(v.w - 3.4) < 0.1 && Math.abs(v.h - 2.9) < 0.1, `it grew: ${v.w} ${v.h}`); assert.ok(Math.abs(v.x + v.w / 2 - right) < 0.01 && Math.abs(v.y - v.h / 2 - low) < 0.01, "the other corner stays");
+    await t.tool("field"); await t.draw(straight([-3, -2], [-1.5, -2])); await t.draw(straight([-1.5, -2], [-1, -2])); assert.ok(Math.abs((await t.m()).parts.at(-1).v.reach - 2) < 0.1, "felt further away");
+    await t.tool("emitter"); await t.draw(straight([3, -2], [4, -2])); await t.draw(straight([4, -2], [3, -1])); v = (await t.m()).parts.at(-1).v; assert.ok(Math.abs(v.heading - 90) < 4, "sent the other way: " + v.heading);
+    // Taken away, and back with the button in the message, once.
+    const n = await count(); await key("Delete"); assert.equal(await count(), n - 1); assert.match(await t.say(), /Emitter removed/); await root.locator(".next button", { hasText: "Undo" }).tap(); await page.waitForTimeout(80); assert.equal(await count(), n);
+    // Even steps, when they are asked for.
+    await root.getByRole("button", { name: "Steps" }).tap(); await t.tool("zone"); await t.tap(1.2, 0.8); v = (await t.m()).parts.at(-1).v; assert.deepEqual([v.x, v.y], [1, 1]); await root.getByRole("button", { name: "Steps" }).tap();
+    // Copied within the machine, and all of it into another one.
+    let was = await count(); await key(mod + "c"); await key(mod + "v"); assert.equal(await count(), was + 1); assert.equal((await t.m()).groups.length, 0, "a copy of a thing is a thing");
+    await key(mod + "a"); await key(mod + "c"); was = await count(); await root.locator(".back").tap(); await t.add(); await page.getByRole("button", { name: /Open Lab/ }).last().tap(); await root.waitFor(); await page.waitForTimeout(300);
+    assert.equal(await count(), 0, "another machine"); await key(mod + "v"); assert.equal(await count(), was, "and everything is in it");
+    // A study from an empty surface has nothing of yours to talk about. Then: back in time by hand.
+    await key(mod + "z"); assert.equal(await count(), 0);
+    await root.getByRole("button", { name: "Begin from" }).tap(); await root.locator(".load", { hasText: "Pinball" }).tap(); await page.waitForTimeout(150); assert.doesNotMatch(await t.say(), /Yours/);
+    await t.until(1.2); const s = await root.locator(".strip").boundingBox(), then = await t.now(); await page.mouse.move(s.x + s.width - 90, s.y + 40); await page.mouse.down(); await page.mouse.move(s.x + s.width - 40, s.y + 40); await page.mouse.move(s.x + s.width + 80, s.y + 40, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(100);
+    const back = await t.now(); assert.ok(back < then && back >= 0, `earlier: ${back} after ${then}`); await page.waitForTimeout(200); assert.equal(await t.now(), back, "and it stands there");
+    // Alone, another one alone, and all as before.
+    await t.tab("Sound"); const offs = async () => (await t.m()).outs.map((o) => !!o.off), solo = (i) => side.locator(".out").nth(i).getByRole("button", { name: "Solo" }).tap(), before = await offs();
+    await solo(0); await page.waitForTimeout(60); await solo(1); await page.waitForTimeout(60); assert.equal((await offs()).findIndex((o) => !o), 1, "the other one, in one tap"); await solo(1); await page.waitForTimeout(60); assert.deepEqual(await offs(), before);
+    // A new rule opens where it can be seen, and what is removed is told.
+    await t.tab("Rules"); await side.getByRole("button", { name: "New rule" }).tap(); await page.waitForTimeout(600); const a = await side.boundingBox(), c = await side.locator(".rule").last().boundingBox(); assert.ok(c.y >= a.y - 1 && c.y < a.y + a.height / 2, "in sight");
+    await side.getByRole("button", { name: "Remove this rule" }).tap(); assert.match(await t.say(), /removed/);
+    await t.shot("edit"); await t.close();
+  },
+  /** A dot whose place is the note: from the first tap, by hand, and together with what plays already. */
+  async steer() {
+    const t = await lab({ full: false }), { page, root, side } = t, heard = async (name = "Notes") => (await t.notes(name)).at(-1), wait = async (n = 0.3) => { const at = await t.now(); await t.until(at + n); };
+    await side.getByRole("button", { name: /A dot you play/ }).tap(); await wait();
+    let m = await t.m(); assert.deepEqual(m.parts.map((k) => k.kind).sort(), ["body", "clock"]); const middle = await heard(); assert.ok(middle, "it plays at once, by itself");
+    // Dragged up it is higher, dragged down lower, and to the left softer.
+    await t.draw(straight([0, 0], [3, 3])); await wait(); const up = await heard();
+    await t.draw(straight([3, 3], [-4, -3])); await wait(); const down = await heard();
+    assert.ok(up.pitch > middle.pitch && down.pitch < middle.pitch, `${down.pitch} < ${middle.pitch} < ${up.pitch}`); assert.ok(up.force > down.force * 2, `${down.force} < ${up.force}`);
+    assert.match(await side.locator(".steer b").innerText(), /^[A-G]♯?\d$/, "it says which note"); await t.shot("steer");
+    // Only what matters most is shown, and the rest is one tap away.
+    assert.equal(await side.getByText("mass", { exact: true }).count(), 0); await side.getByRole("button", { name: "Everything about it" }).tap(); assert.equal(await side.getByText("mass", { exact: true }).count(), 1); await side.getByRole("button", { name: "Only what matters most" }).tap();
+    // Another pace, another width, and no more.
+    await side.getByLabel("it plays").selectOption("0.0625"); assert.equal((await t.m()).parts.find((k) => k.kind === "clock").v.every, 0.0625);
+    await side.getByLabel("from low to high").selectOption("3"); m = await t.m(); assert.equal(m.outs[0].v.step.into[1], 21);
+    await side.getByLabel("side to side").selectOption(""); await side.getByLabel("up and down").selectOption(""); m = await t.m(); assert.deepEqual([m.outs[0].v.step, m.outs[0].v.force, m.rules.length, m.parts.length], [0, 1, 0, 1], "all as it was before");
+    await side.getByLabel("side to side").selectOption("step"); m = await t.m(); assert.equal(m.outs[0].v.step.read, "x");
+    await t.offer("One more"); await t.pick("Dot 2"); await t.offer("Its height is the note"); m = await t.m(); assert.equal(m.outs.length, 2, "the second dot has a voice of its own");
+    // Without the dot nothing goes on playing for it.
+    await root.locator(".stage").focus(); await page.keyboard.press("Delete"); await page.waitForTimeout(80); m = await t.m(); assert.equal(m.rules.length, 1); assert.equal(m.outs[1].v.step, 0);
+    await t.close();
+    // In a machine that plays, the dot moves what is there.
+    const u = await lab({ full: false }); await u.side.getByRole("button", { name: /A loop that plays/ }).tap(); await u.page.waitForTimeout(100); assert.equal((await u.m()).rules.length, 1);
+    await u.tool("body"); await u.tap(4, 0); await u.offer("Its height is the note"); m = await u.m(); assert.equal(m.rules.length, 1, "nothing more plays"); assert.equal(m.outs[0].v.step.of, m.parts.at(-1).id); await u.page.waitForTimeout(400); assert.match(await u.side.locator(".steer b").innerText(), /5$/, "in the middle of two octaves"); await u.shot("steer-loop"); await u.close();
+  },
+  /** Upright and in a hand: the surface keeps its room, the panel is pulled up, and nothing is out of reach. */
+  async small() {
+    for (const [w, h] of [[390, 844], [768, 1024]]) {
+      const t = await lab({ w, h }), { page, root } = t, room = async () => root.locator(".stage").boundingBox();
+      let s = await room(); assert.ok(s.width >= w - 2 && s.height > 300, `room to draw: ${s.width} x ${s.height}`);
+      await t.tool("path"); await t.draw(loop(2, 2)); await t.offer("Put a dot on it"); await t.tool("path"); await t.draw(straight([0.2, 3], [0.2, 0.4])); await t.offer("Play a note when crossed");
+      assert.equal((await t.m()).rules.length, 1); await t.shot(`small-${w}`);
+      await t.tab("Rules"); await root.locator(".rule .says").tap(); s = await room(); assert.ok(s.height >= 118, "the machine is still in sight: " + s.height); await t.shot(`small-rules-${w}`);
+      for (const k of ["footer .run", ".strip", ".scroll"]) { const b = await root.locator(k).boundingBox(); assert.ok(b && b.width > 40 && b.y + b.height <= h + 1 && b.x >= -1 && b.x + b.width <= w + 1, `${k} is within reach`); }
+      await t.tab("Rules"); assert.equal(await root.locator(".scroll").isVisible(), false, "the same tab once more puts it away");
+      await root.getByRole("button", { name: "Begin from" }).tap(); const cards = await root.locator(".load").evaluateAll((l) => l.map((k) => { const b = k.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.width > 100; })); assert.ok(cards.length === 7 && cards.every(Boolean), "seven to begin from");
+      await t.close();
+    }
   },
   /** Without a finger: the whole first minute from the keyboard, and with less movement. */
   async keys() {

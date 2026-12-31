@@ -23,6 +23,8 @@ export type Show = {
   picked?: string[]; over?: string;
   /** Names, handles, and things that only somebody who builds needs. */
   build?: boolean;
+  /** Everything says what it is called, and not only what is chosen. */
+  names?: boolean;
   marks?: Mark[]; soon?: Mark[]; trails?: Map<number, number[]>;
   /** What a note in the history was made of. */
   lit?: string[];
@@ -36,11 +38,11 @@ export function grid(c: CanvasRenderingContext2D, v: View, ink: Ink) {
   while (step * v.z < 22) step *= 2;
   while (step * v.z > 70) step /= 2;
   const [x0, y1] = toWorld(v, 0, 0), [x1, y0] = toWorld(v, v.w, v.h);
-  c.fillStyle = ink.line;
+  c.fillStyle = ink.dim;
   for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step)
     for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) {
       const [a, b] = toScreen(v, x, y), big = Math.abs(x) < 1e-6 && Math.abs(y) < 1e-6;
-      c.globalAlpha = big ? 1 : 0.75;
+      c.globalAlpha = big ? 0.9 : 0.3;
       c.fillRect(Math.round(a) - (big ? 3 : 0.5), Math.round(b) - 0.5, big ? 7 : 1.5, 1.5);
       if (big) c.fillRect(Math.round(a) - 0.5, Math.round(b) - 3, 1.5, 7);
     }
@@ -64,14 +66,30 @@ export function paint(c: CanvasRenderingContext2D, v: View, m: Machine, sight: S
   if (show.trails) for (const [u, line] of show.trails) {
     const b = run?.s.bodies.find((b) => b.u === u);
     if (!b || line.length < 4) continue;
-    c.strokeStyle = tone(ink, "body");
-    c.lineWidth = Math.max(1, b.r * v.z * 0.7);
-    for (let i = 2; i < line.length; i += 2) {
-      const [ax, ay] = toScreen(v, line[i - 2], line[i - 1]), [bx, by] = toScreen(v, line[i], line[i + 1]);
-      if (Math.hypot(ax - bx, ay - by) > 2.5 * v.z) continue;
-      c.globalAlpha = 0.34 * (i / line.length) ** 2 * strengthOf(m, b.p, show);
-      c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+    // In a few pieces that meet end to end, each fading into the next. Laid over each other they would show as stripes.
+    const n = line.length / 2, many = Math.min(5, n - 1), power = strengthOf(m, b.p, show), color = tone(ink, "body"), at = (i: number) => toScreen(v, line[2 * i], line[2 * i + 1]), fade = (u: number) => color + Math.round(150 * u * u).toString(16).padStart(2, "0");
+    c.globalAlpha = power;
+    c.lineCap = "butt";
+    c.lineWidth = Math.max(1, b.r * v.z * 1.1);
+    for (let q = 0; q < many; q++) {
+      const from = Math.floor((q * (n - 1)) / many), to = Math.floor(((q + 1) * (n - 1)) / many), first = at(from), end = at(to), run = c.createLinearGradient(...first, ...end);
+      run.addColorStop(0, fade(q / many));
+      run.addColorStop(1, fade((q + 1) / many));
+      c.strokeStyle = run;
+      c.beginPath();
+      // A hair of the piece before, or the seam between them can be seen.
+      const near = at(from + 1), d = Math.hypot(near[0] - first[0], near[1] - first[1]) || 1;
+      c.moveTo(first[0] - ((near[0] - first[0]) / d) * 0.2, first[1] - ((near[1] - first[1]) / d) * 0.2);
+      let last = first;
+      for (let i = from + 1; i <= to; i++) {
+        const p = at(i);
+        // Something that jumped has not been on the way.
+        if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 2.5 * v.z) c.moveTo(...p); else c.lineTo(...p);
+        last = p;
+      }
+      c.stroke();
     }
+    c.lineCap = "round";
   }
   c.globalAlpha = 1;
   const bodies: { b: Partial<Body> & { p: string; r: number; kept?: number; u?: number }; at: [number, number] }[] = run ? run.s.bodies.map((b) => ({ b, at: sight!.at(b.u) ?? [b.x, b.y] })) : [];
@@ -85,6 +103,12 @@ export function paint(c: CanvasRenderingContext2D, v: View, m: Machine, sight: S
     c.fillStyle = near && on ? ink.ink : tone(ink, p.kind === "emitter" ? "emitter" : "body");
     c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
     if (show.picked?.includes(b.p) || show.over === b.p || show.lit?.includes(b.p)) { c.strokeStyle = show.picked?.includes(b.p) ? ink.accent : ink.ink; c.lineWidth = 1.6; c.beginPath(); c.arc(x, y, r + 5, 0, 7); c.stroke(); }
+    if (show.build && !show.small && (show.names || show.picked?.includes(b.p) || show.over === b.p)) {
+      c.font = "500 12px " + letters();
+      const text = called(m, b.p), left = x + r + 9;
+      c.globalAlpha = 0.86; c.fillStyle = ink.ground; c.fillRect(left - 4, y - 8, c.measureText(text).width + 8, 16);
+      c.globalAlpha = 1; c.fillStyle = show.picked?.includes(b.p) ? ink.accent : ink.dim; c.fillText(text, left, y + 4);
+    }
   }
   c.globalAlpha = 1;
   if (show.quiet) return;
@@ -142,7 +166,7 @@ function drawPart(c: CanvasRenderingContext2D, v: View, m: Machine, p: Part, run
     [x, y] = toScreen(v, follow?.x ?? n("x"), follow?.y ?? n("y")),
     glow = Math.max(on, show.lit?.includes(p.id) ? 1 : 0);
   const name = (ax: number, ay: number, always = false) => {
-    if (!show.build || show.small || !(always || picked || over)) return;
+    if (!show.build || show.small || !(always || picked || over || show.names)) return;
     c.font = "500 12px " + letters();
     const text = called(m, p.id), wide = c.measureText(text).width;
     c.save(); c.globalAlpha = 0.86; c.fillStyle = ink.ground; c.fillRect(ax - 4, ay - 11, wide + 8, 16); c.restore();
@@ -152,7 +176,7 @@ function drawPart(c: CanvasRenderingContext2D, v: View, m: Machine, p: Part, run
   if (run?.s.off[p.id]) c.globalAlpha *= 0.2;
   if (p.kind === "path") {
     const line = run?.s.v[p.id] ? run.line(p.id).line : Float64Array.from(p.points!), wall = o.wall === "yes", gate = o.gate === "yes";
-const trace = () => curve(c, v, line);
+    const trace = () => curve(c, v, line);
     trace();
     if (glow > 0.03) { c.strokeStyle = ink.accent; c.save(); c.globalAlpha *= 0.55 * glow; c.lineWidth = (wall ? 12 : 9) * k; c.stroke(); c.restore(); }
     if (picked || over) { c.save(); c.globalAlpha *= 0.3; c.strokeStyle = edge; c.lineWidth = 10; c.stroke(); c.restore(); }

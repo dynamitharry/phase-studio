@@ -1417,8 +1417,10 @@ export class Run {
     if (list.length >= MOST.notes * 4) return this.trip(t, r.id, "More notes in a bar than can be played");
     const read: Record<string, number> = {};
     for (const [key, x] of [["pitch", a.pitch], ["force", a.force], ["long", a.long]] as const) if (isLive(x)) read[`${key}: ${x.read}`] = +this.reading(x.read === "chance" ? { ...x, read: "bar" } : x, it, other, r.id).toFixed(3);
+    // What the output itself follows has a say as well.
+    for (const [key, x] of [["pitch", o.kind === "notes" ? o.v.step : 0], ["force", o.v.force], ["long", a.long === undefined ? o.v.long : 0]] as const) if (isLive(x)) read[`${key}: ${x.read}`] ??= +this.reading(x, it, other, r.id).toFixed(3);
     for (const step of o.kind === "hits" ? [0] : a.chord?.length ? a.chord : [0]) {
-      list.push({ id: this.ids++, r: t, q, out: o.id, ...(o.kind === "hits" ? {} : { pitch: this.pitched(o.id, raw + step) }), force, long: a.until ? HELD : long, rule: r.id, it, other, read, of, ...(a.until ? { open: true, until: a.until } : {}) } as Note);
+      list.push({ id: this.ids++, r: t, q, out: o.id, ...(o.kind === "hits" ? {} : { pitch: this.pitched(o.id, raw + step + (v.step ?? 0)) }), force, long: a.until ? HELD : long, rule: r.id, it, other, read, of, ...(a.until ? { open: true, until: a.until } : {}) } as Note);
     }
   }
   /** A step as a MIDI number, in the scale the output has now. */

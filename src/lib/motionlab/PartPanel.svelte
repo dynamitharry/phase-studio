@@ -1,11 +1,12 @@
 <script lang="ts">
   // Everything about one thing on the surface: what it is called, what it is, every number
   // of it, and the rules it is in.
-  import { Copy, FlipHorizontal2, Trash2 } from "lucide-svelte";
-  import { about, called, circle, evenly, groupAt, spiral, type Machine, type Num, type Part } from "./machine";
+  import type { Snippet } from "svelte";
+  import { ArrowLeft, ChevronDown, Copy, FlipHorizontal2, Trash2 } from "lucide-svelte";
+  import { about, called, circle, evenly, groupAt, isLive, spiral, type Machine, type Num, type Part } from "./machine";
   import NumBox from "./NumBox.svelte";
 
-  let { m, k, now, change, set, begin, end, dial, remove, copy, tell, bend, bending }: {
+  let { m, k, now, change, set, begin, end, dial, remove, copy, tell, bend, bending, back, does, full, all }: {
     m: Machine; k: Part;
     now?: Record<string, number>;
     /** The part as it will be, as one step that can be undone. */
@@ -16,6 +17,12 @@
     remove: () => void; copy: () => void;
     tell: (s: string) => void;
     bend: () => void; bending: boolean;
+    /** To the list of everything. */
+    back: () => void;
+    /** What it does, which stands before how it is made. */
+    does: Snippet;
+    /** Every number is shown, and not only those that most would want. */
+    full: boolean; all: () => void;
   } = $props();
   const a = $derived(about[k.kind]);
   const swings = $derived(k.kind === "body" && m.parts.some((j) => j.kind === "joint" && j.o.form !== "spring" && j.o.a === k.id));
@@ -29,6 +36,11 @@
     ((k.kind === "zone" || k.kind === "field") && k.o.follow && ["x", "y"].includes(p.key))
   )));
   const choices = $derived(a.choices.filter((c) => !(k.kind === "path" && c.key === "next" && k.o.end !== "on") && !(k.kind === "path" && c.key === "end" && k.o.wall === "yes") && !(k.kind === "joint" && c.key === "b" && k.o.form !== "spring") && !(k.kind === "body" && c.key === "pace" && !k.o.on)));
+  /** What is changed most, for each kind of thing. */
+  const first: Record<string, string[]> = { body: ["on", "speed", "size"], emitter: ["on", "speed", "heading", "most"], path: ["wall", "end", "next"], switch: ["on", "to", "open"], joint: ["form", "a", "b", "length", "pull", "stiff"], field: ["form", "strength", "reach"], zone: ["form", "w", "h"], cells: ["edge"], plant: ["reach", "bend", "fork"], clock: ["every"], memory: ["value", "high", "over"], signal: ["way", "value"], note: ["text"] };
+  /** Something that follows something else is never out of sight. */
+  const shown = (key: string) => full || first[k.kind].includes(key) || isLive(k.v[key]) || (key === "tag" && !!k.o.tag);
+  const rest = $derived([...choices, ...numbers].filter((c) => !first[k.kind].includes(c.key)).length);
   const num = (key: string, v: Num) => set({ ...k, v: { ...k.v, [key]: v } });
   const choose = (key: string, v: string) => change({ ...k, o: { ...k.o, [key]: v } });
   const many = (list: number[], n: number) => (list.includes(n) ? list.filter((x) => x !== n) : [...list, n].sort((x, y) => x - y));
@@ -62,14 +74,18 @@
 </script>
 
 <div class="part">
+  <button class="all" onclick={back}><ArrowLeft />All things</button>
   <div class="top">
     <input class="name" aria-label="Name" maxlength="40" placeholder={called(m, k.id)} value={k.name ?? ""} onchange={(e) => change({ ...k, name: e.currentTarget.value.trim() || undefined })} />
-    <button class="small" aria-pressed={!k.off} title={k.off ? "Use it again" : "Leave it out for now"} onclick={() => change({ ...k, off: k.off ? undefined : true })}>{k.off ? "Off" : "On"}</button>
+    <button class={["small", { out: k.off }]} aria-pressed={!k.off} title={k.off ? "Use it again" : "Leave it out for now"} onclick={() => change({ ...k, off: k.off ? undefined : true })}>{k.off ? "Off" : "On"}</button>
     <button class="small" aria-label="Another one like it" title="Another one like it" onclick={copy}><Copy /></button>
     <button class="small" aria-label={`Remove ${called(m, k.id)}`} title="Remove it" onclick={remove}><Trash2 /></button>
   </div>
   <p class="hint">{a.says}{groupAt(m, k.id) ? `. Part of ${groupAt(m, k.id)!.name}` : ""}.</p>
 
+  {@render does()}
+
+  <h3>What it is like</h3>
   {#if k.kind === "path"}
     <div class="wrap">
       <button aria-pressed={bending} title="Pull at the line to change it" onclick={bend}>Bend it</button>
@@ -93,7 +109,7 @@
     <textarea aria-label="Words" rows="3" maxlength="280" value={k.o.text} onchange={(e) => choose("text", e.currentTarget.value)}></textarea>
   {/if}
 
-  {#each choices as c (c.key)}
+  {#each choices.filter((c) => shown(c.key)) as c (c.key)}
     {#if !(k.kind === "note" && c.key === "text")}
       <div class="line"><label for={uid + c.key} title={c.says}>{c.label}</label>
         {#if c.free}
@@ -106,13 +122,21 @@
       </div>
     {/if}
   {/each}
-  {#each numbers as p (p.key)}
-    <NumBox {m} label={p.label} value={k.v[p.key]} set={(v) => num(p.key, v)} {begin} {end} min={p.min} max={p.max} step={p.step} unit={k.kind === "body" && p.key === "speed" && k.o.pace === "laps" ? "laps" : p.unit} log={p.log} says={p.says} now={now?.[p.key]} dial={() => dial(p.key)} />
+  {#each numbers.filter((p) => shown(p.key)) as p (p.key)}
+    <NumBox {m} label={p.label} value={k.v[p.key]} set={(v) => num(p.key, v)} {begin} {end} min={p.min} max={p.max} step={p.step} unit={k.kind === "body" && p.key === "speed" && k.o.pace === "laps" ? "laps" : p.unit} log={p.log} says={p.says} now={now?.[p.key]} or={p.value} dial={() => dial(p.key)} />
   {/each}
+  {#if rest}<button class="rest" aria-expanded={full} onclick={all}><ChevronDown />{full ? "Only what matters most" : "Everything about it"}</button>{/if}
 </div>
 
 <style>
+  h3 { padding: 12px 0 5px; font: 750 13px var(--display); }
+  .rest { width: 100%; margin-top: 6px; padding: 8px 0; justify-content: flex-start; color: var(--sub); border-top: 1px solid var(--line); border-radius: 0; }
+  .rest:hover { color: var(--ink); background: transparent; }
+  .rest[aria-expanded="true"] :global(svg) { transform: rotate(180deg); }
   .top { display: flex; align-items: center; }
+  .all { padding: 4px 8px 4px 0; color: var(--sub); }
+  .all:hover { color: var(--ink); background: transparent; }
+  .small.out { color: var(--warn); }
   .name { flex: 1; min-width: 0; padding: 6px 6px 6px 0; font: 750 15px var(--display); color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid transparent; outline: none; }
   .name:hover, .name:focus { border-bottom-color: var(--edge); }
   .name::placeholder { color: var(--ink); }
@@ -140,6 +164,7 @@
   .near button[aria-pressed="true"] { background: var(--good); border-color: var(--good); }
   .near i { width: 17px; height: 17px; background: var(--ink); }
   @media (pointer: coarse) {
+    .all, .rest { min-height: 40px; }
     select, .line input { height: 38px; }
     .small { padding: 11px 9px; }
     .wrap button { padding: 10px; }

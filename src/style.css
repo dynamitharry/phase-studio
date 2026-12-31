@@ -682,6 +682,13 @@ footer {
 footer .divider {
   height: 12px;
 }
+/* Words on two lines would make the whole page a little too tall. */
+@media (max-width: 560px) {
+  footer {
+    white-space: nowrap;
+    overflow: hidden;
+  }
+}
 footer a:last-child {
   text-decoration: underline;
 }

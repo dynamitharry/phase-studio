@@ -14,6 +14,22 @@ const near = (a, b, d = 0.012, says = "") => assert.ok(Math.abs(a - b) <= d, `${
 const node = (values, id = "lab") => ({ id, type: "motionlab", x: 0, y: 0, values: Mod.wound(values) });
 
 const tests = {
+  steering() {
+    // The place of a dot is the note of everything on that output, in steps of its scale.
+    const dot = at("body", "d", { x: 0, y: 2, speed: 0 }), m = lab({ parts: [dot, at("clock", "c", { every: 0.5 })], rules: [when({ on: "tick", of: "c" }, M.play("n", { each: "d", pitch: 1 }))] });
+    m.outs[0].v.step = M.read("y", "d", [-4, 4], [0, 24]);
+    const notes = (m) => [...go(m, 2).notes.values()].flat().filter((n) => n.out === "n"), first = notes(m);
+    assert.ok(first.length >= 3); assert.ok(first.every((n) => n.pitch === 60 + 18 + 1), String(first.map((n) => n.pitch))); assert.equal(first[0].read["pitch: y"], 2, "and it can be asked why"); assert.equal(first[0].it.part, "d");
+    dot.v.y = -4; assert.ok(notes(m).every((n) => n.pitch === 61));
+    // An older machine knows nothing of it, and sounds as before.
+    delete m.outs[0].v.step; assert.ok(notes(m).every((n) => n.pitch === 61));
+    m.outs[0].v.step = M.read("y", "d", [-4, 4], [0, 24]);
+    // Without the dot nothing points at it. Taken to another machine it steers there.
+    const less = M.without(m, ["d"]); assert.deepEqual([less.outs[0].v.step, less.rules.length, M.broken(less)], [0, 0, []]);
+    const { machine } = M.placedIn({ ...M.blankMachine(), outs: [M.out("Other")] }, M.piece(m, ["d", "c"], "")), o = machine.outs.find((k) => k.name === "Notes");
+    assert.equal(o.v.step.of, machine.parts.find((k) => k.kind === "body").id); assert.deepEqual(M.broken(machine), []);
+    assert.equal(M.piece(m, ["c"], "").outs.find((k) => k.v.step?.of), undefined, "what stays behind is not pointed at");
+  },
   crossings() {
     const m = lab({ parts: [at("path", "ring", {}, { gate: "" }, { points: M.circle(3) }), at("path", "line", {}, {}, { points: [0, 0, 5, 0] }), at("body", "a", { speed: 1, at: 0.5 }, { on: "ring", pace: "laps" })],
       rules: [when({ on: "cross", of: "line" }, M.play("n"))] });

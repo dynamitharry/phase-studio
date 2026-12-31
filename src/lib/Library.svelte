@@ -250,7 +250,8 @@
 <style>
   aside {
     position: fixed;
-    z-index: 31;
+    /* Above what closes a menu when it is pressed, or the first press in here would close this. */
+    z-index: 45;
     right: 0;
     top: 0;
     bottom: 0;
@@ -349,5 +350,11 @@
   .more {
     width: 100%;
     margin-top: 8px;
+  }
+  @media (max-width: 600px) {
+    aside {
+      width: 100%;
+      border-left: 0;
+    }
   }
 </style>

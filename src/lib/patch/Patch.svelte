@@ -5755,4 +5755,21 @@
       width: 58px;
     }
   }
+  /* On a telephone the row is drawn sideways, with nothing squeezed. */
+  @media (max-width: 600px) {
+    .tools {
+      overflow: auto hidden;
+      scrollbar-width: none;
+    }
+    .tools > :global(*) {
+      flex-shrink: 0;
+    }
+    /* There is no room for a small map of a small picture. */
+    .map {
+      display: none;
+    }
+    .mapbar {
+      left: 12px;
+    }
+  }
 </style>

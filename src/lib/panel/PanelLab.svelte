@@ -797,4 +797,26 @@
     color: var(--sub);
     line-height: 1.6;
   }
+  /* On a telephone held upright the panel lies above what is said of it. */
+  @media (max-width: 600px) {
+    .tools {
+      overflow: auto hidden;
+      scrollbar-width: none;
+    }
+    .tools > :global(*) {
+      flex-shrink: 0;
+    }
+    .gap {
+      display: none;
+    }
+    .work {
+      flex-direction: column;
+    }
+    aside {
+      width: auto;
+      max-height: 42%;
+      border-left: 0;
+      border-top: 1px solid var(--line);
+    }
+  }
 </style>

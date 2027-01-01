@@ -10,6 +10,7 @@ export type Who = { as: "new" | "host" | "guest"; id: string; name: string };
 export type Line = { who(): Who; become(w: Who): void; send(text: string): void; close(code: number, why: string): void };
 export type Place = {
   lines(): Line[];
+  presence?(event: "opened" | "changed" | "closed", hosted: boolean, guests: number): void;
   get<T>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
   /** Forget everything. */
@@ -47,6 +48,8 @@ export function room(place: Place, now: () => number = Date.now) {
     left = new Map<string, { many: number; at: number }>();
   const people = () => guests().map((l) => ({ id: l.who().id, name: l.who().name }));
   const tell = () => { const h = host(); if (h) say(h, { people: people() }); };
+  const report = (event: "opened" | "changed" | "closed" = "changed") =>
+    place.presence?.(event, !!host(), guests().length);
   function mayTalk(id: string): boolean {
     const t = now(),
       b = left.get(id) ?? { many: RULES.burst, at: t };
@@ -70,6 +73,7 @@ export function room(place: Place, now: () => number = Date.now) {
       say(l, { in: "host", people: people() });
       for (const g of guests()) say(g, { host: true });
       await place.wake(await ends());
+      report(owner ? "changed" : "opened");
       return;
     }
     if (!(await place.get("owner"))) return l.close(CLOSED.nobody, "There is no such room");
@@ -78,6 +82,7 @@ export function room(place: Place, now: () => number = Date.now) {
     l.become({ as: "guest", id, name: plain(m.name) || "Somebody" });
     say(l, { in: "guest", id, host: !!host(), stage: await place.get("stage") });
     tell();
+    report();
   }
   return {
     /** Before a line is opened: more than could ever be let in. */
@@ -105,8 +110,10 @@ export function room(place: Place, now: () => number = Date.now) {
       } else if (typeof m.out === "string") {
         for (const g of guests()) if (g.who().id === m.out) g.become({ as: "new", id: "", name: "" }), g.close(CLOSED.out, "The one who plays closed the door");
         tell();
+        report();
       } else if (m.over) {
         for (const o of place.lines()) if (o !== l) o.close(CLOSED.over, "They stopped playing");
+        report("closed");
         await place.wipe();
         l.close(1000, "Over");
       }
@@ -123,6 +130,7 @@ export function room(place: Place, now: () => number = Date.now) {
         for (const g of guests()) say(g, { host: false });
         if (await place.get("owner")) await place.wake(await ends());
       }
+      if (who.as !== "new") report();
     },
     /** The time that was asked for with `wake` has come. */
     async late() {
@@ -130,6 +138,7 @@ export function room(place: Place, now: () => number = Date.now) {
       const since = (await place.get<number>("since")) ?? 0;
       if (host() && now() - since < RULES.longest) return place.wake(since + RULES.longest);
       for (const o of place.lines()) o.close(CLOSED.over, "The room has closed");
+      report("closed");
       await place.wipe();
     },
   };

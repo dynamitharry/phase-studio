@@ -85,3 +85,8 @@ In `say`: `{take: part}`, `{down: [part, pad, force]}`, `{up: [part, pad]}`, `{t
 - Six letters can be guessed in theory: there are about 890 million. Whoever plays sees everybody who is there and can show them out.
 - While a room is open the server keeps the hash, the name of the song and the names of its parts. When it closes all of it is deleted. What is pressed, and voices, pass through and are not kept. The song, its sounds and its code are never sent.
 - Cloudflare sees addresses, as every host does.
+
+Deploy the receiving Worker with its RoomPresence named entrypoint first.
+The MONITOR service binding sends only membership changes (random room-lifetime
+token, expiry, host presence, guest count and opening flag). Delivery is best
+effort. Omit the binding for a standalone deployment. There is no HTTP stats route.

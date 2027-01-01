@@ -170,7 +170,7 @@ try {
         /** Milliseconds from the key to the first sound, or null when it never came. */
         window.first = async () => {
           const data = new Float32Array(2048);
-          for (const end = performance.now() + 3000; performance.now() < end; await new Promise((r) => setTimeout(r, 10)))
+          for (const end = performance.now() + 8000; performance.now() < end; await new Promise((r) => setTimeout(r, 10)))
             for (const a of heardBy.values()) if ((a.getFloatTimeDomainData(data), data.some((v) => Math.abs(v) > 2e-3))) return Math.round(performance.now() - pressed);
           return null;
         };

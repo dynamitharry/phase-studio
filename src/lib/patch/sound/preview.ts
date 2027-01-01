@@ -110,7 +110,7 @@ export function player() {
       await ctx.resume().catch(() => {});
       // However long the sound took to wake, the tap that woke it is heard. The first sound has
       // more to get ready than others, so on a slow device it is given more time as well.
-      if (h.at !== -Infinity) h.at = performance.now() + 2000;
+      if (h.at !== -Infinity) h.at = performance.now() + 6000;
     }
     const from = play.mono && play.glide && last && ctx.currentTime - last.at < 4 ? last.note - note : 0;
     last = { note, at: ctx.currentTime };

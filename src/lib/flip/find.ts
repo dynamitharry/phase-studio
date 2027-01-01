@@ -63,7 +63,7 @@ function bands(rate: number) {
   };
 }
 /** What begins at every look: all of it, and only what is low. */
-function stirred(x: Float32Array, rate: number) {
+export function stirred(x: Float32Array, rate: number) {
   const many = Math.max(0, Math.floor(x.length / rate / LOOK)),
     all = new Float32Array(many),
     low = new Float32Array(many),

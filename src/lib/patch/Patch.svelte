@@ -2,7 +2,7 @@
   import { askName, askSure } from "../question.svelte";
   import { onMount, untrack } from "svelte";
   import { Blocks, ArrowLeft,
-    Zap, Boxes, Braces, ChartGantt, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
+    Zap, Boxes, Braces, ChartGantt, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, Grid3x3, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, FoldVertical, UnfoldVertical, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen, KeyboardMusic, Info, Pause, Pin, Play, Search, Group as Frame, Map as MapIcon, History, Focus, PanelRight, StickyNote,
     ArrowLeftRight,
   } from "lucide-svelte";
@@ -55,6 +55,8 @@
   import type { Kept } from "../motionlab/capture";
   import type { Out } from "../motionlab/machine";
   import { strung } from "./sound/module";
+  import { soundsIn, type Kit } from "../sampler/kit";
+  import { ready as readyKit } from "../sampler/store";
   import { editors, fetchEditor, fetchEditors } from "./editors.svelte";
   import { byHand, written, loopsOf, type Lab } from "./lab/shader";
   import { codeTexts, textsOf } from "./lab/host";
@@ -331,6 +333,7 @@
       stale = true;
       for (const n of act.nodes)
         if (n.type === "sampler" || n.type === "own" || n.type === "chop") warm(n.values, Array.from({ length: 8 }, (_, i) => live.local(n.id, i)).flat());
+        else if (n.type === "pads") readyKit(n.values.kit);
     });
     stage_.follow(heard_.lives, (id) => (find(act, id)?.values.gives === "hits" ? 0 : find(act, id)?.values.steps ?? 0));
     stale = true;
@@ -453,6 +456,7 @@
   const lacks = (g: Patch) => g.nodes.flatMap((n): string[] => {
     const list: string[] = [];
     if ((n.type === "own" || n.type === "chop") && n.values.sound && !own.names.includes(n.values.sound)) list.push("the sound " + n.values.sound.replace(/^own_/, "").replaceAll("_", " "));
+    if (n.type === "pads") for (const s of soundsIn(n.values.kit)) if (s.startsWith("own_") && !own.names.includes(s)) list.push("the sound " + s.replace(/^own_/, "").replaceAll("_", " "));
     if (n.type === "vPhoto" && n.values.image && !photos.names.includes(n.values.image) && !clips.names.includes(n.values.image)) list.push("the picture " + n.values.image);
     if (n.type === "vWorld") for (const t of (n.values.world as World).things) if (typeof t.values.model === "string" && t.values.model && !models.names.includes(t.values.model)) list.push("the model " + t.values.model);
     return list;
@@ -789,7 +793,7 @@
     document.documentElement.style.setProperty("--shelf", `min(${Math.max(150, bench.tall)}px, 60vh)`);
     return () => void document.documentElement.style.removeProperty("--shelf");
   });
-  const labs = ["vShader", "vWorld", "tone", "rules", "motionlab"];
+  const labs = ["vShader", "vWorld", "tone", "pads", "rules", "motionlab"];
   /** How many steps there were when the lab was opened. What was done from inside it can be undone there, also what it did to others. */
   let entered = $state(0);
   function openLab(id: string) {
@@ -2888,7 +2892,7 @@
     insert: (c) => { const k = graph.cables.find((o) => same(o, c)); if (k) splice(k); },
     connect: (id, port) => { bring([id]); suggest(id, port, !port.startsWith("out"), spot(id, port), true); },
     deeper: (n) => {
-      if (labs.includes(n.type)) return { name: n.type === "vWorld" ? "Open World" : "Open Lab", open: () => openLab(n.id) };
+      if (labs.includes(n.type)) return { name: n.type === "vWorld" ? "Open World" : n.type === "pads" ? "Open Sampler" : "Open Lab", open: () => openLab(n.id) };
       if (additions[n.type]) return { name: "Open the editor", open: () => ((detail = n.id), (tuning = false)) };
       return;
     },
@@ -3034,7 +3038,7 @@
   function paint(now: number) {
     if (!stage || !p.patch) return;
     const playing = clock.status === "Playing";
-    if (cased || (inLab && (inLab.type === "tone" || inLab.type === "rules" || inLab.type === "motionlab"))) return void (yours.faces = []);
+    if (cased || (inLab && (inLab.type === "tone" || inLab.type === "pads" || inLab.type === "rules" || inLab.type === "motionlab"))) return void (yours.faces = []);
     if (inLab) {
       // The patch rests underneath, and only the shader and what feeds it are painted.
       yours.faces = [lab];
@@ -3814,7 +3818,7 @@
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))} ondblclick={(e) => labs.includes(n.type) && !(e.target as Element).closest(".choice") && openLab(n.id)}>
                   <canvas {@attach face(n.id)}></canvas>
-                  {#if n.type === "screen" || n.type === "own" || n.type === "chop" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion", "tone", "rules", "motionlab", "while", "cue"].includes(n.type)}
+                  {#if n.type === "screen" || n.type === "own" || n.type === "chop" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion", "tone", "pads", "rules", "motionlab", "while", "cue"].includes(n.type)}
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
                       {#if n.type === "vLetters"}
@@ -3824,6 +3828,8 @@
                         {#if n.values.lab.guest && byHand(n.values.lab)}<small>Its code came with a file. Open Lab to run it.</small>{/if}
                       {:else if n.type === "tone"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><AudioWaveform />Open Lab</button>
+                      {:else if n.type === "pads"}
+                        <button class="open-lab" onclick={() => openLab(n.id)}><Grid3x3 />Open Sampler</button>
                       {:else if n.type === "motionlab"}
                         {#if motionLimit}
                           <button class="motion-limit" aria-label={"Arrange: " + motionLimit.detail + ". Play continuously"} title={motionLimit.detail + " · Play continuously…"} onclick={playContinuously}><ChartGantt />{motionLimit.label}</button>
@@ -4163,6 +4169,7 @@
               {#if chosen.length === 1 && chosen[0].type === "vShader"}<button title="Open Shader Lab" onclick={() => openLab(chosen[0].id)}><FlaskConical />Open Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "vWorld"}<button title="Step inside" onclick={() => openLab(chosen[0].id)}><Orbit />Open World</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "tone"}<button title="Shape its sound" onclick={() => openLab(chosen[0].id)}><AudioWaveform />Open Lab</button>{/if}
+              {#if chosen.length === 1 && chosen[0].type === "pads"}<button title="Its pads, its sounds and its pattern" onclick={() => openLab(chosen[0].id)}><Grid3x3 />Open Sampler</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "synth"}<button title="Turn it into an instrument of your own that sounds the same, and shape it" onclick={() => openSynth(chosen[0])}><AudioWaveform />Sound Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "rules"}<button title="See and change what it decides" onclick={() => openLab(chosen[0].id)}><Split />Open Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "motionlab"}<button title="See inside, draw in it and change its rules" onclick={() => openLab(chosen[0].id)}><Orbit />Open Lab</button>{/if}
@@ -4403,6 +4410,36 @@
             time={() => ({ cycle: clock.status === "Stopped" ? 0 : cycleNow(), cps: repl.scheduler.cps || 0.5 })}
           />
         {/key}
+      {:else if inLab?.type === "pads" && editors.here.pads}
+        {const n = $derived(inLab), SamplerView = editors.here.pads}
+        {#key n.id}
+          <SamplerView
+            kit={n.values.kit as Kit}
+            name={title(n)}
+            lead={n.values.lead}
+            level={n.values.level}
+            tune={n.values.tune}
+            {driven}
+            status={clock.status}
+            undoable={undoes(past)}
+            redoable={undoes(future)}
+            set={(kit) => values(n.id, { kit })}
+            turn={(key, v) => values(n.id, { [key]: v })}
+            {begin}
+            {end}
+            undo={() => undoes(past) && back("past")}
+            redo={() => undoes(future) && back("future")}
+            close={closeLab}
+            place={() => (clock.status === "Playing" ? songTime() : -1)}
+            time={() => ({ cps: repl?.scheduler?.cps || 0.5 })}
+            events={() => {
+              const cycle = clock.status === "Stopped" ? -1 : cycleNow();
+              const on = cycle >= 0 && soundsAt(n.id, cycle);
+              return { now: on ? cycle : -1, list: on ? live.around(n.id, cycle) : [] };
+            }}
+            renewed={(s) => renewed(s)}
+          />
+        {/key}
       {:else if inLab?.type === "rules" && editors.here.rules}
         {const n = $derived(inLab), LogicLab = editors.here.rules}
         {#key n.id}
@@ -4511,7 +4548,7 @@
           </div>
           <pre>{out.code}</pre>
           <p>
-            {#if graph.nodes.some((n) => (n.type === "own" || n.type === "chop") && n.values.sound)}
+            {#if graph.nodes.some((n) => ((n.type === "own" || n.type === "chop") && n.values.sound) || (n.type === "pads" && soundsIn(n.values.kit).some((s) => s.startsWith("own_"))))}
               This is all that plays. <b>Your own sounds are only in this browser, so load them with samples() anywhere else.</b>
             {:else}This is all that plays, and it needs nothing from Phase.{/if}
             {#if pictured(graph) || graph.nodes.some((n) => painters[n.type])}<b>The picture is not in the code.</b>{/if}

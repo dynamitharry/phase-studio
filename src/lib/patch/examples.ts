@@ -1,4 +1,5 @@
 import { out, read } from "../motionlab/machine";
+import { emptyKit, hit, padOf, tidyHits } from "../sampler/kit";
 import { orbit, railway } from "../motionlab/studies";
 import { MIXER, blank, channel, connected, copy, starting, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
 import { kinds } from "./expansion";
@@ -57,6 +58,18 @@ const o = 0;
 export type Example = { name: string; blurb: string; bpm: number; make: () => Patch; /** A panel, a room and scenes that come with it. */ finish?: (p: Project, keep: typeof snapshot) => void };
 const off = (n: number) => Array(n).fill(0);
 const none_ = () => off(16);
+/** Two bars by hand: nothing lies quite on its step, and the hats say what the kick does not. */
+function drumKit() {
+  const k = emptyKit(),
+    sounds: [string, string, object?][] = [["bd", "Kick", { tone: -0.25 }], ["sd", "Snare", { level: 0.7, tune: -2 }], ["hh", "Hat", { group: "A", level: 0.4 }], ["oh", "Open hat", { group: "A", level: 0.35, fade: 0.25 }], ["cp", "Clap", { level: 0.4, pan: 0.6 }], ["vcsl_conga", "Conga", { level: 0.5, pan: 0.35 }], ["vcsl_woodblock", "Block", { level: 0.3, pan: 0.7 }], ["shaker", "Shaker", { level: 0.35, pan: 0.4 }]];
+  sounds.forEach(([sound, name, more], i) => (k.pads[i] = padOf(sound, { name, ...more })));
+  const row = (pad: number, late: number, hits: [number, number][]) => hits.forEach(([at, force]) => k.hits.push(hit(at + late, pad, force)));
+  row(0, 0, [[0, 1], [7, 0.7], [10, 0.9], [16, 1], [19, 0.6], [26, 0.9], [31, 0.5]]);
+  row(1, 0.17, [[4, 1], [12, 1], [15, 0.25], [20, 1], [25, 0.25], [28, 1]]);
+  row(2, 0.08, [0, 2, 4, 6, 8, 10, 12, 16, 18, 20, 22, 24, 26, 28, 29].map((t, i) => [t, i % 2 ? 0.55 : 0.9]));
+  row(3, 0.08, [[14, 0.8], [30, 0.8]]), row(4, 0.25, [[28, 0.7]]), row(5, 0.08, [[3, 0.6], [6, 0.9], [11, 0.5], [22, 0.9], [23, 0.5], [27, 0.7]]), row(6, 0, [[9, 0.7], [21, 0.5]]);
+  return { ...k, bars: 2, swing: 0.18, hits: tidyHits(k.hits, 2) };
+}
 /** How likely each step of a drum machine is, for the ones that do not always play. */
 const maybe = (row: number, steps: Record<number, number>) => Array.from({ length: 80 }, (_, i) => (Math.floor(i / 16) === row ? (steps[i % 16] ?? 1) : 1));
 /** A channel that is there to be tried, and silent until then. */
@@ -271,6 +284,28 @@ export const examples: Example[] = [
           "drums:hat > ticks.width*strike*0.4*0.2",
           "bass > deep.line*pitch*0.5*0.3",
         ],
+      ),
+  },
+  {
+    name: "Sixteen Pads",
+    blurb: "A Sampler with drums from the library, hit a little late and a little differently each time. Open it and put your own sounds on the empty pads",
+    bpm: 92,
+    make: () =>
+      build(
+        ["A", "dorian"],
+        {
+          pads: ["pads", { level: 0.85, kit: drumKit() }, "Pads"],
+          dust: ["drive", { amount: 0.18, bits: 16, trim: 0.9 }],
+          room: ["space", { size: 1.4, amount: 0.12 }],
+          chords: ["chords", { chords: [0, 3, 0, 4, ...off(4)], count: 4, voices: 4, bars: 2 }],
+          keys: ["synth", { wave: "sine", octave: 3, fm: 1.1, attack: 0.008, decay: 0.9, sustain: 0.25, release: 0.7, level: 0.24 }, "Keys"],
+          sway: ["tremolo", { times: 6, depth: 0.35 }],
+          line: ["steps", { length: 16, bars: 2, notes: [0, null, null, 0, null, null, 4, null, 3, null, null, 3, null, 2, null, null] }],
+          bass: ["synth", { wave: "triangle", octave: 2, attack: 0.008, decay: 0.3, sustain: 0.6, release: 0.12, level: 0.55 }, "Bass"],
+        },
+        ["pads > dust > room > mixer", "chords > keys > sway > mixer", "line > bass > mixer"],
+        [{ name: "Pads", length: 4 }, { name: "All", length: 12 }],
+        { room: { level: 0.85 }, sway: { level: 0.7, rests: [0] }, bass: { level: 0.8, rests: [0] } },
       ),
   },
   {

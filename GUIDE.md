@@ -529,6 +529,35 @@ Everything becomes standard Strudel, and sounds in strudel.cc without Phase. Goo
 
 In the source, `patch/sound/voice.ts` describes an instrument and writes its code, `patch/sound/presets.ts` has the ready-made ones and the library, `patch/sound/preview.ts` plays by hand and `patch/sound/SoundLab.svelte` is the screen.
 
+### Sampler: sixteen sounds of your own
+
+Add **Sampler** in Patch and press **Open Sampler**, or open the example **Sixteen Pads**. It has sixteen pads with a sound on each, and a pattern that plays them.
+
+**Get sounds onto the pads**
+
+* **Record** takes the microphone, and **From the music** takes what Phase is playing. Either one can go on for a minute. The quiet before and after is cut away, and the sound lands on the pad you have chosen, or on the next empty one.
+* **Files** puts one file on each pad. You can also drop files on a pad.
+* **Kits** has two kits that are made on the spot, **Dusty** and **Toy box**, each with a beat, and four bars to cut up.
+* The menu beside the name of the pad has your own sounds and the drums from the library.
+
+**Play them**
+
+* Press a pad nearer its top to strike harder. On a computer keyboard Z X C V is the lowest row and 1 2 3 4 the highest. A MIDI keyboard or a box with pads plays them from note 36.
+* **Keys** plays the chosen pad as a melody. **Find its note** listens for which note the sound is, so that it is in tune with the song.
+* Copy a pad or let two change places with the buttons above them: press the button and then the other pad.
+
+**Choose what is heard.** Drag the handles in the waveform. They hold on to where something is struck. **Plays** decides whether a pad goes to its end, sounds only while it is held, or goes round. **Silences** puts pads in a group where one cuts off the other, as a shut hat does with an open one. **Lasts** makes the sound as long as a number of bars, whatever the tempo is, and the pitch goes along.
+
+**Cut up** a loop where it is struck or in equal pieces, with one piece on each pad. With **Play it as it was** the pattern puts the pieces back in their places, so the loop follows the tempo of the song without changing its pitch.
+
+**Make a new sound of it** changes the recording itself: another length with the same pitch, another pitch with the same length, as loud as it can be, or a loop that goes round without a click. What you had is still among your own sounds.
+
+**The pattern** is 1, 2, 4 or 8 bars. Tap for a hit and again to take it away, drag a hit up or down for how hard it is struck and sideways for how long it lasts. With **Record what I play** on and the music playing, what you play stays in the pattern, on the steps, halfway there or just as you played it. **New beat** listens to the sounds and gives the darkest to the kick.
+
+Notes and rhythms that you connect to the module play one pad, which you choose under **cables play**. The sounds stay in your browser with your other own sounds, and a package takes them along.
+
+The sampler is in `src/lib/sampler`: `kit.ts` is its data and the Strudel it becomes, `cut.ts` finds strikes, stretches and makes beats, and `Sampler.svelte` is the view. `sampler-model-test.mjs` and `sampler-test.mjs` test it.
+
 ### Portables: instruments in a case of their own
 
 A **portable** is an instrument in its own case, with keys, controls, a small screen and steps. It can be one synth, a synth with everything after it, a pedal, or a whole box with drums, bass and lead. Keep it in your library and it is there in every patch.

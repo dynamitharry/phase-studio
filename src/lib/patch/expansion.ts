@@ -1,3 +1,4 @@
+import { plainOrder } from "../flip/flips";
 import type { Module, Param, Line, Writer } from "./modules";
 import type { Values } from "./graph";
 const num = (x: number) => Number(x.toFixed(5));
@@ -346,6 +347,7 @@ for (const type of ["own", "sampler"])
     sequence: Array.from({ length: 16 }, (_, i) => i),
     ...(type === "sampler" ? { start: 0, speed: 1, other: "" } : {}),
   };
+additions.chop = plainOrder();
 /** How many steps go by in one bar. */
 export const paceOf = (type: string, v: Values): number => (type === "drums" ? v.beat || 16 : v.beat || v.length / v.bars);
 /** Every other step comes late. */

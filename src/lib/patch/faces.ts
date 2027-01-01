@@ -1,5 +1,6 @@
 // The faces of the modules. Each one draws its own idea of what it does, from
 // its settings and the events that really pass, and answers to touch.
+import { PIECES, pieceHue } from "../flip/flips";
 import { getSampleBuffer, soundMap } from "@strudel/web";
 import { midi, modes, pitchName, roots, type Key, type Values } from "./graph";
 import { drumRows, instrumentNames, instrumentOf, fraction, hertz, hits as drumHits, modules, takes, tied } from "./modules";
@@ -799,10 +800,11 @@ const synth: Face = {
 
 // The recording itself, fetched once per instrument and kept as an outline.
 const outlines = new Map<string, { shape: [number, number][]; seconds: number; whole: number } | "waiting" | "missing">();
-function outline(name: string) {
-  const kept = outlines.get(name);
+function outline(name: string, most = 4) {
+  const key = most === 4 ? name : name + " whole",
+    kept = outlines.get(key);
   if (kept) return kept;
-  outlines.set(name, "waiting");
+  outlines.set(key, "waiting");
   const bank = (soundMap as any).get()[name]?.data?.samples;
   const value = { s: name, n: 0, note: 60, speed: 1 };
   Promise.resolve()
@@ -812,7 +814,7 @@ function outline(name: string) {
     })
     .then(({ buffer }: { buffer: AudioBuffer }) => {
       const data = buffer.getChannelData(0),
-        end = Math.min(data.length, buffer.sampleRate * 4),
+        end = Math.min(data.length, buffer.sampleRate * most),
         step = Math.max(1, Math.floor(end / 220));
       let top = 0.001;
       const shape = Array.from({ length: 220 }, (_, i): [number, number] => {
@@ -825,16 +827,16 @@ function outline(name: string) {
         top = Math.max(top, high, -low);
         return [low, high];
       });
-      outlines.set(name, { shape: shape.map(([a, b]) => [a / top, b / top]), seconds: end / buffer.sampleRate, whole: buffer.duration });
+      outlines.set(key, { shape: shape.map(([a, b]) => [a / top, b / top]), seconds: end / buffer.sampleRate, whole: buffer.duration });
     })
     .catch(() => {
-      outlines.set(name, "missing");
-      setTimeout(() => outlines.delete(name), 15000);
+      outlines.set(key, "missing");
+      setTimeout(() => outlines.delete(key), 15000);
     });
   return "waiting" as const;
 }
 /** A file has arrived under this name. Look again. */
-export const renewed = (name: string) => outlines.delete(name);
+export const renewed = (name: string) => (outlines.delete(name + " whole"), outlines.delete(name));
 /** Fetch what an instrument is about to play, so the first bar is not silent. */
 export function warm(v: Values, notes: Ev[]) {
   const s = instrumentOf(v),
@@ -1113,6 +1115,59 @@ const own: Face = {
   },
   grab: (v) => (q) => (q.tap ? {} : { start: clamp(Math.round((v.start + q.dx / (q.w - 20)) * 100) / 100, 0, 0.95) }),
 };
+
+/** A loop in its pieces, each in its colour, and under it the order they are played in. */
+const chop: Face = {
+  draw(p) {
+    const { w, v } = p,
+      h = p.h - 30,
+      top = Math.round((h - 8) * 0.36),
+      wide = (w - 20) / PIECES,
+      o = v.sound ? outline(v.sound, 40) : "missing",
+      last = latest(p),
+      on = last && p.now < last.e ? last : undefined,
+      back = on && (on.v?.speed ?? 1) < 0;
+    for (let i = 0; i < PIECES; i++) bar(p, 10 + i * wide, 6, wide - 1, top, pieceHue(i), 0.13);
+    if (typeof o === "string") text(p, o === "waiting" ? "reading the file…" : v.sound ? "this sound is not on this device" : "no sound yet", w / 2, 6 + top / 2, 10, p.ink, "center");
+    else {
+      const unit = (w - 20) / o.shape.length;
+      o.shape.forEach(([a, b], i) => bar(p, 10 + i * unit, 6 + top / 2 - b * (top / 2 - 2), Math.max(1, unit - 0.3), Math.max(1, (b - a) * (top / 2 - 2)), pieceHue(Math.floor((i / o.shape.length) * PIECES)), 0.9));
+    }
+    if (on) {
+      const u = clamp((p.now - on.s) / (on.e - on.s), 0, 1),
+        a = on.v.begin + (on.v.end - on.v.begin) * u;
+      bar(p, 10 + (back ? 1 - a : a) * (w - 20) - 1, 4, 2, top + 4, p.ink);
+    }
+    const { cols, rows, x0, y0, cw, rh } = chopGrid(v, w, h),
+      at = p.now < 0 ? -1 : Math.floor((((p.song * PIECES) / v.bars) % v.length) + 1e-6);
+    for (let i = 0; i < v.length; i++) {
+      const x = x0 + (i % cols) * cw,
+        y = y0 + Math.floor(i / cols) * rh,
+        what = v.order[i];
+      bar(p, x, y, cw - 1.5, rh - 2, what < 0 ? p.line : pieceHue(what), what < 0 ? 0.5 : i === at ? 1 : 0.55);
+      if (what >= 0) text(p, String(what + 1), x + (cw - 1.5) / 2, y + (rh - 2) / 2, rows > 1 ? 8 : 10, i === at ? "#000" : p.ink, "center");
+      const how = v.turn[i];
+      if (what >= 0 && how) bar(p, x + 2, y + rh - 5, how === 1 ? (cw - 5) / 2 : cw - 5, 1.5, p.ink);
+      if (i === at) bar(p, x, y - 2, cw - 1.5, 1.5, p.ink);
+    }
+  },
+  grab: (v, t) => {
+    const { cols, rows, x0, y0, cw, rh } = chopGrid(v, t.w, t.h - 30),
+      row = Math.floor((t.y - y0) / rh),
+      i = clamp(Math.floor((t.x - x0) / cw), 0, cols - 1) + clamp(row, 0, rows - 1) * cols;
+    if (row < 0 || i >= v.length) return () => ({});
+    return (q) => {
+      const order = [...v.order];
+      order[i] = q.tap ? (order[i] < 0 ? i % PIECES : -1) : clamp(Math.max(0, v.order[i]) - Math.round(q.dy / 7), 0, PIECES - 1);
+      return { order };
+    };
+  },
+};
+function chopGrid(v: Values, w: number, h: number) {
+  const rows = v.length / 16,
+    y0 = Math.round((h - 8) * 0.36) + 13;
+  return { cols: 16, rows, x0: 10, y0, cw: (w - 20) / 16, rh: (h - y0 - 5) / rows };
+}
 
 /** The level of the channel under the last hits, as the pump really bends it. */
 const pump: Face = {
@@ -1956,7 +2011,7 @@ export const faces: Record<string, Face> = {
   ...machines,
   tone, rules: rulesFace, motionlab, kept, while: between(false, 50), velocity: between(true), cue,
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
-  landings, motion, voice, master, listen, synth, sampler, drum, pick, trigger: pick, own, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
+  landings, motion, voice, master, listen, synth, sampler, drum, pick, trigger: pick, own, chop, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
   ...Object.fromEntries(Object.keys(looks).map((type) => [type, painting(type)])),
 };
 

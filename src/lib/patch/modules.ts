@@ -9,6 +9,7 @@ import { voiceCode } from "./sound/voice";
 import { copper } from "./sound/presets";
 import { answering, minded, ruled } from "./logic/rules";
 import { counted, countOf, keptCode, rulesCode } from "./logic/engine";
+import { PIECES, REST, STEPS, plainOrder, playedFrom } from "../flip/flips";
 import { strung, tuned as strungUp } from "./sound/module";
 import { geared, starter as firstMachine, wound } from "../motionlab/module";
 import type { Key, Values } from "./graph";
@@ -1045,6 +1046,69 @@ const list: Module[] = [
       };
     },
     mutate: (v, amount) => ({ ...v, start: near(v.start, amount * 0.3, 0, 0.9) }),
+  },
+  {
+    type: "chop",
+    title: "Chop",
+    called: (v) => (v.sound ? v.sound.replace(/^own_/, "").replaceAll("_", " ") : "Chop"),
+    group: "Instruments",
+    blurb: "A loop cut into 16 pieces, played in another order",
+    hint: "Drag a step up or down to choose its piece. Tap it for a rest. Open Edit to play pieces backwards or in rolls.",
+    w: 352,
+    h: 200,
+    inputs: [],
+    out: "sound",
+    params: [
+      { key: "bars", label: "the loop is", options: [1, 2, 4], show: (v) => v + (v === 1 ? " bar" : " bars") },
+      { key: "length", label: "steps", options: [16, 32] },
+      { key: "tune", label: "tune", min: -12, max: 12, step: 1, show: (v) => (v > 0 ? "+" : "") + v },
+      { key: "ring", label: "length", min: 0.1, max: 1, step: 0.01, mod: true, show: percent },
+      { key: "level", label: "level", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+    ],
+    defaults: { sound: "", bars: 2, length: 32, tune: 0, ring: 1, level: 0.8, ...plainOrder() },
+    write: (w) => {
+      if (!/^\w+$/.test(w.v.sound)) return;
+      const whole = (v: number, low: number, high: number) => Math.max(low, Math.min(high, Math.round(v) || 0)),
+        order = (w.v.order as number[]).map((v) => whole(v, REST, PIECES - 1)),
+        turn = (w.v.turn as number[]).map((v) => whole(v, 0, 3)),
+        bars = playedFrom(order, turn, w.v.bars, w.v.length);
+      if (!bars.flat().length) return;
+      // What follows on in the recording is one piece, so a loop that is left alone is not cut at all.
+      const code = (say: (p: (typeof bars)[number][number]) => string) =>
+        `"<${bars
+          .map((bar) => {
+            const out: string[] = [],
+              small = w.v.bars / PIECES / 4,
+              // Counted in the largest step that everything in this bar fits.
+              fits = [16, 8, 4, 2].find((k) => bar.every((p) => [p.at, p.long].every((t) => Math.round(t / small) % k === 0)) && Math.round(1 / small) % k === 0) ?? 1,
+              unit = small * fits;
+            let at = 0;
+            const held = (long: number) => (Math.round(long / unit) === 1 ? "" : "@" + Math.round(long / unit));
+            for (const p of bar) {
+              if (p.at - at > 1e-6) out.push("~" + held(p.at - at));
+              out.push(say(p) + held(p.long));
+              at = p.at + p.long;
+            }
+            if (1 - at > 1e-6) out.push("~" + held(1 - at));
+            return `[${out.join(" ")}]`;
+          })
+          .join(" ")}>"`;
+      const flat = bars.flat(),
+        back = flat.some((p) => p.back),
+        up = 2 ** (w.v.tune / 12),
+        // A piece that is played backwards is found from the other end.
+        of = (v: number) => String(+v.toFixed(6));
+      return {
+        head: `begin(${code((p) => of(p.back ? 1 - p.to : p.from))})`,
+        calls: [
+          `.end(${code((p) => of(p.back ? 1 - p.from : p.to))})`,
+          `.s("${w.v.sound}").fit()` + (back ? `.mul(speed(${code((p) => of(p.back ? -up : up))}))` : up !== 1 ? `.mul(speed(${of(up)}))` : ""),
+          `.clip(${w.value("ring")}).release(0.006).gain(${w.value("level")})`,
+        ],
+        kind: "sound",
+      };
+    },
+    mutate: (v, amount) => ({ ...v, order: v.order.map((s: number) => (s >= 0 && Math.random() < amount * 0.5 ? (s + 2 * Math.floor(Math.random() * 8)) % PIECES : s)) }),
   },
   {
     type: "filter",

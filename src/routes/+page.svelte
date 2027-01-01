@@ -103,7 +103,7 @@
   import { panelist } from "$lib/panel/runtime.svelte";
   import { spatial } from "$lib/space/engine";
   import { startCompletion } from "@codemirror/autocomplete";
-  import { Circle, Mic } from "lucide-svelte";
+  import { Circle, Mic, Scissors } from "lucide-svelte";
   /** The examples for Patch lie in front of what is open. */
   let gallery = $state(false);
   let publishing = $state(false);
@@ -667,17 +667,21 @@
     show(where ?? "Code");
   }
   // --- a tune that is hummed -----------------------------------------------------------
-  let humming = $state(false),
+  let making = $state<"" | "hum" | "flip">(""),
+    /** A file that was dropped, and is waiting to be cut up. */
+    record = $state.raw<File>(),
     /** What was open before, and what is being made of the voice. */
     beforeHum = "",
     hummed = $state("");
-  function hum() {
+  const humming = $derived(!!making);
+  function hum(what: "hum" | "flip" = "hum", file?: File) {
     menu = "";
     library = collection = gallery = false;
     if (intro) enter("Stay");
     exitStage();
     hummed = "";
-    humming = true;
+    record = file;
+    making = what;
   }
   async function startHum(next: Project) {
     beforeHum = db.id;
@@ -687,7 +691,7 @@
   }
   function keepHum() {
     music.letLoop();
-    humming = false;
+    making = "";
     show("Patch");
   }
   async function dropHum() {
@@ -695,7 +699,7 @@
     await open(db.list.find((x) => x.id === beforeHum) ?? db.list[0]);
     db.list = db.list.filter((x) => x.id !== id);
     hummed = "";
-    humming = false;
+    making = "";
   }
   /** Show how, in a project of its own when something is to be made, so that nothing of theirs is touched. */
   let path = $state<Path>();
@@ -999,6 +1003,17 @@
   onpointermove={resize}
   onpointerup={() => (drag = false)}
   onpointercancel={() => (drag = false)}
+  ondragover={(e) => {
+    if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+  }}
+  ondrop={(e) => {
+    // Where nobody else takes a sound, it is cut up. A file never takes the place of the studio.
+    const file = e.dataTransfer?.files[0];
+    if (!file || e.defaultPrevented) return;
+    e.preventDefault();
+    const sound = file.type.startsWith("audio/") || /\.(wav|mp3|m4a|flac|ogg|aiff?)$/i.test(file.name);
+    if (sound && ready && !humming && !takes.running && !queued && !question() && !sheet && !document.querySelector("dialog[open], .paper, .stock")) hum("flip", file);
+  }}
 />
 {#if menu}<button
     class="backdrop"
@@ -1152,7 +1167,8 @@
     </span>
   </div>
   <div class="grow"></div>
-  <button class="humkey" title="Hum a tune, and a band comes in round it" disabled={!ready || !!takes.running || !!queued} onclick={hum}><Mic />Hum</button>
+  <button class="humkey" title="Hum a tune, and a band comes in round it" disabled={!ready || !!takes.running || !!queued} onclick={() => hum()}><Mic />Hum</button>
+  <button class="humkey" title="Cut up a recording, and make something else of it" disabled={!ready || !!takes.running || !!queued} onclick={() => hum("flip")}><Scissors />Flip</button>
   <button
     class={["rec", { recording: !!takes.running }]}
     title={takes.running ? "Finish WAV" : "Record WAV"}
@@ -1598,10 +1614,12 @@
   <Moved to={moved} room={() => ((moved = ""), browse())} close={() => (moved = "")} />
 {/if}
 {#if question()}{#key question()}<Ask q={question()!} />{/key}{/if}
-{#if humming && ready}
-  {#await import("$lib/hum/Hum.svelte") then { default: Hum }}<Hum {music} draft={db.list.find((x) => x.id === hummed)} start={startHum} keep={keepHum} drop={dropHum} close={() => (humming = false)} />{/await}
+{#if making === "flip" && ready}
+  {#await import("$lib/flip/Flip.svelte") then { default: Flip }}<Flip {music} file={record} draft={db.list.find((x) => x.id === hummed)} start={startHum} keep={keepHum} drop={dropHum} close={() => (making = "")} />{/await}
+{:else if making && ready}
+  {#await import("$lib/hum/Hum.svelte") then { default: Hum }}<Hum {music} draft={db.list.find((x) => x.id === hummed)} start={startHum} keep={keepHum} drop={dropHum} close={() => (making = "")} />{/await}
 {/if}
-{#if intro}<Intro {hum} {ready} playing={clock.status === "Playing"} {begin} {enter} {lead} others={exchange.at} />{/if}
+{#if intro}<Intro hum={() => hum()} {ready} playing={clock.status === "Playing"} {begin} {enter} {lead} others={exchange.at} />{/if}
 {#if path}{#key path}<Paths {path} {p} playing={clock.status === "Playing"} recording={!!takes.running} go={lead} close={() => (path = undefined)} />{/key}{/if}
 {#snippet glide()}
   {#if away}

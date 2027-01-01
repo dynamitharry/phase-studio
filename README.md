@@ -8,7 +8,7 @@ A studio in the browser, built on [Strudel](https://strudel.cc/). Write code, co
 
 **[▶ Open Phase Studio](https://studio.openphase.app/)**
 
-[Quick start](#quick-start) · [Hum a tune](#hum-a-tune) · [Ways to work](#ways-to-work) · [Demo sessions](#demo-sessions) · [Exchange](https://exchange.openphase.app/) · [Studio guide](GUIDE.md) · [License](#license)
+[Quick start](#quick-start) · [Hum a tune](#hum-a-tune) · [Flip a record](#flip-a-record) · [Ways to work](#ways-to-work) · [Demo sessions](#demo-sessions) · [Exchange](https://exchange.openphase.app/) · [Studio guide](GUIDE.md) · [License](#license)
 
 </div>
 
@@ -45,6 +45,18 @@ Press **Hum** and hum, sing or whistle what you have in your head. Phase finds t
 - **Keep it** makes an ordinary patch of it, with every cable there to pull. What you sing stays in your browser.
 
 No microphone at hand? **Try it with a made-up voice.** [How it listens](GUIDE.md#hum-sing-it-and-a-band-comes-in)
+
+## Flip a record
+
+Press **Flip**, or drop a sound file on the studio. Phase finds the beat, cuts a loop out of it and puts the sixteen pieces together in another way.
+
+![A recording in Flip: the whole of it above, the loop in sixteen coloured pieces, six ways to flip it, and the order they are played in](docs/flip.png)
+
+- **Six ways to flip it**, and another throw every time you press.
+- **Play it in** on the pieces with your fingers or the keys, and it lands in time.
+- **Keep it** makes a patch with a **Chop** module, where every step can still be moved.
+
+It is all done in your browser. [More about Flip](GUIDE.md#flip-cut-it-up-and-make-something-else)
 
 ## Ways to work
 

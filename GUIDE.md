@@ -970,6 +970,28 @@ It hears one voice at a time. A tune with chords under it, a loud room or a song
 
 `src/lib/hum/listen.ts` follows the pitch (YIN with several guesses for each moment, and the likeliest way through them), cuts it into notes, finds a tempo that may drift, and weighs the notes against the major and minor keys. `throat.ts` makes the sounds out of the voice, `band.ts` writes the patch, and `ear.ts` is the microphone. `hum-model-test.mjs` sings to it in numbers, too low, late and slower and slower. `hum-test.mjs` does it in a browser.
 
+## Flip: cut it up and make something else
+
+**Flip** is beside **Hum**. Choose a file, drop one on the studio, or record up to 40 seconds. It can be a song, a voice memo or a door that shuts. The first seven minutes are used.
+
+Above is the whole recording, with the loop that Phase chose in a window. Drag the window, or move it a beat at a time. Below is the loop in sixteen pieces, each in a colour of its own.
+
+| | |
+| :--- | :--- |
+| **1, 2 or 4 bars** | How long the loop is. Short loops give short pieces |
+| **×2 and ÷2** | If the beat was heard as half as fast, or twice |
+| **Shuffled, Stutter, Backwards, Hook, Holes** | Ways to put it together. Press the same one again for another throw |
+| **Play it in** | What you play on the pieces lands where the music is. The keys **1** to **4**, **Q** to **R**, **A** to **F** and **Z** to **V** are the pieces |
+| **The steps** | Choose a piece and how it is played, then press or draw where it should be. Press it again for a rest |
+| **Tempo** | It is a record, so faster is higher |
+| **Keep it** | Makes an ordinary project of it and opens it in Patch |
+
+A recording without a beat is taken for even bars. Only the loop is kept, as one of your own sounds. What other people have recorded belongs to them, so ask before you publish it.
+
+In Patch the loop is played by **Chop**, which can be added by hand as well. Drag a step up or down to choose its piece, tap it for a rest, and open **Edit** to play pieces backwards or in rolls. Pieces that follow on in the recording are played in one go, so an untouched loop has no cuts in it.
+
+`src/lib/flip/find.ts` finds what stands out in the sound, how often it comes back, and the likeliest way through all the beats. It then cuts the bars so that every beat is equally long. `flips.ts` puts the pieces in order and `song.ts` writes the patch. `flip-model-test.mjs` checks them on recordings with a known tempo, and `flip-test.mjs` does the rest in a browser.
+
 ## Glide
 
 Scenes in **Live** can be glided between as well as launched. Choose a scene at the free end and drag the handle toward it. Let go anywhere and the music stays there, for as long as you like. At the far end the scene has taken over, and the end you left keeps what you came from, so you can go back. **Glide** makes the journey by itself over the number of cycles you choose. The handle can be mapped to a MIDI controller as *Glide between scenes*.

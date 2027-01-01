@@ -328,7 +328,7 @@
     live.follow(heard_).then(() => {
       stale = true;
       for (const n of act.nodes)
-        if (n.type === "sampler" || n.type === "own") warm(n.values, Array.from({ length: 8 }, (_, i) => live.local(n.id, i)).flat());
+        if (n.type === "sampler" || n.type === "own" || n.type === "chop") warm(n.values, Array.from({ length: 8 }, (_, i) => live.local(n.id, i)).flat());
     });
     stage_.follow(heard_.lives, (id) => (find(act, id)?.values.gives === "hits" ? 0 : find(act, id)?.values.steps ?? 0));
     stale = true;
@@ -450,7 +450,7 @@
   /** Everything that is not in this browser, by name. */
   const lacks = (g: Patch) => g.nodes.flatMap((n): string[] => {
     const list: string[] = [];
-    if (n.type === "own" && n.values.sound && !own.names.includes(n.values.sound)) list.push("the sound " + n.values.sound.replace(/^own_/, "").replaceAll("_", " "));
+    if ((n.type === "own" || n.type === "chop") && n.values.sound && !own.names.includes(n.values.sound)) list.push("the sound " + n.values.sound.replace(/^own_/, "").replaceAll("_", " "));
     if (n.type === "vPhoto" && n.values.image && !photos.names.includes(n.values.image) && !clips.names.includes(n.values.image)) list.push("the picture " + n.values.image);
     if (n.type === "vWorld") for (const t of (n.values.world as World).things) if (typeof t.values.model === "string" && t.values.model && !models.names.includes(t.values.model)) list.push("the model " + t.values.model);
     return list;
@@ -3735,7 +3735,7 @@
               class={["module", n.type, { picked: picked.includes(n.id), off: n.off, silent: !awake.some((a) => a.has(n.id)) && n.id !== MIXER && kind !== "image" && !["listen", "motion"].includes(n.type) }]}
               data-module={n.type}
               data-id={n.id}
-              data-own={n.type === "own" || n.type === "vPhoto" ? n.id : undefined}
+              data-own={n.type === "own" || n.type === "chop" || n.type === "vPhoto" ? n.id : undefined}
               style:left={n.x + "px"}
               style:top={n.y + "px"}
               style:width={s.w + "px"}
@@ -3776,7 +3776,7 @@
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))} ondblclick={(e) => labs.includes(n.type) && !(e.target as Element).closest(".choice") && openLab(n.id)}>
                   <canvas {@attach face(n.id)}></canvas>
-                  {#if n.type === "screen" || n.type === "own" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion", "tone", "rules", "motionlab", "while", "cue"].includes(n.type)}
+                  {#if n.type === "screen" || n.type === "own" || n.type === "chop" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion", "tone", "rules", "motionlab", "while", "cue"].includes(n.type)}
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
                       {#if n.type === "vLetters"}
@@ -4473,7 +4473,7 @@
           </div>
           <pre>{out.code}</pre>
           <p>
-            {#if graph.nodes.some((n) => n.type === "own" && n.values.sound)}
+            {#if graph.nodes.some((n) => (n.type === "own" || n.type === "chop") && n.values.sound)}
               This is all that plays. <b>Your own sounds are only in this browser, so load them with samples() anywhere else.</b>
             {:else}This is all that plays, and it needs nothing from Phase.{/if}
             {#if pictured(graph) || graph.nodes.some((n) => painters[n.type])}<b>The picture is not in the code.</b>{/if}

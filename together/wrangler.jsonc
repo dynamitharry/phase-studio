@@ -8,6 +8,6 @@
   // The pages that may open a room. An address without a path, and a comma between two.
   "vars": { "PAGES": "https://studio.openphase.app" },
   // With a domain of one's own in the same account:
-  // "routes": [{ "pattern": "together.example.org", "custom_domain": true }],
+  "routes": [{ "pattern": "together.openphase.app", "custom_domain": true }],
   "observability": { "enabled": true }
 }

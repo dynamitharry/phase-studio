@@ -12,6 +12,7 @@
   import { lengths } from "./world/play";
   import { companions } from "../cinema";
   import Inks from "../Inks.svelte";
+  import Steps from "../flip/Steps.svelte";
   let {
     n,
     graph,
@@ -425,6 +426,8 @@
     {@render slider("low", "From", -10, 10, 0.05)}
     {@render slider("high", "To", -10, 12, 0.05)}
     <p>{v.what === "speed" ? "Metres a second, more or less." : v.what === "turning" ? "One time round goes from 0 to 1." : "Places in the world, as they are written beside each thing in World."} In the Strudel export it is a slider that stands still, for you to turn by hand.</p>
+  {:else if t === "chop"}
+    <Steps order={v.order} turn={v.turn} length={v.length} at={() => (place() < 0 ? -1 : Math.floor(((place() * 16) / v.bars) % v.length + 1e-6))} change={(d) => change(d)} {begin} {end} />
   {:else if t === "drum"}
     <h4>Made or recorded</h4>
     {@render drumList("sound", likeRow[v.voice], "Made here, as a " + v.voice, "Drum sound")}

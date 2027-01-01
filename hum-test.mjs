@@ -15,7 +15,7 @@ const open = async ({ sound, size = { width: 1280, height: 800 } } = {}) => {
   await page.locator(".lane").first().waitFor({ timeout: 30000 });
   return { page, errors, done: async () => (assert.deepEqual(errors, []), c.close()) };
 };
-const go = (page) => page.locator(".humkey").click(), dialog = (page) => page.getByRole("dialog", { name: "Hum", exact: true });
+const go = (page) => page.locator(".transport").getByRole("button", { name: "Hum", exact: true }).click(), dialog = (page) => page.getByRole("dialog", { name: "Hum", exact: true });
 const key = (page, name) => dialog(page).getByRole("button", { name, exact: true });
 const name = (page) => page.locator(".project strong").textContent();
 /** The sounds of one's own that are kept in this browser. */

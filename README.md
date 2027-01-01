@@ -8,7 +8,7 @@ A studio in the browser, built on [Strudel](https://strudel.cc/). Write code, co
 
 **[▶ Open Phase Studio](https://studio.openphase.app/)**
 
-[Quick start](#quick-start) · [Ways to work](#ways-to-work) · [Demo sessions](#demo-sessions) · [Exchange](https://exchange.openphase.app/) · [Studio guide](GUIDE.md) · [License](#license)
+[Quick start](#quick-start) · [Hum a tune](#hum-a-tune) · [Ways to work](#ways-to-work) · [Demo sessions](#demo-sessions) · [Exchange](https://exchange.openphase.app/) · [Studio guide](GUIDE.md) · [License](#license)
 
 </div>
 
@@ -33,6 +33,18 @@ To try the code, choose **Skip to the studio**, then **Last Metro** from the fol
 
 > [!IMPORTANT]
 > Phase runs JavaScript and evaluates saved projects when they open. Only import code you trust. Projects autosave in this browser. To keep a backup or move to another device, open **All projects** under the name of the project and press **Back up**.
+
+## Hum a tune
+
+Press **Hum** and hum, sing or whistle what you have in your head. Phase finds the tempo, the key and the notes, and a band comes in round your voice. The choir in it is you as well.
+
+![A hummed tune as Phase heard it, with its chords above, bass and drums below, and six bands to choose from](docs/hum.png)
+
+- **Six bands** to switch between while it plays: a choir of you, and five others from a night drive to a dusty back room.
+- **Beatbox a beat**, and the drums are cut out of your own sounds.
+- **Keep it** makes an ordinary patch of it, with every cable there to pull. What you sing stays in your browser.
+
+No microphone at hand? **Try it with a made-up voice.** [How it listens](GUIDE.md#hum-sing-it-and-a-band-comes-in)
 
 ## Ways to work
 

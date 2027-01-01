@@ -1858,3 +1858,32 @@ header .save {
     bottom: calc(12px + var(--shelf, 0px));
   }
 }
+/* The way in for a voice, beside the recorder. */
+.humkey {
+  padding: 0 18px;
+  font: 600 14px var(--mono);
+  border-left: 1px solid var(--line);
+}
+.humkey svg.lucide {
+  color: var(--accent);
+}
+@media (max-width: 1110px) {
+  .humkey {
+    font-size: 0;
+    gap: 0;
+    min-width: 44px;
+    padding: 0;
+  }
+}
+/* A telephone is what most people hum into, so there it stands beside Stop and not past the edge. */
+@media (max-width: 600px) {
+  .transport > .play,
+  .transport > .play + .boxed {
+    order: -2;
+  }
+  .transport > .humkey {
+    order: -1;
+    border-left: 0;
+    border-right: 1px solid var(--line);
+  }
+}

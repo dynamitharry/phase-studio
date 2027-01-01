@@ -1867,7 +1867,7 @@ header .save {
 .humkey svg.lucide {
   color: var(--accent);
 }
-@media (max-width: 1110px) {
+@media (max-width: 1240px) {
   .humkey {
     font-size: 0;
     gap: 0;
@@ -1885,5 +1885,23 @@ header .save {
     order: -1;
     border-left: 0;
     border-right: 1px solid var(--line);
+  }
+}
+/* On a small tablet upright the red light says enough by itself. */
+@media (min-width: 601px) and (max-width: 800px) {
+  .transport .rec:not(.recording) {
+    font-size: 0;
+    gap: 0;
+    min-width: 44px;
+  }
+}
+/* Between a telephone and a tablet the row is drawn sideways, as on a telephone. */
+@media (max-width: 730px) {
+  .transport {
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .transport > * {
+    flex-shrink: 0;
   }
 }

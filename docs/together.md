@@ -40,7 +40,7 @@ These steps can be given to somebody else, or to an agent, as they are.
    npx wrangler@4.172.1 whoami
    ```
 
-3. Look at `together/wrangler.jsonc`. `PAGES` has to be the address where Studio is opened, without a path. To give the rooms an address of their own, such as `together.openphase.app`, take away the `//` before `routes` and write it there. Without that it gets one under `workers.dev`.
+3. Look at `together/wrangler.jsonc`. `PAGES` has to be the address where Studio is opened, without a path. The OpenPhase deployment uses `together.openphase.app`. For your own deployment, replace the custom domain with one in your account or remove the routes entry. Without that it gets one under `workers.dev`.
 4. Try that it can be built, and then deploy. This makes one new Worker, `phase-together`, and touches no other.
 
    ```bash
@@ -57,7 +57,7 @@ These steps can be given to somebody else, or to an agent, as they are.
    curl https://ADDRESS/
    ```
 
-6. Studio is told the address when it is built. Set `VITE_TOGETHER` to `https://ADDRESS` among the build variables of the Worker `phase-studio` (Settings → Build → Variables), beside `VITE_EXCHANGE`, and build it again. The variable `TOGETHER` in GitHub Actions is only for the checks there.
+6. Studio is told the address when it is built. Set `VITE_TOGETHER` to `https://ADDRESS` among the build variables of the Worker `phase-studio` (Settings → Build → Variables), beside `VITE_EXCHANGE`, and build it again. The variable `TOGETHER` in GitHub Actions only affects checks. The upstream workflow defaults to `https://together.openphase.app` when unset.
 7. Open Studio, open a room, and come in with a telephone on the mobile net. Press a drum. Then try **Your voice**, close the room, and see that the telephone says so.
 
 To take it away again: remove `VITE_TOGETHER`, build Studio, and then `npx wrangler@4.172.1 delete --config together/wrangler.jsonc`. No songs are lost by it, since none are there.

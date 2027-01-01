@@ -536,6 +536,7 @@ Add **Sampler** in Patch and press **Open Sampler**, or open the example **Sixte
 **Get sounds onto the pads**
 
 * **Record** takes the microphone, and **From the music** takes what Phase is playing. Either one can go on for a minute. The quiet before and after is cut away, and the sound lands on the pad you have chosen, or on the next empty one.
+* **From a tab** records what another tab plays, in two channels and for up to two minutes. The browser asks which one. Leave the switch for its sound on. Chrome and Edge on a computer can do this, and some of them can share the sound of the whole computer too. Safari and telephones cannot. What other people have recorded belongs to them, so ask before you publish it.
 * **Files** puts one file on each pad. You can also drop files on a pad.
 * **Kits** has two kits that are made on the spot, **Dusty** and **Toy box**, each with a beat, and four bars to cut up.
 * The menu beside the name of the pad has your own sounds and the drums from the library.
@@ -1059,6 +1060,32 @@ A recording without a beat is taken for even bars. Only the loop is kept, as one
 In Patch the loop is played by **Chop**, which can be added by hand as well. Drag a step up or down to choose its piece, tap it for a rest, and open **Edit** to play pieces backwards or in rolls. Pieces that follow on in the recording are played in one go, so an untouched loop has no cuts in it.
 
 `src/lib/flip/find.ts` finds what stands out in the sound, how often it comes back, and the likeliest way through all the beats. It then cuts the bars so that every beat is equally long. `flips.ts` puts the pieces in order and `song.ts` writes the patch. `flip-model-test.mjs` checks them on recordings with a known tempo, and `flip-test.mjs` does the rest in a browser.
+
+## Dub: sing over the song
+
+**Dub** is beside **Flip**. It opens on the song you have open, as long as it is a patch, and what you sing or play is recorded on top of it.
+
+1. Put on headphones. Without them the microphone hears the song as well. Turn **Headphones** off if you have none, and the browser takes the song out of the recording as well as it can.
+2. Press **Measure the delay** once and hold the headphones against the microphone. Phase plays six clicks and hears how late they come back, and moves every take by that much. Do it again with other headphones. Those without a cable are much later.
+3. Press the numbers at the top to choose where to begin, and then **Record**, or **R**. There is one bar with four clicks before it begins. If the song plays already, it begins at once.
+
+When the song has gone as far as **length** says, it begins again with a new take, so you can try the same eight bars until it is right.
+
+**The best of every take.** All takes lie under each other, and **What is heard** is at the top. Sweep over a take to hear that one there, and double-click for all of it. Pull the lines at the top to move where one gives way to the next. Nothing is thrown away by this, and everything can be undone.
+
+| | |
+| :--- | :--- |
+| **Shift** | Moves one take earlier or later by thousandths of a second |
+| **Sings** | In tune with the key of the patch, three of you, a mouse, a giant or a robot. The recording is kept, so you can go back |
+| **Sounds** | Close, twice, radio, room, church or echo, for the whole voice |
+| **Words** | The text, beside the takes while you sing |
+| **Another voice** | A second Dub with takes of its own, for a harmony, a guitar or a friend |
+
+If the song gets another tempo, Dub says so, and **Let them follow** makes the takes as long as they have to be without moving their pitch. A sound file dropped here becomes a take that begins where the red line is.
+
+A take can be a little over four minutes, and there is room for 24 in each Dub. They are your own sounds and stay in this browser. They go along in a package. In the patch a Dub is a module like any other, so the voice can go through a Space or a Filter.
+
+`src/lib/dub/dub.ts` is the data, where a recording lies in the song, and the code: pieces of a bar at the most, which fade into each other, so that the voice is heard wherever the song is begun. `booth.ts` counts in and measures the delay, and `worker.ts` tunes and stretches beside the page. `dub-model-test.mjs` and `dub-test.mjs` test it. The second one has a microphone that hears the song itself, and checks that the take lies where the song was.
 
 ## Glide
 

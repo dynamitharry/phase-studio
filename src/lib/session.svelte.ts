@@ -145,6 +145,19 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     onAir(played());
     fresh++;
   }
+  /** One bar before a place in the song. Before the very first one there is silence. */
+  function lead(from: number) {
+    if (clock.status !== "Stopped" || !sourcePattern || pending || joining || busy) return false;
+    letGo();
+    ahead = 0;
+    move = { at: 1, from, loop: null };
+    const hush = (q: any) => (from >= 1 ? q : q.filterHaps((h: any) => +(h.whole ?? h.part).begin >= 1 - 1e-9));
+    pattern = hush(read(sourcePattern, move));
+    if (aside) aside.pattern = hush(read(aside.source, move));
+    onAir(played());
+    fresh++;
+    return true;
+  }
   /** The project becomes the scene that was launched, or glided to. */
   function arrive(copy: Scene, next: Project, result: Awaited<ReturnType<typeof evaluate>>, other: number, ringing = false, at?: number) {
     for (const [control, key] of Object.entries(p.controls.bindings)) if (key === "glide") next.controls.bindings[control] = key;
@@ -806,7 +819,7 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     holds: (key: string) => !!trip?.held.has(key),
     /** How far ahead of the clock the music is, after `seek`. */
     get ahead() { return ahead; },
-    localCycle, seek, navigate, travelTo, letLoop, /** Everything as it plays in the song, before any jump. */ source: () => sourcePattern,
+    localCycle, seek, lead, navigate, travelTo, letLoop, /** Everything as it plays in the song, before any jump. */ source: () => sourcePattern,
     /** Where an arranged song ends, if it is arranged. */ long: () => (top() ? lengthOf(top()) : 0), launch, glideTo, ride, letGo, fromPatch, hear, louder, quit, apply, halt, toggle, tempo, begin, opened, pass, dial, sight, made: () => wrote, room, sounding, message,
     choose: (name: string) => (farName = name),
     grab() {

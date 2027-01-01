@@ -3,6 +3,7 @@
 import { PIECES, pieceHue } from "../flip/flips";
 import { PADS, STEPS, hit, padHex, padName, swungAt, tidyHits, type Kit } from "../sampler/kit";
 import { fingers } from "../sampler/hand";
+import { LONGEST, hueOf, type Dub } from "../dub/dub";
 import { getSampleBuffer, soundMap } from "@strudel/web";
 import { midi, modes, pitchName, roots, type Key, type Values } from "./graph";
 import { drumRows, instrumentNames, instrumentOf, fraction, hertz, hits as drumHits, modules, takes, tied } from "./modules";
@@ -1181,6 +1182,34 @@ const padsFace: Face = {
   },
 };
 
+/** What is heard of each take, over the whole song. */
+const dubFace: Face = {
+  draw(p) {
+    const { w, v } = p,
+      d = v.dub as Dub,
+      h = p.h - 30,
+      x0 = 10,
+      one = (w - 20) / d.bars,
+      mid = 6 + (h - 10) / 2;
+    for (let b = 0; b <= d.bars; b += d.bars > 32 ? 8 : 4) bar(p, x0 + b * one, 6, 1, h - 10, p.line);
+    if (!d.used.length) text(p, d.takes.length ? "no take is chosen" : "sing something over the song", w / 2, mid, 11, p.dim, "center");
+    for (const u of d.used) {
+      const t = d.takes.find((k) => k.id === u.take)!,
+        o = outline(t.sound, LONGEST),
+        hue = hueOf(d, t.id);
+      bar(p, x0 + u.from * one, 6, Math.max(1, (u.to - u.from) * one - 1), h - 10, hue, 0.14);
+      if (typeof o === "string") continue;
+      for (let x = Math.ceil(u.from * one); x < u.to * one; x += 2) {
+        const at = ((x / one - t.at) / t.cps - t.late) / o.whole,
+          s = at >= 0 && at < 1 ? o.shape[Math.floor(at * o.shape.length)] : undefined,
+          tall = s ? Math.max(1, ((s[1] - s[0]) / 2) * (h - 14)) : 1;
+        bar(p, x0 + x, mid - tall / 2, 1.4, tall, hue);
+      }
+    }
+    if (p.now >= 0) bar(p, x0 + (p.song % d.bars) * one, 4, 1.5, h - 6, p.ink);
+  },
+};
+
 /** A loop in its pieces, each in its colour, and under it the order they are played in. */
 const chop: Face = {
   draw(p) {
@@ -2076,7 +2105,7 @@ export const faces: Record<string, Face> = {
   ...machines,
   tone, rules: rulesFace, motionlab, kept, while: between(false, 50), velocity: between(true), cue,
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
-  landings, motion, voice, master, listen, synth, sampler, drum, pick, trigger: pick, own, chop, pads: padsFace, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
+  landings, motion, voice, master, listen, synth, sampler, drum, pick, trigger: pick, own, chop, pads: padsFace, dub: dubFace, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
   ...Object.fromEntries(Object.keys(looks).map((type) => [type, painting(type)])),
 };
 

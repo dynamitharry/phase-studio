@@ -12,6 +12,7 @@ import { counted, countOf, keptCode, rulesCode } from "./logic/engine";
 import { PIECES, REST, STEPS, plainOrder, playedFrom } from "../flip/flips";
 import { strung, tuned as strungUp } from "./sound/module";
 import { PADS, STEPS as IN_A_BAR, firstKit, kitCode, padCode, tidyHits, type Kit } from "../sampler/kit";
+import { dubCode, emptyDub, type Dub } from "../dub/dub";
 import { geared, starter as firstMachine, wound } from "../motionlab/module";
 import type { Key, Values } from "./graph";
 
@@ -1053,6 +1054,23 @@ const list: Module[] = [
       };
     },
     mutate: (v, amount) => ({ ...v, start: near(v.start, amount * 0.3, 0, 0.9) }),
+  },
+  {
+    type: "dub",
+    title: "Dub",
+    group: "Instruments",
+    blurb: "Sing or play over the song, in as many takes as you like",
+    hint: "What you have sung over the song. Open Dub to record, and to choose between the takes.",
+    w: 384,
+    h: 132,
+    inputs: [],
+    out: "sound",
+    params: [{ key: "level", label: "level", min: 0, max: 1, step: 0.01, mod: true, show: percent }],
+    defaults: { dub: emptyDub(), level: 0.8 },
+    write: (w) => {
+      const parts = dubCode(w.v.dub as Dub);
+      return { head: !parts.length ? "silence" : parts.length === 1 ? parts[0] : "stack(\n  " + parts.join(",\n  ") + "\n)", calls: [`.mul(gain(${w.value("level")}))`], kind: "sound" };
+    },
   },
   {
     type: "pads",

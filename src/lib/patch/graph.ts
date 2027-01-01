@@ -11,6 +11,7 @@ import { inhabited } from "./world/module";
 import { cleanedTake, lengths } from "./world/play";
 import { cleanedVoice, type Voice } from "./sound/voice";
 import { cleanedKit } from "../sampler/kit";
+import { cleanedDub } from "../dub/dub";
 import { strung } from "./sound/module";
 import { cleanedLook, type Look } from "../portable/look";
 import { asks, cleanedDesk, heardOnly, type Desk } from "../desk/desk";
@@ -843,7 +844,7 @@ function restored(type: string, raw: any): Values {
   if(type==="chords" && raw && typeof raw==="object")raw=normalize(type,raw);
   if(type==="arp" && raw?.order?.length===8) raw=arpValues(raw);
   // A shader brings its own knobs, so it is read before their values are.
-  const own = type === "vShader" ? { lab: cleanedLab(raw?.lab) } : type === "vWorld" ? { world: cleanedWorld(raw?.world) } : type === "tone" ? { voice: cleanedVoice(raw?.voice) } : type === "pads" ? { kit: cleanedKit(raw?.kit ?? modules.pads.defaults.kit) } : type === "rules" ? { rules: cleanedRules(raw?.rules) } : type === "motionlab" ? { machine: cleanedMachine(raw?.machine ?? modules.motionlab.defaults.machine) } : undefined;
+  const own = type === "vShader" ? { lab: cleanedLab(raw?.lab) } : type === "vWorld" ? { world: cleanedWorld(raw?.world) } : type === "tone" ? { voice: cleanedVoice(raw?.voice) } : type === "dub" ? { dub: cleanedDub(raw?.dub) } : type === "pads" ? { kit: cleanedKit(raw?.kit ?? modules.pads.defaults.kit) } : type === "rules" ? { rules: cleanedRules(raw?.rules) } : type === "motionlab" ? { machine: cleanedMachine(raw?.machine ?? modules.motionlab.defaults.machine) } : undefined;
   const m = own ? moduleOf({ type, values: own }) : modules[type],
     base: Values = { ...copy(m.defaults), ...own },
     params = m.params;

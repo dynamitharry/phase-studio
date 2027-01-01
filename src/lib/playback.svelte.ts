@@ -4,12 +4,12 @@ export const clock = $state({ status: "Stopped", seconds: 0, cycle: 0 });
 let origin = 0;
 /** Audible position right now, finer than the clock's own updates. */
 export function cycleNow() {
-  if (clock.status !== "Playing") return clock.cycle;
+  return clock.status === "Playing" ? Math.max(0, cycleDue()) : clock.cycle;
+}
+/** The same while it plays, but below zero in the short time between Play and the first sound. */
+export function cycleDue() {
   const s = repl.scheduler;
-  return Math.max(
-    0,
-    s.lastBegin + (ctx.currentTime - s.lastTick - s.latency) * s.cps,
-  );
+  return s.lastBegin + (ctx.currentTime - s.lastTick - s.latency) * s.cps;
 }
 export function tick() {
   if (clock.status !== "Playing") return;

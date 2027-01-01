@@ -7,6 +7,7 @@
     begin,
     enter,
     lead,
+    hum,
     others = "",
   }: {
     ready: boolean;
@@ -16,6 +17,8 @@
     enter: (view?: string) => void;
     /** Be shown how. */
     lead: (path: "play" | "build") => void;
+    /** Sing, and hear what becomes of it. */
+    hum: () => void;
     /** Where there is an Exchange to look at, if there is one. */
     others?: string;
   } = $props();
@@ -52,6 +55,7 @@
     <div class="doors" role="group" aria-label="Where to go next">
       <p>All of this is a handful of small machines, writing code as they play.</p>
       <button class="first" onclick={() => lead("play")}>Play a machine</button>
+      <button onclick={hum}>Hum a tune</button>
       <button onclick={() => enter("Patch")}>Turn the knobs</button>
       <button onclick={() => enter("Code")}>Read the code</button>
       {#if others}<a href={others}>Hear what others have made</a>{/if}

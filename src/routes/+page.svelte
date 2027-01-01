@@ -103,7 +103,7 @@
   import { panelist } from "$lib/panel/runtime.svelte";
   import { spatial } from "$lib/space/engine";
   import { startCompletion } from "@codemirror/autocomplete";
-  import { Circle } from "lucide-svelte";
+  import { Circle, Mic } from "lucide-svelte";
   /** The examples for Patch lie in front of what is open. */
   let gallery = $state(false);
   let publishing = $state(false);
@@ -450,7 +450,7 @@
   function animate(now: number) {
     frame = requestAnimationFrame(animate);
     // Art scenes run at display rate up to 60 fps. The studio keeps its own pace.
-    if (ready && !busy && cinematic(analyzer) && now>=editingUntil && now-lastArt>((view==="Patch" || view==="Desk" || (view==="Panel" && !p.surface?.backdrop)) && !fullscreen && !expanded && !takes.filming && !pressing() ? 30 : 12) &&
+    if (ready && !busy && !humming && cinematic(analyzer) && now>=editingUntil && now-lastArt>((view==="Patch" || view==="Desk" || (view==="Panel" && !p.surface?.backdrop)) && !fullscreen && !expanded && !takes.filming && !pressing() ? 30 : 12) &&
       (clock.status==="Playing" || (clock.status==="Stopped" && restless()))) {
       lastArt=now;
       if((takes.filming || (view!=="Space" && view!=="Takes" && view!=="Panel") || screen))waterfall(screen ?? fft,analyzer,accent());
@@ -665,6 +665,37 @@
     if (where === "Stay") return;
     exitStage();
     show(where ?? "Code");
+  }
+  // --- a tune that is hummed -----------------------------------------------------------
+  let humming = $state(false),
+    /** What was open before, and what is being made of the voice. */
+    beforeHum = "",
+    hummed = $state("");
+  function hum() {
+    menu = "";
+    library = collection = gallery = false;
+    if (intro) enter("Stay");
+    exitStage();
+    hummed = "";
+    humming = true;
+  }
+  async function startHum(next: Project) {
+    beforeHum = db.id;
+    db.list.push(next);
+    hummed = next.id;
+    await open(db.list.at(-1)!);
+  }
+  function keepHum() {
+    music.letLoop();
+    humming = false;
+    show("Patch");
+  }
+  async function dropHum() {
+    const id = hummed;
+    await open(db.list.find((x) => x.id === beforeHum) ?? db.list[0]);
+    db.list = db.list.filter((x) => x.id !== id);
+    hummed = "";
+    humming = false;
   }
   /** Show how, in a project of its own when something is to be made, so that nothing of theirs is touched. */
   let path = $state<Path>();
@@ -896,8 +927,8 @@
       startCompletion(ed);
       return;
     }
-    // A question that is open takes its own keys.
-    if (question() || sheet) return;
+    // A question that is open takes its own keys, and so does whoever is singing.
+    if (question() || sheet || humming) return;
     if (ready && !busy && !intro && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && !document.querySelector("dialog[open], .paper")) {
       e.preventDefault();
       e.stopPropagation();
@@ -1121,6 +1152,7 @@
     </span>
   </div>
   <div class="grow"></div>
+  <button class="humkey" title="Hum a tune, and a band comes in round it" disabled={!ready || !!takes.running || !!queued} onclick={hum}><Mic />Hum</button>
   <button
     class={["rec", { recording: !!takes.running }]}
     title={takes.running ? "Finish WAV" : "Record WAV"}
@@ -1163,7 +1195,7 @@
       onDesk={() => show("Desk")}
       onPanel={() => show("Panel")}
       {halt}
-      covered={fullscreen || expanded}
+      covered={fullscreen || expanded || humming}
       {p}
       {dials}
       {move}
@@ -1566,7 +1598,10 @@
   <Moved to={moved} room={() => ((moved = ""), browse())} close={() => (moved = "")} />
 {/if}
 {#if question()}{#key question()}<Ask q={question()!} />{/key}{/if}
-{#if intro}<Intro {ready} playing={clock.status === "Playing"} {begin} {enter} {lead} others={exchange.at} />{/if}
+{#if humming && ready}
+  {#await import("$lib/hum/Hum.svelte") then { default: Hum }}<Hum {music} draft={db.list.find((x) => x.id === hummed)} start={startHum} keep={keepHum} drop={dropHum} close={() => (humming = false)} />{/await}
+{/if}
+{#if intro}<Intro {hum} {ready} playing={clock.status === "Playing"} {begin} {enter} {lead} others={exchange.at} />{/if}
 {#if path}{#key path}<Paths {path} {p} playing={clock.status === "Playing"} recording={!!takes.running} go={lead} close={() => (path = undefined)} />{/key}{/if}
 {#snippet glide()}
   {#if away}

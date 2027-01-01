@@ -949,6 +949,27 @@ Whoever opens it can play, stop, set the volume, begin again, choose headphones 
 
 The first example in Patch. Three lights on black water, a panel, a room and two hours of the night. Hold a light and drag across the garden, and glide from Dusk to Dawn.
 
+## Hum: sing it, and a band comes in
+
+**Hum** is beside **REC**, beside **Stop** on a telephone, and among the ways in after the first minute. Hum, sing or whistle for up to 40 seconds and press **Done**. **Use a recording** takes a sound file instead, and **Try it with a made-up voice** needs neither.
+
+What it heard is drawn as it was sung, on top of the notes it took it for. Below are the bass and the drums, and above are the chords. While it plays:
+
+| | |
+| :--- | :--- |
+| **The six bands** | Another band takes over at once, with the same tune |
+| **Tempo and key** | If Phase took it for half as fast, or for another key, put it right here. Your voice follows |
+| **Other chords** | Four ways to harmonise the same tune |
+| **Your voice** | With you in front, or the band alone |
+| **Sing again**, **Add a beat** | Do one of them over, and keep the other |
+| **Keep it** | Makes an ordinary project of it and opens it in Patch |
+
+Leaving without keeping it puts back the project you came from, and the sounds are thrown away. The sounds of a kept tune are your own sounds like any others, in this browser only. They go along when the project is exported as a package.
+
+It hears one voice at a time. A tune with chords under it, a loud room or a song through a loudspeaker will confuse it. Some Bluetooth headphones sound like a telephone for as long as their microphone is on, and the microphone of the computer or the telephone then does better.
+
+`src/lib/hum/listen.ts` follows the pitch (YIN with several guesses for each moment, and the likeliest way through them), cuts it into notes, finds a tempo that may drift, and weighs the notes against the major and minor keys. `throat.ts` makes the sounds out of the voice, `band.ts` writes the patch, and `ear.ts` is the microphone. `hum-model-test.mjs` sings to it in numbers, too low, late and slower and slower. `hum-test.mjs` does it in a browser.
+
 ## Glide
 
 Scenes in **Live** can be glided between as well as launched. Choose a scene at the free end and drag the handle toward it. Let go anywhere and the music stays there, for as long as you like. At the far end the scene has taken over, and the end you left keeps what you came from, so you can go back. **Glide** makes the journey by itself over the number of cycles you choose. The handle can be mapped to a MIDI controller as *Glide between scenes*.

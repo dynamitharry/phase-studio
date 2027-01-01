@@ -54,6 +54,10 @@ const out = await build({
       export * as shelfview from "$lib/stock/shelfview.svelte";
       export * as saving from "$lib/keep.svelte";
       export { own } from "$lib/own.svelte";
+      export * as expansion from "$lib/patch/expansion";
+      export * as humListen from "$lib/hum/listen";
+      export * as humBand from "$lib/hum/band";
+      export * as humThroat from "$lib/hum/throat";
     `,
     resolveDir: here("."), loader: "ts",
   },

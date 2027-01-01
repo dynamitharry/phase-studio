@@ -90,13 +90,25 @@ const parts = {
     assert.equal(await (await line("/room/ABCDEF", "https://studio.openphase.app")).text(), "in"), assert.equal(asked, "ABCDEF");
     const kept = new Map(), lines = [], ctx = { getWebSockets: () => lines, storage: { get: async (k) => kept.get(k), put: async (k, v) => void kept.set(k, v), deleteAll: async () => kept.clear(), deleteAlarm: async () => kept.delete("alarm"), setAlarm: async (t) => void kept.set("alarm", t) } };
     const socket = () => { let w = null; const s = { readyState: 1, got: [], send: (t) => s.got.push(JSON.parse(t)), close: (c) => ((s.readyState = 2), (s.code ??= c)), serializeAttachment: (v) => (w = structuredClone(v)), deserializeAttachment: () => w }; lines.push(s); return s; };
+    const pending = [], events = [];
+    ctx.waitUntil = p => pending.push(p);
+    env.MONITOR = { async update(p) { events.push(p); } };
+    assert.equal((await ask("/admin")).status,404);
     const host = socket(), guest = socket(), say = (r, s, m) => r.webSocketMessage(s, JSON.stringify(m));
     await say(new Room(ctx, env), host, { hello: { key: "k".repeat(24) } }), await say(new Room(ctx, env), host, { stage: 5 });
     // Every time it wakes it has forgotten everything but this.
     await say(new Room(ctx, env), guest, { hello: { name: "Mira" } }), await say(new Room(ctx, env), guest, { say: 7 });
+    await Promise.all(pending);
+    assert.ok(events[0].opened && events[1].hosted && events[1].guests === 1);
+    assert.equal(events[0].token,events[1].token);
+    assert.equal(events.length,2, "no updates for stage or music");
+    assert.deepEqual(Object.keys(events[1]).sort(), ["expires","guests","hosted","opened","token"]);
     assert.equal(guest.got[0].stage, 5), assert.equal(host.got.at(-1).say, 7), assert.ok(kept.get("alarm") > Date.now());
     host.readyState = 3, await new Room(ctx, env).webSocketClose(host), assert.deepEqual(guest.got.at(-1), { host: false });
+    await Promise.all(pending); assert.equal(events.at(-1).hosted,false);
     await new Room(ctx, env).alarm(), assert.equal(guest.code, 4410), assert.equal(kept.size, 0);
+    await Promise.all(pending); assert.equal(events.at(-1).expires,0);
+
   },
   async words() {
     const made = await build({ stdin: { contents: 'export * from "./src/lib/together/parts"; export { codeIn, newCode, serverIn } from "./src/lib/together/talk"; export { qr } from "./src/lib/together/qr";', resolveDir: ".", loader: "ts" }, bundle: true, write: false, format: "esm", define: { "import.meta.env": "{}" } });

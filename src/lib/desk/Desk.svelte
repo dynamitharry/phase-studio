@@ -506,7 +506,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    height: 46px;
+    height: 42px;
     padding: 0 10px 0 0;
     border-bottom: 1px solid var(--line);
     overflow-x: auto;

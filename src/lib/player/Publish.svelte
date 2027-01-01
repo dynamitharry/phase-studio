@@ -233,6 +233,14 @@
     font-size: 13px;
     resize: vertical;
   }
+  select {
+    min-width: 0;
+    padding: 9px 24px 9px 9px;
+    color: var(--ink);
+    background-color: var(--panel);
+    border: 1px solid var(--line);
+    font-size: 13px;
+  }
   input[type="range"] {
     width: 100%;
   }

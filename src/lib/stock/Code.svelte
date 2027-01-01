@@ -13,9 +13,15 @@
 </Paper>
 
 <style>
-  a {
-    display: block;
+  a,
+  button:not(.go) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
     padding: 9px;
+    color: var(--ink);
+    font: 500 12.5px var(--ui);
     text-align: center;
   }
 </style>

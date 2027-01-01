@@ -159,7 +159,8 @@ export function plan(c: C, v: View, space: Space, told: Told, items: Item[], cho
       c.lineWidth = 1;
     }
     if (v.look !== "side" || item.id === chosen) {
-      const left = x > w - 120;
+      // Outwards from whoever listens, so that the words are not written over the line between them.
+      const left = x > w - 120 || (x > 130 && x < at(l.at)[0] - 4);
       c.textAlign = left ? "right" : "left";
       c.font = "600 12px 'Spline Sans Mono Variable', monospace";
       c.fillStyle = ink;

@@ -103,10 +103,13 @@
       min-width: 0;
       padding: 9px;
       color: var(--ink);
-      background: var(--bg);
+      background-color: var(--bg);
       border: 1px solid var(--line);
       font: 13px var(--ui);
       resize: vertical;
+    }
+    .form select {
+      padding-right: 26px;
     }
     .asset {
       display: grid;

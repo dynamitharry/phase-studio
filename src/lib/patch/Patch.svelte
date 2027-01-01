@@ -3542,8 +3542,8 @@
     <p>A table for machines. Play several together, cable one into another, and mute and solo them. It is the same patch, seen from outside.</p>
     <p class="note">{p.code.trim() ? `“${p.name}” is written in code and stays as it is. A desk opens as a project of its own.` : "Start with three that play together, or with an empty table."}</p>
     <button class="begin" onclick={() => start(three, "Three machines", 104)}><Plus />Start with three machines</button>
-    <button class="chance" onclick={() => start(blank, "New desk", 112)}>An empty desk</button>
-    {#if grip}<button class="chance" onclick={() => create([])}><Blocks />Create Portable</button>{/if}
+    <button class="other" onclick={() => start(blank, "New desk", 112)}>An empty desk</button>
+    {#if grip}<button class="other" onclick={() => create([])}><Blocks />Create Portable</button>{/if}
   </div>
 {/snippet}
 {#snippet wall()}
@@ -3557,9 +3557,9 @@
       {p.patch ? `Each one opens as a project of its own. “${p.name}” stays as it is.` : p.code.trim() ? `“${p.name}” is written in code and stays as it is. A patch opens as a project of its own.` : "Start from one of these, or from almost nothing."}
     </p>
     <button class="begin" onclick={() => start(starter, "New patch", 112)}><Plus />Start with one synth</button>
-    <button class="chance" onclick={chance}><Shuffle />Surprise me</button>
-    {#if grip}<button class="chance" title="An instrument of your own, to play by hand" onclick={() => ((gallery = false), create([]))}><Blocks />Create Portable</button>{/if}
-    {#if p.patch}<button class="chance" onclick={() => (gallery = false)}><X />Back to {p.name}</button>{/if}
+    <button class="other" onclick={chance}><Shuffle />Surprise me</button>
+    {#if grip}<button class="other" title="An instrument of your own, to play by hand" onclick={() => ((gallery = false), create([]))}><Blocks />Create Portable</button>{/if}
+    {#if p.patch}<button class="other" onclick={() => (gallery = false)}><X />Back to {p.name}</button>{/if}
     <div class="sorts" role="group" aria-label="Which examples">
       {#each ["All", ...sorts] as s}
         <button aria-pressed={sort === s} onclick={() => (sort = s)}>{s}<small>{s === "All" ? examples.length : sorted.filter((k) => k === s).length}</small></button>
@@ -5617,7 +5617,7 @@
     color: var(--on);
     background: var(--accent);
   }
-  .chance {
+  .other {
     margin-top: 10px;
     padding: 12px 16px;
     border: 1px solid var(--ink);

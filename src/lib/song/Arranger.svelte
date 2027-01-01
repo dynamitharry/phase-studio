@@ -35,7 +35,7 @@
 
   // --- the view --------------------------------------------------------------
   let room = $state({ w: 1000, h: 300 });
-  const HEAD = $derived(room.w < 700 ? 128 : 190),
+  const HEAD = $derived(room.w < 480 ? 180 : 190),
     ROWS = 36,
     CURVES = 48;
   const seat = $derived(desk.seats[scope] ?? { left: 0, zoom: 0, top: 0, picked: [] });
@@ -917,7 +917,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<section onpointerdowncapture={(e) => { if ((e.target as Element).closest<HTMLElement>("[data-clip]")?.dataset.clip !== pressed.id) pressed.id = ""; }} class={["arranger", { full }]} aria-label="Arrange" bind:this={root} tabindex="-1" onkeydown={keys} style:--head={HEAD + "px"}>
+<section onpointerdowncapture={(e) => { if ((e.target as Element).closest<HTMLElement>("[data-clip]")?.dataset.clip !== pressed.id) pressed.id = ""; }} class={["arranger", { full, tight: room.w < 980 }]} aria-label="Arrange" bind:this={root} tabindex="-1" onkeydown={keys} style:--head={HEAD + "px"}>
   <div class="ar-bar">
     <nav aria-label="What is arranged">
       {#if song}
@@ -1286,6 +1286,7 @@
   aside p { margin: 4px 0 8px; color: var(--sub); line-height: 1.45; font-size: 11px; }
   aside strong { display: block; margin: 12px 0 4px; }
   aside input[type="range"] { width: 80px; }
-  @media (max-width: 1250px) { .roomy { display: none; } }
+  /* Beside the code there is half as much room as the window says. */
+  .tight .roomy { display: none; }
   @media (max-width: 700px) { aside { position: absolute; inset: 0 0 0 auto; background: var(--panel); z-index: 8; } }
 </style>

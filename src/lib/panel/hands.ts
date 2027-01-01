@@ -192,7 +192,7 @@ export function hands(project: () => Project, tracks: () => Track[]) {
       await ctx.resume().catch(() => {});
       // However long the sound took to wake, the tap that woke it is heard. The first sound has
       // more to get ready than others, so on a slow device it is given more time as well.
-      if (h.at !== -Infinity) h.at = performance.now() + 2000;
+      if (h.at !== -Infinity) h.at = performance.now() + 6000;
     }
     if (mine !== turn) return;
     const was = last.get(node),

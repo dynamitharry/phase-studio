@@ -1,7 +1,7 @@
 <script lang="ts">
   // The room, seen from above: who listens, what sounds and where.
   import { onMount } from "svelte";
-  import { Headphones, House, Speaker, X } from "lucide-svelte";
+  import { Headphones, House, Redo2, Speaker, Undo2, X } from "lucide-svelte";
   import type { Project } from "$lib/projects";
   import type { Session } from "$lib/session.svelte";
   import { wave } from "$lib/audio";
@@ -302,8 +302,8 @@
         <button aria-pressed={look === "above"} onclick={() => (look = "above")}>From above</button>
         <button aria-pressed={look === "deep"} onclick={() => (look = "deep")}>In depth</button>
       </div>
-      <button title="Undo" disabled={!past.length} onclick={() => step(true)}>Undo</button>
-      <button title="Redo" disabled={!ahead.length} onclick={() => step(false)}>Redo</button>
+      <button title="Undo" aria-label="Undo" disabled={!past.length} onclick={() => step(true)}><Undo2 /></button>
+      <button title="Redo" aria-label="Redo" disabled={!ahead.length} onclick={() => step(false)}><Redo2 /></button>
       <button onclick={() => (mark(), (space.on = false))}>Turn off</button>
     </div>
     <div class="work">
@@ -416,7 +416,7 @@
     flex: none;
     align-items: center;
     gap: 6px;
-    min-height: 46px;
+    min-height: 42px;
     padding: 0 10px;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
@@ -554,6 +554,12 @@
   label :is(input[type="range"], select) {
     width: 100%;
   }
+  label select {
+    padding: 7px 24px 7px 8px;
+    color: var(--ink);
+    background-color: var(--bg);
+    border: 1px solid var(--line);
+  }
   .tick {
     display: flex;
     align-items: center;
@@ -563,7 +569,10 @@
   .line {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px;
+    gap: 6px;
+  }
+  .line button {
+    border: 1px solid var(--edge);
   }
   .empty {
     flex: 1;

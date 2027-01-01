@@ -874,11 +874,13 @@
       return;
     try {
       const text = await f.text();
-      add(
-        f.name.endsWith(".json")
-          ? visiting(imported(JSON.parse(text)))
-          : project(f.name, text),
-      );
+      let found: Project;
+      try {
+        found = f.name.endsWith(".json") ? visiting(imported(JSON.parse(text))) : project(f.name, text);
+      } catch {
+        throw Error(f.name + " is not a project from Phase. Nothing has been changed here.");
+      }
+      add(found);
     } catch (e) {
       message(e);
     }
@@ -914,7 +916,9 @@
       return;
     }
     if (sending || arriving || given || coding) return;
-    if (!ready || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.repeat) return;
+    // A slider has no use for the space bar, so it plays and pauses from there too.
+    const slider = e.target instanceof HTMLInputElement && e.target.type === "range" && e.code === "Space";
+    if (!ready || (e.target instanceof HTMLInputElement && !slider) || e.target instanceof HTMLSelectElement || e.repeat) return;
     if (e.target instanceof HTMLTextAreaElement && !(e.ctrlKey || e.metaKey)) return;
     // Shader Lab has an editor of its own.
     if ((e.target as HTMLElement).closest?.(".lab .cm-editor") && !(e.code === "Space" && (e.ctrlKey || e.metaKey))) return;
@@ -1082,7 +1086,11 @@
       min="20"
       max="400"
       value={p.bpm}
-      onchange={(e) => tempo(+e.currentTarget.value)}
+      onchange={(e) => {
+        // An empty field is not a tempo, and what is out of reach is shown as what it became.
+        if (e.currentTarget.value) tempo(+e.currentTarget.value);
+        e.currentTarget.value = String(p.bpm);
+      }}
     /><small>BPM</small>
     <div>
       <button
@@ -1257,11 +1265,12 @@
     aria-label="Resize editor"
     title="Drag to resize"
     onpointerdown={() => (drag = true)}
-    onkeydown={(e) =>
-      (split = Math.min(
-        60,
-        Math.max(28, split + (e.key === "ArrowLeft" ? -1 : 1)),
-      ))}
+    onkeydown={(e) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      split = Math.min(60, Math.max(28, split + by));
+    }}
   >
     <GripVertical />
   </button>

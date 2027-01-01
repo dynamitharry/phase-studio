@@ -261,7 +261,7 @@ if (!process.env.URL && jobs.some((j) => j.browser)) {
   // As GitHub Pages does it: only what is in the folder, and only below the base.
   server = createServer((q, a) => {
     const path = decodeURIComponent(new URL(q.url, "http://x").pathname),
-      file = path.startsWith(base) && resolve(site, path.slice(base.length) || "index.html");
+      file = path.startsWith(base) && resolve(site, path.slice(base.length).replace(/(^|\/)$/, "$1index.html"));
     if (path + "/" === base) return void a.writeHead(301, { location: base }).end();
     if (!file || !(file + sep).startsWith(site + sep) || !extname(file) || !existsSync(file)) return void a.writeHead(404).end();
     a.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));

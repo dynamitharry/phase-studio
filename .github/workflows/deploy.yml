@@ -50,6 +50,8 @@ jobs:
         env:
           # The address of the Exchange, when there is one. docs/exchange.md
           VITE_EXCHANGE: ${{ vars.EXCHANGE }}
+          # The address of the rooms to play together in, when there is one. docs/together.md
+          VITE_TOGETHER: ${{ vars.TOGETHER }}
       - run: node checks.mjs --group=code
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

@@ -49,6 +49,7 @@
   import { editor, highlight } from "$lib/editor";
   import { init, repl, ctx } from "$lib/engine";
   import { session } from "$lib/session.svelte";
+  import { together } from "$lib/together/host.svelte";
   import { clock, cycleNow, stop, tick, wake } from "$lib/playback.svelte";
   import {setScore} from "$lib/score";
   import { events, type EventNote } from "$lib/events";
@@ -103,7 +104,7 @@
   import { panelist } from "$lib/panel/runtime.svelte";
   import { spatial } from "$lib/space/engine";
   import { startCompletion } from "@codemirror/autocomplete";
-  import { Circle, Mic, MicVocal, Scissors } from "lucide-svelte";
+  import { Circle, Mic, MicVocal, Scissors, Users } from "lucide-svelte";
   /** The examples for Patch lie in front of what is open. */
   let gallery = $state(false);
   let publishing = $state(false);
@@ -360,6 +361,10 @@
     quiet: cancelPreview,
     say: (e) => music.message(e),
   });
+  /** Others who play along on their telephones. */
+  const band = together(() => p, music, grip, () => desk.targets);
+  let inviting = $state(false);
+  onMount(() => () => band.quit());
   cable.wheel = desk.wheel;
   cable.note = desk.note;
   let screen = $state.raw<HTMLCanvasElement>(),
@@ -1072,6 +1077,9 @@
   <button class="liblink" title="Takes" aria-pressed={view === "Takes"} disabled={!ready} onclick={() => show("Takes")}>
     <ListMusic />Takes
   </button>
+  <button class="liblink" title="Play together" aria-expanded={inviting} disabled={!ready} onclick={() => (inviting = !inviting)}>
+    <Users />{band.on ? band.guests.length : "Together"}
+  </button>
   <button class="liblink" title="Sounds" disabled={!ready} onclick={() => popup("Sounds")}>
     <AudioLines />Sounds
   </button>
@@ -1107,6 +1115,7 @@
       </div>{/if}
   </div>
 </header>
+{#if inviting}{#await import("$lib/together/Together.svelte") then { default: Together }}<Together room={band} close={() => (inviting = false)} />{/await}{/if}
 <section class="transport flex items-center">
   <button
     class="play"

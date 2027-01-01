@@ -1087,6 +1087,19 @@ A take can be a little over four minutes, and there is room for 24 in each Dub. 
 
 `src/lib/dub/dub.ts` is the data, where a recording lies in the song, and the code: pieces of a bar at the most, which fade into each other, so that the voice is heard wherever the song is begun. `booth.ts` counts in and measures the delay, and `worker.ts` tunes and stretches beside the page. `dub-model-test.mjs` and `dub-test.mjs` test it. The second one has a microphone that hears the song itself, and checks that the take lies where the song was.
 
+## Play together
+
+**Play together** in the header opens a room round the song that you have open. Others point their camera at the square, or open the link and write the six letters, and take something to play on their telephones. All of it is heard from your computer.
+
+There is something for everybody: the drums, every instrument with notes in the key of the song, the pads of a Sampler, the sound, the mixer and the picture. With **Your voice** you hold a button, sing or say something, and play it on fifteen pads.
+
+* **What they press lands on** the next sixteenth while the song plays, so it is in time although it comes over the net. Choose eighths or beats for the smallest hands, or **As they press**.
+* Two can have the same thing. A knob that one of them turns moves for the other as well.
+* The cross beside a name shows somebody out. **Close the room** ends it for everybody.
+* If you load the page anew, press **Play together** again and it is the same room.
+
+A note that somebody plays is heard and can be recorded with **REC**, but it is not written into the song. [How it works, and how to put up a server](docs/together.md).
+
 ## Glide
 
 Scenes in **Live** can be glided between as well as launched. Choose a scene at the free end and drag the handle toward it. Let go anywhere and the music stays there, for as long as you like. At the far end the scene has taken over, and the end you left keeps what you came from, so you can go back. **Glide** makes the journey by itself over the number of cycles you choose. The handle can be mapped to a MIDI controller as *Glide between scenes*.

@@ -665,8 +665,8 @@
     "strings"
    ],
    "file": "official-dentist.phase",
-   "bytes": 62570,
-   "sha256": "19478c9913c0dc288b102412c17384986bbad950e78f342648ad5b78f31acb23",
+   "bytes": 62607,
+   "sha256": "22acddd72e57d07347dcdbb183acd91c0bd1b1e25fae1548d0beb806947504e7",
    "preview": "previews/official-dentist.jpg",
    "source": "content/official/works/grooveboxes.mjs",
    "rights": {
@@ -1738,8 +1738,8 @@
     "story"
    ],
    "file": "official-lastferry.phase",
-   "bytes": 12105496,
-   "sha256": "eab1e631dc655adf428336079e0fc8b92c4a266c1c29d353bb79e1fd4da8b68a",
+   "bytes": 12105514,
+   "sha256": "b8bac1fe3f3db5a2bbfd8e4b78ab84c9896c8b657310284be2fcc3087c93fd8a",
    "preview": "previews/official-lastferry.jpg",
    "source": "content/official/works/compositions.mjs",
    "rights": {
@@ -1828,8 +1828,8 @@
     "film"
    ],
    "file": "official-concretechoir.phase",
-   "bytes": 52496,
-   "sha256": "2b4673021114021fefb832dbb40629dc552ce6605e08fa1510943d654699c9ab",
+   "bytes": 52527,
+   "sha256": "b7575612dac27ea7762fa41444907424835c9a94ea31e7f825579b91c458dae1",
    "preview": "previews/official-concretechoir.jpg",
    "source": "content/official/works/compositions.mjs",
    "rights": {
@@ -1956,8 +1956,8 @@
     "pulse"
    ],
    "file": "official-moulting.phase",
-   "bytes": 47245,
-   "sha256": "2d1bcb779806f05c9b6ee899920f945c06b40c05b11d931159838efd37913ac8",
+   "bytes": 47265,
+   "sha256": "301a4b64bcfe366ee8e75f40420803c0ac40ff80044d55cd9481b867b8dc8526",
    "preview": "previews/official-moulting.jpg",
    "source": "content/official/works/compositions.mjs",
    "rights": {
@@ -1994,8 +1994,8 @@
     "windows"
    ],
    "file": "official-powercut.phase",
-   "bytes": 63838,
-   "sha256": "45d49bd11dfd33521d24293fbcde92ca6138a960219c44674e71bdef03624609",
+   "bytes": 63857,
+   "sha256": "826b14f2728136eff56f7def53b027f8c24bf398a4d46e6770bccdfc2d7cc914",
    "preview": "previews/official-powercut.jpg",
    "source": "content/official/works/compositions.mjs",
    "rights": {

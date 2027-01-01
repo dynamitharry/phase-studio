@@ -1,7 +1,7 @@
 // What fits where, and what happens when it is connected. Plain functions on the
 // patch, so that what is shown before a cable is made is what the cable then does.
 import { MIXER, accepts, channel, connected, find, inputs, kindOf, reaches, same, starting, title, uid, type Cable, type Node, type Patch, gives, exitsOf, kindAt, rowNames } from "./graph";
-import { drumRows, moduleOf, modules, type Kind } from "./modules";
+import { drumRows, moduleOf, modules, wanted, wants, type Kind } from "./modules";
 import type { Arrange } from "../song/model";
 
 export type More = Partial<Cable>;
@@ -93,7 +93,7 @@ export function whyNot(p: Patch, node: string, port: string, back: boolean, othe
   if (out === "none" || from.id === MIXER) return { why: `Nothing comes out of ${title(from)}. It is where a chain ends.` };
   if (!takes.length) return { why: `Nothing goes into ${title(to)}. It is where a chain begins.` };
   const only = at && moduleOf(to).inputs.find((i) => i.port === at)?.only;
-  if (only && from.type !== only) return { why: `${title(to)} wants a ${modules[only].title} here, and nothing else.`, try: only };
+  if (only && !wanted(only, from.type)) return { why: `${title(to)} wants a ${wants(only)} here, and nothing else.`, try: [only].flat()[0] };
   if (find(p, other.id) && reaches(p, to.id, from.id)) return { why: `${title(to)} already leads to ${title(from)}. This would go round in a circle.` };
   if (from.type === "listen" && to.type !== "screen" && moduleOf(to).out !== "image") return { why: "Listen hears the finished sound, so it can only move pictures. For a value of a sound, use Envelope or Velocity.", try: "envelope" };
   if (kind !== "any" && !takes.includes(kind)) {

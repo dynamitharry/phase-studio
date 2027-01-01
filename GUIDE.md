@@ -304,6 +304,34 @@ Picture modules are patched like instruments, but what runs through their cables
 * Drag on the picture in a module to change its two main values. Type words directly in **Text**. In **Image**, choose a file or drop it on the canvas, up to 25 MB. A film works too, up to 100 MB. It plays in a loop without its sound. Files stay in this browser and are not part of an exported project.
 * Colours come from the palette above the picture. **Edit** on a picture module gives it colours of its own, from one to six. **Edit** on the Picture module gives the whole song its colours and its background, and those follow the project when you export it.
 
+#### Forms that the music builds
+
+Under **3D forms** in Add are modules that build something in three dimensions while the music plays. Open **Orchard**, **Cathedral of Glass** or **Becoming** to see whole patches of them, or add **A tree from the tune** and its neighbours from **Ready to see**.
+
+![A tree with yellow and pink flowers, grown from a melody](docs/forms.jpg)
+
+Five of them grow. Connect a melody, a drum or any rhythm to **grows with**:
+
+* **Plant** gets a branch for every note, high up for high notes and low down for low ones. It is a tree, a bush, a coral or a vine. A note runs as light from the root and out to its branch.
+* **Crystal** gets a spike for every note: as a star, a cluster or a flake of snow with six arms that are always alike.
+* **Towers** gets a house for every note, and a high note gives a high house. Where there is a house already it becomes taller.
+* **Ribbon** draws the melody itself through space, as a spiral, a knot, a shell or a tunnel, with a bead for every note.
+* **Field** is there from the beginning, as a sheet, a ball, a block or a ring of pieces. Every note goes through it as a wave.
+
+The same notes always grow the same form. It begins again from the ground when you press play, and **again** can make it do so every few bars or with every section. When the music stops, what has grown stays. After 360 notes Plant and Crystal are full, and the notes give light instead. With nothing connected a form follows the beat it hears.
+
+The others take a form and make something more of it. Put as many as you like after each other:
+
+* **Copies** makes many of it: in a ring, as a tower where each stands on the one before, in rows or all over a ball.
+* **Bend** wrings it, bends it, makes waves in it, crumples it or blows it apart. Connect the kick to **strikes**.
+* **On top** sets one form on the ends of another: crystals on a tree, or small trees on the roofs of a city.
+* **Join** shows two forms side by side, or lets one become the other piece by piece. Let a slow Wave move **blend**.
+* **Studio** comes last and gives it a material (clay, metal, glass, light or pearl), lamps, a floor and a camera that backs away as the form grows. A picture connected to **mirrors** is seen in the metal and the glass.
+
+Every form is a picture too. You see it grow at each step, and it can go straight to Picture, or through Kaleidoscope, Feedback and all the others. Once it has been through one of those it is a flat picture, so the 3D forms come first in the chain. All their values can be moved by Movement or by a sound, as everywhere else.
+
+`src/lib/form/grow.ts` works out every form from its notes, `shape.ts` copies, bends and joins them, and `draw.ts` paints them. `form-model-test.mjs` holds them against what is promised here, and `form-test.mjs` lets them grow in a browser.
+
 When you want to work on the music alone, press the picture button to the right in the toolbar, or H. Every picture module goes out of sight, together with movement that only they use, and the picture itself plays on. Hidden modules are left alone by Mutate and Select all. Press again, or add a picture, to bring them back.
 
 Tap the socket of a value, or drag from it to an empty place, to choose what moves it. Wave, Macro and the other movements come first in the list.

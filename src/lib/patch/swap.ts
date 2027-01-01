@@ -3,7 +3,7 @@
 // identity, so the cables, the timeline and the panel go on finding it, and whatever
 // does not find a place in the new one is told of and never just left out.
 import { MIXER, accepts, box, connected, copy, find, inputs, kept, kindOf, place, placed, size, title, turnable, uid, type Area, type Cable, type Group, type Node, type Patch, type Turn, gives, rowNames } from "./graph";
-import { drumName, drumRows, moduleOf, modules, type Kind, type Param } from "./modules";
+import { drumName, drumRows, moduleOf, modules, wanted, wants as wants_, type Kind, type Param } from "./modules";
 import { additions, normalize } from "./expansion";
 import { portName, renamed, wordOf } from "./wiring";
 import type { Arrange, Clip, Curve } from "../song/model";
@@ -280,7 +280,7 @@ export function exchanged(p: Patch, target: Target, part: Part, repairs: Repairs
     const kind = gives(p, c),
       takes = (port: string) => { const l = accepts(now, port); return kind === "any" ? l.some((k) => k !== "mod" && k !== "image") : l.includes(kind); },
       only = (port: string) => is.inputs.find((i) => i.port === port)?.only,
-      free = (port: string) => (is.inputs.find((i) => i.port === port)?.many || !taken.has(port)) && !own.some((o) => o.to === main && o.port === port) && (!only(port) || only(port) === find(p, c.from)?.type),
+      free = (port: string) => (is.inputs.find((i) => i.port === port)?.many || !taken.has(port)) && !own.some((o) => o.to === main && o.port === port) && wanted(only(port), find(p, c.from)?.type),
       open = is.inputs.filter((i) => takes(i.port) && free(i.port));
     if (!was.inputs.some((i) => i.port === c.port)) {
       const a = was.params.find((k) => k.key === c.port),
@@ -328,7 +328,7 @@ export function exchanged(p: Patch, target: Target, part: Part, repairs: Repairs
       k: Cable = { ...(follows ? c : plain), from: exit },
       done = connected(wired, k);
     if (!done) {
-      lose({ id: `out/${c.to}/${c.port}`, says: `${title(old)} goes into ${title(to)}`, why: only ? `${title(to)} wants a ${modules[only].title}, and nothing else.` : `${title(to)} does not take what ${part.name} gives.`, choices: [] });
+      lose({ id: `out/${c.to}/${c.port}`, says: `${title(old)} goes into ${title(to)}`, why: only ? `${title(to)} wants a ${wants_(only)}, and nothing else.` : `${title(to)} does not take what ${part.name} gives.`, choices: [] });
       leaving.push(c.to);
       laid.set(c, undefined);
       continue;

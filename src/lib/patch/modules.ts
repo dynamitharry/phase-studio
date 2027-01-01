@@ -85,8 +85,8 @@ export type Module = {
   hint: string;
   w: number;
   h: number;
-  /** `only` is the one kind of module that fits, where not every sound does. */
-  inputs: { port: string; label: string; kinds: Kind[]; many?: boolean; only?: string }[];
+  /** `only` is the module that fits, or those that do, where not every sound or picture does. */
+  inputs: { port: string; label: string; kinds: Kind[]; many?: boolean; only?: string | string[] }[];
   out: Kind | "same" | "none";
   produces?: (v: Values) => Kind | undefined;
   params: Param[];
@@ -96,6 +96,10 @@ export type Module = {
   mutate?: (v: Values, amount: number) => Values;
 };
 
+/** Whether a socket that wants certain modules takes this one. */
+export const wanted = (only: string | string[] | undefined, type?: string) => !only || (type !== undefined && [only].flat().includes(type));
+/** What such a socket wants, in words. */
+export const wants = (only: string | string[]) => (Array.isArray(only) ? "3D form" : modules[only].title);
 export const num = (n: number) => String(+(+n).toFixed(3));
 const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 const maybe = (chance: number) => Math.random() < chance;
@@ -1615,7 +1619,7 @@ for(const m of list) if(additions[m.type])m.defaults=normalize(m.type,m.defaults
 export const modules: Record<string, Module> = Object.fromEntries(list.map((m) => [m.type, m]));
 /** What a module is. A shader decides for itself which knobs it has. */
 export const moduleOf = (n: { type: string; values?: Values }): Module => (n.type === "vShader" && n.values?.lab ? shaped(modules.vShader, n.values.lab) : n.type === "vWorld" && n.values?.world ? settled(modules.vWorld, n.values.world) : n.type === "tone" && n.values?.voice ? strungUp(modules.tone, n.values.voice) : n.type === "rules" && n.values?.rules ? ruled(modules.rules, n.values.rules) : n.type === "motionlab" && n.values?.machine ? geared(modules.motionlab, n.values.machine) : modules[n.type]);
-export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "Pictures", "Picture effects", "Picture", "Custom"];
+export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "3D forms", "Pictures", "Picture effects", "Picture", "Custom"];
 /** The basics come first in each group, and the more particular modules after them. */
 export const catalog = [...list.filter((m) => m.type !== "mixer" && !extra.includes(m)), ...extra];
 

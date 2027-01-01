@@ -2,6 +2,7 @@ import { build } from "./examples";
 import { drumRows, modules } from "./modules";
 import { starting, MIXER, accepts, apart, channel, find, pictured, clone, connected, inputs, uid, modes, roots, size, tidy, type Cable, type Node, type Patch, type Values } from "./graph";
 import { cell, liquid } from "./lab/starts";
+import { GROWS } from "./forms";
 
 type Nodes = Parameters<typeof build>[1];
 /** A few modules that already sound like something, and end in the mixer. */
@@ -311,6 +312,63 @@ export const sights: Sight[] = [
     heavy: true,
   },
   {
+    name: "A tree from the tune",
+    blurb: "It grows a branch for every note, and flowers when it is heard",
+    nodes: {
+      tree: ["gPlant", { form: "tree", bloom: 0.75, tone: 0.02, ink: "#8a5a44 #ff8fb1 #ffd166 #7bd389" }, "Tree"],
+      room: ["gStudio", { look: "clay", light: "from the side", floor: "shadow", high: 9, near: 1.15 }],
+    },
+    cables: ["tree > room > screen.image"],
+    tune: ["tree"],
+    beat: ["room"],
+  },
+  {
+    name: "City of notes",
+    blurb: "Every note builds a house, and the lamps are lit while it sounds",
+    nodes: {
+      city: ["gTowers", { form: "spiral", count: 110, tone: 0.1, ink: "#ff8a5c #ffd27a #5cc8ff #7a6cff" }, "City"],
+      room: ["gStudio", { look: "metal", light: "in colour", floor: "mirror", high: 24, near: 1.25 }],
+    },
+    cables: ["city > room > screen.image"],
+    tune: ["city"],
+    beat: ["room"],
+  },
+  {
+    name: "Ice flower",
+    blurb: "Six arms that grow alike, as on a cold window",
+    nodes: {
+      flake: ["gCrystal", { form: "snow", small: 0.6, tone: 0.15, reach: 0.5, ink: "#dff6ff #8fd3ff #b8a4ff" }, "Flake"],
+      wave: ["gBend", { form: "crumple", amount: 0.12, fine: 0.8, speed: 0.4 }],
+      room: ["gStudio", { look: "glass", light: "from behind", floor: "none", high: 12, near: 1.2, speed: 0.25 }],
+    },
+    cables: ["flake > wave > room > screen.image"],
+    tune: ["flake"],
+    beat: ["wave"],
+  },
+  {
+    name: "Melody in space",
+    blurb: "The tune as a ribbon that ties itself into a knot",
+    nodes: {
+      ribbon: ["gRibbon", { form: "knot", thick: 1.6, beads: 1, count: 110, tone: 0.1, ink: "#ff7a9c #ffc56b #6fd6ff #9d85ff" }, "Melody"],
+      room: ["gStudio", { look: "pearl", light: "in colour", floor: "none", high: 10, near: 1.2, speed: 0.5 }],
+    },
+    cables: ["ribbon > room > screen.image"],
+    tune: ["ribbon"],
+    beat: ["room"],
+  },
+  {
+    name: "Ball of pillars",
+    blurb: "Every note goes round it as a wave, and the beat crumples it",
+    nodes: {
+      ball: ["gField", { form: "ball", piece: "pillars", count: 24, lift: 1.1, tone: 0.02, reach: 0.6, ink: "#2f6bff #35e0d0 #ffe08a #ff6b8b" }, "Ball"],
+      crumple: ["gBend", { form: "crumple", amount: 0.1, fine: 1, speed: 0.5 }],
+      room: ["gStudio", { look: "metal", light: "in colour", floor: "mirror", high: 12, near: 1.15, speed: 0.4 }],
+    },
+    cables: ["ball > crumple > room > screen.image"],
+    tune: ["ball"],
+    beat: ["crumple"],
+  },
+  {
     name: "Quick cuts",
     blurb: "Three pictures that change with the bars",
     nodes: {
@@ -345,7 +403,9 @@ export function withSight(p: Patch, sight: Sight): { patch: Patch; ids: string[]
     placed = (name: string) => copy.nodes[own.findIndex((n) => n.id === made.nodes[1 + names.indexOf(name)].id)];
   for (const [name, port] of [...(sight.beat ?? []).map((n) => [n, "hit"]), ...(sight.tune ?? []).map((n) => [n, "notes"])] as [string, string][]) {
     const from = port === "hit" ? beatOf(p) : tuneOf(p);
-    if (accepts(placed(name), port).length) join(from, placed(name).id, port);
+    // What grows does it from the tune, or from the beat where there is no tune.
+    if (port === "notes" && GROWS.includes(placed(name).type)) join(from ?? beatOf(p), placed(name).id, "hit");
+    else if (accepts(placed(name), port).length) join(from, placed(name).id, port);
   }
   const kit = p.nodes.find((n) => n.type === "drums" && !n.off);
   for (const [drum, name, port, more] of sight.drums ?? []) {

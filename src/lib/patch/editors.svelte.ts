@@ -5,6 +5,7 @@ import type { Component } from "svelte";
 const from = {
   vWorld: () => import("./world/World.svelte"),
   tone: () => import("./sound/SoundLab.svelte"),
+  pads: () => import("../sampler/Sampler.svelte"),
   rules: () => import("./logic/LogicLab.svelte"),
   motionlab: () => import("../motionlab/MotionLab.svelte"),
   vShader: () => import("./lab/Lab.svelte"),

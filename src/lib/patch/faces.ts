@@ -1,6 +1,8 @@
 // The faces of the modules. Each one draws its own idea of what it does, from
 // its settings and the events that really pass, and answers to touch.
 import { PIECES, pieceHue } from "../flip/flips";
+import { PADS, STEPS, hit, padHex, padName, swungAt, tidyHits, type Kit } from "../sampler/kit";
+import { fingers } from "../sampler/hand";
 import { getSampleBuffer, soundMap } from "@strudel/web";
 import { midi, modes, pitchName, roots, type Key, type Values } from "./graph";
 import { drumRows, instrumentNames, instrumentOf, fraction, hertz, hits as drumHits, modules, takes, tied } from "./modules";
@@ -1117,6 +1119,68 @@ const own: Face = {
   grab: (v) => (q) => (q.tap ? {} : { start: clamp(Math.round((v.start + q.dx / (q.w - 20)) * 100) / 100, 0, 0.95) }),
 };
 
+/** Where the pads and the grid lie. The first pad is the lowest to the left, as on a machine with pads. */
+function padGrid(w: number, h: number, bars: number) {
+  const side = Math.min(h - 12, w * 0.46),
+    x0 = 10 + side + 12,
+    many = bars * STEPS;
+  return { side, one: side / 4, x0, cw: (w - 10 - x0) / many, rh: side / PADS, many };
+}
+/** Sounds under a finger on the module itself. */
+const hand_ = fingers();
+const padsFace: Face = {
+  draw(p) {
+    const { w, v } = p,
+      kit = v.kit as Kit,
+      g = padGrid(w, p.h - 30, kit.bars),
+      lit = new Float32Array(PADS);
+    for (const e of p.out) {
+      const i = padHex.indexOf(e.v?.color),
+        gone = p.now - e.s;
+      if (i >= 0 && p.now >= 0 && gone >= 0) lit[i] = Math.max(lit[i], 1 - gone / p.cps / 0.35);
+    }
+    kit.pads.forEach((pad, i) => {
+      const x = 10 + (i % 4) * g.one,
+        y = 6 + (3 - Math.floor(i / 4)) * g.one,
+        on = lit[i];
+      bar(p, x, y, g.one - 3, g.one - 3, pad.sound ? padHex[i] : p.line, pad.sound ? (pad.mute ? 0.12 : 0.28 + 0.72 * on) : 0.4);
+      if (pad.sound && i === v.lead - 1) bar(p, x, y + g.one - 5, g.one - 3, 2, padHex[i]);
+      if (pad.sound) text(p, padName(pad, i).slice(0, Math.floor((g.one - 8) / 5)), x + 4, y + 9, 8, on > 0.5 ? "#000" : p.ink);
+    });
+    const at = p.now < 0 ? -1 : (p.song % kit.bars) * STEPS;
+    for (let t = 0; t < g.many; t += 4) bar(p, g.x0 + t * g.cw, 6, 1, g.side - 3, p.line, t % STEPS ? 0.5 : 1);
+    for (const n of kit.hits) {
+      const from = swungAt(n.at, kit.swing),
+        on = at >= from && at < from + Math.max(1, n.long);
+      bar(p, g.x0 + from * g.cw + 1, 6 + n.pad * g.rh + 1, Math.max(2, Math.min(n.long, 1e3) * g.cw - 2), Math.max(2, g.rh - 2), on ? p.ink : padHex[n.pad], on ? 1 : kit.pads[n.pad].mute || !kit.pads[n.pad].sound ? 0.2 : 0.35 + 0.65 * n.force);
+    }
+    if (at >= 0) bar(p, g.x0 + at * g.cw, 4, 1.5, g.side + 1, p.ink);
+  },
+  grab: (v, t) => {
+    const kit = v.kit as Kit,
+      g = padGrid(t.w, t.h - 30, kit.bars);
+    if (t.y < 6 || t.y > 6 + g.side) return;
+    if (t.x < g.x0 - 6) {
+      const col = Math.floor((t.x - 10) / g.one),
+        row = 3 - Math.floor((t.y - 6) / g.one),
+        i = row * 4 + col;
+      if (col < 0 || col > 3 || row < 0 || row > 3) return;
+      const id = "face" + i;
+      void hand_.press(id, kit.pads[i], i, 0.9);
+      addEventListener("pointerup", () => hand_.lift(id), { once: true });
+      addEventListener("pointercancel", () => hand_.lift(id), { once: true });
+      return () => undefined;
+    }
+    const pad = clamp(Math.floor((t.y - 6) / g.rh), 0, PADS - 1),
+      at = clamp(Math.floor((t.x - g.x0) / g.cw), 0, g.many - 1);
+    return (q) => {
+      if (!q.tap || !kit.pads[pad].sound) return;
+      const here = kit.hits.filter((n) => n.pad === pad && Math.round(n.at) === at);
+      return { kit: { ...kit, hits: here.length ? kit.hits.filter((n) => !here.includes(n)) : tidyHits([...kit.hits, hit(at, pad)], kit.bars) } };
+    };
+  },
+};
+
 /** A loop in its pieces, each in its colour, and under it the order they are played in. */
 const chop: Face = {
   draw(p) {
@@ -2012,7 +2076,7 @@ export const faces: Record<string, Face> = {
   ...machines,
   tone, rules: rulesFace, motionlab, kept, while: between(false, 50), velocity: between(true), cue,
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
-  landings, motion, voice, master, listen, synth, sampler, drum, pick, trigger: pick, own, chop, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
+  landings, motion, voice, master, listen, synth, sampler, drum, pick, trigger: pick, own, chop, pads: padsFace, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
   ...Object.fromEntries(Object.keys(looks).map((type) => [type, painting(type)])),
 };
 

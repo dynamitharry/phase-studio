@@ -11,6 +11,7 @@ import { answering, minded, ruled } from "./logic/rules";
 import { counted, countOf, keptCode, rulesCode } from "./logic/engine";
 import { PIECES, REST, STEPS, plainOrder, playedFrom } from "../flip/flips";
 import { strung, tuned as strungUp } from "./sound/module";
+import { PADS, STEPS as IN_A_BAR, firstKit, kitCode, padCode, tidyHits, type Kit } from "../sampler/kit";
 import { geared, starter as firstMachine, wound } from "../motionlab/module";
 import type { Key, Values } from "./graph";
 
@@ -59,6 +60,8 @@ export type Sweep = (low: number, high: number, log?: boolean) => string;
 export type As = { to?: (v: number) => number; log?: boolean };
 import { arpCalls, arpDefaults } from "./arp";
 export type Writer = {
+  /** The module itself, for what has to be told from others like it. */
+  id?: string;
   scale:number[];
   arp?: {voices:number; size:number};
   v: Values;
@@ -1050,6 +1053,53 @@ const list: Module[] = [
       };
     },
     mutate: (v, amount) => ({ ...v, start: near(v.start, amount * 0.3, 0, 0.9) }),
+  },
+  {
+    type: "pads",
+    title: "Sampler",
+    group: "Instruments",
+    blurb: "Sixteen pads with any sounds, to play, record, cut up and sequence",
+    hint: "Tap a pad to hear it, and the grid to put a hit in. Open Sampler for everything else.",
+    w: 384,
+    h: 214,
+    inputs: [
+      { port: "in", label: "notes", kinds: ["notes"], many: true },
+      { port: "rhythm", label: "rhythm", kinds: ["rhythm"] },
+    ],
+    out: "sound",
+    params: [
+      { key: "lead", label: "pad", full: "the pad that cables play", options: Array.from({ length: PADS }, (_, i) => i + 1) },
+      { key: "octave", label: "octave", min: 1, max: 7, step: 1 },
+      { key: "tune", label: "tune", min: -12, max: 12, step: 1, mod: true, show: signed },
+      { key: "level", label: "level", min: 0, max: 1, step: 0.01, mod: true, show: percent },
+    ],
+    defaults: { kit: firstKit(), lead: 1, octave: 4, tune: 0, level: 0.8 },
+    write: (w) => {
+      const kit = w.v.kit as Kit,
+        by = plainId(w.id ?? "pads"),
+        parts = kitCode(kit, by),
+        i = Math.round(w.v.lead) - 1,
+        p = kit.pads[i],
+        rhythm = w.input("rhythm");
+      // What is patched in plays one pad, beside what the sampler plays by itself.
+      if (p?.sound && !p.mute) {
+        if (w.input("in")) {
+          const by_ = 36 + p.tune - p.root,
+            line = voice(w, by_ ? `.add(note(${num(by_)}))` : "", padCode(p, i, by));
+          if (line) parts.push(inline(line));
+        } else if (rhythm) parts.push(`note(${num(36 + p.tune)}).struct(${inline(rhythm)})${dynamics(rhythm)}${padCode(p, i, by)}`);
+      }
+      const line: Line = { head: !parts.length ? "silence" : parts.length === 1 ? parts[0] : "stack(\n  " + parts.join(",\n  ") + "\n)", calls: [], kind: "sound" };
+      return more(line, w.patched("tune") || w.v.tune ? `.add(note(${w.value("tune")}))` : "", `.mul(gain(${w.value("level")}))`);
+    },
+    // Another beat on the same pads. How they sound is not known here, so their order decides.
+    mutate: (v, amount) => {
+      const kit = v.kit as Kit,
+        on = kit.hits.filter(() => !maybe(amount * 0.35)),
+        free = kit.pads.flatMap((p, i) => (p.sound ? [i] : []));
+      for (let k = 0; k < Math.round(amount * 6) && free.length; k++) on.push({ at: Math.floor(Math.random() * kit.bars * IN_A_BAR), pad: pick(free), force: pick([0.5, 0.7, 1]), long: 1, up: 0 });
+      return { ...v, kit: { ...kit, hits: tidyHits(on, kit.bars) } };
+    },
   },
   {
     type: "chop",

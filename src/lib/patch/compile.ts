@@ -351,6 +351,7 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
     const result = m.write?.({
       scale: modes[arp?.key.mode ?? p.key.mode],
       arp: arp && { voices: arp.voices, size: modes[arp.key.mode].length },
+      id: id.split(".")[0],
       v: n.values,
       key: p.key,
       rows: rows ?? (gone.length ? every.filter((i) => !gone.includes(i)) : undefined),

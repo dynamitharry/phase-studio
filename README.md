@@ -41,6 +41,8 @@ Press **Hum** and hum, sing or whistle what you have in your head. Phase finds t
 ![A hummed tune as Phase heard it, with its chords above, bass and drums below, and six bands to choose from](docs/hum.png)
 
 - **Six bands** to switch between while it plays: a choir of you, and five others from a night drive to a dusty back room.
+- **Keep your voice**, in tune or just as you sang it. Or be a mouse, a giant, a robot or three of yourself.
+- **Or only the melody**, on a music box, a flute or whatever the band plays.
 - **Beatbox a beat**, and the drums are cut out of your own sounds.
 - **Keep it** makes an ordinary patch of it, with every cable there to pull. What you sing stays in your browser.
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Hum a tune or beatbox a beat, and a band comes in round it. What comes out is a patch like any other.
   import { onMount, tick, untrack } from "svelte";
-  import { AudioLines, Check, Drum, FileAudio, Mic, Minus, Pause, Play, Plus, RotateCcw, Shuffle, Sparkles, X } from "lucide-svelte";
+  import { Check, Drum, FileAudio, Mic, Minus, Music, Pause, Play, Plus, RotateCcw, Shuffle, Sparkles, X } from "lucide-svelte";
   import { getSampleBuffer, soundMap } from "@strudel/web";
   import { askSure } from "../question.svelte";
   import { ctx } from "../engine";
@@ -13,9 +13,10 @@
   import { surface } from "../patch/canvas";
   import { body, head } from "../takes/wav";
   import { LONGEST, fromFile, listen, type Ear } from "./ear";
-  import { band, scoreOf, styles, type Ask, type Sounds } from "./band";
+  import { band, players, scoreOf, styles, type Ask, type Lead, type Sounds } from "./band";
   import { arrangeTune, beatOf, hitsIn, now as pitchNow, tuneOf, type Beat, type Hit, type Look, type Tune } from "./listen";
-  import { choir, inTime, strokes } from "./throat";
+  import { choir, strokes } from "./throat";
+  import { manners, perform } from "./singer";
   import { madeUp } from "./example";
   import { beating, inkOf, playing, sight, singing, waiting, type Ink, type Live } from "./scene";
   import { pitchName } from "../patch/graph";
@@ -52,13 +53,15 @@
     key = $state.raw<Key>({ root: "D", mode: "minor" }),
     bpm = $state(96),
     turn = $state(0),
-    sing = $state(true),
+    lead = $state<Lead>("both"),
+    manner = $state(manners[0].name),
+    player = $state(players[0].name),
     busy = $state(false);
   /** What was recorded, for when it has to be made once more in another tempo or key. */
   let sung: { sound: Float32Array; rate: number } | undefined,
     settledAt = 0;
-  const ask = (): Ask => ({ style, tune, beat, bpm, key, sounds, turn, sing }),
-    score = $derived(scoreOf({ style, tune, beat, bpm, key, sounds, turn, sing })),
+  const ask = (): Ask => ({ style, tune, beat, bpm, key, sounds, turn, lead, player }),
+    score = $derived(scoreOf({ style, tune, beat, bpm, key, sounds, turn, lead, player })),
     sections = $derived(draft?.patch?.sections ?? []);
   const MOST_BPM = 200,
     LEAST_BPM = 50;
@@ -157,7 +160,7 @@
         settledAt = 0;
         await breath();
         const c = choir(sound, rate, looks, tune);
-        sounds = { ...sounds, voice: await put("own_hum_voice", [inTime(sound, rate, tune, bpm)], rate), choir: c && { sound: await put("own_hum_choir", c.sound, rate), root: +c.root.toFixed(2) } };
+        sounds = { ...sounds, voice: await voice(), choir: c && { sound: await put("own_hum_choir", c.sound, rate), root: +c.root.toFixed(2) } };
         if (got.tune.more) trouble = "It went on for longer than eight bars. The first eight are used.";
       } else {
         const got = beatOf(sound, rate, tune ? bpm : undefined);
@@ -235,11 +238,47 @@
   }
   async function revoice() {
     busy = true;
-    if (tune && sung) {
-      await breath();
-      sounds = { ...sounds, voice: await put("own_hum_voice", [inTime(sung.sound, sung.rate, tune, bpm)], sung.rate) };
+    try {
+      if (tune && sung && lead !== "melody") {
+        await breath();
+        const name = await voice();
+        sounds = { ...sounds, voice: name };
+      }
+    } catch (e) {
+      busy = false;
+      throw e;
     }
     await write();
+  }
+  /** The ways it has been sung already, so that going back to one of them is quick. */
+  let ways = new Map<string, string>(),
+    waysOf: unknown;
+  async function voice(): Promise<string> {
+    if (waysOf !== sung) (ways = new Map()), (waysOf = sung);
+    const as = manners.find((m) => m.name === manner)!,
+      is = [manner, bpm, as.free ? "" : key.root + key.mode].join(),
+      had = ways.get(is);
+    if (had) return had;
+    const name = await put("own_hum_voice", perform(sung!.sound, sung!.rate, looks!, tune!, as, bpm), sung!.rate);
+    ways.set(is, name);
+    return name;
+  }
+  const say = (e: unknown) => (trouble = (e as Error).message);
+  function leads(next: Lead) {
+    if (next === lead) return full();
+    lead = next;
+    // The tempo or the key may have changed while nobody sang.
+    void revoice().catch(say);
+  }
+  function sound(as: string) {
+    if (as === manner) return full();
+    manner = as;
+    void revoice().catch(say);
+  }
+  function plays(who: string) {
+    if (who === player) return full();
+    player = who;
+    void write();
   }
   let later: ReturnType<typeof setTimeout>;
   function pace(next: number) {
@@ -340,7 +379,7 @@
         const all = part === sections.length - 1,
           full = cycle === undefined || all;
         playing(c, w, h, {
-          score, key, tune, looks, cycle,
+          score, key, tune, looks, cycle, lead,
           on: { lead: true, chords: full || part > 0 || style === styles[0].name || style === "Fog", bass: full || part > 0, drums: full },
           settled: calm.matches ? 1 : (t - settledAt - 350) / 1500,
         }, ink);
@@ -409,6 +448,22 @@
       <div class="bands" role="group" aria-label="Band">
         {#each styles as s}<button aria-pressed={s.name === style} onclick={() => choose(s.name)}><b>{s.name}</b><small>{s.blurb}</small></button>{/each}
       </div>
+      {#if tune && sounds.voice}
+        <div class="leads">
+          <div class="set who" role="group" aria-label="Who has the tune">
+            <button aria-pressed={lead === "voice"} onclick={() => leads("voice")}><Mic />Your voice</button><button aria-pressed={lead === "both"} onclick={() => leads("both")}>Both</button><button aria-pressed={lead === "melody"} onclick={() => leads("melody")}><Music />Melody</button>
+          </div>
+          {#if lead !== "melody"}
+            <div class="ways-of" role="group" aria-label="How you sound">
+              {#each manners as m}<button aria-pressed={m.name === manner} title={m.blurb} onclick={() => sound(m.name)}>{m.name}</button>{/each}
+            </div>
+          {:else}
+            <div class="ways-of" role="group" aria-label="What plays the tune">
+              {#each players as p}<button aria-pressed={p.name === player} onclick={() => plays(p.name)}>{p.name}</button>{/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
       <div class="tools">
         <button class="boxed" title={clock.status === "Playing" ? "Pause" : "Play"} aria-label={clock.status === "Playing" ? "Pause" : "Play"} onclick={() => music.toggle()}>{#if clock.status === "Playing"}<Pause fill="currentColor" />{:else}<Play fill="currentColor" />{/if}</button>
         <div class="set" role="group" aria-label="Tempo">
@@ -419,7 +474,6 @@
           <select aria-label="Scale" value={key.mode} onchange={(e) => rekey({ ...key, mode: e.currentTarget.value })}>{#each ["major", "minor", "dorian", "mixolydian"] as m}<option>{m}</option>{/each}</select>
         </div>
         <button class="bordered" onclick={other} title="Put other chords under the same tune"><Shuffle />Other chords</button>
-        {#if tune && sounds.voice}<button class="bordered" aria-pressed={sing} onclick={() => ((sing = !sing), void write())} title="Hear yourself in it, in time and in tune"><AudioLines />Your voice</button>{/if}
         <div class="grow"></div>
         <button class="bordered" disabled={asking || busy} onclick={() => hear("tune")}>{#if tune}<RotateCcw />Sing again{:else}<Mic />Add a tune{/if}</button>
         <button class="bordered" disabled={asking || busy} onclick={() => hear("beat")}>{#if beat}<RotateCcw />Beat again{:else}<Drum />Add a beat{/if}</button>
@@ -647,6 +701,41 @@
   .bands button[aria-pressed="true"] small {
     color: inherit;
   }
+  .leads {
+    display: flex;
+    align-items: center;
+    gap: 8px 14px;
+  }
+  .who {
+    flex: none;
+  }
+  .who button {
+    padding: 0 14px;
+  }
+  .who button + button {
+    border-left: 1px solid var(--edge);
+  }
+  .who [aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on);
+  }
+  .ways-of {
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .ways-of button {
+    flex: none;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--edge);
+  }
+  .ways-of [aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
   .tools {
     display: flex;
     flex-wrap: wrap;
@@ -707,6 +796,20 @@
       scrollbar-width: none;
     }
   }
+  @media (max-width: 760px) {
+    .leads {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .who button {
+      flex: 1;
+      padding: 0 6px;
+    }
+    .ways-of {
+      margin: 0 -14px;
+      padding: 0 14px;
+    }
+  }
   @media (max-width: 600px) {
     .ways {
       flex-direction: column;
@@ -735,6 +838,10 @@
     }
     .bands small {
       display: none;
+    }
+    .bands b {
+      font-size: 14px;
+      white-space: nowrap;
     }
   }
   @media (prefers-reduced-motion: reduce) {

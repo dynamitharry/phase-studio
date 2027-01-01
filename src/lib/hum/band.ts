@@ -10,7 +10,8 @@ import { WEIGHT, pitchOf, type Beat, type Drum, type Tune } from "./listen";
 export type Sounds = { voice?: string; choir?: { sound: string; root: number }; kit?: Partial<Record<Drum, string>> };
 /** A note of a part: bars from the beginning, bars long, step of the scale, force. */
 type Bar = [at: number, long: number, degree: number, force: number];
-export type Ask = { style: string; tune?: Tune; beat?: Beat; bpm: number; key: Key; sounds?: Sounds; /** Which of the ways to put chords to it. */ turn?: number; /** Whether the one who sang is heard. */ sing?: boolean };
+export type Ask = { style: string; tune?: Tune; beat?: Beat; bpm: number; key: Key; sounds?: Sounds; /** Which of the ways to put chords to it. */ turn?: number; /** Who has the tune: the one who sang, an instrument, or both. */ lead?: Lead; /** Which instrument. The band has one of its own. */ player?: string };
+export type Lead = "voice" | "both" | "melody";
 /** What everybody plays, for the eye. */
 export type Score = { bars: number; lead: Bar[]; chords: number[]; bass: Bar[]; drums: number[][] };
 
@@ -224,6 +225,15 @@ export const styles: Style[] = [
     }),
   },
 ];
+/** Who can play the tune instead of the band's own. */
+export const players: { name: string; synth?: Record<string, number | string> }[] = [
+  { name: "The band's own" },
+  { name: "Music box", synth: { wave: "sine", octave: 1, fm: 3.5, attack: 0.002, decay: 0.55, sustain: 0, release: 0.5, level: 0.8 } },
+  { name: "Flute", synth: { wave: "triangle", octave: 1, attack: 0.05, decay: 0.2, sustain: 0.85, release: 0.16, level: 0.7 } },
+  { name: "Toy piano", synth: { wave: "triangle", octave: 0, fm: 1.4, attack: 0.002, decay: 0.45, sustain: 0.1, release: 0.3, level: 0.95 } },
+  { name: "Old game", synth: { wave: "square", octave: 0, attack: 0.002, decay: 0.12, sustain: 0.55, release: 0.05, level: 0.42 } },
+  { name: "Strings", synth: { wave: "supersaw", octave: 0, attack: 0.09, decay: 0.3, sustain: 0.85, release: 0.4, level: 0.5 } },
+];
 /** The choir as an instrument: a recording that goes round for as long as a key is down. */
 export function singers(c: NonNullable<Sounds["choir"]>, name: string, low = false): Voice {
   const v = plain(name);
@@ -265,32 +275,50 @@ export function band(a: Ask): Patch {
   const kit: Record<string, string> = a.beat && sounds.kit ? { ...(sounds.kit.kick ? { sample0: sounds.kit.kick } : {}), ...(sounds.kit.snare ? { sample1: sounds.kit.snare } : {}), ...(sounds.kit.hat ? { sample3: sounds.kit.hat } : {}) } : {};
   if (drums) nodes.drums = ["drums", { rows: score.drums, swing: a.beat ? 0 : (style.swing ?? 0), level: 0.8, ...kit }, a.beat ? "Your beat" : "Drums"];
   Object.assign(nodes, plays.nodes);
+  const mine = style.name === styles[0].name,
+    who = a.lead ?? "both",
+    sings = !!(tune && sounds.voice && who !== "melody"),
+    // Only the choir of you is still made of you when nobody sings.
+    crowd = sounds.choir && (mine || sings) ? sounds.choir : undefined;
   // The singers take over from the synths that stand in for them.
-  if (sounds.choir && style.name === styles[0].name) {
-    nodes.people = ["tone", { voice: singers(sounds.choir, "Choir of you"), octave: 3, level: 0.5 }, "Choir"];
-    nodes.deep = ["tone", { voice: singers(sounds.choir, "Low you", true), octave: 2, level: 0.9 }, "Low voices"];
-    nodes.far = ["tone", { voice: singers(sounds.choir, "You, far away"), octave: lead, level: 0.34 }, "Answer"];
-  } else if (sounds.choir) {
-    nodes.people = ["tone", { voice: singers(sounds.choir, "Choir of you"), octave: 3, level: 0.2 }, "Choir"];
+  if (crowd && mine) {
+    nodes.people = ["tone", { voice: singers(crowd, "Choir of you"), octave: 3, level: 0.5 }, "Choir"];
+    nodes.deep = ["tone", { voice: singers(crowd, "Low you", true), octave: 2, level: 0.9 }, "Low voices"];
+    nodes.far = ["tone", { voice: singers(crowd, "You, far away"), octave: lead, level: 0.34 }, "Answer"];
+  } else if (crowd) {
+    nodes.people = ["tone", { voice: singers(crowd, "Choir of you"), octave: 3, level: 0.2 }, "Choir"];
     nodes.church = ["space", { size: 7, amount: 0.5 }];
   }
   // A kick out of a mouth is a recording, and a pump only hears the drum machine's own. It keeps the time by itself then.
-  const cables = plays.cables.filter((c) => (tune || !c.startsWith("tune")) && ((drums && !kit.sample0) || !c.startsWith("drums")));
-  if (sounds.choir && style.name !== styles[0].name) cables.push("chords > people > church > mixer");
+  const cables = plays.cables.filter((c) => (tune && (mine || who !== "voice" || !sings) || !c.startsWith("tune")) && ((drums && !kit.sample0) || !c.startsWith("drums")));
+  if (crowd && !mine) cables.push("chords > people > church > mixer");
   if (drums) cables.push("drums > mixer");
   for (const [name, [level, rests]] of Object.entries(plays.ends)) channels[name] = { level, rests: rests ?? [] };
-  if (sounds.choir && style.name !== styles[0].name) channels.church = { level: 0.55, rests: [0, 1] };
+  if (crowd && !mine) channels.church = { level: 0.55, rests: [0, 1] };
   if (drums) channels.drums = { level: 0.85, rests: a.tune ? [0, 1] : [] };
-  const sings = !!(tune && sounds.voice && a.sing !== false);
+  const way = plays.cables.find((c) => c.startsWith("tune"))!.split(" > "),
+    end = way.at(-2)!,
+    player = players.find((p) => p.name === a.player)?.synth;
+  if (tune && (who !== "voice" || !sings)) {
+    if (player) {
+      nodes.melody = ["synth", { ...player, octave: Math.min(6, lead + (player.octave as number)) }, a.player];
+      // It takes the place of the band's own. In the choir the answer stays, for that is not the tune.
+      const own = cables.findIndex((c) => c.startsWith("tune"));
+      if (!mine && own >= 0) cables.splice(own, 1, `tune > melody > ${end} > mixer`);
+      else cables.push(`tune > melody > ${end}`);
+    } else if (mine && !sings) {
+      nodes.front = crowd ? ["tone", { voice: singers(crowd, "You, in front", true), octave: lead, level: 0.6 }, "In front"] : ["synth", { wave: "triangle", octave: lead, attack: 0.03, decay: 0.3, sustain: 0.8, release: 0.25, level: 0.5 }, "In front"];
+      cables.push(`tune > front > ${end}`);
+    }
+  }
   if (sings) {
-    nodes.you = ["own", { sound: sounds.voice, bars: tune!.bars, level: 0.5 }, "Your voice"];
+    nodes.you = ["own", { sound: sounds.voice, bars: tune!.bars, level: who === "voice" ? 0.8 : 0.6 }, "Your voice"];
     nodes.air = ["space", { size: 4, amount: 0.2 }];
     cables.push("you > air > mixer");
     channels.air = { level: 0.9 };
   } else if (tune) {
     // Nobody sings, so the lead begins by itself.
-    const at = plays.cables.find((c) => c.startsWith("tune"))!.split(" > ").at(-2)!;
-    channels[at] = { ...channels[at], rests: [] };
+    channels[end] = { ...channels[end], rests: [] };
   }
   nodes.picture = ["screen", { scene: style.look }];
   if (drums) cables.push("drums > picture.flash");

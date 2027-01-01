@@ -97,6 +97,27 @@ const melody = async () => {
   assert.equal(await page.locator(".error").count(), 0);
   await done();
 };
+/** A song of sixteen bars is taken whole, and seen a few bars at a time. */
+const long = async () => {
+  const { page, done } = await open(), verse = [[60, 4], [62, 4], [64, 4], [60, 4], [60, 4], [62, 4], [64, 4], [60, 4], [64, 4], [65, 4], [67, 8], [64, 4], [65, 4], [67, 8]];
+  await go(page);
+  await dialog(page).locator("input[type=file]").setInputFiles({ name: "song.wav", mimeType: "audio/wav", buffer: wav(hum([...verse, ...verse, ...verse, ...verse], { bpm: 126 })) });
+  await page.locator(".hum.band").waitFor();
+  await plays(page);
+  assert.match(await page.locator(".facts").textContent(), /^56 notes · 16 bars/);
+  for (const m of ["Mouse", "Giant", "Robot", "As you sang", "In tune"]) {
+    await key(page, m).click();
+    await page.waitForFunction(() => !document.querySelector(".hum .big.first").disabled);
+  }
+  assert.ok((await kept(page)).filter((n) => n.startsWith("own_hum_voice")).length <= 4, "not every way is kept");
+  assert.equal(await page.locator(".error, .hum .trouble").count(), 0);
+  await plays(page);
+  await key(page, "Keep it").click();
+  await dialog(page).waitFor({ state: "detached" });
+  await page.locator('.module[data-module="chords"]').first().waitFor();
+  assert.equal(await page.locator(".error").count(), 0);
+  await done();
+};
 /** Thrown away: everything is as it was, and nothing is left of it. What an earlier song uses stays. */
 const away = async () => {
   const { page, done } = await open(), was = await name(page);
@@ -192,7 +213,7 @@ const small = async () => {
   }
   await done();
 };
-const tests = { sing, melody, away, beat, trouble, small };
+const tests = { sing, melody, long, away, beat, trouble, small };
 let bad = 0;
 for (const [name, test] of Object.entries(tests)) {
   if (only.length && !only.includes(name)) continue;

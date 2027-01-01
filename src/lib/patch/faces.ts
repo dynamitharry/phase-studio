@@ -343,10 +343,11 @@ const chords: Face = {
             ]);
             stroke(p, p.accent, 1, 0.7);
           }
-          bar(p, x + 4, y(d), Math.max(2, width - 8), 4, k ? p.accent : p.ink);
+          bar(p, x + Math.min(4, width / 5), y(d), Math.max(2, width - Math.min(8, width / 2.5)), 4, k ? p.accent : p.ink);
           if (width > 42) text(p, pitchName(midi(key, 4, 0) + d), x + 6, y(d) - 5, 8, p.dim);
         });
-        text(p, numeral(key, v.chords[i]), x + width / 2, h - 12, 10, p.ink, "center");
+        // Where they are many, only the one that plays has its name.
+        if (width >= 17 || (head >= x && head < x + width)) text(p, numeral(key, v.chords[i]), x + width / 2, h - 12, 10, p.ink, "center");
         x += width;
       });
       return;
@@ -363,10 +364,10 @@ const chords: Face = {
       }
       for (let k = 0; k < v.voices; k++) {
         const y = h - 34 - (d + k * 2) * rh;
-        bar(p, x + 4, y - 3, cw - 8, 5, k ? p.accent : on ? p.ink : p.accent, on ? 1 : k ? 0.42 : 0.75);
+        bar(p, x + Math.min(4, cw / 5), y - 3, cw - Math.min(8, cw / 2.5), 5, k ? p.accent : on ? p.ink : p.accent, on ? 1 : k ? 0.42 : 0.75);
         if (cw > 46) text(p, pitchName(midi(key, 4, d + k * 2)).slice(0, -1), x + cw - 5, y - 9, 8, on ? p.ink : p.dim, "right");
       }
-      text(p, numeral(key, d), x + cw / 2, h - 18, cw > 34 ? 14 : 10, on ? p.ink : p.dim, "center");
+      if (cw >= 17 || on) text(p, numeral(key, d), x + cw / 2, h - 18, cw > 34 ? 14 : 10, on ? p.ink : p.dim, "center");
     }
   },
   grab(v, t) {

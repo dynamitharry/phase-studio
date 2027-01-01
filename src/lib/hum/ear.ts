@@ -3,7 +3,7 @@
 import { ctx } from "../engine";
 
 /** Seconds that somebody can go on. */
-export const LONGEST = 40;
+export const LONGEST = 90;
 const processor = `
 class Ear extends AudioWorkletProcessor{
  constructor(){super();this.b=new Float32Array(1024);this.n=0;this.on=true;this.port.onmessage=()=>{this.on=false}}

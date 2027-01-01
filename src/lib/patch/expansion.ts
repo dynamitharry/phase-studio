@@ -290,15 +290,17 @@ export const qualities: Record<string, number[]> = {
 };
 export const kinds = ["Auto", ...Object.keys(qualities).filter((k) => k !== "Auto")];
 const fill = (n: number, x: number) => Array(n).fill(x);
+/** How many chords there is room for: one for each bar of a long song. */
+export const CHORDS = 32;
 export const additions: Record<string, Values> = {
   landings: {},
   motion: {},
   chords: {
-    quality: fill(8, 0),
-    inversion: fill(8, 0),
-    spread: fill(8, 0),
-    duration: fill(8, 1),
-    mask: fill(8, 145),
+    quality: fill(CHORDS, 0),
+    inversion: fill(CHORDS, 0),
+    spread: fill(CHORDS, 0),
+    duration: fill(CHORDS, 1),
+    mask: fill(CHORDS, 145),
     leading: 0,
   },
   steps: {
@@ -354,6 +356,10 @@ export const paceOf = (type: string, v: Values): number => (type === "drums" ? v
 export const swung = (amount: number, pace: number) => (amount ? `.swingBy(${num(amount)}, ${num(pace / 2)})` : "");
 export function normalize(type: string, raw: Values) {
   const v = { ...additions[type], ...raw };
+  // There was room for eight of them once.
+  if (type === "chords")
+    for (const k of ["chords", "quality", "inversion", "spread", "duration", "mask"])
+      if (Array.isArray(v[k]) && v[k].length < CHORDS) v[k] = [...v[k], ...(k === "chords" ? fill(CHORDS, 0) : additions.chords[k])].slice(0, CHORDS);
   if (type === "steps")
     for (const k of ["notes", "holds", "force"])
       v[k] = Array.from({ length: 64 }, (_, i) =>

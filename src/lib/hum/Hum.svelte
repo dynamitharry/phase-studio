@@ -14,7 +14,7 @@
   import { body, head } from "../takes/wav";
   import { LONGEST, fromFile, listen, type Ear } from "./ear";
   import { band, players, scoreOf, styles, type Ask, type Lead, type Sounds } from "./band";
-  import { arrangeTune, beatOf, hitsIn, now as pitchNow, tuneOf, type Beat, type Hit, type Look, type Tune } from "./listen";
+  import { arrangeTune, beatOf, hitsIn, MOST, now as pitchNow, tuneOf, type Beat, type Hit, type Look, type Tune } from "./listen";
   import { choir, strokes } from "./throat";
   import { manners, perform } from "./singer";
   import { madeUp } from "./example";
@@ -161,7 +161,7 @@
         await breath();
         const c = choir(sound, rate, looks, tune);
         sounds = { ...sounds, voice: await voice(), choir: c && { sound: await put("own_hum_choir", c.sound, rate), root: +c.root.toFixed(2) } };
-        if (got.tune.more) trouble = "It went on for longer than eight bars. The first eight are used.";
+        if (got.tune.more) trouble = `It went on for longer than ${MOST} bars. The first ${MOST} are used.`;
       } else {
         const got = beatOf(sound, rate, tune ? bpm : undefined);
         if (!got) throw Error("No beat was found in that. Try “boots and cats”, with a clear b, t and k.");
@@ -261,6 +261,13 @@
     if (had) return had;
     const name = await put("own_hum_voice", perform(sung!.sound, sung!.rate, looks!, tune!, as, bpm), sung!.rate);
     ways.set(is, name);
+    // A long song is large, so only the last few ways are kept at hand.
+    for (const [old, sound] of ways) {
+      if (ways.size <= 3) break;
+      if (sound === name || sound === sounds.voice) continue;
+      ways.delete(old);
+      if (made.delete(sound)) await forget(sound).catch(() => {});
+    }
     return name;
   }
   const say = (e: unknown) => (trouble = (e as Error).message);
@@ -377,7 +384,7 @@
           part = 0;
         if (cycle !== undefined) while (part < sections.length - 1 && cycle >= at + sections[part].length) at += sections[part++].length;
         const all = part === sections.length - 1,
-          full = cycle === undefined || all;
+          full = cycle === undefined || all || part > 1;
         playing(c, w, h, {
           score, key, tune, looks, cycle, lead,
           on: { lead: true, chords: full || part > 0 || style === styles[0].name || style === "Fog", bass: full || part > 0, drums: full },

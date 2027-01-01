@@ -328,7 +328,9 @@ export const pitchOf = (key: Key, degree: number) => {
 };
 
 // --- all of it -----------------------------------------------------------------------
-const fits = (steps: number) => [1, 2, 4, 8].find((b) => b * 16 >= steps) ?? 8;
+/** The longest song there is room for, in bars. */
+export const MOST = 32;
+const fits = (steps: number) => [1, 2, 4, 8, 12, 16, 24, MOST].find((b) => b * 16 >= steps) ?? MOST;
 /** Notes on a grid, in a key. What is known already can be said. */
 export function arrangeTune(sung: Sung[], off: number, known: { bpm?: number; key?: Key } = {}): Tune {
   const weight = sung.map((n) => Math.min(0.8, n.long) * (0.5 + 0.5 * n.loud)),
@@ -354,7 +356,7 @@ export function arrangeTune(sung: Sung[], off: number, known: { bpm?: number; ke
     // A short breath before the next note is not a rest.
     notes.push({ at, long: next - at - long === 1 && long > 1 ? long + 1 : long, degree: degreeOf(key, n.key), force: +Math.max(0.45, Math.min(1, 0.4 + n.loud * 0.6)).toFixed(2), of: i });
   });
-  return { bpm: time.bpm, key, bars, off, notes, sung, more: last >= 128 };
+  return { bpm: time.bpm, key, bars, off, notes, sung, more: last >= MOST * 16 };
 }
 export function tuneOf(sound: Float32Array, rate: number, known: { bpm?: number; key?: Key } = {}): { looks: Look[]; tune?: Tune } {
   const looks = follow(sound, rate),

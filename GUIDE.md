@@ -951,7 +951,7 @@ The first example in Patch. Three lights on black water, a panel, a room and two
 
 ## Hum: sing it, and a band comes in
 
-**Hum** is beside **REC**, beside **Stop** on a telephone, and among the ways in after the first minute. Hum, sing or whistle for up to 40 seconds and press **Done**. **Use a recording** takes a sound file instead, and **Try it with a made-up voice** needs neither.
+**Hum** is beside **REC**, beside **Stop** on a telephone, and among the ways in after the first minute. Hum, sing or whistle for up to a minute and a half and press **Done**. There is room for a song of 32 bars. **Use a recording** takes a sound file instead, and **Try it with a made-up voice** needs neither.
 
 What it heard is drawn as it was sung, on top of the notes it took it for. Below are the bass and the drums, and above are the chords. While it plays:
 
@@ -983,7 +983,7 @@ It hears one voice at a time. A tune with chords under it, a loud room or a song
 
 ## Flip: cut it up and make something else
 
-**Flip** is beside **Hum**. Choose a file, drop one on the studio, or record up to 40 seconds. It can be a song, a voice memo or a door that shuts. The first seven minutes are used.
+**Flip** is beside **Hum**. Choose a file, drop one on the studio, or record up to a minute and a half. It can be a song, a voice memo or a door that shuts. The first seven minutes are used.
 
 Above is the whole recording, with the loop that Phase chose in a window. Drag the window, or move it a beat at a time. Below is the loop in sixteen pieces, each in a colour of its own.
 

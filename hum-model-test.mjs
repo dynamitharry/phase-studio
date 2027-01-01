@@ -26,6 +26,29 @@ await part("notes", async () => {
       assert.ok(Math.abs(tune.bpm - bpm) <= (way.drift ? 5 : 1), `${says}: ${tune.bpm} and not ${bpm}`);
     }
 });
+await part("long", async () => {
+  // A whole song, slower towards the end. Every note of it is there, and it is sung through before everybody begins it again.
+  const verse = tunes.frere[2], other = [[67, 4], [65, 4], [64, 4], [62, 4], [60, 4], [64, 4], [67, 8], [69, 4], [67, 4], [65, 4], [64, 4], [62, 8], [60, 8]];
+  for (const [bars, parts] of [[12, [verse, other, verse]], [16, [verse, other, other, verse]], [32, [verse, other, verse, other, other, verse, other, verse]]]) {
+    const notes = parts.flat(), whole = notes.reduce((n, [, l]) => n + l, 0) / 16, sound = hum(notes, { bpm: 120, drift: 0.03, late: 0.015 }), t0 = performance.now(), { tune, looks } = L.tuneOf(sound, RATE), took = performance.now() - t0;
+    assert.ok(whole <= bars && !tune.more, `${whole} bars`);
+    assert.equal(tune.bars, bars), assert.deepEqual(found(tune), real(notes), bars + " bars");
+    assert.ok(took < 15000, `it took ${Math.round(took)} ms to hear ${Math.round(sound.length / RATE)} s`);
+    assert.equal(V.perform(sound, RATE, looks, tune)[0].length, Math.round(((bars * 240) / tune.bpm) * RATE));
+    for (const style of B.styles) {
+      const p = B.band({ style: style.name, tune, bpm: tune.bpm, key: tune.key, sounds: { voice: "own_hum_voice" } }), { code } = compile(p, "x"), back = graph.cleaned(JSON.parse(JSON.stringify(p)));
+      assert.equal(compile(back, "x").code, code, style.name + " can be kept and read back");
+      const before = p.sections.slice(0, -1).reduce((n, s) => n + s.length, 0);
+      assert.ok(before % bars === 0 && p.sections.at(-1).length === bars, "everybody begins where the song begins");
+      assert.equal(back.nodes.find((n) => n.type === "chords").values.count, bars);
+      assert.ok(code.includes(`loopAt(${bars})`));
+    }
+  }
+  // A patch from when there was room for eight chords is as it was.
+  const old = B.band({ style: "Neon", tune: undefined, bpm: 100, key: { root: "C", mode: "major" } }), chords = old.nodes.find((n) => n.type === "chords").values, had = compile(old, "x").code;
+  for (const k of Object.keys(chords)) if (Array.isArray(chords[k])) chords[k] = chords[k].slice(0, 8);
+  assert.equal(compile(graph.cleaned(JSON.parse(JSON.stringify(old))), "x").code, had);
+});
 await part("nothing", async () => {
   // A quiet room, a hiss and a single tone are no tunes, and nothing falls over because of them.
   let r = 1;

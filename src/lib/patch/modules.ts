@@ -1,6 +1,6 @@
 // What each module is, does and writes. Every module turns into ordinary
 // Strudel, so what you read in the code panel is exactly what you hear.
-import { extra, additions, normalize, chordRows, advanced, sequence, drum, sampleTail, curve, split, paceOf, swung } from "./expansion";
+import { CHORDS, extra, additions, normalize, chordRows, advanced, sequence, drum, sampleTail, curve, split, paceOf, swung } from "./expansion";
 import { pictures } from "./pictures";
 import { shaped } from "./lab/module";
 import { settled } from "./world/module";
@@ -490,11 +490,11 @@ const list: Module[] = [
     inputs: [],
     out: "notes",
     params: [
-      { key: "count", label: "chords", min: 1, max: 8, step: 1 },
+      { key: "count", label: "chords", min: 1, max: CHORDS, step: 1 },
       { key: "voices", label: "notes", min: 2, max: 5, step: 1 },
       { key: "bars", label: "bars each", options: [0.5, 1, 2, 4] },
     ],
-    defaults: { count: 4, voices: 3, bars: 1, chords: [0, 5, 2, 6, 0, 3, 4, 4] },
+    defaults: { count: 4, voices: 3, bars: 1, chords: [0, 5, 2, 6, 0, 3, 4, 4, ...Array(CHORDS - 8).fill(0)] },
     write: ({ v, scale }) =>
       advanced(v)
         ? {
@@ -858,7 +858,7 @@ const list: Module[] = [
     inputs: [],
     out: "notes",
     params: [
-      { key: "bars", label: "bars", options: [1, 2, 4, 8] },
+      { key: "bars", label: "bars", options: [1, 2, 4, 8, 12, 16, 24, 32] },
       { key: "grid", label: "grid", options: ["1/8", "1/12", "1/16", "1/32"] },
     ],
     defaults: { bars: 8, grid: "1/16", steps: "scale", notes: [] },
@@ -1024,7 +1024,7 @@ const list: Module[] = [
     ],
     out: "sound",
     params: [
-      { key: "bars", label: "plays", options: [0, 1, 2, 4, 8], show: (v) => (v ? v + (v === 1 ? " bar" : " bars") : "once") },
+      { key: "bars", label: "plays", options: [0, 1, 2, 4, 8, 12, 16, 24, 32], show: (v) => (v ? v + (v === 1 ? " bar" : " bars") : "once") },
       { key: "octave", label: "octave", min: 0, max: 5, step: 1 },
       { key: "start", label: "start", min: 0, max: 0.95, step: 0.01, mod: true, show: percent },
       { key: "speed", label: "speed", min: 0.25, max: 4, step: 0.05, log: true, mod: true, show: (v) => "×" + num(+v.toFixed(2)) },

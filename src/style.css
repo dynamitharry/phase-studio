@@ -1037,7 +1037,7 @@ footer a:last-child {
 .code .bar:has(.tabs) {
   padding-left: 0;
 }
-@media (max-width: 1110px) {
+@media (max-width: 1150px) {
   .cycle small {
     display: none;
   }
@@ -1898,5 +1898,15 @@ header .save {
     font-size: 0;
     gap: 0;
     min-width: 44px;
+  }
+}
+/* Between a telephone and a tablet the row is drawn sideways, as on a telephone. */
+@media (max-width: 730px) {
+  .transport {
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .transport > * {
+    flex-shrink: 0;
   }
 }

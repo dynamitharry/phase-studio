@@ -839,6 +839,7 @@ function keptOf(p: Patch, c: Clip) {
 const allowedIn = (p: Patch, a: Arrange) => a.lanes.forEach((l) => l.clips.forEach((c) => keptOf(p, c)));
 function restored(type: string, raw: any): Values {
   if(type==="steps" && Array.isArray(raw?.notes))raw=normalize(type,raw);
+  if(type==="chords" && raw && typeof raw==="object")raw=normalize(type,raw);
   if(type==="arp" && raw?.order?.length===8) raw=arpValues(raw);
   // A shader brings its own knobs, so it is read before their values are.
   const own = type === "vShader" ? { lab: cleanedLab(raw?.lab) } : type === "vWorld" ? { world: cleanedWorld(raw?.world) } : type === "tone" ? { voice: cleanedVoice(raw?.voice) } : type === "rules" ? { rules: cleanedRules(raw?.rules) } : type === "motionlab" ? { machine: cleanedMachine(raw?.machine ?? modules.motionlab.defaults.machine) } : undefined;
@@ -882,7 +883,7 @@ function restored(type: string, raw: any): Values {
     if (typeof v === "string" && v.length > 64 && key === "source") continue;
     base[key] = a && !a.options && typeof v === "number" ? Math.max(a.min!, Math.min(a.max!, v)) : copy(v);
   }
-  if (type === "kept") base.notes = cleanedNotes(raw?.notes, 8, 512);
+  if (type === "kept") base.notes = cleanedNotes(raw?.notes, 32, 1024);
   if (type === "landings") {
     base.take = cleanedTake(raw?.take, base.bars);
     if (base.from !== "take") base.from = "live";
@@ -968,7 +969,7 @@ export function refitted(p: Patch, id: string): Patch {
 }
 /** The values of a new module, with some of them chosen. */
 export const starting = (type: string, values: Values = {}): Values =>
-  type === "vShader" ? worn({ lab: copy(modules.vShader.defaults.lab), ...values }) : type === "vWorld" ? inhabited({ world: copy(modules.vWorld.defaults.world), ...values }) : type === "tone" ? strung(values.voice ? { octave: 3, ...values } : { ...copy(modules.tone.defaults), ...values }) : type === "motionlab" ? wound(values.machine ? values : { ...copy(modules.motionlab.defaults), ...values }) : type === "rules" ? minded(values.rules ? values : { ...copy(modules.rules.defaults), ...values }) : { ...copy(modules[type].defaults), ...values };
+  type === "vShader" ? worn({ lab: copy(modules.vShader.defaults.lab), ...values }) : type === "vWorld" ? inhabited({ world: copy(modules.vWorld.defaults.world), ...values }) : type === "tone" ? strung(values.voice ? { octave: 3, ...values } : { ...copy(modules.tone.defaults), ...values }) : type === "motionlab" ? wound(values.machine ? values : { ...copy(modules.motionlab.defaults), ...values }) : type === "chords" ? normalize(type, { ...copy(modules.chords.defaults), ...values }) : type === "rules" ? minded(values.rules ? values : { ...copy(modules.rules.defaults), ...values }) : { ...copy(modules[type].defaults), ...values };
 /** GLSL that came with a file is not run until someone says yes to it. */
 export function held(p: Patch): Patch {
   for (const n of patchesIn(p).flatMap((k) => k.nodes)) if (n.type === "vShader" && (n.values.lab.code !== undefined || n.values.lab.nodes.some((k: any) => k.type === "glsl"))) n.values.lab.guest = true;

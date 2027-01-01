@@ -174,9 +174,14 @@ export function playing(c: C, w: number, h: number, p: Play, ink: Ink) {
   const { score, tune } = p,
     left = 14,
     wide = w - left * 2,
-    x = (bar: number) => left + (bar / score.bars) * wide,
     u = ease(p.settled),
     at = p.cycle === undefined ? undefined : ((p.cycle % score.bars) + score.bars) % score.bars,
+    // A long song is seen whole first, and then a few bars at a time.
+    page = Math.min(score.bars, w < 600 ? 4 : 8),
+    bars = score.bars > 8 ? score.bars + (page - score.bars) * u : score.bars,
+    turn = at === undefined ? 0 : Math.floor(at / page),
+    from0 = score.bars > 8 ? Math.min(score.bars - page, (turn - 1 + (turn ? ease(Math.min(1, (at! - turn * page) * 5)) : 1)) * page) * u : 0,
+    x = (bar: number) => left + ((bar - from0) / bars) * wide,
     drums = score.drums.map((r, i) => [r, i] as const).filter(([r]) => r.some(Boolean)),
     small = h < 320,
     tall = { drums: drums.length ? drums.length * (small ? 11 : 17) + 10 : 0, bass: small ? 30 : 58, names: 26 },
@@ -184,17 +189,19 @@ export function playing(c: C, w: number, h: number, p: Play, ink: Ink) {
     end = h - tall.drums - tall.bass,
     struck = (from: number, long = 0.2) => (at === undefined ? 0 : at >= from && at < from + Math.max(long, 0.06) ? 1 : Math.exp(-(((at - from + score.bars) % score.bars) - long) * 9) * (((at - from + score.bars) % score.bars) < score.bars / 2 ? 1 : 0));
   // The chords stand behind, one for each bar.
+  const seen = (from: number, long = 1) => x(from + long) > -20 && x(from) < w + 20;
   score.chords.forEach((d, bar) => {
+    if (!seen(bar)) return;
     const here = at !== undefined && Math.floor(at) === bar;
     c.globalAlpha = u * (p.on.chords ? (here ? 0.22 : 0.07) : 0.03);
     c.fillStyle = ink.accent;
-    c.fillRect(x(bar) + 1, top, wide / score.bars - 2, end - top);
+    c.fillRect(x(bar) + 1, top, wide / bars - 2, end - top);
     c.globalAlpha = u * (here && p.on.chords ? 1 : 0.6);
     c.fillStyle = here && p.on.chords ? ink.ink : ink.sub;
     c.font = `600 ${small ? 11 : 14}px ${ink.font}`;
     c.textAlign = "left";
     c.textBaseline = "middle";
-    c.fillText(chordName(p, d), x(bar) + 8, top / 2);
+    if (wide / bars > 40) c.fillText(chordName(p, d), x(bar) + 8, top / 2);
     c.globalAlpha = u;
     c.fillStyle = ink.line;
     c.fillRect(Math.round(x(bar)), top, 1, h - top);
@@ -216,8 +223,9 @@ export function playing(c: C, w: number, h: number, p: Play, ink: Ink) {
           hit = p.on.lead ? struck(from, n.long / 16) : 0,
           calm = again ? 0.45 : 1,
           gx = x(from),
-          gw = Math.max(4, (n.long / 16 / score.bars) * wide - 3),
+          gw = Math.max(4, (n.long / 16 / bars) * wide - 3),
           gy = y(pitch);
+        if (!seen(from, n.long / 16) && u >= 1) continue;
         if (u > 0.02) {
           c.globalAlpha = u * calm * (!p.on.lead ? 0.16 : p.lead === "voice" ? 0.14 + 0.2 * hit : 0.3 + 0.55 * hit);
           c.fillStyle = ink.accent;
@@ -248,17 +256,19 @@ export function playing(c: C, w: number, h: number, p: Play, ink: Ink) {
   const steps = score.bass.map((n) => n[2]),
     [bl, bh] = [Math.min(...steps), Math.max(...steps)];
   for (const [from, long, degree, force] of score.bass) {
+    if (!seen(from, long)) continue;
     const hit = p.on.bass ? struck(from, long) : 0,
       yy = h - tall.drums - 9 - ((degree - bl) / (bh - bl || 1)) * (tall.bass - 20);
     c.globalAlpha = u * (p.on.bass ? 0.4 + 0.6 * hit : 0.14) * (0.5 + force / 2);
     c.fillStyle = ink.good;
-    c.fillRect(x(from), yy - 3 - hit, Math.max(3, (long / score.bars) * wide - 3) * u, 6 + hit * 2);
+    c.fillRect(x(from), yy - 3 - hit, Math.max(3, (long / bars) * wide - 3) * u, 6 + hit * 2);
   }
   // The drums come back every bar.
   drums.forEach(([row], i) => {
     const yy = h - tall.drums + 12 + i * (small ? 11 : 17);
     for (let bar = 0; bar < score.bars; bar++)
-      row.forEach((f, k) => {
+      if (seen(bar))
+        row.forEach((f, k) => {
         if (!f) return;
         const from = bar + k / 16,
           hit = p.on.drums ? struck(from, 0.01) : 0,

@@ -4,6 +4,7 @@ import { build } from "../patch/examples";
 import { copper, slack, presets } from "../patch/sound/presets";
 import { plain, type Voice } from "../patch/sound/voice";
 import { modes, type Key, type Patch } from "../patch/graph";
+import { CHORDS } from "../patch/expansion";
 import { WEIGHT, pitchOf, type Beat, type Drum, type Tune } from "./listen";
 
 /** What was made of the voice, by the names the sounds have in this browser. */
@@ -256,6 +257,13 @@ export function scoreOf(a: Ask): Score {
     drums,
   };
 }
+/** One begins alone, and the others come in. A long song is sung once on the way, so that everybody begins it together. */
+const sections = (bars: number) => [
+  { name: "Alone", length: 4 },
+  { name: "Together", length: 4 },
+  ...(bars > 8 ? [{ name: "With drums", length: bars - 8 }] : []),
+  { name: "Everybody", length: Math.max(8, bars) },
+];
 export function band(a: Ask): Patch {
   const style = styles.find((s) => s.name === a.style) ?? styles[0],
     score = scoreOf(a),
@@ -269,8 +277,8 @@ export function band(a: Ask): Patch {
     channels: Parameters<typeof build>[4] = {};
   if (tune) nodes.tune = ["kept", { bars: tune.bars, grid: "1/16", steps: "scale", notes: score.lead }, "Your tune"];
   const lie = voiced(score.chords, a.key),
-    eight = (l: number[]) => [...l, ...Array(8).fill(0)].slice(0, 8);
-  nodes.chords = ["chords", { chords: eight(lie.chords), inversion: eight(lie.inversion), count: score.chords.length, voices: 4, bars: 1 }, "Chords"];
+    all = (l: number[]) => [...l, ...Array(CHORDS).fill(0)].slice(0, CHORDS);
+  nodes.chords = ["chords", { chords: all(lie.chords), inversion: all(lie.inversion), count: score.chords.length, voices: 4, bars: 1 }, "Chords"];
   nodes.low = ["kept", { bars: score.bars, grid: "1/16", steps: "scale", notes: score.bass }, "Bass line"];
   const kit: Record<string, string> = a.beat && sounds.kit ? { ...(sounds.kit.kick ? { sample0: sounds.kit.kick } : {}), ...(sounds.kit.snare ? { sample1: sounds.kit.snare } : {}), ...(sounds.kit.hat ? { sample3: sounds.kit.hat } : {}) } : {};
   if (drums) nodes.drums = ["drums", { rows: score.drums, swing: a.beat ? 0 : (style.swing ?? 0), level: 0.8, ...kit }, a.beat ? "Your beat" : "Drums"];
@@ -327,5 +335,5 @@ export function band(a: Ask): Patch {
   const wired = new Set(cables.flatMap((c) => c.split(" > ").map((s) => s.split(/[.:]/)[0])));
   for (const name of Object.keys(nodes)) if (name !== "picture" && !wired.has(name)) delete nodes[name];
   for (const name of Object.keys(channels)) if (!nodes[name]) delete channels[name];
-  return build([a.key.root, a.key.mode], nodes, cables, tune ? [{ name: "Alone", length: 4 }, { name: "Together", length: 4 }, { name: "Everybody", length: 8 }] : [{ name: "Everybody", length: 8 }], channels);
+  return build([a.key.root, a.key.mode], nodes, cables, tune ? sections(tune.bars) : [{ name: "Everybody", length: 8 }], channels);
 }

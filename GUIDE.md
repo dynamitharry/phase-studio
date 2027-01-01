@@ -958,17 +958,28 @@ What it heard is drawn as it was sung, on top of the notes it took it for. Below
 | | |
 | :--- | :--- |
 | **The six bands** | Another band takes over at once, with the same tune |
+| **Your voice, Both, Melody** | Who has the tune: you, an instrument, or the two of you |
 | **Tempo and key** | If Phase took it for half as fast, or for another key, put it right here. Your voice follows |
 | **Other chords** | Four ways to harmonise the same tune |
-| **Your voice** | With you in front, or the band alone |
 | **Sing again**, **Add a beat** | Do one of them over, and keep the other |
 | **Keep it** | Makes an ordinary project of it and opens it in Patch |
+
+The voice is the whole recording with its words, stretched to fit the band. How it sounds is up to you:
+
+| | |
+| :--- | :--- |
+| **In tune** | On the right notes, and in time |
+| **As you sang** | Every slip and slide is left in, also when you choose another key |
+| **Three of you** | You sing the harmonies as well, one on each side |
+| **Mouse, Giant, Robot** | An octave up from a small throat, an octave down from a large one, or never a wrong note |
+
+With **Melody** nobody sings. The band's own instrument plays the tune, or a music box, a flute, a toy piano, an old game or strings. If you keep it like that, the recording of the voice is thrown away. Only **Choir of you** is still made of you.
 
 Leaving without keeping it puts back the project you came from, and the sounds are thrown away. The sounds of a kept tune are your own sounds like any others, in this browser only. They go along when the project is exported as a package.
 
 It hears one voice at a time. A tune with chords under it, a loud room or a song through a loudspeaker will confuse it. Some Bluetooth headphones sound like a telephone for as long as their microphone is on, and the microphone of the computer or the telephone then does better.
 
-`src/lib/hum/listen.ts` follows the pitch (YIN with several guesses for each moment, and the likeliest way through them), cuts it into notes, finds a tempo that may drift, and weighs the notes against the major and minor keys. `throat.ts` makes the sounds out of the voice, `band.ts` writes the patch, and `ear.ts` is the microphone. `hum-model-test.mjs` sings to it in numbers, too low, late and slower and slower. `hum-test.mjs` does it in a browser.
+`src/lib/hum/listen.ts` follows the pitch (YIN with several guesses for each moment, and the likeliest way through them), cuts it into notes, finds a tempo that may drift, and weighs the notes against the major and minor keys. `singer.ts` stretches and turns the voice one wave at a time (PSOLA), so that it keeps its own sound on any note. `throat.ts` makes the choir and the drums, `band.ts` writes the patch, and `ear.ts` is the microphone. `hum-model-test.mjs` sings to it in numbers, too low, late and slower and slower. `hum-test.mjs` does it in a browser.
 
 ## Flip: cut it up and make something else
 

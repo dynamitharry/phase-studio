@@ -1,10 +1,10 @@
-// What is made of the voice itself: the tune sung in time and in tune, a choir
-// of the one who sang, and drums out of a mouth. Only numbers in, and numbers out.
-import { HOP, pitchOf, type Beat, type Drum, type Look, type Tune } from "./listen";
+// What is made of the voice itself: a choir of the one who sang, and drums out of a mouth.
+// The tune is sung in singer.ts. Only numbers in, and numbers out.
+import { HOP, type Beat, type Drum, type Look, type Tune } from "./listen";
 import type { Stereo } from "../takes/wav";
 
 /** The sound between two numbers. */
-const between = (x: Float32Array, at: number) => {
+export const between = (x: Float32Array, at: number) => {
   const i = Math.floor(at),
     u = at - i,
     [a, b, c, d] = [x[i - 1] ?? 0, x[i] ?? 0, x[i + 1] ?? 0, x[i + 2] ?? 0];
@@ -16,36 +16,6 @@ export function levelled<T extends Float32Array[]>(sides: T, top = 0.89): T {
   for (const s of sides) for (const v of s) most = Math.max(most, Math.abs(v));
   if (most > 1e-5) for (const s of sides) for (let i = 0; i < s.length; i++) s[i] *= top / most;
   return sides;
-}
-/** The tune as it was sung, each note moved to its place in the bar and turned to its place in the key.
- *  It is exactly as long as the loop, and what hangs over the end is at the beginning. */
-export function inTime(sound: Float32Array, rate: number, t: Tune, bpm = t.bpm): Float32Array {
-  const step = (15 / bpm) * rate,
-    total = Math.round(t.bars * 16 * step),
-    out = new Float32Array(total);
-  t.notes.forEach((n, i) => {
-    const s = t.sung[n.of],
-      was = t.sung[n.of - 1],
-      after = t.sung[n.of + 1],
-      // The consonant before the tone comes along, and not the end of the note before.
-      lead = Math.min(0.07, was ? Math.max(0.006, (s.at - was.at - was.long) * 0.7) : 0.07),
-      end = Math.min(s.at + s.long + 0.08, after ? Math.max(s.at + s.long, after.at - 0.012) : Infinity),
-      turn = 2 ** ((pitchOf(t.key, n.degree) - (s.key + t.off)) / 12),
-      next = t.notes[(i + 1) % t.notes.length],
-      gap = ((next.at - n.at + t.bars * 16 - 1) % (t.bars * 16)) + 1,
-      many = Math.min(((end - s.at + lead) * rate) / turn, gap * step + lead * rate),
-      from = (s.at - lead) * rate,
-      to = n.at * step - (lead * rate) / turn,
-      a = Math.min(many / 4, 0.006 * rate),
-      b = Math.min(many / 3, 0.035 * rate),
-      // Shy notes come forward a little.
-      gain = (0.55 + 0.45 * n.force) / Math.max(0.3, s.loud);
-    for (let k = 0; k < many; k++) {
-      const env = Math.min(1, k / a) * Math.min(1, (many - k) / b);
-      out[(((Math.round(to) + k) % total) + total) % total] += between(sound, from + k * turn) * env * gain;
-    }
-  });
-  return levelled([out])[0];
 }
 /** Where the voice stands still the longest: seconds from, seconds to, and the key. */
 export function still(looks: Look[], t: Tune): { from: number; to: number; key: number } | undefined {

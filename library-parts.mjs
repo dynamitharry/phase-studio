@@ -58,6 +58,7 @@ const out = await build({
       export * as humListen from "$lib/hum/listen";
       export * as humBand from "$lib/hum/band";
       export * as humThroat from "$lib/hum/throat";
+      export * as humSinger from "$lib/hum/singer";
     `,
     resolveDir: here("."), loader: "ts",
   },

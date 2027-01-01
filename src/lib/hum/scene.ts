@@ -1,7 +1,7 @@
 // The picture in Hum: the line of a voice while it is sung, the same line as it
 // becomes notes, and then everybody who came along to play.
 import { HOP, pitchOf, type Look, type Tune } from "./listen";
-import type { Score } from "./band";
+import type { Lead, Score } from "./band";
 import { pitchName } from "../patch/graph";
 
 export type Ink = { accent: string; ink: string; sub: string; line: string; good: string; warm: string; bg: string; font: string; wide: string };
@@ -163,6 +163,8 @@ export type Play = {
   /** Bars from the beginning of the song, or nothing when it is quiet. */
   cycle?: number;
   /** What is heard in this part of it. */
+  /** The line is the voice, and the blocks are the instrument. */
+  lead: Lead;
   on: { lead: boolean; chords: boolean; bass: boolean; drums: boolean };
   /** How far the voice has come on its way to becoming notes, 0 to 1. */
   settled: number;
@@ -217,7 +219,7 @@ export function playing(c: C, w: number, h: number, p: Play, ink: Ink) {
           gw = Math.max(4, (n.long / 16 / score.bars) * wide - 3),
           gy = y(pitch);
         if (u > 0.02) {
-          c.globalAlpha = u * calm * (p.on.lead ? 0.3 + 0.55 * hit : 0.16);
+          c.globalAlpha = u * calm * (!p.on.lead ? 0.16 : p.lead === "voice" ? 0.14 + 0.2 * hit : 0.3 + 0.55 * hit);
           c.fillStyle = ink.accent;
           const grow = hit * 3;
           c.fillRect(gx - grow, gy - thick / 2 - grow, gw * u + grow * 2, thick + grow * 2);
@@ -238,7 +240,8 @@ export function playing(c: C, w: number, h: number, p: Play, ink: Ink) {
             hy = gy - (l.key - s.key - tune.off) * thick * 0.5;
           points.push({ x: sx + (hx - sx) * u, y: y(l.key) + (hy - y(l.key)) * u, w: (1 + l.loud * 3.5) * (1 - u * 0.45) });
         }
-        line(c, points, hit > 0.3 ? ink.ink : ink.accent, calm * (p.on.lead ? 0.65 + 0.35 * hit : 0.3) + (1 - u) * 0.3);
+        // Nobody sings any more, so the line goes where the note is.
+        line(c, points, hit > 0.3 ? ink.ink : ink.accent, (p.lead === "melody" ? 1 - u : 1) * calm * (p.on.lead ? 0.65 + 0.35 * hit : 0.3) + (1 - u) * 0.3);
       }
   }
   // The bass, on a few lines of its own.

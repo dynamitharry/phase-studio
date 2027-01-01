@@ -49,19 +49,50 @@ const sing = async () => {
     assert.equal(await page.locator(".error").count(), 0);
     await plays(page);
   }
+  const lane = (name, there = true) => page.waitForFunction(([name, there]) => [...document.querySelectorAll(".lane .track b")].some((e) => e.textContent === name) === there, [name, there]);
+  await key(page, "Melody").click();
+  await lane("yourVoice", false);
+  await key(page, "Music box").click();
+  await lane("musicBox");
   await key(page, "Your voice").click();
-  await page.waitForFunction(() => ![...document.querySelectorAll(".lane .track b")].some((e) => e.textContent === "yourVoice"));
-  await key(page, "Your voice").click();
-  await page.waitForFunction(() => [...document.querySelectorAll(".lane .track b")].some((e) => e.textContent === "yourVoice"));
+  await lane("yourVoice"), await lane("musicBox", false);
+  // Whatever it is turned into is heard, and only the last of them is kept.
+  for (const m of ["As you sang", "Three of you", "Mouse", "Giant", "Robot", "In tune", "Mouse"]) {
+    await key(page, m).click();
+    await page.waitForFunction(() => !document.querySelector(".hum .big.first").disabled);
+    assert.equal(await key(page, m).getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator(".error, .hum .trouble").count(), 0, m);
+    await plays(page);
+  }
   await key(page, "Keep it").click();
   await dialog(page).waitFor({ state: "detached" });
   await page.locator('.module[data-module="kept"]').first().waitFor();
-  assert.deepEqual(await kept(page), ["own_hum_choir", "own_hum_voice"]);
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(1200);
+  const left = await kept(page);
+  assert.ok(left.length === 2 && left[0] === "own_hum_choir" && left[1].startsWith("own_hum_voice"), "only the last of the voices is kept: " + left);
   await page.reload();
   await page.locator(".lane").first().waitFor({ timeout: 30000 });
   assert.equal(await name(page), "Broken in A minor");
   await page.locator(".play").first().click();
+  await plays(page);
+  assert.equal(await page.locator(".error").count(), 0);
+  await done();
+};
+/** Only the melody is kept, and then nothing of the voice stays behind. */
+const melody = async () => {
+  const { page, done } = await open();
+  await go(page);
+  await key(page, "Try it with a made-up voice").click();
+  await page.locator(".hum.band").waitFor();
+  await page.locator(".bands button", { hasText: "Neon" }).click();
+  await key(page, "Melody").click(), await key(page, "Flute").click();
+  await page.waitForFunction(() => [...document.querySelectorAll(".lane .track b")].some((e) => e.textContent === "flute"));
+  await page.waitForFunction(() => !document.querySelector(".hum .big.first").disabled);
+  await key(page, "Keep it").click();
+  await dialog(page).waitFor({ state: "detached" });
+  await page.locator('.module[data-module="kept"]').first().waitFor();
+  await page.waitForTimeout(400);
+  assert.deepEqual(await kept(page), []);
   await plays(page);
   assert.equal(await page.locator(".error").count(), 0);
   await done();
@@ -146,7 +177,7 @@ const small = async () => {
   const { page, done } = await open({ size: { width: 390, height: 780 } });
   await go(page);
   const fits = async (where) => {
-    const out = await dialog(page).evaluate((d) => [...d.querySelectorAll("button, select, h1")].filter((e) => e.offsetWidth && !e.closest(".bands")).map((e) => [e.textContent.trim() || e.ariaLabel, e.getBoundingClientRect()]).filter(([, q]) => q.left < -1 || q.right > innerWidth + 1 || q.bottom > innerHeight + 1 || q.height < 36).map(([n, q]) => n + " " + [q.left, q.top, q.right, q.bottom].map(Math.round)));
+    const out = await dialog(page).evaluate((d) => [...d.querySelectorAll("button, select, h1")].filter((e) => e.offsetWidth && !e.closest(".bands, .ways-of")).map((e) => [e.textContent.trim() || e.ariaLabel, e.getBoundingClientRect()]).filter(([, q]) => q.left < -1 || q.right > innerWidth + 1 || q.bottom > innerHeight + 1 || q.height < 36).map(([n, q]) => n + " " + [q.left, q.top, q.right, q.bottom].map(Math.round)));
     assert.deepEqual(out, [], where);
   };
   await fits("the beginning, in a hand");
@@ -161,7 +192,7 @@ const small = async () => {
   }
   await done();
 };
-const tests = { sing, away, beat, trouble, small };
+const tests = { sing, melody, away, beat, trouble, small };
 let bad = 0;
 for (const [name, test] of Object.entries(tests)) {
   if (only.length && !only.includes(name)) continue;

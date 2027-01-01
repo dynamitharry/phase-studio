@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { parts as P } from "./library-parts.mjs";
 import { RATE, hum, mouth } from "./hum-sound.mjs";
-const { humListen: L, humBand: B, humThroat: T, compile, graph, expansion } = P, only = process.argv.slice(2);
+const { humListen: L, humBand: B, humThroat: T, humSinger: V, compile, graph, expansion } = P, only = process.argv.slice(2);
 const part = async (name, run) => { if (only.length && !only.includes(name)) return; await run(), console.log("ok " + name); };
 const tunes = {
   frere: ["C major", 100, [[60, 4], [62, 4], [64, 4], [60, 4], [60, 4], [62, 4], [64, 4], [60, 4], [64, 4], [65, 4], [67, 8], [64, 4], [65, 4], [67, 8]]],
@@ -49,7 +49,7 @@ await part("voice", async () => {
   // Sung too low and out of time. What comes back is in tune, in time, and as long as the loop.
   const [, bpm, notes] = tunes.minor, sound = hum(notes, { bpm, off: -0.35, late: 0.03, drift: 0.05 }), { tune, looks } = L.tuneOf(sound, RATE);
   for (const pace of [tune.bpm, 120]) {
-    const sung = T.inTime(sound, RATE, tune, pace);
+    const [sung] = V.perform(sound, RATE, looks, tune, V.manners[0], pace);
     assert.equal(sung.length, Math.round(((tune.bars * 16 * 15) / pace) * RATE));
     const again = L.tuneOf(sung, RATE);
     assert.ok(Math.abs(again.tune.off) < 0.06, "it is still " + again.tune.off + " away");
@@ -64,6 +64,42 @@ await part("voice", async () => {
   const jump = (i) => Math.abs(twice[i] - twice[i - 1]), most = Math.max(...Array.from({ length: 4000 }, (_, i) => jump(1000 + i)));
   assert.ok(jump(c.sound[0].length) <= most * 1.2, "the seam is heard");
   assert.ok(c.sound[0].some((v, i) => Math.abs(v - c.sound[1][i]) > 0.02), "they stand beside each other");
+});
+await part("manners", async () => {
+  const [, bpm, notes] = tunes.minor, sound = hum(notes, { bpm, off: -0.35, late: 0.03 }), { tune, looks } = L.tuneOf(sound, RATE), by = (name) => V.manners.find((m) => m.name === name);
+  const keys = (x) => L.tuneOf(x, RATE).tune.sung.map((n) => n.key), home = tune.notes.map((n) => L.pitchOf(tune.key, n.degree));
+  for (const m of V.manners) {
+    const sides = V.perform(sound, RATE, looks, tune, m);
+    assert.equal(sides.length, m.parts.length > 1 ? 2 : 1, m.name);
+    for (const s of sides) assert.ok(s.length === Math.round(((tune.bars * 240) / tune.bpm) * RATE) && s.every((v) => Math.abs(v) < 0.95), m.name);
+    const rms = 10 * Math.log10(sides.reduce((a, s) => a + s.reduce((b, v) => b + v * v, 0) / s.length, 0) / sides.length);
+    assert.ok(rms > -18 && rms < -12, `${m.name} is as loud as the others: ${rms}`);
+  }
+  for (const [name, up] of [["Mouse", 12], ["Giant", -12], ["Robot", 0]]) assert.deepEqual(keys(V.perform(sound, RATE, looks, tune, by(name))[0]), home.map((k) => k + up), name);
+  // As it was sung stays beside the notes, and in tune does not.
+  const beside = (name) => { const l = L.follow(V.perform(sound, RATE, looks, tune, by(name))[0], RATE).flatMap((l) => (l.key === undefined ? [] : [Math.abs(l.key - Math.round(l.key))])).sort((a, b) => a - b); return l[Math.floor(l.length * 0.8)]; };
+  assert.ok(beside("In tune") < beside("As you sang") * 0.6, `${beside("In tune")} and ${beside("As you sang")}`);
+  // Sung higher or lower, a throat is still as large: the strongest tone of an "ah" is the one that is nearest to 800 Hz.
+  const ah = new Float32Array(RATE * 3), low = 130.8;
+  for (const from of [0.3, 1.1, 1.9]) for (let i = 0; i < RATE * 0.6; i++) for (let h = 1; h < 20; h++) ah[Math.round(from * RATE) + i] += (Math.sin((2 * Math.PI * low * h * i) / RATE) / (1 + ((low * h - 800) / 150) ** 2)) * 0.1 * Math.min(1, i / 900, (RATE * 0.6 - i) / 900);
+  const a = L.tuneOf(ah, RATE), strongest = (turn, throat) => {
+    const x = V.perform(ah, RATE, a.looks, a.tune, { name: "", blurb: "", sway: 0, parts: [{ turn, throat }] })[0].slice(RATE * 0.1, RATE * 0.5), hz = low * 2 ** (turn / 12);
+    let best = [0, 0];
+    for (let f = hz; f < 2500; f += hz) {
+      let p = 0, q = 0;
+      x.forEach((v, i) => { const w = v * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / x.length)); (p += w * Math.cos((2 * Math.PI * f * i) / RATE)), (q += w * Math.sin((2 * Math.PI * f * i) / RATE)); });
+      if (Math.hypot(p, q) > best[1]) best = [f, Math.hypot(p, q)];
+    }
+    return best[0];
+  };
+  for (const turn of [0, 7, -5, 4]) assert.ok(Math.abs(strongest(turn, 1) - 800) <= (low * 2 ** (turn / 12)) / 2 + 5, `${turn}: ${strongest(turn, 1)}`);
+  assert.ok(strongest(7, 1.45) > 1100, "a mouse has a small one");
+  // What is said between two notes is still there.
+  const said = hum([[60, 4], [null, 4], [64, 4], [null, 4], [67, 8]], { bpm: 100 }), hiss = (x, from, to) => { let s = 0; for (let i = Math.round(from * RATE); i < to * RATE; i++) s += (x[i] - x[i - 1]) ** 2; return s; }, plain = said.slice();
+  let seed = 9;
+  for (let i = Math.round(1.28 * RATE); i < 1.46 * RATE; i++) said[i] += (((seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8) % 1000) / 5000 - 0.1;
+  const [with_, without] = [said, plain].map((x) => { const t = L.tuneOf(plain, RATE), looks = L.follow(x, RATE); return V.perform(x, RATE, looks, t.tune)[0]; });
+  assert.ok(hiss(with_, 0.8, 1.15) > hiss(without, 0.8, 1.15) * 20, "an s is kept");
 });
 await part("chords", async () => {
   for (const [name, [, bpm, notes]] of Object.entries(tunes)) {
@@ -82,12 +118,20 @@ await part("bands", async () => {
   const [, bpm, notes] = tunes.minor, { tune } = L.tuneOf(hum(notes, { bpm }), RATE), beat = L.beatOf(mouth({ kick: "x.....x...x.....", snare: "....x.......x..." }), RATE),
     sounds = { voice: "own_hum_voice", choir: { sound: "own_hum_choir", root: 57 }, kit: { kick: "own_hum_kick", snare: "own_hum_snare" } };
   for (const { name: style } of B.styles)
-    for (const [says, ask] of Object.entries({ all: { tune, beat, sounds }, tune: { tune, sounds: { voice: sounds.voice, choir: sounds.choir } }, beat: { beat, sounds: { kit: sounds.kit } }, bare: { tune }, quiet: { tune, sounds, sing: false } })) {
+    for (const [says, ask] of Object.entries({ all: { tune, beat, sounds }, tune: { tune, sounds: { voice: sounds.voice, choir: sounds.choir } }, beat: { beat, sounds: { kit: sounds.kit } }, bare: { tune }, quiet: { tune, sounds, lead: "melody" }, toy: { tune, sounds, lead: "melody", player: "Music box" }, alone: { tune, sounds, lead: "voice" }, mixed: { tune, sounds, lead: "both", player: "Flute" } })) {
       const p = B.band({ style, bpm, key: tune.key, ...ask }), { code } = compile(p, "x"), where = `${style}, ${says}`;
       // A glide says undefined itself, where a note has no part of its own.
       assert.ok(!/undefined|\bNaN|: silence/.test(code.replaceAll("end), undefined, {", "")), where + "\n" + code);
-      assert.equal(code.includes("own_hum_voice"), says === "all" || says === "tune", where);
-      assert.equal(code.includes("own_hum_choir"), !!ask.sounds?.choir, where);
+      assert.equal(code.includes("own_hum_voice"), ["all", "tune", "alone", "mixed"].includes(says), where);
+      // Where nobody sings, nothing is made of the voice, but for the choir that is called so.
+      assert.equal(code.includes("own_hum_choir"), !!ask.sounds?.choir && (ask.lead !== "melody" || style === B.styles[0].name), where);
+      assert.equal(!!ask.player && p.nodes.some((n) => n.name === ask.player), !!ask.player, where + ": the one that was chosen plays");
+      // With the voice alone no instrument has the tune. In the choir the answer stays.
+      if (says === "alone" && style !== B.styles[0].name) {
+        // It may still make the picture flash.
+        const tuneId = p.nodes.find((n) => n.name === "Your tune")?.id;
+        assert.ok(p.cables.every((c) => c.from !== tuneId || p.nodes.find((n) => n.id === c.to).type === "screen"), where);
+      }
       assert.equal(code.includes("own_hum_kick"), !!ask.beat, where);
       // It is a patch like any other: it can be kept and read back, and everybody in it is connected.
       assert.deepEqual(compile(graph.cleaned(JSON.parse(JSON.stringify(p))), "x").code, code, where);

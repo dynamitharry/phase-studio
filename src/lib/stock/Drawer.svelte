@@ -2,7 +2,7 @@
   // The library, beside whatever is open. A press shows a thing, and it can be
   // dragged into the patch, or sent there with a press for those who have no mouse.
   import { onMount, tick, untrack } from "svelte";
-  import { ArrowLeft, Bookmark, Copy, Download, Folder, FolderOpen, FolderPlus, History, Import, Info, LayoutGrid, List, Pencil, Play, Plus, Search, Square, Star, Trash2, Volume2, X } from "lucide-svelte";
+  import { ArrowLeft, Bookmark, Check, Copy, Download, Folder, FolderOpen, FolderPlus, History, Import, Info, LayoutGrid, List, ListChecks, Pencil, Play, Plus, Search, Square, Star, Trash2, Volume2, X } from "lucide-svelte";
   import { adoptClip, clipFile, clips } from "../clips.svelte";
   import { atHand } from "../library";
   import { adoptModel } from "../models.svelte";
@@ -622,7 +622,7 @@
       </span>
       <span class="grow"></span>
       {#if look.facet === "heard"}<button onclick={() => { forgetHeard(); look.facet = "all"; }}>Forget these</button>
-      {:else if source === "mine" && !swap}<button aria-pressed={!!several} onclick={() => (several = several ? undefined : [])}>{several ? "Done" : "Choose several"}</button>{/if}
+      {:else if source === "mine" && !swap}<button title={several ? "Done" : "Choose several"} aria-label={several ? "Done" : "Choose several"} aria-pressed={!!several} onclick={() => (several = several ? undefined : [])}>{#if several}<Check />{:else}<ListChecks />{/if}</button>{/if}
       {#if !sameSearch({ ...look, order: "changed" }, everything())}<button onclick={() => (view.searches[source] = { ...everything(), order: look.order })}>Clear</button>{/if}
     </div>
     {#if view.full}<p class="hint">This browser has no room to remember what you heard and searched for. Everything else works.</p>{/if}
@@ -651,7 +651,7 @@
           {@render listen(e)}
           {#each ways(f.kind, p).filter((w) => w.not) as w}<p class="warn">{w.not}</p>{/each}
           {#if f.kind !== "sound"}<div class="tasks"><button onclick={copyIt}><Copy />Make a copy in Mine</button></div>{#if copies.length}<p>You have {copies.map((c) => c.name).join(" and ")}, made from it.</p>{/if}{/if}
-          {#if f.tags.length}<div class="does">{#each f.tags as t}<button onclick={() => { view.searches.factory = { ...everything(), tag: t }; leave(); }}>{t}</button>{/each}</div>{/if}
+          {#if f.tags.length}<div class="does tags">{#each f.tags as t}<button onclick={() => { view.searches.factory = { ...everything(), tag: t }; leave(); }}>{t}</button>{/each}</div>{/if}
           <dl><dt>Terms</dt><dd>{f.licence}</dd>
             {#if wants?.library.length}<dt>Fetches</dt><dd>{wants.library.map((l) => l.name).join(", ")} from the free sound library, the first time it is heard</dd>{:else}<dt>Fetches</dt><dd>Nothing. It is here already</dd>{/if}
             {#if f.kind === "preset" && stuff.nodes.length > 1}<dt>In it</dt><dd>{stuff.nodes.map((n: any) => title(n)).join(", ")}</dd>{/if}</dl>
@@ -787,6 +787,10 @@
   .places {
     flex-wrap: wrap;
   }
+  .places > :global(svg:first-child) {
+    margin-right: 6px;
+    color: var(--sub);
+  }
   .tabs {
     gap: 6px;
     display: flex;
@@ -893,8 +897,8 @@
     overflow: hidden;
   }
   .tab {
-    padding: 4px 10px 4px 0;
-    font: 800 20px/1 var(--display);
+    padding: 4px 6px 4px 0;
+    font: 800 18px/1 var(--display);
     color: var(--faint);
   }
   .tab[aria-pressed="true"],
@@ -1138,6 +1142,12 @@
     min-height: 38px;
     padding: 0 13px;
   }
+  .does.tags button {
+    min-height: 28px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    font-size: 11.5px;
+  }
   .strong:not(:disabled),
   .strong:not(:disabled):hover:hover {
     background: var(--accent);
@@ -1230,6 +1240,7 @@
   }
   @media (pointer: coarse) {
     .stock button,
+    .does.tags button,
     .bring {
       min-height: 38px;
     }

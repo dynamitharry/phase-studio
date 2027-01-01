@@ -65,6 +65,8 @@
   }
   const step = $derived([0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128].find((n) => n * per > 46) ?? 256);
   const clock = (s: number) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  /** Close up several lines fall within a second, and then tenths tell them apart. */
+  const fine = (s: number) => clock(s) + "." + Math.floor((s % 1) * 10);
   type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
   /** A canvas that is drawn again whenever something in it is another. */
   const drawn = (draw: Draw, tall: number) => (el: HTMLCanvasElement) => {
@@ -83,7 +85,7 @@
       const s = secondAt(take, b);
       if (s < 0) continue;
       c.fillStyle = ink.sub;
-      c.fillText(clock(s), xOf(b) + 5, 27);
+      c.fillText(secondAt(take, b + step) - s < 1 ? fine(s) : clock(s), xOf(b) + 5, 27);
     }
   };
   const wave: Draw = (c, w, h) => {

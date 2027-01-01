@@ -850,7 +850,7 @@ const sampler: Face = {
       y = h / 2;
     bar(p, 10, y, w - 20, 1, p.line);
     if (typeof o === "string") {
-      text(p, o === "waiting" ? "fetching the recording…" : "needs a network connection once", w / 2, y - 14, 10, p.dim, "center");
+      text(p, o === "waiting" ? "fetching the recording…" : "needs a network connection once", w / 2, y + 15, 10, p.dim, "center");
       return;
     }
     region(p);
@@ -1097,7 +1097,7 @@ const own: Face = {
     bar(p, 10, y, w - 20, 1, p.line);
     const o = v.sound ? outline(v.sound) : "missing";
     if (typeof o === "string") {
-      text(p, o === "waiting" ? "reading the file…" : v.sound ? "this sound is not on this device" : "no sound yet", w / 2, y - 14, 10, p.dim, "center");
+      text(p, o === "waiting" ? "reading the file…" : v.sound ? "this sound is not on this device" : "no sound yet", w / 2, y + 15, 10, p.dim, "center");
       return;
     }
     region(p);

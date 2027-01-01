@@ -553,7 +553,7 @@
   <header>
     <button class="back" title="Back to the patch" onclick={close}><ArrowLeft />Patch</button>
     <input class="title" aria-label="Name of the world" maxlength="40" value={world.name} onfocus={begin} onblur={end} oninput={(e) => set({ ...world, name: e.currentTarget.value || "World" })} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
-    <button class="strong" aria-expanded={adding} onclick={() => (adding = !adding)}><Plus />Add</button>
+    <button aria-expanded={adding} onclick={() => (adding = !adding)}><Plus />Add</button>
     <button title="Undo" disabled={!undoable} onclick={undo}><Undo2 /></button>
     <button title="Redo" disabled={!redoable} onclick={redo}><Redo2 /></button>
     <span class="grow"></span>
@@ -721,7 +721,7 @@
   header { height: 42px; flex-shrink: 0; gap: 2px; padding-right: 6px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   header > * { flex-shrink: 0; }
   header button { gap: 5px; font: 12px var(--ui); }
-  header [aria-pressed="true"], .strong { color: var(--bg); background: var(--ink); }
+  header :is([aria-pressed="true"], [aria-expanded="true"]) { color: var(--bg); background: var(--ink); }
   .back { height: 100%; padding: 0 18px 0 14px; color: var(--ink); font-weight: 600; border-right: 1px solid var(--line); }
   .back:hover { color: var(--bg); background: var(--ink); }
   .title { width: 170px; margin: 0 8px; padding: 6px 8px; font: 750 16px var(--display); color: var(--ink); background: transparent; border: 1px solid transparent; outline: none; }

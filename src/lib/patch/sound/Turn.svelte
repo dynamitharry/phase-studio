@@ -116,7 +116,8 @@
   .track:hover { box-shadow: inset 0 0 0 1px var(--edge); }
   .track:focus-visible { box-shadow: inset 0 0 0 1px var(--ink); }
   input { width: 0; padding: 0 6px; text-align: right; background: var(--bg); border: 0; box-shadow: inset 0 0 0 1px var(--ink); user-select: text; -webkit-user-select: text; }
-  b { position: absolute; right: 6px; font-weight: 400; pointer-events: none; text-shadow: 0 0 3px var(--panel), 0 0 3px var(--panel); }
+  /* The number lies over the marks, and can be read wherever they stand. */
+  b { position: absolute; z-index: 1; top: 3px; bottom: 3px; right: 3px; display: flex; align-items: center; padding: 0 3px; font-weight: 400; pointer-events: none; background: color-mix(in srgb, var(--panel) 82%, transparent); }
   i { position: absolute; top: 0; width: auto; height: 100%; border-radius: 0; pointer-events: none; }
   .range { background: color-mix(in srgb, var(--hue) 26%, transparent); }
   .base { width: 2px; margin-left: -1px; background: var(--ink); }

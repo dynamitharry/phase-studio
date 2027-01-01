@@ -471,7 +471,7 @@
     flex: none;
     align-items: center;
     gap: 4px;
-    min-height: 46px;
+    min-height: 42px;
     padding: 0 10px;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
@@ -496,6 +496,10 @@
   .tools select {
     width: 104px;
     flex: none;
+    height: 31px;
+    padding: 0 24px 0 9px;
+    font-size: 12.5px;
+    border: 1px solid var(--edge);
   }
   .play-it :global(svg) {
     color: inherit;
@@ -704,6 +708,10 @@
   label select {
     width: 100%;
     min-width: 0;
+    padding: 7px 24px 7px 8px;
+    color: var(--ink);
+    background-color: var(--bg);
+    border: 1px solid var(--line);
   }
   label input:is(:not([type]), [type="number"]) {
     padding: 7px 8px;

@@ -60,6 +60,16 @@ Press **Flip**, or drop a sound file on the studio. Phase finds the beat, cuts a
 
 It is all done in your browser. [More about Flip](GUIDE.md#flip-cut-it-up-and-make-something-else)
 
+## Sing over it
+
+Press **Dub** with a song open, put on headphones and sing. When the song comes round again you get another take, and then you sweep over the best of each.
+
+- **In time**: Phase plays six clicks, hears how late your headphones and microphone are, and moves every take by that much.
+- **Nothing is lost**. All takes stay, also those that are not heard.
+- **In tune, or three of you**, and the recording itself is kept.
+
+[More about Dub](GUIDE.md#dub-sing-over-the-song)
+
 ## Ways to work
 
 | | |

@@ -78,6 +78,8 @@ export const ways = {
   /** The volume of the whole mix, once more, for the tracks by themselves. */
   loud: undefined as AudioParam | undefined,
 };
+/** Sounds that keep quiet for a moment, whatever the music says. */
+export const hushed = new Set<string>();
 /** Everything that is played, just before it sounds. */
 export const scheduled = new Set<(hap: any, time: number, cps: number, by?: "world") => void>();
 /** The volume of one orbit. It has a node of its own, since Strudel moves the
@@ -122,6 +124,7 @@ export async function init(report: (s: string) => void) {
     beforeEval: discover,
     editPattern: route,
     onSchedule: async (h: any, t: number, cps: number) => {
+      if (hushed.size && hushed.has(h.value?.s)) return;
       for (const tell of scheduled) tell(h, t, cps);
       try {
         await S.webaudioOutput(h, t, cps);

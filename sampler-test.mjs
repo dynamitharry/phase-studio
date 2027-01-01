@@ -136,6 +136,35 @@ const parts = {
     await t.page.keyboard.press("4"), assert.ok((await t.loudest(900)) > -45, "and it is not silence");
     await t.done();
   },
+  async tab() {
+    const t = await open();
+    // Another tab plays one tone on each side. Nothing is asked of the computer.
+    await t.page.evaluate(() => {
+      window.shared = { on: 0 };
+      MediaDevices.prototype.getDisplayMedia = async (want) => {
+        window.shared.want = want;
+        if (window.shared.mute) return document.createElement("canvas").captureStream();
+        const c = new AudioContext(), to = c.createMediaStreamDestination(), both = c.createChannelMerger(2);
+        [262, 392].forEach((hz, i) => { const o = new OscillatorNode(c, { frequency: hz }), g = new GainNode(c, { gain: 0.3 }); o.connect(g).connect(both, 0, i), o.start(); });
+        both.connect(to), await c.resume(), window.shared.on++;
+        const [track] = to.stream.getTracks(), stop = track.stop.bind(track);
+        track.stop = () => (window.shared.on--, stop(), void c.close());
+        return to.stream;
+      };
+    });
+    await t.enter(), await t.kits("Empty");
+    await t.key("From a tab").click(), await t.lab.getByText(/belongs to them/).waitFor(), await t.wait(1200), await t.lab.getByRole("button", { name: /^Stop/ }).click();
+    await t.until(async () => (await t.names())[0] === "From a tab 1", "what the other tab played is on the pad");
+    assert.equal(await t.page.evaluate(() => window.shared.on), 0, "and nothing is shared any more");
+    const sides = await t.page.evaluate(async () => {
+      const kept = await new Promise((ok) => { const r = indexedDB.open("keyval-store"); r.onsuccess = () => { const q = r.result.transaction("keyval").objectStore("keyval").get("phase-sounds"); q.onsuccess = () => ok(Object.entries(q.result).find(([k]) => k.startsWith("own_from_a_tab"))[1].data); }; });
+      const x = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(kept.slice(0));
+      return Array.from({ length: x.numberOfChannels }, (_, c) => { const d = x.getChannelData(c); let n = 0; for (let i = 1; i < d.length; i++) if (d[i - 1] < 0 && d[i] >= 0) n++; return n / x.duration; });
+    });
+    assert.ok(Math.abs(sides[0] - 262) < 6 && Math.abs(sides[1] - 392) < 6, "both sides are there, each on its own: " + sides);
+    await t.page.evaluate(() => (window.shared.mute = true)), await t.key("From a tab").click(), await t.lab.getByText(/No sound came along/).waitFor();
+    await t.done();
+  },
   async files() {
     const t = await open();
     await t.enter(), await t.kits("Empty");

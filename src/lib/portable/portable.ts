@@ -1,6 +1,7 @@
 // Instruments to carry about: some modules in a case of their own, with a few
 // knobs, a small screen and keys. In a patch it is an ordinary group of modules.
 // On the shelf it is plain data that any patch can take a copy of.
+import { soundsOf } from "../dub/dub";
 import {
   MIXER, blank, box, channel, cleaned, clone, connected, copy, find, grouped, held, inputs, kindOf, knob, modes, outside, pieces, place, placed, roots, title, uid,
   type Group, type Knob, type Node, type Patch, type Values,
@@ -195,7 +196,7 @@ export const handwritten = (it: Portable): Node[] => [
 ];
 /** Somebody has read the code in it and said yes. */
 export const allowed = (it: Portable): Portable => ({ ...it, patch: { ...it.patch, nodes: it.patch.nodes.map((n) => (n.type === "vShader" && n.values.lab.guest ? { ...n, values: { ...n.values, lab: { ...n.values.lab, guest: undefined } } } : n)) } });
-export const lacking = (it: Portable) => [...new Set(it.patch.nodes.flatMap((n) => (n.type === "own" || n.type === "chop" ? [n.values.sound] : n.type === "vPhoto" ? [n.values.image] : n.type === "tone" ? [n.values.voice?.a?.rec?.sound, n.values.voice?.b?.rec?.sound] : n.type === "pads" ? n.values.kit.pads.map((p: { sound: string }) => p.sound).filter((k: string) => /^own_/.test(k)) : n.type === "drums" ? [0, 1, 2, 3, 4].map((i) => n.values["sample" + i]).filter((k) => /^own_/.test(k)) : [])).filter(Boolean))] as string[];
+export const lacking = (it: Portable) => [...new Set(it.patch.nodes.flatMap((n) => (n.type === "own" || n.type === "chop" ? [n.values.sound] : n.type === "vPhoto" ? [n.values.image] : n.type === "tone" ? [n.values.voice?.a?.rec?.sound, n.values.voice?.b?.rec?.sound] : n.type === "dub" ? soundsOf(n.values.dub) : n.type === "pads" ? n.values.kit.pads.map((p: { sound: string }) => p.sound).filter((k: string) => /^own_/.test(k)) : n.type === "drums" ? [0, 1, 2, 3, 4].map((i) => n.values["sample" + i]).filter((k) => /^own_/.test(k)) : [])).filter(Boolean))] as string[];
 
 // --- from a file ----------------------------------------------------------------
 export function cleanedPortable(raw: any): Portable | undefined {

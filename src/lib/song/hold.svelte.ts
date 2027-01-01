@@ -39,7 +39,11 @@ export type Hold = {
 export type Trip = {
   go: (from: number, loop: Part | null, says: string) => boolean;
   release: () => void;
+  /** The next Play has one bar before this place. */
+  lead: (from: number) => boolean;
   play: () => void;
+  /** How many bars there are, if it is arranged. */
+  long: () => number;
   readonly move: Position;
   readonly queued: string;
   readonly busy: boolean;

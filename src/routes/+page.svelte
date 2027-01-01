@@ -103,7 +103,7 @@
   import { panelist } from "$lib/panel/runtime.svelte";
   import { spatial } from "$lib/space/engine";
   import { startCompletion } from "@codemirror/autocomplete";
-  import { Circle, Mic, Scissors } from "lucide-svelte";
+  import { Circle, Mic, MicVocal, Scissors } from "lucide-svelte";
   /** The examples for Patch lie in front of what is open. */
   let gallery = $state(false);
   let publishing = $state(false);
@@ -423,6 +423,8 @@
   const trip: Trip = {
     go: (from, loop, says) => music.travelTo(from, loop, says),
     release: () => music.letLoop(),
+    long: () => (Number.isFinite(music.long()) ? music.long() : 0),
+    lead: (from) => music.lead(from),
     play: () => void (clock.status !== "Playing" && toggle()),
     get move() { return music.move; },
     get queued() { return music.queued; },
@@ -674,6 +676,16 @@
     beforeHum = "",
     hummed = $state("");
   const humming = $derived(!!making);
+  /** Somebody wants to sing over what is open. */
+  let dubs = $state(0);
+  function dub() {
+    menu = "";
+    library = collection = gallery = false;
+    if (intro) enter("Stay");
+    exitStage();
+    show("Patch");
+    dubs = 1;
+  }
   function hum(what: "hum" | "flip" = "hum", file?: File) {
     menu = "";
     library = collection = gallery = false;
@@ -1169,6 +1181,7 @@
   <div class="grow"></div>
   <button class="humkey" title="Hum a tune, and a band comes in round it" disabled={!ready || !!takes.running || !!queued} onclick={() => hum()}><Mic />Hum</button>
   <button class="humkey" title="Cut up a recording, and make something else of it" disabled={!ready || !!takes.running || !!queued} onclick={() => hum("flip")}><Scissors />Flip</button>
+  <button class="humkey" title={p.patch && p.patch.code === p.code ? "Sing or play over the song that is open" : "To sing over a song it has to be a patch. Open one under Patch first"} disabled={!ready || !!takes.running || !!queued || !(p.patch && p.patch.code === p.code)} onclick={dub}><MicVocal />Dub</button>
   <button
     class={["rec", { recording: !!takes.running }]}
     title={takes.running ? "Finish WAV" : "Record WAV"}
@@ -1231,6 +1244,8 @@
       bind:gallery
       bind:hold
       {trip}
+      {dubs}
+      dubbed={() => (dubs = 0)}
       exported={() => ({ code: portable(), save: () => download(false, ".strudel"), link: strudelLink })}
     />
   {/if}

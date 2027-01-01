@@ -1,7 +1,7 @@
 <script lang="ts">
   // The inside of a sampler: its pads, the sound on each of them, and what they play.
   import { onMount } from "svelte";
-  import { ArrowLeft, AudioLines, Circle, Copy, Dices, Eraser, FolderOpen, Grid3x3, Library, Mic, Octagon, Piano, Redo2, Scissors, Square, Undo2, WandSparkles, X, ZoomIn, ZoomOut, ArrowLeftRight, VolumeX } from "lucide-svelte";
+  import { ArrowLeft, AudioLines, Circle, Copy, Dices, Eraser, FolderOpen, Grid3x3, Library, Mic, MonitorSpeaker, Octagon, Piano, Redo2, Scissors, Square, Undo2, WandSparkles, X, ZoomIn, ZoomOut, ArrowLeftRight, VolumeX } from "lucide-svelte";
   import { own } from "../own.svelte";
   import { panel } from "../midi.svelte";
   import { far } from "../engine";
@@ -147,6 +147,8 @@
   // --- recording --------------------------------------------------------------------
   let ear = $state.raw<Ear>(),
     tape = $state.raw<Capture>(),
+    /** It is another tab that is listened to, and not the microphone. */
+    afar = $state(false),
     asking = $state(false),
     taken = $state(0);
   const LONGEST = 60;
@@ -166,20 +168,26 @@
   const called = (what: string) => {
     for (let i = 1; ; i++) if (!kit.pads.some((p) => p.name === `${what} ${i}`)) return `${what} ${i}`;
   };
-  async function record() {
+  const shares = typeof navigator !== "undefined" && !!navigator.mediaDevices && "getDisplayMedia" in navigator.mediaDevices;
+  async function record(screen = false) {
     if (ear) {
       const e = ear;
       ear = undefined;
       const x = await e.stop();
-      return work("Keeping it…", () => keepIt([x], e.rate, called("Recording")));
+      return work("Keeping it…", async () => {
+        const right = e.right();
+        await keepIt(right ? [x, right] : [x], e.rate, called(afar ? "From a tab" : "Recording"));
+      });
     }
     if (asking || tape) return;
     hand.silence();
     asking = true;
     try {
-      const e = await listen(() => void record());
+      const e = await listen(() => void record(), screen ? { screen, longest: 120 } : {});
       if (gone) return void e.stop();
+      afar = screen;
       ear = e;
+      if (screen) tell("Play it in the other tab now. What others have recorded belongs to them, so ask before you publish it.");
     } catch (e) {
       tell((e as Error).message);
     }
@@ -855,8 +863,9 @@
   <header>
     <button class="back" onclick={close}><ArrowLeft />Patch</button>
     <b class="title">{name}</b>
-    <button class={["rec", { on: !!ear }]} aria-pressed={!!ear} disabled={!!tape || asking || !!busy} title="Record something with the microphone, onto the pad or the next one that is empty" onclick={record}>{#if ear}<Square />Stop {taken.toFixed(1)} s{:else}<Mic />Record{/if}</button>
+    <button class={["rec", { on: !!ear && !afar }]} aria-pressed={!!ear && !afar} disabled={!!tape || (!!ear && afar) || asking || !!busy} title="Record something with the microphone, onto the pad or the next one that is empty" onclick={() => record()}>{#if ear && !afar}<Square />Stop {taken.toFixed(1)} s{:else}<Mic />Record{/if}</button>
     <button class={["rec", { on: !!tape }]} aria-pressed={!!tape} disabled={!!ear || asking || !!busy} title="Record what Phase plays, onto a pad" onclick={resample}>{#if tape}<Square />Stop {taken.toFixed(1)} s{:else}<AudioLines />From the music{/if}</button>
+    {#if shares}<button class={["rec", { on: !!ear && afar }]} aria-pressed={!!ear && afar} disabled={!!tape || (!!ear && !afar) || asking || !!busy} title="Record what another tab plays, or the whole computer where the browser allows it. You choose which" onclick={() => record(true)}>{#if ear && afar}<Square />Stop {taken.toFixed(1)} s{:else}<MonitorSpeaker />From a tab{/if}</button>{/if}
     <button title="Sounds from this device, one on each pad. You can also drop them here" disabled={!!busy} onclick={browse}><FolderOpen />Files</button>
     <button aria-expanded={shelf} disabled={!!busy} onclick={() => (shelf = !shelf)}><Library />Kits</button>
     <span class="grow"></span>

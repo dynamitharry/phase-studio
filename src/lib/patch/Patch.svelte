@@ -2,7 +2,7 @@
   import { askName, askSure } from "../question.svelte";
   import { onMount, untrack } from "svelte";
   import { Blocks, ArrowLeft,
-    Zap, Boxes, Braces, ChartGantt, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, Grid3x3, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
+    Zap, Boxes, Braces, ChartGantt, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, Grid3x3, MicVocal, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, FoldVertical, UnfoldVertical, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen, KeyboardMusic, Info, Pause, Pin, Play, Search, Group as Frame, Map as MapIcon, History, Focus, PanelRight, StickyNote,
     ArrowLeftRight,
   } from "lucide-svelte";
@@ -56,7 +56,8 @@
   import type { Out } from "../motionlab/machine";
   import { strung } from "./sound/module";
   import { soundsIn, type Kit } from "../sampler/kit";
-  import { ready as readyKit } from "../sampler/store";
+  import { ready as readyKit, heardAs } from "../sampler/store";
+  import { emptyDub, lengths as dubLengths, soundsOf, type Dub } from "../dub/dub";
   import { editors, fetchEditor, fetchEditors } from "./editors.svelte";
   import { byHand, written, loopsOf, type Lab } from "./lab/shader";
   import { codeTexts, textsOf } from "./lab/host";
@@ -129,6 +130,8 @@
     trip,
     hold = $bindable(),
     layer = "",
+    dubs = 0,
+    dubbed,
   }: {
     p: Project;
     visible: boolean;
@@ -173,6 +176,9 @@
     hold?: Hold;
     /** Another patch of the same song: only its pictures, which the first one lays together with its own. */
     layer?: string;
+    /** Goes up when somebody wants to sing over the song, and is answered once the way in is open. */
+    dubs?: number;
+    dubbed?: () => void;
   } = $props();
 
   const hues: Record<string, string> = { rhythm: "#ffb02e", notes: "#57a0ff", mod: "#2fe0b5", sound: "var(--accent)", image: "#ff5d8f" };
@@ -334,6 +340,7 @@
       for (const n of act.nodes)
         if (n.type === "sampler" || n.type === "own" || n.type === "chop") warm(n.values, Array.from({ length: 8 }, (_, i) => live.local(n.id, i)).flat());
         else if (n.type === "pads") readyKit(n.values.kit);
+        else if (n.type === "dub") (n.values.dub as Dub).takes.forEach((t) => void heardAs(t.sound));
     });
     stage_.follow(heard_.lives, (id) => (find(act, id)?.values.gives === "hits" ? 0 : find(act, id)?.values.steps ?? 0));
     stale = true;
@@ -456,7 +463,7 @@
   const lacks = (g: Patch) => g.nodes.flatMap((n): string[] => {
     const list: string[] = [];
     if ((n.type === "own" || n.type === "chop") && n.values.sound && !own.names.includes(n.values.sound)) list.push("the sound " + n.values.sound.replace(/^own_/, "").replaceAll("_", " "));
-    if (n.type === "pads") for (const s of soundsIn(n.values.kit)) if (s.startsWith("own_") && !own.names.includes(s)) list.push("the sound " + s.replace(/^own_/, "").replaceAll("_", " "));
+    if (n.type === "pads" || n.type === "dub") for (const s of n.type === "dub" ? soundsOf(n.values.dub) : soundsIn(n.values.kit)) if (s.startsWith("own_") && !own.names.includes(s)) list.push("the sound " + s.replace(/^own_/, "").replaceAll("_", " "));
     if (n.type === "vPhoto" && n.values.image && !photos.names.includes(n.values.image) && !clips.names.includes(n.values.image)) list.push("the picture " + n.values.image);
     if (n.type === "vWorld") for (const t of (n.values.world as World).things) if (typeof t.values.model === "string" && t.values.model && !models.names.includes(t.values.model)) list.push("the model " + t.values.model);
     return list;
@@ -793,7 +800,7 @@
     document.documentElement.style.setProperty("--shelf", `min(${Math.max(150, bench.tall)}px, 60vh)`);
     return () => void document.documentElement.style.removeProperty("--shelf");
   });
-  const labs = ["vShader", "vWorld", "tone", "pads", "rules", "motionlab"];
+  const labs = ["vShader", "vWorld", "tone", "pads", "dub", "rules", "motionlab"];
   /** How many steps there were when the lab was opened. What was done from inside it can be undone there, also what it did to others. */
   let entered = $state(0);
   function openLab(id: string) {
@@ -805,6 +812,26 @@
     ask = undefined;
     lab = id;
   }
+  /** A place to sing, as long as the song. */
+  function addDub() {
+    const n = fresh("dub"),
+      long = graph.sections.reduce((a, s) => a + s.length, 0),
+      taken = graph.nodes.filter((k) => k.type === "dub").length;
+    n.values.dub = emptyDub(dubLengths.find((b) => b >= Math.max(8, timed ? (trip?.long() || long) : long)) ?? 256);
+    if (taken) n.name = "Dub " + (taken + 1);
+    const next = { ...graph, nodes: [...graph.nodes, n] };
+    edit(connected(next, { from: n.id, to: MIXER, port: "in" }) ?? next);
+    openLab(n.id);
+  }
+  $effect(() => {
+    if (!dubs || sub) return;
+    untrack(() => {
+      dubbed?.();
+      const there = graph.nodes.find((n) => n.type === "dub");
+      if (there) openLab(there.id);
+      else addDub();
+    });
+  });
   function closeLab() {
     picked = [lab];
     if (waiting_ && graph.groups?.some((g) => g.id === waiting_)) carrying = { id: waiting_, view: "design" };
@@ -2892,7 +2919,7 @@
     insert: (c) => { const k = graph.cables.find((o) => same(o, c)); if (k) splice(k); },
     connect: (id, port) => { bring([id]); suggest(id, port, !port.startsWith("out"), spot(id, port), true); },
     deeper: (n) => {
-      if (labs.includes(n.type)) return { name: n.type === "vWorld" ? "Open World" : n.type === "pads" ? "Open Sampler" : "Open Lab", open: () => openLab(n.id) };
+      if (labs.includes(n.type)) return { name: n.type === "vWorld" ? "Open World" : n.type === "pads" ? "Open Sampler" : n.type === "dub" ? "Open Dub" : "Open Lab", open: () => openLab(n.id) };
       if (additions[n.type]) return { name: "Open the editor", open: () => ((detail = n.id), (tuning = false)) };
       return;
     },
@@ -3038,7 +3065,7 @@
   function paint(now: number) {
     if (!stage || !p.patch) return;
     const playing = clock.status === "Playing";
-    if (cased || (inLab && (inLab.type === "tone" || inLab.type === "pads" || inLab.type === "rules" || inLab.type === "motionlab"))) return void (yours.faces = []);
+    if (cased || (inLab && (inLab.type === "tone" || inLab.type === "pads" || inLab.type === "dub" || inLab.type === "rules" || inLab.type === "motionlab"))) return void (yours.faces = []);
     if (inLab) {
       // The patch rests underneath, and only the shader and what feeds it are painted.
       yours.faces = [lab];
@@ -3818,7 +3845,7 @@
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))} ondblclick={(e) => labs.includes(n.type) && !(e.target as Element).closest(".choice") && openLab(n.id)}>
                   <canvas {@attach face(n.id)}></canvas>
-                  {#if n.type === "screen" || n.type === "own" || n.type === "chop" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion", "tone", "pads", "rules", "motionlab", "while", "cue"].includes(n.type)}
+                  {#if n.type === "screen" || n.type === "own" || n.type === "chop" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion", "tone", "pads", "dub", "rules", "motionlab", "while", "cue"].includes(n.type)}
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
                       {#if n.type === "vLetters"}
@@ -3830,6 +3857,8 @@
                         <button class="open-lab" onclick={() => openLab(n.id)}><AudioWaveform />Open Lab</button>
                       {:else if n.type === "pads"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><Grid3x3 />Open Sampler</button>
+                      {:else if n.type === "dub"}
+                        <button class="open-lab" onclick={() => openLab(n.id)}><MicVocal />Open Dub</button>
                       {:else if n.type === "motionlab"}
                         {#if motionLimit}
                           <button class="motion-limit" aria-label={"Arrange: " + motionLimit.detail + ". Play continuously"} title={motionLimit.detail + " · Play continuously…"} onclick={playContinuously}><ChartGantt />{motionLimit.label}</button>
@@ -4170,6 +4199,7 @@
               {#if chosen.length === 1 && chosen[0].type === "vWorld"}<button title="Step inside" onclick={() => openLab(chosen[0].id)}><Orbit />Open World</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "tone"}<button title="Shape its sound" onclick={() => openLab(chosen[0].id)}><AudioWaveform />Open Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "pads"}<button title="Its pads, its sounds and its pattern" onclick={() => openLab(chosen[0].id)}><Grid3x3 />Open Sampler</button>{/if}
+              {#if chosen.length === 1 && chosen[0].type === "dub"}<button title="Record over the song, and choose between the takes" onclick={() => openLab(chosen[0].id)}><MicVocal />Open Dub</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "synth"}<button title="Turn it into an instrument of your own that sounds the same, and shape it" onclick={() => openSynth(chosen[0])}><AudioWaveform />Sound Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "rules"}<button title="See and change what it decides" onclick={() => openLab(chosen[0].id)}><Split />Open Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "motionlab"}<button title="See inside, draw in it and change its rules" onclick={() => openLab(chosen[0].id)}><Orbit />Open Lab</button>{/if}
@@ -4410,6 +4440,36 @@
             time={() => ({ cycle: clock.status === "Stopped" ? 0 : cycleNow(), cps: repl.scheduler.cps || 0.5 })}
           />
         {/key}
+      {:else if inLab?.type === "dub" && editors.here.dub}
+        {const n = $derived(inLab), DubView = editors.here.dub}
+        {#key n.id}
+          <DubView
+            dub={n.values.dub as Dub}
+            name={title(n)}
+            level={n.values.level}
+            key={graph.key}
+            parts={graph.sections.map((s, i) => ({ name: s.name, length: s.length, start: graph.sections.slice(0, i).reduce((a, k) => a + k.length, 0) }))}
+            {driven}
+            status={clock.status}
+            undoable={undoes(past)}
+            redoable={undoes(future)}
+            set={(dub) => values(n.id, { dub })}
+            turn={(key, v) => values(n.id, { [key]: v })}
+            {begin}
+            {end}
+            undo={() => undoes(past) && back("past")}
+            redo={() => undoes(future) && back("future")}
+            close={closeLab}
+            place={() => (clock.status === "Playing" ? songTime() : -1)}
+            cps={() => p.bpm / 240}
+            lead={(from) => !!trip?.lead(from)}
+            play={() => trip?.play()}
+            go={(from) => void trip?.go(from, null, "Jump")}
+            halt={() => halt?.()}
+            another={addDub}
+            renewed={(s) => renewed(s)}
+          />
+        {/key}
       {:else if inLab?.type === "pads" && editors.here.pads}
         {const n = $derived(inLab), SamplerView = editors.here.pads}
         {#key n.id}
@@ -4548,7 +4608,7 @@
           </div>
           <pre>{out.code}</pre>
           <p>
-            {#if graph.nodes.some((n) => ((n.type === "own" || n.type === "chop") && n.values.sound) || (n.type === "pads" && soundsIn(n.values.kit).some((s) => s.startsWith("own_"))))}
+            {#if graph.nodes.some((n) => ((n.type === "own" || n.type === "chop") && n.values.sound) || (n.type === "pads" && soundsIn(n.values.kit).some((s) => s.startsWith("own_"))) || (n.type === "dub" && n.values.dub.takes.length))}
               This is all that plays. <b>Your own sounds are only in this browser, so load them with samples() anywhere else.</b>
             {:else}This is all that plays, and it needs nothing from Phase.{/if}
             {#if pictured(graph) || graph.nodes.some((n) => painters[n.type])}<b>The picture is not in the code.</b>{/if}

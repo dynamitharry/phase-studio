@@ -3,7 +3,7 @@
 import { normalize } from "./expansion";
 import { arpValues } from "./arp";
 import { hexes } from "../artPalette";
-import { drumRows, moduleOf, modules, type Kind, type Param } from "./modules";
+import { drumRows, moduleOf, modules, wanted, type Kind, type Param } from "./modules";
 import { cleanedLab, type Lab } from "./lab/shader";
 import { worn } from "./lab/module";
 import { cleanedWorld, type World } from "./world/world";
@@ -239,7 +239,7 @@ const sound = (p: Patch) =>
     if (!n) return false;
     const takes = accepts(n, c.port),
       only = moduleOf(n).inputs.find((i) => i.port === c.port)?.only;
-    if (only && find(p, c.from)?.type !== only) return false;
+    if (!wanted(only, find(p, c.from)?.type)) return false;
     // What it hears is not known when the code is written, so only pictures can use it.
     if (find(p, c.from)?.type === "listen" && n.type !== "screen" && moduleOf(n).out !== "image") return false;
     // Not known yet, but it will be notes, a rhythm or a sound. Never movement.

@@ -8,6 +8,7 @@ import { cell } from "./lab/starts";
 import { worn } from "./lab/module";
 import { magnetic } from "./world/starts";
 import { inhabited } from "./world/module";
+import { forms } from "./forms";
 
 const percent = (v: number) => Math.round(v * 100) + "%";
 const times = (v: number) => "×" + +v.toFixed(2);
@@ -34,6 +35,8 @@ export type Look = {
   fine?: boolean;
   /** Reads its own last picture. */
   loops?: boolean;
+  /** A form in three dimensions, which has a painter of its own. See lib/form. */
+  form?: boolean;
   /** Part of the full resolution, for what is heavy to paint. */
   scale?: number;
 };
@@ -912,5 +915,6 @@ vec4 image(vec2 p){
   float keep=v_keep<=0.?0.:pow(mix(.72,.988,pow(v_keep,.7)),beat); return min(vec4(max(now.rgb,x*keep-.0012),max(now.a,o.a*keep)),40.); }`,
     },
   }),
+  ...forms,
 ];
 export const looks: Record<string, Look> = Object.fromEntries(pictures.map((m) => [m.type, m.look]));

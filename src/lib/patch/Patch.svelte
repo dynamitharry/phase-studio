@@ -27,7 +27,7 @@
     box, card, closed, crossings, edge, flowing, framed, under, unframed, type Area, grouped, instruments, kept, knob, leaves, opened, outlet, outside, pieces, place, placed, refitted, reshaped, starting, shell, shifted, through,
     type Cable, type Group, type Knob, type Node, type Patch, type Piece, type Values, gives, exitsOf, kindAt, rowNames, sourcesIn } from "./graph";
   import { compile, groupsOf, type Compiled } from "./compile";
-  import { drumRows, moduleOf, modules, type Kind, type Module, type Param } from "./modules";
+  import { drumRows, moduleOf, modules, wants, type Kind, type Module, type Param } from "./modules";
   import { follower } from "./signals";
   import { hexes, linear, wear } from "$lib/artPalette";
   import Wire from "./Wire.svelte";
@@ -43,6 +43,8 @@
   import { adoptPhoto, forgetPhoto, photo, photos, pictureFile, restorePhotos } from "$lib/photos.svelte";
   import { adoptClip, camera, clip as film, clipFile, clips, forgetClip, look as openCamera, restoreClips, roll as rollClips, stopLooking, view as lensView } from "$lib/clips.svelte";
   import { looks as painters } from "./pictures";
+  import { GROWS } from "./forms";
+  import type { Sown } from "$lib/form/draw";
   import { adopt, forget, own } from "$lib/own.svelte";
   import Sheet from "./Sheet.svelte";
   import { surface } from "./canvas";
@@ -1560,7 +1562,7 @@
   const spoken: Record<string, string> = { image: "a picture", sound: "sound", notes: "notes", rhythm: "rhythm", mod: "movement" };
   function takes(n: Node, port: string) {
     const only = moduleOf(n).inputs.find((i) => i.port === port)?.only;
-    return only ? modules[only].title : accepts(n, port).map((k) => spoken[k]).join(", ").replace(/, ([^,]*)$/, " or $1");
+    return only ? wants(only) : accepts(n, port).map((k) => spoken[k]).join(", ").replace(/, ([^,]*)$/, " or $1");
   }
   const nameOf = (n: Node, port: string) => {
     const m = moduleOf(n),
@@ -2126,6 +2128,41 @@
       }
     return hard;
   }
+  // --- forms that grow ---------------------------------------------------------
+  /** Notes wait here until the form has grown from them, once. */
+  const sown = new Map<string, { notes: Sown["notes"]; epoch: string }>();
+  function sow(n: Node, stopped: boolean, cycle: number, index: number, place: string, cps: number): Sown {
+    let s = sown.get(n.id);
+    if (!s) sown.set(n.id, (s = { notes: [], epoch: "" }));
+    const wires = inputs(actFlow, n.id, "hit"),
+      form = { notes: s.notes, epoch: s.epoch, seed: seedOf(n.id), alone: !wires.length && !stopped };
+    // When the music stops, what has grown stays as it is.
+    if (stopped) return form;
+    const bars = parseInt(n.values.again);
+    form.epoch = s.epoch = [plays, here_, n.values.again === "every section" ? place : bars ? Math.floor(cycle / bars + 1e-6) : ""].join("/");
+    const now = performance.now() / 1000;
+    for (const k of strokes.get(n.id)?.splice(0) ?? []) s.notes.push({ at: k.at / 1000, pitch: -1, force: k.force });
+    if (cycle <= 0 || cycle <= struck || cycle - struck > 1) return form;
+    const seen = new Set<string>();
+    for (const c of wires) {
+      if (!heardIn[index]?.has(c.from)) continue;
+      for (const e of hits(c, cycle)) {
+        if (e.s <= struck || e.s > cycle) continue;
+        const has = e.v?.note !== undefined || e.v?.n !== undefined || typeof e.v === "number",
+          pitch = has ? height(e) : -1,
+          key = Math.round(e.s * 4096) + "/" + (has ? pitch : e.v?.s);
+        // The same note from two voices is one note.
+        if (seen.has(key)) continue;
+        seen.add(key);
+        s.notes.push({ at: now - (cycle - e.s) / cps, pitch: has && Number.isFinite(pitch) ? reachOf(n.id, pitch) : -1, force: Math.min(1, Number(e.v?.velocity ?? 1)) });
+      }
+    }
+    // Nobody has looked for a long time. The latest are enough.
+    if (s.notes.length > 800) s.notes.splice(0, s.notes.length - 800);
+    return form;
+  }
+  /** A number that belongs to a module, so that two of them never grow alike. */
+  const seedOf = (id: string) => [...id].reduce((k, c) => (Math.imul(k, 31) + c.charCodeAt(0)) | 0, 7) & 0xffff;
   // --- worlds ----------------------------------------------------------------
   /** Every strike waits here until the world has used it, once. */
   const strokes = new Map<string, Stroke[]>();
@@ -2454,7 +2491,7 @@
     const dims = new Map<string, number>();
     if (w) here_ = outer ? (w.flow?.clip?.id ?? "") : "";
     const list = p.patch && !detached ? act.nodes.filter((n) => painters[n.type]) : [];
-    for (const id of threads.keys()) if (!list.some((n) => n.id === id)) threads.delete(id), reach.delete(id), cuts.delete(id), strokes.delete(id), restarts.delete(id), places.delete(id);
+    for (const id of threads.keys()) if (!list.some((n) => n.id === id)) threads.delete(id), reach.delete(id), cuts.delete(id), strokes.delete(id), restarts.delete(id), places.delete(id), sown.delete(id);
     const cps = repl.scheduler.cps || 0.5;
     const inner: Thread[] = [];
     for (const id of light.keys()) if (!list.some((n) => n.id === id)) light.delete(id);
@@ -2469,6 +2506,7 @@
       for (const c of inputs(actFlow, n.id)) if (m.inputs.some((i) => i.port === c.port && i.kinds.includes("image"))) t.from[c.port] = c.from;
       const cues = n.type === "vWorld" ? direct_(n, stopped, song) : undefined;
       for (const a of m.params) t.values[a.key] = a.options ? a.options.indexOf(n.values[a.key]) : Number(current(n, a, cycle, song, cues?.knobs[a.key]));
+      if (GROWS.includes(n.type)) t.form = sow(n, stopped || idle, cycle, index, index + ":" + Math.floor(song / act.sections.reduce((k, s) => k + s.length, 0) + 1e-6), cps);
       if (strokes.has(n.id) && n.type !== "vWorld") for (const k of strokes.get(n.id)!.splice(0)) t.strike = Math.max(t.strike ?? 0, k.force);
       if (inputs(actFlow, n.id, "hit").length) t.strike = stopped ? 0 : Math.max(old?.strike ?? 0, blow(n.id, "hit", cycle, index));
       if (n.values.ink) t.inks = inksOf(n.values.ink);

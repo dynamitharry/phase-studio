@@ -5,6 +5,7 @@ import { modules } from "./patch/modules";
 import { looks } from "./patch/pictures";
 import { worlds, type Bench as Stage, type Play } from "./world/engine";
 import { press, type Entry, type Wanted } from "./shaders";
+import { forms, type Sown } from "./form/draw";
 
 export type Thread = {
   id: string;
@@ -30,6 +31,8 @@ export type Thread = {
   shader?: Wanted;
   /** A world of its own, from World. */
   world?: Play;
+  /** What it has heard, for a form that grows. */
+  form?: Sown;
 };
 /** What Shader Lab has open. The engine paints straight onto its canvases. */
 export type Bench = {
@@ -124,7 +127,7 @@ const small = `${head}uniform sampler2D src; uniform vec2 at,res,crop; out vec4 
 void main(){ vec2 u=((gl_FragCoord.xy-at)/res-.5)*crop+.5; vec3 c=max(texture(src,u).rgb-.0015,0.); c=(c*(6.2*c+.5))/(c*(6.2*c+1.7)+.06); o=vec4(c,1); }`;
 
 type Heard = { kick: number; loud: number; mid: number; bass: number; air: number; heave: number };
-type State = { texts?: Wanted["texts"]; view?: { e: Entry; from: Wanted }; time?: number; seen?: number; sums?: Map<string, number>; live?: Entry; from?: Wanted; fine?: number; calm?: number; phase: number; hit: number; env: number; sheet?: WebGLTexture; ratio: number; shown?: string | ImageBitmap | HTMLVideoElement; at?: number };
+type State = { /** How far a form has turned in front of its own small camera. */ turned?: number; texts?: Wanted["texts"]; view?: { e: Entry; from: Wanted }; time?: number; seen?: number; sums?: Map<string, number>; live?: Entry; from?: Wanted; fine?: number; calm?: number; phase: number; hit: number; env: number; sheet?: WebGLTexture; ratio: number; shown?: string | ImageBitmap | HTMLVideoElement; at?: number };
 
 /** Everything before a module, in the order it has to be painted. */
 export function order(threads: Thread[], out?: string): Thread[] {
@@ -439,7 +442,17 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       id = t.from.in;
     }
   }
-  const lands = worlds(gl, tools);
+  const lands = worlds(gl, tools),
+    grown = forms(gl, tools);
+  /** The form that goes into a socket, also when a clip lets it in only partly. */
+  function formIn(id: string | undefined, known: Map<string, Thread>): string | undefined {
+    for (let k = 0; id && k < 20; k++) {
+      const t = known.get(id);
+      if (!t) return;
+      if (looks[t.type]?.form) return id;
+      id = real(t.from.b, known);
+    }
+  }
   let ground: Target | undefined;
   /** The large view in the editor of a world, on a buffer of its own. */
   function floor(w: number, h: number) {
@@ -473,6 +486,7 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
     let all = true;
     for (const t of yours.threads)
       if (t.off || t.type === "vWorld") continue;
+      else if (looks[t.type]?.form) all = grown.ready() && all;
       else if (!t.shader) {
         if (t.type !== "vShader" && !programFor(t.type)) all = false;
       } else if (!t.shader.held && !states.get(t.id)?.live && shop.ask(t.shader.texts.paint).state === "linking") all = false;
@@ -508,6 +522,9 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       if (wave) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 512, 1, gl.RED, gl.FLOAT, wave);
     }
     gl.disable(gl.BLEND);
+    grown.begin();
+    // A form that only goes into another form need not be painted, where nobody sees its face.
+    const looked = new Set([out, ...list.flatMap((t) => (looks[t.type]?.form ? [t.from.b && t.type === "gStudio" ? real(t.from.b, known) : undefined] : Object.values(t.from).map((id) => real(id, known))))]);
     for (const t of list) {
       const s = state(t.id),
         look = looks[t.type];
@@ -524,6 +541,24 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
         s.hit += (s.env - s.hit) * (dt ? 1 - Math.exp(-dt * 45) : 0);
       }
       dress(t, s);
+      if (look?.form) {
+        const light = { inks: t.inks ?? colors, hit: s.hit, push: s.hit * push, phase: t.type === "gStudio" || t.type === "gBend" ? s.phase : (s.turned = (s.turned ?? 0) + dt * awake * 0.3), kick: ear.kick, drift: (s.time = (s.time ?? 0) + dt * awake) };
+        const mirror = t.type === "gStudio" ? pictures.get(real(t.from.b, known) ?? "")?.tex : undefined;
+        grown.grow(t, { in: formIn(t.from.in, known), b: formIn(t.from.b, known) }, light);
+        if (previews || looked.has(t.id)) {
+          const to = borrow(w, h);
+          grown.paint(t, to, { ...light, mirror }, previews && t.id !== out);
+          pictures.set(t.id, to);
+          held.set(t.id, to);
+        }
+        for (const [, id] of previews ? [] : sources.get(t.id)!) {
+          const left = reads.get(id)! - 1,
+            done = held.get(id);
+          reads.set(id, left);
+          if (!left && done && id !== out) held.delete(id), spare.push(done);
+        }
+        continue;
+      }
       // A scene is a picture in itself, painted here before it is read.
       const stage = t.scene ? scene(t.scene, w, h, dt, t.inks) : undefined;
       if (t.type === "vScene") s.ratio = stage ? 1 : 0;
@@ -617,6 +652,7 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
     for (const t of yours.threads) if (t.world?.plays && !t.off && !list.includes(t)) lands.run(t.id, t.world);
     shop.sweep(new Set([...states.values()].flatMap((s) => [s.live, s.view?.e]).filter((e) => !!e)));
     lands.sweep(known);
+    grown.sweep(known);
     if (ground && !yours.stage) (free(ground), (ground = undefined));
     // Modules that are gone leave nothing behind.
     for (const [id, s] of states)

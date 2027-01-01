@@ -767,7 +767,7 @@ footer a:last-child {
   margin: 9px 15px;
   border-color: var(--edge);
 }
-@media (max-width: 1106px) {
+@media (max-width: 1120px) {
   .save,
   .bar .badge {
     display: none;
@@ -1037,7 +1037,7 @@ footer a:last-child {
 .code .bar:has(.tabs) {
   padding-left: 0;
 }
-@media (max-width: 1175px) {
+@media (max-width: 1186px) {
   .cycle small {
     display: none;
   }
@@ -1052,7 +1052,7 @@ footer a:last-child {
     padding: 0 9px;
   }
 }
-@media (max-width: 990px) {
+@media (max-width: 1000px) {
   .master input[type="range"] {
     width: 60px;
   }
@@ -1568,7 +1568,7 @@ a {
 }
 
 /* Six places to be need the room that three words had. The signs stay, and so do their names. */
-@media (max-width: 1560px) {
+@media (max-width: 1700px) {
   header .liblink {
     font-size: 0;
     gap: 0;
@@ -1710,6 +1710,36 @@ header > .relative:has(> .project) {
 }
 @media (max-width: 900px) {
   header:has(> .steps) > .liblink[title="Reference"] {
+    display: none;
+  }
+}
+/* Between a telephone and a tablet, what is found in other ways as well gives way first. */
+@media (min-width: 601px) and (max-width: 830px) {
+  header > .liblink[title="Reference"] {
+    display: none;
+  }
+}
+@media (min-width: 601px) and (max-width: 712px) {
+  .workspaces {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .workspaces > button {
+    flex-shrink: 0;
+  }
+  header > button[title="Keyboard shortcuts"] {
+    display: none;
+  }
+}
+@media (min-width: 601px) and (max-width: 680px) {
+  header > .liblink[title="Sounds"] {
+    display: none;
+  }
+}
+@media (min-width: 601px) and (max-width: 640px) {
+  header > .brand {
     display: none;
   }
 }
@@ -1893,7 +1923,7 @@ header .save {
   }
 }
 /* On a small tablet upright the red light says enough by itself. */
-@media (min-width: 601px) and (max-width: 800px) {
+@media (min-width: 601px) and (max-width: 810px) {
   .transport .rec:not(.recording) {
     font-size: 0;
     gap: 0;
@@ -1914,5 +1944,11 @@ header .save {
   }
   .transport > * {
     flex-shrink: 0;
+  }
+}
+@media (min-width: 601px) and (max-width: 720px) {
+  .bar:has(.switch) {
+    overflow: auto hidden;
+    scrollbar-width: none;
   }
 }

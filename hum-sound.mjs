@@ -66,7 +66,8 @@ export const standIn = (page, sound) =>
       from.buffer = await c.decodeAudioData(Uint8Array.from(atob(data), (x) => x.charCodeAt(0)).buffer);
       from.connect(to), from.start(), await c.resume();
       window.mic.on++;
-      const [track] = to.stream.getTracks(), stop = track.stop.bind(track);
+      // Held here, or the one that counts is forgotten while the microphone is on.
+      const [track] = (window.mic.held = to.stream.getTracks()), stop = track.stop.bind(track);
       track.stop = () => (window.mic.on--, stop(), void c.close());
       return to.stream;
     };

@@ -70,6 +70,12 @@ Press **Dub** with a song open, put on headphones and sing. When the song comes 
 
 [More about Dub](GUIDE.md#dub-sing-over-the-song)
 
+## Play together
+
+Press **Play together**, and let the others point their telephones at the square. One has the drums, one the bass, one moves the picture, and one sings something and plays it on pads. It all comes out of your computer, in time and in key.
+
+They need no account and install nothing. [More about playing together](GUIDE.md#play-together)
+
 ## Ways to work
 
 | | |

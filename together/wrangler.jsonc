@@ -1,0 +1,13 @@
+{
+  // Play together. Nothing here deploys by itself, and there are no keys here. docs/together.md
+  "name": "phase-together",
+  "main": "worker.ts",
+  "compatibility_date": "2026-10-01",
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // The pages that may open a room. An address without a path, and a comma between two.
+  "vars": { "PAGES": "https://studio.openphase.app" },
+  // With a domain of one's own in the same account:
+  // "routes": [{ "pattern": "together.example.org", "custom_domain": true }],
+  "observability": { "enabled": true }
+}

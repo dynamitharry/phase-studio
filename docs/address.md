@@ -4,7 +4,7 @@
 
 ## Build and verify
 
-Use Node 22.12+ or 24. Install with `npm ci`, run `npm run check`, then build from the repository root with `npm run build`. Leave `BASE_PATH` unset. Set `VITE_EXCHANGE` to `https://exchange.openphase.app` before building to connect to [Exchange](https://exchange.openphase.app/).
+Use Node 22.12+ or 24. Install with `npm ci`, run `npm run check`, then build from the repository root with `npm run build`. Leave `BASE_PATH` unset. Set `VITE_EXCHANGE` to `https://exchange.openphase.app` before building to connect to [Exchange](https://exchange.openphase.app/). Set `VITE_TOGETHER` in the same way to the address of the rooms, when they are up ([Play together](together.md)).
 
 Run `node address-test.mjs` to check the static assets and headers. Preview with `npm run preview`. For a local Cloudflare test use `npx wrangler@4.172.1 dev` and set `URL=http://localhost:8787` for browser tests.
 

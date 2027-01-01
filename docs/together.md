@@ -85,3 +85,15 @@ In `say`: `{take: part}`, `{down: [part, pad, force]}`, `{up: [part, pad]}`, `{t
 - Six letters can be guessed in theory: there are about 890 million. Whoever plays sees everybody who is there and can show them out.
 - While a room is open the server keeps the hash, the name of the song and the names of its parts. When it closes all of it is deleted. What is pressed, and voices, pass through and are not kept. The song, its sounds and its code are never sent.
 - Cloudflare sees addresses, as every host does.
+
+## Room dashboard
+
+Protect only together.openphase.app/admin with a Cloudflare Access self-hosted application and an admin-only allow policy. Leave /room/ public for pairing. Set Worker variables ACCESS_ISSUER (https://TEAM.cloudflareaccess.com without a trailing slash) and ACCESS_AUD (this application's audience tag). Keep PAGES unchanged. Deploy together/wrangler.jsonc with migration v2. Without valid Access configuration and a signed application token the dashboard refuses access. Verify an anonymous browser gets the Access challenge and the owner can load /admin.
+
+The view refreshes every 30 seconds. Open rooms have a host. Together is the subset with guests. Guests counts devices including those waiting for a disconnected host. Reconnecting counts rooms without a host. These are connection counts, not unique people or musical activity.
+
+The monitor receives membership changes only. A random room-lifetime token links updates until closure or expiry. Delivery is best effort so counts can lag until another change or expiry. History begins at deployment and contains only hourly start totals for 168 UTC buckets including the current hour. An hourly alarm prunes old rows. No room codes, names, IPs, music or recordings are sent to the monitor. Cloudflare request logs and Access logs are separate.
+
+Example with synthetic data
+
+![Play Together admin dashboard](together-monitor.png)

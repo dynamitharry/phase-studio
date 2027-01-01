@@ -79,7 +79,7 @@ const parts = {
   async worker() {
     // What runs on Cloudflare, with as much of Cloudflare as it asks for.
     const made = await build({ entryPoints: ["together/worker.ts"], bundle: true, write: false, format: "esm", plugins: [{ name: "cloudflare", setup(b) { b.onResolve({ filter: /^cloudflare:/ }, (a) => ({ path: a.path, namespace: "cf" })); b.onLoad({ filter: /.*/, namespace: "cf" }, () => ({ contents: "export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }" })); } }] }),
-      { default: w, Room } = await import("data:text/javascript;base64," + Buffer.from(made.outputFiles[0].text).toString("base64"));
+      { default: w, Room, Monitor } = await import("data:text/javascript;base64," + Buffer.from(made.outputFiles[0].text).toString("base64"));
     let asked = "";
     const env = { PAGES: "https://studio.openphase.app", ROOMS: { getByName: (n) => ((asked = n), { fetch: async () => new Response("in") }) } },
       ask = (path, headers = {}) => w.fetch(new Request("https://x.y" + path, { headers }), env);
@@ -90,13 +90,60 @@ const parts = {
     assert.equal(await (await line("/room/ABCDEF", "https://studio.openphase.app")).text(), "in"), assert.equal(asked, "ABCDEF");
     const kept = new Map(), lines = [], ctx = { getWebSockets: () => lines, storage: { get: async (k) => kept.get(k), put: async (k, v) => void kept.set(k, v), deleteAll: async () => kept.clear(), deleteAlarm: async () => kept.delete("alarm"), setAlarm: async (t) => void kept.set("alarm", t) } };
     const socket = () => { let w = null; const s = { readyState: 1, got: [], send: (t) => s.got.push(JSON.parse(t)), close: (c) => ((s.readyState = 2), (s.code ??= c)), serializeAttachment: (v) => (w = structuredClone(v)), deserializeAttachment: () => w }; lines.push(s); return s; };
+    const { DatabaseSync } = await import("node:sqlite");
+    const db = new DatabaseSync(":memory:");
+    let alarm = null;
+    const stats = new Monitor({storage:{
+      sql: {exec(sql,...params) { const result=db.prepare(sql).all(...params); return Object.assign(result,{toArray:()=>result}); }},
+      transactionSync: f=>f(), getAlarm: async()=>alarm, setAlarm: async t=>{alarm=t;}
+    }}, {});
+    const pending = [], events = [];
+    ctx.waitUntil = p => pending.push(p);
+    env.MONITOR = { getByName: () => ({ update(p) { events.push(p); return stats.update(p); } }) };
+    const summary = async () => {
+      await Promise.all(pending);
+      const s = stats.snapshot();
+      return [s.rooms,s.playing,s.guests,s.waiting,s.hours.reduce((a,b)=>a+b,0)];
+    };
+    for (const address of ["https://together.openphase.app/admin","https://together.openphase.app/admin/"]) {
+      const denied = await w.fetch(new Request(address),env);
+      assert.equal(denied.status,403);
+      assert.match(denied.headers.get("cache-control"),/no-store/);
+    }
     const host = socket(), guest = socket(), say = (r, s, m) => r.webSocketMessage(s, JSON.stringify(m));
     await say(new Room(ctx, env), host, { hello: { key: "k".repeat(24) } }), await say(new Room(ctx, env), host, { stage: 5 });
     // Every time it wakes it has forgotten everything but this.
     await say(new Room(ctx, env), guest, { hello: { name: "Mira" } }), await say(new Room(ctx, env), guest, { say: 7 });
+    assert.deepEqual(await summary(), [1,1,1,0,1]);
+    assert.equal(events.length,2, "no updates for stage or music");
+    assert.deepEqual(Object.keys(events[1]).sort(), ["expires","guests","hosted","opened","token"]);
     assert.equal(guest.got[0].stage, 5), assert.equal(host.got.at(-1).say, 7), assert.ok(kept.get("alarm") > Date.now());
     host.readyState = 3, await new Room(ctx, env).webSocketClose(host), assert.deepEqual(guest.got.at(-1), { host: false });
+    assert.deepEqual(await summary(), [0,0,1,1,1]);
     await new Room(ctx, env).alarm(), assert.equal(guest.code, 4410), assert.equal(kept.size, 0);
+    assert.deepEqual(await summary(), [0,0,0,0,1]);
+    assert.ok(alarm);
+    await stats.update({...events[0],token:"second"});
+    await stats.update({...events[0],token:"second"});
+    assert.deepEqual(await summary(), [1,0,0,0,2]);
+    db.exec("UPDATE live SET expires=0; UPDATE starts SET bucket=0");
+    await stats.alarm();
+    assert.deepEqual(await summary(), [0,0,0,0,0]);
+    const {generateKeyPair,exportJWK,SignJWT} = await import("jose");
+    const pair = await generateKeyPair("RS256"), key = await exportJWK(pair.publicKey);
+    const originalFetch = globalThis.fetch, issuer = "https://test.cloudflareaccess.com";
+    try {
+      globalThis.fetch = async () => Response.json({keys:[key]});
+      for (const aud of ["wrong","test"]) {
+        const jwt = await new SignJWT({}).setProtectedHeader({alg:"RS256"}).setIssuer(issuer)
+          .setSubject("test").setAudience(aud).setExpirationTime("2m").sign(pair.privateKey);
+        const request = new Request("https://together.openphase.app/admin",{headers:{"Cf-Access-Jwt-Assertion":jwt}});
+        const response = await w.fetch(request,{...env, ACCESS_ISSUER:issuer, ACCESS_AUD:"test", MONITOR:{getByName:()=>stats}});
+        assert.equal(response.status,aud==="wrong"?403:200);
+        assert.match(response.headers.get("cache-control"),/no-store/);
+      }
+    } finally { globalThis.fetch = originalFetch; }
+    db.close();
   },
   async words() {
     const made = await build({ stdin: { contents: 'export * from "./src/lib/together/parts"; export { codeIn, newCode, serverIn } from "./src/lib/together/talk"; export { qr } from "./src/lib/together/qr";', resolveDir: ".", loader: "ts" }, bundle: true, write: false, format: "esm", define: { "import.meta.env": "{}" } });

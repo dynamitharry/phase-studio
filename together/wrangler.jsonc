@@ -1,10 +1,12 @@
 {
   // Play together. Nothing here deploys by itself, and there are no keys here. docs/together.md
   "name": "phase-together",
+  // Keep the Access issuer and application audience configured on the Worker.
+  "keep_vars": true,
   "main": "worker.ts",
   "compatibility_date": "2026-10-01",
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "MONITOR", "class_name": "Monitor" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Monitor"] }],
   // The pages that may open a room. An address without a path, and a comma between two.
   "vars": { "PAGES": "https://studio.openphase.app" },
   // With a domain of one's own in the same account:

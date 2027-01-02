@@ -364,6 +364,13 @@
   /** Others who play along on their telephones. */
   const band = together(() => p, music, grip, () => desk.targets, () => hold, () => p.patch && (patchOpen = true));
   let inviting = $state(false);
+  /** The faders of a track no longer move by themselves. */
+  async function still(id: string, name: string) {
+    const all = p.controls.curves?.[id];
+    if (!all || !(await askSure(`Let ${name} stand still?`, `${Object.entries(all).map(([k, c]) => `${k} goes round in ${c.bars === 1 ? "one bar" : c.bars + " bars"}`).join(", ")}. Without the curve it goes back to where the fader stands.`, "Stand still", false))) return;
+    const { [id]: _, ...rest } = $state.snapshot(p.controls.curves!);
+    Object.keys(rest).length ? (p.controls.curves = rest) : delete p.controls.curves;
+  }
   onMount(() => () => band.quit());
   cable.wheel = desk.wheel;
   cable.note = desk.note;
@@ -1468,7 +1475,9 @@
                   aria-label={t.name + " volume"}
                   style:--v={m.volume + "%"}
                   bind:value={m.volume}
+                  disabled={!!p.controls.curves?.[t.id]?.Volume}
                 />
+                {#if p.controls.curves?.[t.id]}<button class="on" title={`${Object.keys(p.controls.curves[t.id]).join(" and ")} of ${t.name} ${Object.keys(p.controls.curves[t.id]).length > 1 ? "follow curves" : "follows a curve"}. Press to let it stand still`} aria-label={`Curves of ${t.name}`} onclick={() => still(t.id, t.name)}>∿</button>{/if}
               </div>
               {#if m.expanded}<small>Vol {m.volume}%</small>{/if}
             </div>

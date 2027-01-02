@@ -208,6 +208,8 @@ export function exchanged(p: Patch, target: Target, part: Part, repairs: Repairs
   if (old.lock) now.lock = true;
   if (old.fold) now.fold = true;
   if (old.still) now.still = true;
+  if (old.phrases && old.type === now.type) now.phrases = copy(old.phrases);
+  else if (old.phrases) cut.notes.push("The variations it has in single sections are left behind.");
   const was = moduleOf(old),
     is = moduleOf(now),
     losses: Loss[] = [],

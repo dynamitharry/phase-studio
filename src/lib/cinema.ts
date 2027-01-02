@@ -78,10 +78,12 @@ type Ear = ReturnType<typeof listening>;
 /** The whole mix. */
 const ear = listening(),
   { spectrum } = ear;
-function listen(e: Ear, frame: Float32Array, dt: number, led = false) {
+/** `dt` is how far the picture moves, which has a limit so that nothing jumps. `gone` is the time that really went by:
+ *  what was heard dies away in that, or the music would be seen long after it has ended where pictures are painted seldom. */
+function listen(e: Ear, frame: Float32Array, dt: number, led = false, gone = dt) {
   const { spectrum, ceiling, ground, prior } = e;
   if (dt <= 0) return;
-  const ease = (rate: number) => 1 - Math.exp(-dt * rate);
+  const ease = (rate: number) => 1 - Math.exp(-gone * rate);
   const up = ease(20),
     down = ease(4.5),
     slow = ease(0.12),
@@ -121,7 +123,7 @@ function listen(e: Ear, frame: Float32Array, dt: number, led = false) {
     e.hit = Math.max(e.hit, direct.strike);
     direct.strike = 0;
   }
-  e.hit *= Math.exp(-dt * 3.4);
+  e.hit *= Math.exp(-gone * 3.4);
   e.kick += (e.hit - e.kick) * ease(24);
   // Silence brings the motion to rest instead of cutting it.
   const awake = clamp(e.loud * 5);
@@ -483,17 +485,17 @@ function engine() {
     return e;
   }
   /** Take in the sound of this moment, for whatever is painted next. */
-  function hear(frame: Float32Array, dt: number) {
+  function hear(frame: Float32Array, dt: number, gone: number) {
     seconds += dt * direct.speed;
     ticks++;
-    listen(ear, frame, dt, direct.led);
+    listen(ear, frame, dt, direct.led, gone);
     const now = performance.now();
     for (const [track, e] of sides) {
       if (now - e.asked > 4000) {
         sides.delete(track);
         const t = sheets.get(track);
         if (t) gl.deleteTexture(t.spec), gl.deleteTexture(t.past), sheets.delete(track);
-      } else listen(e, tracksHeard.ask(track) ?? silence, dt);
+      } else listen(e, tracksHeard.ask(track) ?? silence, dt, false, gone);
     }
 
     gl.activeTexture(gl.TEXTURE0);
@@ -675,15 +677,16 @@ function engine() {
   function faces(frame: Float32Array | undefined, running: boolean, accent: string) {
     if (gl.isContextLost()) return;
     const wall = performance.now(),
-      dt = running ? Math.min(0.07, (wall - faced) / 1000) : 0;
+      gone = running ? Math.min(2, (wall - faced) / 1000) : 0,
+      dt = Math.min(0.07, gone);
     faced = wall;
     if (mode !== OWN || wall - lastWall > 200) {
       // Another picture is on the screen, and it does the listening.
-      if (frame && wall - lastWall > 200) hear(frame, dt);
+      if (frame && wall - lastWall > 200) hear(frame, dt, gone);
       if (!patchwork.ready()) return;
       const colors = palette(accent, scenes[OWN].hues);
       ink = accent;
-      patchwork.weave(640, 360, dt * direct.speed, { ...ear, heave: heave() }, colors, (w, h) => audioInputs(colors, w, h, OWN));
+      patchwork.weave(640, 360, dt * direct.speed, { ...ear, heave: heave(), gone }, colors, (w, h) => audioInputs(colors, w, h, OWN));
       forgetOthers();
     }
     if (yours.bench) patchwork.bench(room);
@@ -728,7 +731,8 @@ function engine() {
     }
     const gap = wall - lastWall;
     lastWall = wall;
-    const dt = wall - moved < 90 ? Math.min(0.07, gap / 1000) : 0;
+    const gone = wall - moved < 90 ? Math.min(2, gap / 1000) : 0,
+      dt = Math.min(0.07, gone);
     const entered = mode !== name;
     if (entered || previousPalette !== art) {
       previousPalette = art;
@@ -755,7 +759,7 @@ function engine() {
         pace = 16;
       }
     }
-    hear(frame, dt);
+    hear(frame, dt, gone);
 
     const fit = Math.min(1, Math.sqrt(2.6e6 / (w * h)));
     const width = Math.max(2, Math.round(w * fit)),
@@ -797,7 +801,7 @@ function engine() {
     let own: WebGLTexture | undefined;
     if (name === OWN) {
       ink = accent;
-      own = patchwork.weave(tw, th, dt * direct.speed, { ...ear, heave: heave() }, colors, (w, h) => audioInputs(colors, w, h));
+      own = patchwork.weave(tw, th, dt * direct.speed, { ...ear, heave: heave(), gone }, colors, (w, h) => audioInputs(colors, w, h));
       if (!own) return;
       forgetOthers();
     }

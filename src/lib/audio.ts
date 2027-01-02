@@ -1,3 +1,4 @@
+import { curveAt } from "./curves";
 import { lens } from "./shoot";
 import {art} from "./artPalette";
 import { render, stereo } from "./visuals";
@@ -75,6 +76,28 @@ export function levels(tracks: Track[], at: (t: Track) => number) {
 let given = false;
 /** While a glide has the faders, the mixer leaves them alone. */
 export const lend = (on: boolean) => (given = on);
+/** Faders that follow a curve: what has been asked of each, as times and values. */
+const ridden = new Map<string, [number, number][]>();
+const RIDE = 1.6;
+/** The next moments of every fader that has a curve. They are handed over well ahead, since a page in the background is seldom asked. */
+export function ride(p: Project, tracks: Track[], on: boolean, cps: number, place: (seconds: number) => number) {
+  if (given) return void ridden.clear();
+  const now = ctx.currentTime, solo = tracks.some((t) => p.mix[t.id]?.solo);
+  for (const id of ridden.keys()) if (!tracks.some((t) => t.id === id)) ridden.delete(id);
+  for (const t of tracks) {
+    const c = on ? p.controls.curves?.[t.id]?.Volume : undefined, was = ridden.get(t.id), gain = channels.get(t.id)?.node.gain, m = p.mix[t.id];
+    if (!gain || !m || (!c && !was)) continue;
+    let from = gain.value;
+    if (was) { const i = was.findIndex(([at]) => at > now), a = was[i - 1], b = was[i]; from = a && b ? a[1] + ((b[1] - a[1]) * (now - a[0])) / (b[0] - a[0]) : (b ?? was.at(-1)!)[1]; }
+    const quiet = m.mute || (solo && !m.solo);
+    gain.cancelScheduledValues(now), gain.setValueAtTime(from, now);
+    if (!c) { ridden.delete(t.id), gain.linearRampToValueAtTime(quiet ? 0 : m.volume / 100, now + 0.35); continue; }
+    const step = Math.max(0.03, c.bars / c.points.length / cps / 2), list: [number, number][] = [[now, from]];
+    for (let s = 0.05; s < RIDE; s += step) list.push([now + s, quiet ? 0 : curveAt(c, place(s))]);
+    for (const [at, v] of list.slice(1)) gain.linearRampToValueAtTime(v, at);
+    ridden.set(t.id, list);
+  }
+}
 export function mix(p: Project, tracks: Track[]) {
   if (given) {
     whole(p.master / 100);
@@ -82,6 +105,8 @@ export function mix(p: Project, tracks: Track[]) {
   }
   const solo = tracks.some((t) => p.mix[t.id].solo);
   for (const t of tracks) {
+    // Its curve has it, and goes by what is muted as well.
+    if (ridden.has(t.id)) continue;
     const m = p.mix[t.id],
       { gain } = channels.get(t.id)!.node;
     gain.cancelScheduledValues(ctx.currentTime);

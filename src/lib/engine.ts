@@ -108,6 +108,29 @@ export function fader(orbit: number): GainNode {
 export const exit = (orbit: number): GainNode => exits.get(fader(orbit))!;
 /** The notes of one orbit, before anything is done to all of them. */
 export const dry = (orbit: number): GainNode => drys.get(fader(orbit))!;
+const gates = new WeakMap<GainNode, GainNode>();
+/** What one orbit plays from `at` and for so long goes round and round, until it is let go. The song goes on beneath, and is where it would have been. */
+export function looped(orbit: number, at: number, long: number): (now?: boolean) => void {
+  const sum = dry(orbit), to = output.getOrbit(orbit, [0, 1]).summingNode as AudioNode, two = { channelCount: 2, channelCountMode: "explicit" } as const, FADE = 0.004;
+  let through = gates.get(sum);
+  if (!through) {
+    gates.set(sum, (through = new GainNode(ctx, two)));
+    sum.connect(through).connect(to), sum.disconnect(to);
+  }
+  // A whole number of samples, so that it is as bright the last time as the first.
+  const t = Math.round(long * ctx.sampleRate) / ctx.sampleRate, gate = through, take = new GainNode(ctx, { ...two, gain: 0 }), line = new DelayNode(ctx, { maxDelayTime: Math.max(1, t + 0.1), delayTime: t }), wet = new GainNode(ctx, { ...two, gain: 0 });
+  const edge = (p: AudioParam, when: number, v: number) => { p.setValueAtTime(1 - v, when), p.linearRampToValueAtTime(v, when + FADE); };
+  sum.connect(take).connect(line), line.connect(line), line.connect(wet).connect(to);
+  edge(take.gain, at, 1), edge(take.gain, at + t - FADE, 0), edge(gate.gain, at + t - FADE, 0), edge(wet.gain, at + t - FADE, 1);
+  let over = false;
+  return () => {
+    if (over) return;
+    over = true;
+    const now = ctx.currentTime;
+    for (const [p, v] of [[take.gain, 0], [wet.gain, 0], [gate.gain, 1]] as const) { const was = p.value; p.cancelScheduledValues(now), p.setValueAtTime(was, now), p.linearRampToValueAtTime(v, now + 0.012); }
+    setTimeout(() => { for (const n of [take, line, wet]) n.disconnect(); try { sum.disconnect(take); } catch {} }, 60);
+  };
+}
 let voices: Promise<unknown> | undefined;
 /** Everything is loaded, and nothing has to wait. */
 export let inTune = false;

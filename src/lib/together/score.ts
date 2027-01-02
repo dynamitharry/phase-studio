@@ -3,7 +3,7 @@
 // nothing in it knows of patches or of sound.
 
 /** A single value, a rest, or what belongs to a note: how hard and how long. */
-export type Value = number | string | null | undefined | (number | string)[];
+export type Value = number | string | null | undefined | (number | string)[] | /** A whole variation. */ Record<string, any>;
 /** An address in a module, and what stands there. -1 where there is only one, and a place for a note that lies free. */
 export type Change = [key: string, at: number | string, to: Value];
 export type Field = {

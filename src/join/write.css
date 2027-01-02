@@ -119,7 +119,21 @@
 .acts .dot { flex: 0 0 10px; height: 10px; margin: 0 4px; background: #2c4a33; }
 .acts .dot.on { background: #ffcf5a; }
 .aside { padding: 6px 12px; font-size: 13px; color: #140d2b; background: #a88cff; }
-.play .aside button { padding: 2px 8px; color: inherit; background: none; text-decoration: underline; }
+.play .aside button { padding: 2px 8px; font: inherit; color: inherit; background: none; text-decoration: underline; }
+
+/* --- the sections of the song --- */
+.form { display: flex; gap: 3px; padding: 4px 8px 2px; overflow-x: auto; }
+.play .form button { min-width: 62px; height: 44px; padding: 0 7px; display: flex; align-items: center; justify-content: space-between; gap: 5px; color: var(--ink); background: var(--panel); border-bottom: 4px solid transparent; }
+.form b { min-width: 0; font: 650 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.form small { font: 800 15px var(--display); color: hsl(var(--hue) 90% 78%); }
+.play .form .hit { background: hsl(var(--hue) 40% 22%); }
+.play .form .on { color: #0b0b0e; background: hsl(var(--hue) 90% 74%); }
+.form .on small { color: inherit; }
+.play .form .plays { border-bottom-color: #7ee08a; }
+.form .waits { animation: soon 0.5s steps(2) infinite; }
+.play .reach > button { height: 36px; flex: 1 1 auto; }
+.play .launch > .go { height: 42px; font: 700 13px/1.15 var(--mono); color: #140d2b; background: #a88cff; }
+.play .launch > button { white-space: normal; line-height: 1.15; }
 
 /* --- the front of an instrument --- */
 .front { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 0; }
@@ -157,6 +171,57 @@
   .roll { grid-template-rows: minmax(0, 1fr) 22px; min-height: 90px; }
   .names span { font-size: 8px; line-height: 1; }
   .more { display: none; }
-  .play footer { display: flex; padding: 0; }
-  .play footer .tools { flex: 1; }
+  .play .form button { height: 32px; }
 }
+
+/* Heard by nobody else. */
+.play .hear { align-items: center; flex-wrap: nowrap; }
+.play .hear button { flex: 0 0 auto; }
+.play .hear p { flex: 1; min-width: 0; padding: 0 4px; font-size: 12px; line-height: 1.3; color: var(--soft); text-align: left; }
+
+/* Held down, and gone with the finger. */
+.play .repeats { align-items: center; flex-wrap: nowrap; }
+.play .repeats span { width: 52px; font-size: 12px; color: var(--soft); }
+.play .repeats button { flex: 1; touch-action: none; user-select: none; -webkit-user-select: none; }
+
+/* A phrase that is bent. What is left alone is dim, and what is pinned has a pin in it. */
+.shape { max-height: 44dvh; overflow-y: auto; }
+.shape .set { padding-block: 2px; }
+.grid .col.aside { background: #000a; }
+.grid .col.pinned { box-shadow: inset 0 3px 0 var(--ink); }
+.rows .cell.aside { opacity: 0.3; }
+.rows .cell.pinned, .cards .pinned { box-shadow: inset 0 3px 0 var(--ink); }
+.shape .ends { position: sticky; bottom: 0; background: var(--bg); padding-top: 4px; }
+/* A small telephone: what is played stays in sight, and the words go first. */
+@media (orientation: portrait) and (max-height: 660px) {
+  .play footer .where, .play .roll ~ .tip, .play .hear .idle, .play .shape .tip { display: none; }
+  .play footer .tools button, .play footer .form button { min-height: 0; height: 36px; padding-block: 0; }
+  .play footer .tools { padding-block: 2px; }
+  .play .hear:has(.idle) { display: inline-flex; }
+  .roll { grid-template-rows: minmax(0, 1fr) 26px; min-height: 150px; }
+  .roll + .tools button { height: 34px; min-height: 0; padding-block: 0; }
+  .shape { max-height: 38dvh; }
+}
+@media (orientation: portrait) and (max-height: 660px) {
+  .play footer { max-height: 41dvh; overflow: hidden auto; }
+  .play footer .launch button, .play footer .acts button { padding-inline: 4px; font-size: 12px; line-height: 1.05; }
+  .play footer .aside { padding: 4px 8px; font-size: 12px; }
+}
+/* Lying down: the notes to the left, and all that is done with them beside. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .play { position: relative; }
+  .play.play:has(footer) { padding-right: 300px; }
+  .play footer { position: absolute; inset: 0 0 0 auto; width: 300px; max-height: none; overflow-y: auto; padding: 6px; border-top: 0; border-left: 1px solid var(--line); background: var(--bg); }
+  .play footer .where, .play .roll ~ .tip { display: none; }
+  .play footer .tools button, .play footer .form button { min-height: 0; height: 38px; padding: 0 4px; font-size: 12px; line-height: 1.05; }
+  .play footer .launch button, .play footer .acts button { font-size: 11px; }
+  .play footer .tools { padding-block: 2px; flex-wrap: wrap; }
+  .play footer .aside { padding: 4px 8px; font-size: 12px; }
+  .shape { max-height: none; }
+}
+/* The chosen note has ten things to do with it, in one row. */
+.play .tools.one button { min-width: 0; padding-inline: 2px; font-size: 12px; }
+/* What waits is said in full, also when it is a long name. */
+.play .slots .wide { min-width: 0; padding: 0 5px; font-size: 11px; line-height: 1.12; }
+/* What a bend is for has to be seen, however small the telephone is. */
+.play footer .shape .where { display: block; margin: 0; padding: 2px 6px; font-size: 12px; }

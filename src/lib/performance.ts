@@ -1,8 +1,11 @@
 import { signal, evalScope, stack } from "@strudel/web";
 import type { Project } from "./projects";
 import type { Track } from "./tracks";
+import { curveAt, drawable, type Curves } from "./curves";
 export const fxNames = ["Cutoff", "Room", "Delay", "Drive"] as const;
 export type FX = Partial<Record<(typeof fxNames)[number], number>>;
+/** Where the song is, for what is played by hand. */
+export const standing = { at: 0 };
 export type Dial = {
   key: string;
   label: string;
@@ -14,6 +17,8 @@ export type Controls = {
   fx: Record<string, FX>;
   values: Record<string, number>;
   bindings: Record<string, string>;
+  /** Movements of the faders and effects, by track. Not there when there are none. */
+  curves?: Curves;
 };
 export function controls(): Controls {
   return { fx: {}, values: {}, bindings: {} };
@@ -28,14 +33,23 @@ export function clean(raw: any) {
           settings[k] = Math.max(0, Math.min(1, m[k]));
       v.fx[id] = settings;
     }
+  for (const [id, m] of Object.entries<any>(raw?.curves ?? {}))
+    if (id.startsWith("track:"))
+      for (const k of drawable) {
+        const c = m?.[k];
+        if (Array.isArray(c?.points) && c.points.length === 16 && c.points.every(Number.isFinite) && [0.25, 0.5, 1, 2, 4, 8].includes(c.bars)) ((v.curves ??= {})[id] ??= {})[k] = { points: c.points.map((n: number) => Math.max(0, Math.min(1, n))), bars: c.bars };
+      }
   for (const [id, n] of Object.entries<any>(raw?.values ?? {}))
     if ((id.startsWith("slider_") || /^node\/[\w-]+\/[\w-]+$/.test(id)) && Number.isFinite(n)) v.values[id] = n;
   for (const [id, n] of Object.entries(raw?.bindings ?? {}))
     if (/^\d+:\d+$/.test(id) && typeof n === "string") v.bindings[id] = n;
   return v;
 }
-export function effects(project: Project, id: string) {
-  const f = project.controls.fx[id] ?? {};
+/** What the mixer does to one note. A curve is read where the note begins. */
+export function effects(project: Project, id: string, at = standing.at) {
+  let f = project.controls.fx[id] ?? {};
+  const drawn = project.controls.curves?.[id];
+  if (drawn) { f = { ...f }; for (const k of fxNames) if (drawn[k]) f[k] = curveAt(drawn[k], at); }
   return {
     ...(f.Cutoff != null ? { cutoff: Math.round(60 * 333 ** f.Cutoff) } : {}),
     ...(f.Room != null ? { room: f.Room } : {}),

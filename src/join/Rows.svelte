@@ -2,7 +2,8 @@
   // A row for each sound. The first step that is touched says whether the finger puts in or takes away.
   import type { Change } from "$lib/together/score";
   import type { Source } from "$lib/together/wire";
-  let { source, d, write, now, off, seen }: { source: Source; d: Record<string, any>; write: (c: Change[]) => void; now: (row: number) => number; off: boolean; seen: number } = $props();
+  import { pinned, type Area } from "$lib/together/shape";
+  let { source, d, write, now, off, seen, marking = "", area, mark }: { /** What a finger does instead of writing. */ marking?: "" | "area" | "pin"; area?: Area; mark?: (from: number, to: number, row?: number, whole?: boolean) => void; source: Source; d: Record<string, any>; write: (c: Change[]) => void; now: (row: number) => number; off: boolean; seen: number } = $props();
   const kit = $derived(source.type === "pads"),
     long = $derived(kit ? d["kit.bars"] * 16 : 16),
     rows = $derived((source.rows ?? []).map((name, i) => ({ name, i })).filter((r) => r.name)),
@@ -27,22 +28,28 @@
     }
     paint = { ...paint!, done: { ...paint!.done, [r + "/" + s]: paint!.to } };
   }
+  /** Where a finger began to mark. */
+  let marks = $state<{ id: number; from: number; to: number }>();
   function down(e: PointerEvent) {
     const c = cell(e);
-    if (off || e.button || paint || !c) return;
+    if (off || e.button || paint || marks || !c) return;
     e.preventDefault();
     (e.target as Element).releasePointerCapture?.(e.pointerId);
+    if (marking === "pin") return mark?.(c[1], c[1], c[0]);
+    if (marking === "area") return void (marks = { id: e.pointerId, from: c[1], to: c[1] });
     const was = has(c[0], c[1]), much = tool === "ghosts" ? 0.35 : 1;
     paint = { id: e.pointerId, to: was > 0 && (tool === "hits" || Math.abs(was - much) < 0.1) ? 0 : much, done: {} };
     navigator.vibrate?.(6);
     touch(c[0], c[1]);
   }
   function go(e: PointerEvent) {
+    if (marks?.id === e.pointerId) { const c = cell(e); if (c) marks = { ...marks, to: c[1] }; return; }
     if (!paint || e.pointerId !== paint.id || tool === "chance" || tool === "roll") return;
     const c = cell(e);
     if (c && !(c.join("/") in paint.done)) touch(c[0], c[1]);
   }
   function up(e: PointerEvent) {
+    if (marks?.id === e.pointerId) { const m = marks; marks = undefined; if (e.type !== "pointercancel") mark?.(Math.min(m.from, m.to), Math.max(m.from, m.to) + 1); return; }
     const k = paint;
     if (!k || e.pointerId !== k.id) return;
     paint = undefined;
@@ -52,17 +59,17 @@
       return kit ? (v ? [["kit.hits", h?.key ?? `${s}|${r}|0`, [v, h?.long ?? 1]]] : h ? [["kit.hits", h.key, null]] : []) : [["rows", r * 16 + s, v]];
     }));
   }
-  const key = (e: KeyboardEvent, r: number, s: number) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (off) return; if (tool === "chance" || tool === "roll") return touch(r, s); const h = hits?.get(r + "/" + s), on = has(r, s) > 0, v = tool === "ghosts" ? 0.35 : 1; write(kit ? [["kit.hits", h?.key ?? `${s}|${r}|0`, on ? null : [v, 1]]] : [["rows", r * 16 + s, on ? 0 : v]]); };
+  const key = (e: KeyboardEvent, r: number, s: number) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (off) return; if (marking === "pin") return mark?.(s, s, r); if (marking === "area") return; if (tool === "chance" || tool === "roll") return touch(r, s); const h = hits?.get(r + "/" + s), on = has(r, s) > 0, v = tool === "ghosts" ? 0.35 : 1; write(kit ? [["kit.hits", h?.key ?? `${s}|${r}|0`, on ? null : [v, 1]]] : [["rows", r * 16 + s, on ? 0 : v]]); };
 </script>
 
 <svelte:window onpointermove={go} onpointerup={up} onpointercancel={up} />
 <div bind:this={grid} class={["rows", { off }]} style:--cols={cols} role="group" aria-label={"Hits of " + source.name} onpointerdown={down} oncontextmenu={(e) => e.preventDefault()}>
   {#each rows as r (r.i)}
     <div class="row">
-      {#if kit}<span class="who">{r.name}</span>{:else}<button class={["who", { mute: d.mute[r.i] }]} disabled={off} aria-pressed={!!d.mute[r.i]} title={d.mute[r.i] ? "It is silent. Tap to hear it" : "Tap to silence it"} onclick={() => write([["mute", r.i, d.mute[r.i] ? 0 : 1]])}>{r.name}</button>{/if}
+      {#if kit}<span class="who">{r.name}</span>{:else}<button class={["who", { mute: d.mute[r.i] }]} disabled={off} aria-pressed={!!d.mute[r.i]} title={d.mute[r.i] ? "It is silent. Tap to hear it" : "Tap to silence it"} onclick={() => (marking === "pin" ? mark?.(0, 0, r.i, true) : write([["mute", r.i, d.mute[r.i] ? 0 : 1]]))}>{r.name}</button>{/if}
       {#each Array.from({ length: cols }, (_, i) => first + i) as s (s)}
         {const v = $derived(has(r.i, s))}
-        <button class={["cell", { beat: s % 4 === 0, on: v > 0, now: Math.floor(now(r.i)) === s, out: !inside(r.i, s) }]} data-cell={r.i + "/" + s} aria-label={`${r.name}, step ${s + 1}`} aria-pressed={v > 0} style:--force={v} onkeydown={(e) => key(e, r.i, s)}>{#if v > 0 && !kit && (tool === "chance" || tool === "roll") && extra(r.i, s) !== 1}{tool === "roll" ? "×" + extra(r.i, s) : Math.round(extra(r.i, s) * 100)}{/if}</button>
+        <button class={["cell", { beat: s % 4 === 0, on: v > 0, now: Math.floor(now(r.i)) === s, out: !inside(r.i, s), aside: marks ? s < Math.min(marks.from, marks.to) || s > Math.max(marks.from, marks.to) : area && (s < area.from || s >= area.to), pinned: area && pinned(area.pins, s, r.i) }]} data-cell={r.i + "/" + s} aria-label={`${r.name}, step ${s + 1}`} aria-pressed={v > 0} style:--force={v} onkeydown={(e) => key(e, r.i, s)}>{#if v > 0 && !kit && (tool === "chance" || tool === "roll") && extra(r.i, s) !== 1}{tool === "roll" ? "×" + extra(r.i, s) : Math.round(extra(r.i, s) * 100)}{/if}</button>
       {/each}
     </div>
   {/each}

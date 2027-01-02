@@ -334,7 +334,9 @@ export function forms(gl: GL, tools: Tools) {
       f = known.get(t.id)!,
       v = t.type === "gStudio" ? t.values : plainly,
       now = performance.now() / 1000,
-      dt = Math.min(0.1, now - s.at);
+      // Where the camera is going is reached at the same time however seldom it is painted. A limit here
+      // would make it slower the slower the computer is, and the picture would go on long after the music.
+      dt = Math.max(0, now - s.at);
     s.at = now;
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
     gl.clearColor(0, 0, 0, 0);

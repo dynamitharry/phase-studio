@@ -2,7 +2,7 @@
   // What can be turned in a part, a field to move two of them at once, and curves that go round.
   import { smoothed } from "$lib/together/score";
   import type { Yours } from "$lib/together/wire";
-  let { yours, stands, set, done, curve, cycle, throws }: { yours: Yours; stands: number[]; set: (i: number, v: number) => void; /** The finger is gone. */ done: (i: number) => void; curve: (i: number, points: number[] | null, bars: number) => void; cycle: () => number; /** What it stands at while a finger is on it, and no longer. */ throws: boolean } = $props();
+  let { yours, stands, set, done, curve, cycle, throws, hold }: { yours: Yours; stands: number[]; set: (i: number, v: number) => void; /** The finger is gone. */ done: (i: number) => void; curve: (i: number, points: number[] | null, bars: number) => void; cycle: () => number; /** What it stands at while a finger is on it, and no longer. */ throws: boolean; /** Held by the one who has the song, and let go there as well. */ hold: (what: "throw" | "repeat", at: number, on: boolean) => void } = $props();
   let pair = $state<[number, number]>(), drawn = $state<number>(), bars = $state(1), draft = $state.raw<number[]>(), who = -1,
     /** One goes round and is written down as it is turned. */
     taking = $state.raw<{ i: number; from: number; list: (number | undefined)[] }>();
@@ -10,7 +10,6 @@
     usable = $derived(yours.knobs.map((_, i) => i).filter((i) => !off(i))),
     points = $derived(draft ?? (drawn !== undefined ? (yours.knobs[drawn]?.curve?.points ?? Array(16).fill(+(stands[drawn] ?? 0.5).toFixed(2))) : []));
   const held = new Set<number>();
-  let was = new Map<number, number>();
   function turn(e: PointerEvent, i: number) {
     const el = e.currentTarget as HTMLElement;
     if (off(i)) return;
@@ -62,7 +61,7 @@
   }
   const open = (i: number) => { drawn = drawn === i ? undefined : i; draft = undefined; bars = yours.knobs[i]?.curve?.bars ?? 1; };
   // A throw: as far as it goes while the finger is there, and back again.
-  const fling = (i: number, on: boolean) => { if (on) was.set(i, stands[i] ?? 0), set(i, 0.85); else if (was.has(i)) set(i, was.get(i)!), was.delete(i), done(i); };
+  const fling = (i: number, on: boolean) => hold("throw", i, on);
 </script>
 
 <div class="scroll">

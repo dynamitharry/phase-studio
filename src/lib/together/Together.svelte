@@ -74,8 +74,8 @@
 {#snippet world()}
   <h3>Shared World</h3>
   {#if shares}
-    <small>This song has {shares === 1 ? "one role" : shares + " roles"} that others can take on their telephones. What they do moves one world, and the world plays.</small>
-    <button class="plain" onclick={() => { room.on || !known || room.open(); link.world?.(); close(); }}>Open the stage</button>
+    <small>This song has {shares === 1 ? "one role" : shares + " roles"} that others can take on their telephones. What they do moves one world, and the world plays. You can begin by yourself.</small>
+    <button class="go" onclick={() => { room.on || !known || room.open(); link.world?.(); close(); }}>Open the stage</button>
   {:else}
     <small>A world that several play at once. One tilts what everything falls towards, others draw, plant and launch. It is an ordinary project, and you can change all of it.</small>
     <div class="two"><button onclick={() => link.begin?.("Gravity Garden")}>Gravity Garden</button><button onclick={() => link.begin?.("Constellations")}>Constellations</button></div>
@@ -107,11 +107,11 @@
     {#if room.why}<p class="why" role="alert">{room.why}</p>{/if}
     <p>Others take an instrument, a knob or the picture on their telephones, and everything is heard here. They need no account and nothing to install.</p>
     {#if known}
-      <button class="go" onclick={room.open}>Open a room</button>
-      {@render world()}
+      {#if shares}{@render world()}<button class="plain" onclick={room.open}>Open a room</button>{:else}<button class="go" onclick={room.open}>Open a room</button>{@render world()}{/if}
       <small>A server carries what is pressed, at {new URL(known).host}. It is told the name of the song and of its parts. Those who take a part see its notes and its knobs, and can write in it. Nothing else of the song leaves this computer.</small>
       {#if known !== BUILT}<button class="plain" onclick={() => (settle(""), (known = server()))}>Use another server</button>{/if}
     {:else}
+      {@render world()}
       <form onsubmit={use}>
         <label>This Phase has no server for rooms yet. Is there one somewhere?<input bind:value={address} placeholder="https://together.example.org" autocomplete="off" spellcheck="false" /></label>
         {#if wrong}<p class="why" role="alert">{wrong}</p>{/if}

@@ -133,6 +133,9 @@ const tests = {
     const w = play(worlds.stars(build)); w.go(1); const quiet = w.heard.filter((h) => h.v.velocity).length;
     w.people.join("a", w.id("Stargazer")); for (const [x, y] of [[0.7, 0.5], [0.5, 0.8], [0.3, 0.4]]) { assert.ok(w.people.act("a", { sense: "map", do: "launch", x, y, pick: 0 }).ok); w.people.players.get("a").last.clear(); }
     w.go(4); assert.ok(w.heard.length > quiet);
+    // Each is heard as it is put there, wherever the hand is. Nobody waits for it to come round.
+    const tones = [[0.5, 0.45], [0.9, 0.9], [0.22, 0.75], [0.7, 0.2]].map(([x, y]) => { const n = w.heard.length; w.people.players.get("a").last.clear(); assert.ok(w.people.act("a", { sense: "map", do: "launch", x, y, pick: 1 }).ok); w.go(0.2); const own = w.heard.slice(n).find((h) => Math.abs(h.v.velocity - 0.45) < 0.01); assert.ok(own, "a drifter is heard where it is put"); return own.v.note; });
+    assert.ok(new Set(tones).size > 2, "and where it is decides how high: " + tones);
   },
   chain() {
     // Notes of a pad go through the scale like any others, and a hit strikes a drum.

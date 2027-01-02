@@ -272,7 +272,7 @@
   .tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; }
   .tools button { display: flex; align-items: center; gap: 8px; }
   .tools button i { width: var(--d); height: var(--d); border-radius: 50%; background: currentColor; }
-  .tools span { flex: 1; color: #c5c8da; }
+  .tools span { flex: 1 1 140px; color: #c5c8da; }
   .left .tools { flex-direction: row-reverse; }
   .float { position: absolute; right: 12px; top: 12px; max-width: 70%; }
   .left .float { right: auto; left: 12px; }

@@ -28,7 +28,7 @@
     // The last of several is enough, thirty times a second.
     sending ??= setTimeout(flush, Math.max(0, 33 - (performance.now() - sent)));
   }
-  let done = $state(0), state_ = $state<"" | "sent" | "heard" | "no">(""), word = $state(""), since: ReturnType<typeof setTimeout> | undefined;
+  let done = $state(0), state_ = $state<"" | "sent" | "heard" | "no">(""), word = $state(""), said = $state(0), since: ReturnType<typeof setTimeout> | undefined;
   function happens(a: Act) {
     flush();
     done = act(a);
@@ -36,7 +36,7 @@
     (state_ = "sent"), (word = ""), clearTimeout(since);
     since = setTimeout(() => { if (state_ === "sent") (state_ = "no"), (word = "No answer. Is the net gone?"); }, 2000);
   }
-  $effect(() => { const k = ack; if (!k || k.n !== done) return; clearTimeout(since); (state_ = k.ok ? "heard" : "no"), (word = k.says); since = setTimeout(() => (state_ = ""), k.ok ? 900 : 2600); });
+  $effect(() => { const k = ack; if (!k || k.n !== done) return; clearTimeout(since); (state_ = k.ok ? "heard" : "no"), (word = k.says), (said = performance.now()); since = setTimeout(() => (state_ = ""), k.ok ? 900 : 2600); });
   let glow = $state(false), gone: ReturnType<typeof setTimeout> | undefined;
   $effect(() => { if (!lit) return; glow = true; clearTimeout(gone); gone = setTimeout(() => (glow = false), 180); });
   // What is held says so itself, or it is taken to be gone.
@@ -176,7 +176,7 @@
       {:else if k.type === "plate"}<i class="plate" style:background={k.colour ?? look.key}></i>
       {:else if k.type === "button" && k.act?.startsWith("page/")}<button class={["turn", { on: k.act === "page/" + at }]} onclick={() => (letGo(), (page = k.act!.slice(5)))}>{k.label || "Page"}</button>
       {:else if k.type === "answer"}
-        <p class={["answer", state_, { glow }]} role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={shapes[card.mark]} /></svg><b>{seat}</b><span>{paused ? "Paused by the host" : muted ? "Muted by the host" : word || (state_ === "sent" ? "Sent" : state_ === "heard" ? "Heard" : lit?.says || k.label || card.name)}</span>{#if shown !== undefined}<meter min="0" max="1" value={shown}>{Math.round(shown * 100)} %</meter>{/if}</p>
+        <p class={["answer", state_, { glow }]} role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={shapes[card.mark]} /></svg><b>{seat}</b><span>{paused ? "Paused by the host" : muted ? "Muted by the host" : ((state_ || said > (lit?.at ?? 0)) && word) || (state_ === "sent" ? "Sent" : state_ === "heard" ? "Heard" : lit?.says || k.label || card.name)}</span>{#if shown !== undefined}<meter min="0" max="1" value={shown}>{Math.round(shown * 100)} %</meter>{/if}</p>
       {:else if c}
         {const h = $derived(hand(c))}
         {const two = $derived(c.kind === "duo")}
@@ -219,7 +219,7 @@
   .part { position: absolute; display: flex; line-height: 1.2; }
   .label { align-items: center; font-family: var(--display, system-ui); font-weight: 750; overflow: hidden; }
   .plate { flex: 1; }
-  button { font: 600 14px var(--mono, monospace); min-height: 44px; padding: 0 14px; border: 0; border-radius: 0; color: #eef0fa; background: #262938; cursor: pointer; }
+  button { justify-content: center; text-align: center; font: 600 14px var(--mono, monospace); min-height: 44px; padding: 0 14px; border: 0; border-radius: 0; color: #eef0fa; background: #262938; cursor: pointer; }
   button[aria-pressed="true"], .turn.on, button.main { color: #0b0c12; background: var(--c); }
   .turn { flex: 1; }
   :is(button, .control, .stage):focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
@@ -237,13 +237,13 @@
   .line .control, .bare .control { background: none; }
   .line .control { border: 2px solid var(--c); }
   .control.held { background: #232739; }
-  .control i { position: absolute; pointer-events: none; }
-  .h { left: 0; right: 0; height: 1px; background: color-mix(in srgb, var(--c) 45%, transparent); }
-  .v { top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--c) 45%, transparent); }
-  .rest { width: 14px; height: 14px; margin: -7px; border: 1px solid #7d819b; border-radius: 50%; }
-  .thumb { width: var(--wide); height: 54px; translate: -50% -50%; border: 3px solid var(--c); border-radius: 27px; }
-  .held .thumb { background: var(--c); }
-  .full { left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--c) 55%, #171925); border-right: 6px solid var(--c); }
+  .control i { position: absolute; width: auto; height: auto; background: none; border-radius: 0; pointer-events: none; }
+  .control .h { left: 0; right: 0; height: 1px; background: color-mix(in srgb, var(--c) 45%, transparent); }
+  .control .v { top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--c) 45%, transparent); }
+  .control .rest { width: 14px; height: 14px; margin: -7px; border: 1px solid #7d819b; border-radius: 50%; }
+  .control .thumb { width: var(--wide); height: 54px; translate: -50% -50%; border: 3px solid var(--c); border-radius: 27px; }
+  .control.held .thumb { background: var(--c); }
+  .control .full { left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--c) 55%, #171925); border-right: 6px solid var(--c); }
   .button .name { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; }
   .control.button { border: 3px solid var(--c); }
   .control.button.held { background: var(--c); color: #0b0c12; }

@@ -16,11 +16,11 @@
   import { boxed, draw } from "./stage";
   import { cards } from "./show";
   import Surface from "./Surface.svelte";
-  let { name, time, playing, play, close, keepBars, keepMoves, keepWorld, openLab, openRole, invite, ask }: {
+  let { name, time, playing, play, close, keepBars, keepMoves, keepWorld, openLab, openRole, invite, ask, pictured = false }: {
     name: string; time: () => { cycle: number; on: boolean }; playing: boolean; play: () => void; close: () => void;
     keepBars: (machine: string, out: Out, from: number, bars: number, notes: Kept[]) => void; /** A hand's movement, sixteen values to the bar. */ keepMoves: (role: string, name: string, from: number, bars: number, points: number[]) => void;
     /** What people made becomes a part of the machine. */ keepWorld: (machine: string) => number; openLab: (id: string) => void; openRole: (id: string) => void;
-    /** The address of the room, when one is open. */ invite: { link: string; code: string } | undefined; /** Open the room, or the panel where that is done. */ ask: () => void;
+    /** The address of the room, when one is open. */ /** The patch paints something. */ pictured?: boolean; invite: { link: string; code: string } | undefined; /** Open the room, or the panel where that is done. */ ask: () => void;
   } = $props();
   const IDLE = "phase-stage-idle";
   let canvas: HTMLCanvasElement, holder = $state<HTMLElement>(), stage = $state(""), worlds = $state.raw<{ id: string; name: string }[]>([]), roles = $state.raw<{ id: string; card: Card; here: { id: string; seat: number; colour: string; name: string; paused: boolean; muted: boolean; pretend: boolean }[]; paused: boolean; muted: boolean; alone: boolean }[]>([]);
@@ -51,7 +51,7 @@
       const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
       if (canvas.width !== pw || canvas.height !== ph) (canvas.width = pw), (canvas.height = ph);
       Object.assign(canvas.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
-      const cost = draw(canvas.getContext("2d")!, stage, pw, ph, { t: cycle, on, calm: calm.matches, names, trails });
+      const cost = draw(canvas.getContext("2d")!, stage, pw, ph, { t: cycle, on, calm: calm.matches, names, trails, behind: pictured });
       worked += (cost - worked) * 0.1;
       then = now;
     };
@@ -101,7 +101,7 @@
 </script>
 
 <svelte:window onkeydowncapture={key} />
-<section class={["stage", { clean }]} aria-label={"Shared World: " + name}>
+<section class={["worldstage", { clean }]} aria-label={"Shared World: " + name}>
   <div class="picture" bind:this={holder}>
     <canvas bind:this={canvas} aria-label="The world, as everybody sees it"></canvas>
     {#if code && invite && square}<div class="code"><svg viewBox={`-3 -3 ${square.length + 6} ${square.length + 6}`} role="img" aria-label={"Square code for " + invite.link} shape-rendering="crispEdges"><rect x="-3" y="-3" width="100%" height="100%" fill="#fff" /><path d={qrPath(square)} fill="#000" /></svg><b>{invite.code.slice(0, 3)} {invite.code.slice(3)}</b><span>Point your camera here and choose who to be</span></div>{/if}
@@ -129,13 +129,13 @@
         <button aria-pressed={names} onclick={() => (names = !names)}>Names</button><button aria-pressed={teaching} onclick={() => (teaching = !teaching)}>Explain</button>
         <button onclick={() => (clean = true)} title="Only the world is seen (H)"><EyeOff />Hide controls</button><button aria-pressed={full} onclick={whole}><Maximize />Full screen</button><button aria-label="Leave the stage" onclick={close}><X /></button>
       </div>
-      <ul class="roles">
+      <ul class="crew">
         {#each roles as r (r.id)}
           <li style:--c={r.card.colour}>
-            <div class="head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={shapes[r.card.mark]} /></svg><button class="name" title="Open Role Lab" onclick={() => openRole(r.id)}><b>{r.card.name}</b><small>{r.here.length} of {r.card.seats}</small></button>
+            <div class="lead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={shapes[r.card.mark]} /></svg><button class="name" title="Open Role Lab" onclick={() => openRole(r.id)}><b>{r.card.name}</b><small>{r.here.length} of {r.card.seats}</small></button>
               <button aria-pressed={r.paused} aria-label={`Pause ${r.card.name}`} title="Nothing they do counts" onclick={() => people.say(r.id, { paused: !r.paused })}><Hand /></button><button aria-pressed={r.muted} aria-label={`Mute ${r.card.name}`} title="They can move, and nothing comes of it" onclick={() => people.say(r.id, { muted: !r.muted })}><VolumeX /></button></div>
-            <div class="head"><button aria-pressed={phoneIs === r.id} onclick={() => take(phoneIs === r.id ? "" : r.id)}><Smartphone />Play it here</button><button aria-pressed={r.alone} title="It plays gently by itself, until somebody comes" onclick={() => { if (r.alone) auto.stop(r.id); else if (!auto.start(r.id)) tell("Every place in that role is taken."); know(); }}><Wand2 />By itself</button></div>
-            {#each r.here as p (p.id)}<div class="one"><i style:background={p.colour}></i><select aria-label={`What ${p.name} ${p.seat} is`} value={r.id} onchange={(e) => assign(p.id, e.currentTarget.value)}>{#each roles as k (k.id)}<option value={k.id}>{p.name || "Player"} {p.seat}{k.id === r.id ? "" : ": " + k.card.name}</option>{/each}</select><button aria-pressed={p.paused} aria-label={`Pause ${p.name} ${p.seat}`} onclick={() => people.say(p.id, { paused: !p.paused })}><Hand /></button><button aria-pressed={p.muted} aria-label={`Mute ${p.name} ${p.seat}`} onclick={() => people.say(p.id, { muted: !p.muted })}><VolumeX /></button><button aria-label={`Take away what ${p.name} ${p.seat} made`} title="Take away what they made" onclick={() => people.clear(p.id)}><Eraser /></button><button aria-label={`Take the role back from ${p.name} ${p.seat}`} title="Take the role back" onclick={() => assign(p.id, "")}><LogOut /></button></div>{/each}
+            <div class="lead"><button aria-pressed={phoneIs === r.id} onclick={() => take(phoneIs === r.id ? "" : r.id)}><Smartphone />Play it here</button><button aria-pressed={r.alone} title="It plays gently by itself, until somebody comes" onclick={() => { if (r.alone) auto.stop(r.id); else if (!auto.start(r.id)) tell("Every place in that role is taken."); know(); }}><Wand2 />By itself</button></div>
+            {#each r.here as p (p.id)}<div class="seat"><i style:background={p.colour}></i><select aria-label={`What ${p.name} ${p.seat} is`} value={r.id} onchange={(e) => assign(p.id, e.currentTarget.value)}>{#each roles as k (k.id)}<option value={k.id}>{p.name || "Player"} {p.seat}{k.id === r.id ? "" : ": " + k.card.name}</option>{/each}</select><button aria-pressed={p.paused} aria-label={`Pause ${p.name} ${p.seat}`} onclick={() => people.say(p.id, { paused: !p.paused })}><Hand /></button><button aria-pressed={p.muted} aria-label={`Mute ${p.name} ${p.seat}`} onclick={() => people.say(p.id, { muted: !p.muted })}><VolumeX /></button><button aria-label={`Take away what ${p.name} ${p.seat} made`} title="Take away what they made" onclick={() => people.clear(p.id)}><Eraser /></button><button aria-label={`Take the role back from ${p.name} ${p.seat}`} title="Take the role back" onclick={() => assign(p.id, "")}><LogOut /></button></div>{/each}
           </li>
         {:else}<li class="none">There is no Player in this patch yet. Add one, and connect “everything” to a Motion Lab.</li>{/each}
       </ul>
@@ -150,7 +150,7 @@
 </section>
 
 <style>
-  .stage { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; color: #eef0fa; background: #000; font: 13px/1.4 var(--ui); }
+  .worldstage { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; color: #eef0fa; background: #000; font: 13px/1.4 var(--ui); }
   .picture { position: relative; flex: 1; min-height: 0; overflow: hidden; }
   canvas { position: absolute; }
   .code { position: absolute; right: 18px; bottom: 18px; width: clamp(120px, 15vw, 230px); padding: 10px; display: flex; flex-direction: column; gap: 4px; color: #000; background: #fff; text-align: center; }
@@ -158,7 +158,7 @@
   .signs { position: absolute; left: 18px; bottom: 16px; margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; max-width: 70%; font: 700 clamp(13px, 1.3vw, 20px) var(--display); }
   .signs li { display: flex; align-items: center; gap: 6px; color: var(--c); }
   .signs .off { opacity: 0.45; text-decoration: line-through; }
-  .signs svg, .head > svg { width: 1.3em; fill: var(--c); flex-shrink: 0; }
+  .signs svg, .lead > svg { width: 1.3em; fill: var(--c); flex-shrink: 0; }
   .teach, .frozen { position: absolute; left: 18px; top: 16px; width: min(340px, 44vw); padding: 12px 14px; background: #0c0d14e6; font-size: clamp(13px, 1.1vw, 17px); }
   .frozen { left: auto; right: 18px; display: flex; flex-direction: column; gap: 8px; }
   .teach h3 { margin: 0 0 6px; font: 750 16px var(--display); }
@@ -172,25 +172,26 @@
   .gap { flex: 1; }
   .low { gap: 6px 22px; }
   .low label { display: flex; align-items: center; gap: 8px; }
-  .low input { accent-color: #ffb02e; }
+  .low input { width: 130px; height: 24px; background: linear-gradient(#59607f, #59607f) center / 100% 2px no-repeat; }
   button, select { height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; color: inherit; background: #1d2030; border: 1px solid #40455e; border-radius: 0; font: 13px var(--ui); }
   button:disabled { opacity: 0.4; }
   button[aria-pressed="true"], .go { color: #0b0c12; background: #ffb02e; border-color: #ffb02e; }
-  .roles { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 8px; }
-  .roles li { padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #0c0d14; }
-  .head, .one { display: flex; align-items: center; gap: 5px; }
-  .head > svg { width: 22px; }
-  .head .name { flex: 1; min-width: 0; justify-content: flex-start; gap: 8px; background: none; border: 0; padding: 0 4px; font-size: 14px; }
-  .head button:not(.name):has(:global(svg:only-child)) { padding: 0 8px; }
-  .one i { width: 8px; height: 26px; flex-shrink: 0; }
-  .one select { flex: 1; min-width: 0; height: 30px; }
-  .one button { width: 30px; height: 30px; padding: 0; justify-content: center; }
+  .crew { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 226px), 1fr)); gap: 8px; }
+  .crew li { padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #0c0d14; }
+  .lead, .one { display: flex; align-items: center; gap: 5px; }
+  .lead > svg { width: 22px; }
+  .lead .name { flex: 1; min-width: 0; justify-content: flex-start; gap: 8px; background: none; border: 0; padding: 0 4px; font-size: 14px; }
+  .lead button:not(.name):has(:global(svg:only-child)) { padding: 0 8px; }
+  .seat { display: flex; align-items: center; gap: 4px; }
+  .seat i { width: 8px; height: 26px; flex-shrink: 0; }
+  .seat select { flex: 1 1 40px; width: 40px; min-width: 0; height: 30px; }
+  .seat button { width: 30px; height: 30px; padding: 0; justify-content: center; }
   small { color: #b9bccd; }
   .mine { position: absolute; z-index: 2; right: 18px; top: 18px; width: min(290px, 44vw); display: flex; flex-direction: column; background: #0b0c12; border: 1px solid #40455e; }
   .mine .bar { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 4px 12px; }
   .mine .screen { position: relative; height: min(52vh, 480px); }
   .back { position: absolute; right: 8px; top: 8px; opacity: 0.12; }
   .back:hover, .back:focus-visible { opacity: 1; }
-  .stage :global(svg.lucide-icon), .stage :global(svg.lucide) { width: 15px; height: 15px; flex-shrink: 0; }
+  .worldstage :global(svg.lucide-icon), .worldstage :global(svg.lucide) { width: 15px; height: 15px; flex-shrink: 0; }
   @media (max-width: 700px) { .desk { max-height: 56vh; } .code { width: 104px; } }
 </style>

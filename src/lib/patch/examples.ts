@@ -1,7 +1,7 @@
 import { out, read } from "../motionlab/machine";
 import { emptyKit, hit, padOf, tidyHits } from "../sampler/kit";
 import { orbit, railway } from "../motionlab/studies";
-import { garden as gravityWorld, stars } from "../shared/worlds";
+import { garden as gravityWorld, stars, tilts, fingertips, drawn } from "../shared/worlds";
 import { MIXER, blank, channel, connected, copy, grouped, size, starting, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
@@ -93,6 +93,24 @@ export const examples: Example[] = [
     blurb: "Put out stars with a telephone and hear a hand pass them. Two who hold still together open a chord",
     bpm: 84,
     make: () => stars(build),
+  },
+  {
+    name: "Two Tilts",
+    blurb: "Everybody who leans their telephone has a say in which way the balls of a World fall. Without anybody they fall straight down",
+    bpm: 96,
+    make: () => tilts(build),
+  },
+  {
+    name: "Fingertips",
+    blurb: "How far apart two fingers are is how bright it sounds. When both hold still, a chord opens, and both telephones light up",
+    bpm: 104,
+    make: () => fingertips(build),
+  },
+  {
+    name: "Drawn Gates",
+    blurb: "Silence, until somebody draws a line with a telephone. How fast it is crossed is how strong, and how high up is how high",
+    bpm: 100,
+    make: () => drawn(build),
   },
   {
     name: "Night Garden",

@@ -3,6 +3,8 @@
 import { blankMachine, circle, out, part, play, read, rule, type Action, type Kind, type Machine, type Num, type Out, type Part, type When } from "../motionlab/machine";
 import { copper, slack } from "../patch/sound/presets";
 import { liquid } from "../patch/lab/starts";
+import { gravity as keys } from "../patch/world/starts";
+import type { World } from "../patch/world/world";
 import type { Patch } from "../patch/graph";
 import { firstRole, sense, type Role, type Sense } from "./role";
 
@@ -50,7 +52,7 @@ export function gravityGarden(): Machine {
   b.put("string", "path", {}, { gate: "yes" }, "String", { points: [-1, 0, 1, 0], off: true });
   b.put("tunnel", "path", {}, { gate: "yes", end: "fall" }, "Tunnel", { points: [-1, 0, 1, 0], off: true });
   b.put("seed", "plant", { most: 24, reach: 0.55, fork: 0.34, bend: 24, room: 0.3, lean: 0.25 }, {}, "Seed", { off: true });
-  b.when("rung", "Something goes through a ring", { on: "cross", of: "ring" }, [play("rings", { pitch: { ...read("y", "it", [-5, 5], [0, 12]), then: [{ op: "+", by: { read: "kept", of: "it" } }] } as Num, force: read("speed", "it", [1, 10], [0.35, 0.95]) })], 0.06);
+  b.when("rung", "Something goes through a ring", { on: "cross", of: "ring" }, [play("rings", { pitch: { ...read("y", "it", [-5, 5], [0, 7]), then: [{ op: "+", by: { read: "kept", of: "it" } }] } as Num, force: read("speed", "it", [1, 10], [0.35, 0.95]) })], 0.06);
   b.when("low", "A whale goes through one", { on: "cross", of: "ring", by: "#whale" }, [play("strings", { pitch: read("y", "it", [-5, 5], [-7, 2]), force: 0.8 })], 0.12);
   b.when("sung", "Something crosses a drawn string", { on: "cross", of: "string" }, [play("strings", { pitch: read("y", "it", [-5, 5], [0, 12]), force: read("speed", "it", [1, 10], [0.35, 1]) })], 0.06);
   b.when("slip", "Something comes to a tunnel", { on: "cross", of: "tunnel" }, [{ do: "attach", to: "it", key: "tunnel" }, play("leaves", { pitch: read("y", "it", [-5, 5], [0, 9]), force: 0.5 })], 0.25);
@@ -85,7 +87,7 @@ type Build = (key: [string, string], nodes: Record<string, any>, cables: string[
 /** What lights the telephones is chosen by the module, which has no name before the patch is made. */
 function answered(p: Patch, by: Record<string, [name: string, row: string][]>): Patch {
   const of = (name: string) => p.nodes.find((n) => n.name === name)!.id;
-  for (const n of p.nodes) if (n.type === "role") { const list = by[n.values.role.name]; if (list) n.values.role.light = list.map(([name, row]) => ({ node: of(name), row })); }
+  for (const n of p.nodes) if (n.type === "role") { const list = by[n.values.role.name]; if (list) n.values.role.light = list.map(([name, row]) => ({ node: of(name), ...(row ? { row } : {}) })); }
   return p;
 }
 export const garden = (build: Build): Patch => answered(build(
@@ -141,3 +143,59 @@ export const stars = (build: Build): Patch => answered(build(
     "chords > pad > hall", "near:open > pad.level", "near:far > tone.cutoff",
   ],
 ), { Stargazer: [["Constellations", "stars"]], Liner: [["Constellations", "lines"]], Timekeeper: [["Constellations", "turned"]], Pair: [["Together", "go"]] });
+
+// --- three small ones, to take apart ----------------------------------------------------------
+/** Gravity Keys, with two more knobs: which way everything falls. */
+function leaning(): World {
+  const w = keys(), knob = (key: string, label: string) => ({ key, label, min: -1, max: 1, value: 0 });
+  return { ...w, name: "Leaning Keys", params: [knob("across", "Leans across"), knob("away", "Leans away"), ...w.params], things: w.things.map((t) => (t.type === "gravity" ? { ...t, bound: { ...t.bound, across: "across", away: "away" } } : t)) };
+}
+export const tilts = (build: Build): Patch => answered(build(
+  ["D", "minor pentatonic"],
+  {
+    lean: ["role", role({ name: "Gravity", says: "Lean it together", colour: "#57a0ff", seats: 4, settle: 1.2, senses: [control("tilt", "tilt", "Gravity", { smooth: 0.15, says: "What all of you lean is the average" })] })],
+    world: ["vWorld", { world: leaning(), across: 0, away: 0 }, "Leaning Keys"],
+    falls: ["landings", { source: "balls", gives: "height", grid: "1/16", low: -1.4, high: 1.3, steps: 9, wide: 0.9, least: 0.06, rest: 0.05 }, "What lands"],
+    bell: ["synth", { wave: "sine", fm: 1.4, attack: 0.003, decay: 0.5, sustain: 0.1, release: 0.7, level: 0.5 }, "Keys"],
+    hall: ["space", { size: 6, amount: 0.35 }, "Room"],
+    screen: ["screen"],
+  },
+  ["lean:tilt_x > world.across", "lean:tilt_y > world.away", "world > falls.world", "falls > bell > hall > mixer", "world > screen.image"],
+), { Gravity: [["What lands", ""]] });
+export const fingertips = (build: Build): Patch => answered(build(
+  ["F", "major"],
+  {
+    pair: ["role", role({ name: "Fingertip", says: "Find each other, and hold still", colour: "#a88cff", mark: "diamond", seats: 4, senses: [control("pad", "pad", "Finger", { smooth: 0.05, says: "Far apart is bright. Hold still for a chord" })] })],
+    near: ["gathering", { when: "still", many: 2, long: 0.5, calm: 0.2 }, "Two of them"],
+    bass: ["steps", { length: 16, bars: 1, notes: [0, null, 0, null, null, null, 4, null, 0, null, null, 2, null, null, 0, null] }, "Line"],
+    saw: ["synth", { wave: "sawtooth", attack: 0.005, decay: 0.2, sustain: 0.4, release: 0.2, level: 0.3 }, "Saw"],
+    tone: ["filter", { cutoff: 900, bite: 8 }, "Distance"],
+    chords: ["chords", { chords: [0, 3, 4, 0, 0, 0, 0, 0], count: 4, voices: 4, bars: 4 }, "Chords"],
+    pad: ["tone", { voice: slack(), octave: 3, m_1: 0.2, m_2: 0.5, level: 0 }, "While they hold still"],
+    bell: ["drum", { voice: "bell", level: 0.3 }, "When it opens"],
+    word: ["vLetters", { text: "together", size: 1, rows: 1, speed: 0, tone: 0.6, pulse: 0 }, "Word"],
+    fog: ["vShader", { lab: liquid(), melting: 0.1 }, "Glass"],
+    screen: ["screen"],
+  },
+  ["pair:all > near.people", "bass > saw > tone > mixer", "near:far > tone.cutoff", "chords > pad > mixer", "near:open > pad.level", "near:go > bell.rhythm", "bell > mixer", "word > fog", "near:open > fog.melting", "fog > screen.image"],
+), { Fingertip: [["Two of them", "go"]] });
+/** Three that bounce, and nothing that rings before somebody draws it. */
+export function gates(): Machine {
+  const b = bench("Drawn Gates", "Draw a line with a telephone. What crosses it plays: how fast is how strong, and how high up is how high. Open the rule and change it while it plays.", 3), wide = 9.6, tall = 5.4;
+  b.out("notes", "Gates", "notes", { octave: 4, long: 0.3, most: 5 }, { scale: "minor pentatonic", voice: "pluck", grid: "32" });
+  b.put("edge", "path", {}, { wall: "yes", gate: "" }, "Edge", { points: [-wide, -tall, wide, -tall, wide, tall, -wide, tall, -wide, -tall] });
+  ([[-5, 2, 25, 9], [0, -2, 115, 7], [5, 1, 200, 8]] as const).forEach(([x, y, heading, speed], i) => b.put("ball" + (i + 1), "body", { x, y, heading, speed, size: 0.26 }, { tag: "ball", solid: "yes" }, `Ball ${i + 1}`));
+  b.put("gate", "path", {}, { gate: "yes" }, "Gate", { points: [-1, 0, 1, 0], off: true });
+  b.when("crossed", "Something crosses a gate", { on: "cross", of: "gate" }, [play("notes", { pitch: read("y", "it", [-5, 5], [0, 12]), force: read("speed", "it", [2, 12], [0.25, 1]) })], 0.05);
+  return b.m;
+}
+export const drawn = (build: Build): Patch => answered(build(
+  ["E", "minor"],
+  {
+    hand: ["role", role({ name: "Drawer", says: "Draw where it should ring", colour: "#ffb02e", mark: "square", seats: 6, senses: [control("map", "map", "Stage", { does: "draw", into: ["gate"], most: 3, says: "Draw a line" })] })],
+    world: ["motionlab", { machine: gates() }, "Drawn Gates"],
+    pluck: ["tone", { voice: copper(), octave: 4, m_1: 0.3, m_2: 0.3, level: 0.5 }, "Pluck"],
+    hall: ["space", { size: 6, amount: 0.3 }, "Room"],
+  },
+  ["hand:all > world.people", "world:notes > pluck > hall > mixer"],
+), { Drawer: [["Drawn Gates", "notes"]] });

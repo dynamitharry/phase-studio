@@ -90,6 +90,15 @@ const tests = {
     for (let i = 0; i < 20; i++) at(0.5, 0.6); near(people.value("g", "far"), 0.1 / Math.SQRT2); assert.equal(people.value("g", "open"), 1);
     assert.equal(people.events("g", ["go"], 0, 1, false).length, 1, "it begins once"); people.leave("b"); ms += 50; people.tick(); assert.equal(people.value("g", "open"), 0);
   },
+  soon() {
+    // What leads straight into an instrument sounds at once. The song does not play it again, and it is still there to keep.
+    let ms = 0, can = true; const people = crowds.crowd(() => ms), rung = [], role = (grid) => roles.firstRole({ senses: [roles.sense("pad", { id: "p", grid })] });
+    people.time({ next: () => 1, cps: () => 0.5, on: () => true }); people.quick((id, e) => can && !!rung.push([id, e.exit]));
+    const touch = (grid) => { people.cast({ roles: [{ id: "r", title: "", role: role(grid), machines: [] }], gatherings: [], machines: [] }); people.still(); people.join("a", "r"); people.act("a", { sense: "p", do: "down", x: 0.5, y: 0.5, force: 1 }); ms += 400; return [people.events("r", ["p_note"], 0, 9, true).length, people.events("r", ["p_note"], 0, 9, false).length]; };
+    assert.deepEqual(touch(""), [0, 1]); assert.ok(rung.some(([id, exit]) => id === "r" && exit === "p_note"));
+    const many = rung.length; assert.deepEqual(touch("8"), [1, 1], "in a grid it waits for its place"); assert.equal(rung.length, many);
+    can = false; assert.deepEqual(touch(""), [1, 1], "and what nobody can sound at once is the song's");
+  },
   story() {
     // The six roles in the garden, each from its own telephone, and what the song makes of it.
     const w = play(worlds.garden(build)), id = w.id("Gravity Garden"), now = () => R.sounds(id), sit = (who, role) => assert.ok(w.people.join(who, w.id(role)), role);

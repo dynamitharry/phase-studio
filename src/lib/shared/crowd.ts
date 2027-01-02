@@ -18,8 +18,10 @@ export const acts = ["down", "up", "shake", "draw", "plant", "launch", "push", "
 export type Act = { sense: string; do: (typeof acts)[number]; x?: number; y?: number; force?: number; points?: number[]; vx?: number; vy?: number; life?: number; kept?: number; /** Which of those that can be chosen. */ pick?: number };
 type Hand = { x: number; y: number; wide: number; turn: number; held: boolean; force: number; at: number; speed: number; /** It has been touched at all. */ used: boolean; down: number; grown: number; piece?: string };
 export type Player = { id: string; role: string; seat: number; name: string; colour: string; here: boolean; seen: number; paused: boolean; muted: boolean; pretend: boolean; hands: Map<string, Hand>; last: Map<string, number>; busy: number };
-export type Happening = { t: number; long?: number; step?: number; force: number; exit: string; by?: string };
+export type Happening = { /** It has sounded already, and the song leaves it alone. It is here for what is kept. */ early?: true; t: number; long?: number; step?: number; force: number; exit: string; by?: string };
 /** One thing somebody did, all the way: when it came, when it is heard and what it became. */
+/** What somebody did, in words. */
+const did: Record<(typeof acts)[number], string> = { down: "touched", up: "let go", shake: "shook it", draw: "drew", plant: "planted", launch: "sent something off", push: "sent a wave", undo: "took back the last" };
 export type Trace = { n: number; at: number; seat: number; role: string; by: string; what: string; where: [number, number]; value: string; stamp: number; to: string[]; refused?: string };
 type Output = { raw: number; v: number; told: number };
 type Live = { id: string; role: Role; title: string; machines: string[]; outs: Map<string, Output>; list: Happening[]; heard: number; changed: number; many: number; muted: boolean; paused: boolean };
@@ -104,12 +106,13 @@ export function crowd(now: () => number = () => performance.now()) {
     const r = roles.get(role), old = players.get(id);
     if (!r) return;
     if (old?.role === role && old.here) return (old.seen = now()), old;
-    if (old && old.role !== role) leave(id, true);
     const taken = new Set(inRole(role).map((p) => p.seat));
     // Whoever comes back gets the seat they had.
     let seat = old && old.role === role && !taken.has(old.seat) ? old.seat : 1;
     while (taken.has(seat)) seat++;
     if (seat > r.role.seats) return;
+    // From one role to another in one step, so that nobody is told that they have none.
+    if (old && old.role !== role) leave(id, true, true);
     const used = new Set([...players.values()].filter((p) => p.here).map((p) => p.colour)),
       colour = old?.colour && !used.has(old.colour) ? old.colour : !used.has(r.role.colour) ? r.role.colour : (palette.find((c) => !used.has(c)) ?? palette[(seat + 2) % palette.length]),
       p: Player = { id, role, seat, name, colour, here: true, seen: now(), paused: false, muted: false, pretend, hands: new Map(), last: new Map(), busy: 0 };
@@ -119,7 +122,7 @@ export function crowd(now: () => number = () => performance.now()) {
     return p;
   }
   function letGo(p: Player) { for (const [k, h] of p.hands) if (h.held) { h.held = false; h.speed = 0; h.piece = undefined; const s = roles.get(p.role)?.role.senses.find((q) => q.id === k); if (s) happens(p, s, "up", 0); } }
-  function leave(id: string, forget = false) {
+  function leave(id: string, forget = false, quiet = false) {
     const p = players.get(id), r = p && roles.get(p.role);
     if (!p) return;
     if (p.here) {
@@ -128,7 +131,7 @@ export function crowd(now: () => number = () => performance.now()) {
       if (r) { r.changed = now(); if (r.role.leaves === "go") clear(id); }
     }
     if (forget) players.delete(id);
-    tell();
+    if (!quiet) tell();
   }
 
   // --- what hands do ------------------------------------------------------------------------
@@ -138,12 +141,18 @@ export function crowd(now: () => number = () => performance.now()) {
   const names = (r: Live, s: Sense, key: string, seat: number) => exitsIn(r.role).filter((e) => e.sense === s.id && e.key === key && (!e.seat || e.seat === seat)).map((e) => e.id);
   function stamp(r: Live, s: Sense) { const t = at(r) + 1e-4, g = +grids_(s.grid); return g ? Math.ceil(t * g - 1e-6) / g : Math.ceil(t * 7680) / 7680; }
   const grids_ = (g: keyof typeof grids) => g || 0;
+  let sooner: ((role: string, e: Happening) => boolean) | undefined;
   function happens(p: Player, s: Sense, key: string, force: number, step?: number): number | undefined {
     const r = roles.get(p.role)!;
     if (p.muted || r.muted) return;
     const t = stamp(r, s), ids = names(r, s, key, p.seat);
     if (r.list.filter((e) => e.t > t - 1 && e.by === p.id).length >= ROOM.perBar * caps.density) return;
-    for (const exit of ids) put(r, { t, exit, force: clamp(force * caps.volume), by: p.id, ...(step === undefined ? {} : { step, long: 0.125 }) });
+    for (const exit of ids) {
+      const e: Happening = { t, exit, force: clamp(force * caps.volume), by: p.id, ...(step === undefined ? {} : { step, long: 0.125 }) };
+      // Straight into an instrument, and in no grid: then nobody waits for the song to come and fetch it.
+      if (!s.grid && clock.on() && sooner?.(r.id, e)) e.early = true;
+      put(r, e);
+    }
     return t;
   }
   function move(id: string, m: Move) {
@@ -225,7 +234,7 @@ export function crowd(now: () => number = () => performance.now()) {
       done++, to.push(id);
     }
     if (!done) return no(says || "This leads nowhere yet");
-    trace(p, r, s, a.do, [x, y], a.do === "draw" ? `${(a.points?.length ?? 0) / 2} points` : a.do === "launch" ? `speed ${Math.hypot(a.vx ?? 0, a.vy ?? 0).toFixed(2)}` : Math.round(force * 100) + " %", when, to);
+    trace(p, r, s, did[a.do], [x, y], a.do === "draw" ? `${(a.points?.length ?? 0) / 2} points` : a.do === "launch" ? `speed ${Math.hypot(a.vx ?? 0, a.vy ?? 0).toFixed(2)}` : Math.round(force * 100) + " %", when, to);
     tell();
     return { ok: true, says };
   }
@@ -336,6 +345,8 @@ export function crowd(now: () => number = () => performance.now()) {
     whenTold: (f: () => void) => (told.add(f), () => void told.delete(f)),
     whenStirred: (f: () => void) => (stirring.add(f), () => void stirring.delete(f)),
     time: (c: typeof clock) => void (clock = c),
+    /** Who can sound a note at once. It answers whether it did. */
+    quick: (f: typeof sooner) => void (sooner = f),
     get version() { return version; }, get traces() { return traces; }, get pieces() { return pieces; }, get roles() { return roles; }, get meetings() { return meetings; }, get players() { return players; }, get machines() { return machines; }, get rooms() { return rooms; }, caps,
     /** A value in these bars, sixteen to each, or nothing if it stood still. */
     moved(id: string, exit: string, from: number, bars: number): number[] | undefined {
@@ -349,7 +360,7 @@ export function crowd(now: () => number = () => performance.now()) {
     inRole, room: (id: string) => rooms.get(id),
     say: (id: string, what: { paused?: boolean; muted?: boolean }) => { const p = players.get(id) ?? roles.get(id); if (p) { if (what.paused && "hands" in p) letGo(p as Player); Object.assign(p, what); tell(); } },
     change: (c: Partial<typeof caps>) => { Object.assign(caps, c); if (pieces.length > ROOM.pieces * caps.density) remove((k) => pieces.indexOf(k) < pieces.length - Math.round(ROOM.pieces * caps.density)); tell(); },
-    events(id: string, exits: string[], a: number, b: number, live: boolean): Happening[] { const r = listOf(id); if (!r) return []; if (live) hear(r, b); return r.list.filter((e) => exits.includes(e.exit) && e.t >= a - 1e-9 && e.t < b - 1e-9); },
+    events(id: string, exits: string[], a: number, b: number, live: boolean): Happening[] { const r = listOf(id); if (!r) return []; if (live) hear(r, b); return r.list.filter((e) => !(live && e.early) && exits.includes(e.exit) && e.t >= a - 1e-9 && e.t < b - 1e-9); },
     /** The music stands still, or has jumped. Nothing that was on its way is left. */
     still() { for (const r of [...roles.values(), ...meetings.values()]) (r.list = []), (r.heard = 0); past.clear(); for (const k of pieces) k.born = 0; },
   };

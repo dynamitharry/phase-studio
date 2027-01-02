@@ -196,9 +196,9 @@
   h3 { margin: 8px 0 0; font: 750 14px var(--display); }
   input:not([type]), select { min-width: 0; height: 34px; padding: 0 9px; font: 13px var(--ui); color: var(--ink); background: var(--bg); border: 1px solid var(--edge); border-radius: 0; }
   input[type="color"] { width: 48px; height: 30px; padding: 0; border: 1px solid var(--edge); background: none; }
-  .row { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 8px; min-height: 30px; }
+  .row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 30px; }
   .row select { grid-column: 2 / -1; }
-  .row input { min-width: 0; accent-color: var(--accent); }
+  .row input[type="range"] { width: 100%; min-width: 0; height: 24px; background: linear-gradient(var(--edge), var(--edge)) center / 100% 2px no-repeat; }
   .row output { min-width: 52px; text-align: right; font: 12px var(--mono); }
   .stack { display: flex; flex-direction: column; gap: 4px; }
   .check, .picks label { display: flex; gap: 8px; align-items: center; min-height: 28px; }
@@ -219,7 +219,8 @@
   .phone:only-child { width: min(100%, 360px); }
   .phone .screen { position: relative; height: min(64vh, 620px); border: 1px solid #40455e; background: #0b0c12; }
   .phone:not(:only-child) .screen { height: min(56vh, 480px); }
-  .phone.big .screen { height: auto; width: 100%; max-height: none; }
+  .phone.big { width: auto; align-self: stretch; }
+  .phone.big .screen { height: min(62vh, 660px); width: auto; }
   .bar { display: flex; align-items: center; gap: 6px; }
   .bar b { flex: 1; }
   .bar button { height: 28px; }

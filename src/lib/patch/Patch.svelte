@@ -92,6 +92,7 @@
   import { laid, looked, type Laid } from "./settle";
   import { fixed as fixedIn, type Target } from "./swap";
   import type { Hands } from "$lib/panel/hands";
+  import { pitch } from "./hand";
   import { added, blank as emptyPanel, play as playsOn, type Surface } from "$lib/panel/panel";
   import PortableView from "$lib/portable/PortableView.svelte";
   import Tray from "$lib/portable/Tray.svelte";
@@ -2412,6 +2413,17 @@
   });
   const songNow = () => ({ cycle: cycleNow(), on: clock.status !== "Stopped" });
   if (!sub) people.time({ next: () => Math.max(0, repl.scheduler.lastEnd ?? 0), cps: () => repl.scheduler.cps || 0.5, on: () => clock.status === "Playing" });
+  // A finger that leads straight into an instrument is heard at once, and not when the song comes round to it.
+  if (!sub) people.quick((from, e) => {
+    if (!grip || e.step === undefined) return false;
+    const on = graph.cables.filter((c) => c.from === from && !c.off && c.rows?.includes(e.exit)), to = on.map((c) => find(graph, c.to)!);
+    if (!on.length || on.some((c, i) => c.port !== "in" || to[i].off || !["synth", "tone", "sampler"].includes(to[i].type))) return false;
+    for (const n of to) {
+      const key = `role/${from}/${Math.random().toString(36).slice(2, 8)}`;
+      void grip.press(key, n.id, pitch(graph, n, e.step), e.force), setTimeout(() => grip?.lift(key), ((e.long ?? 0.125) / (repl.scheduler.cps || 0.5)) * 1000);
+    }
+    return true;
+  });
   const replies = answering((node, row) => live.around(row ? node + "." + row : node, cycleNow()));
   $effect(() => {
     if (sub || !graph.nodes.some((n) => n.type === "role")) return;
@@ -4734,6 +4746,7 @@
       {keepWorld}
       openLab={(id) => { staged = false; onPatch?.(); openLab(id); }}
       openRole={(id) => { staged = false; onPatch?.(); openLab(id); }}
+      pictured={!!painted(graph)}
       invite={link.room?.()}
       ask={() => link.ask?.()}
     />

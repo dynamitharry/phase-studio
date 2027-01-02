@@ -7,8 +7,14 @@ import { people, WIDE } from "./crowd";
 import { inPlane } from "./role";
 import { shapes } from "./card";
 import { sightOf } from "./show";
+import { shownOn } from "../cinema";
+import type { Machine } from "../motionlab/machine";
 
-export type Look = { t: number; on: boolean; calm: boolean; names: boolean; trails: Map<number, number[]> };
+/** What only somebody who builds needs to see is not on the wall: what pulls, and where things are sent from. */
+const bare = new WeakMap<Machine, Machine>();
+const seenOf = (m: Machine) => { let k = bare.get(m); if (!k) bare.set(m, (k = { ...m, parts: m.parts.filter((p) => p.kind !== "emitter" && p.kind !== "signal" && p.kind !== "clock" && p.kind !== "memory" && !(p.kind === "field" && ["flow", "drag", "swirl"].includes(p.o.form))) })); return k; };
+
+export type Look = { t: number; on: boolean; calm: boolean; names: boolean; trails: Map<number, number[]>; /** The picture of the patch lies behind. */ behind?: boolean };
 /** The picture inside the window, with black beside it or above it. */
 export function boxed(w: number, h: number): [x: number, y: number, w: number, h: number] {
   const bw = Math.min(w, h * WIDE), bh = bw / WIDE;
@@ -31,6 +37,8 @@ export function draw(c: CanvasRenderingContext2D, id: string, w: number, h: numb
   if (!room) return 0;
   const v = viewOf(room, w, h), it = sightOf(id, k.t, k.on), sight = it?.sight, unit = w / 1600;
   if (!it) return 0;
+  const back = k.behind ? shownOn() : undefined;
+  if (back?.width) { const a = back.width / back.height, bw = a > WIDE ? back.height * WIDE : back.width, bh = bw / WIDE; c.globalAlpha = 0.42; c.drawImage(back, (back.width - bw) / 2, (back.height - bh) / 2, bw, bh, 0, 0, w, h); c.globalAlpha = 1; }
   if (sight) {
     const there = new Set<number>();
     for (const b of sight.run.s.bodies) {
@@ -50,7 +58,7 @@ export function draw(c: CanvasRenderingContext2D, id: string, w: number, h: numb
     }
   }
   const live = k.on ? current(id) : undefined;
-  paint(c, v, it.m, sight, { ground: "#06070b", ink: "#eef0fa", dim: "#8d8f9f", line: "#31344a", accent: "#ffb02e" }, { quiet: true, trails: k.trails, marks: live ? live.run(k.t).marks.filter((a) => a.t <= k.t && a.t > k.t - 0.3) : [] });
+  paint(c, v, seenOf(it.m), sight, { ground: "#06070b", ink: "#eef0fa", dim: "#8d8f9f", line: "#31344a", accent: "#ffb02e" }, { quiet: true, trails: k.trails, marks: live ? live.run(k.t).marks.filter((a) => a.t <= k.t && a.t > k.t - 0.3) : [] });
   // Whose is whose: lines and seeds by what they were made by, and what flies by a ring around it.
   for (const q of people.pieces) {
     if (q.machine !== id) continue;

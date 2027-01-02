@@ -4,6 +4,8 @@
   import { Copy, DoorClosed, Minus, X } from "lucide-svelte";
   import type { Together } from "./host.svelte";
   import { grids } from "./parts";
+  import { rights, rightNames } from "./wire";
+  import { askSure } from "../question.svelte";
   import { qr, qrPath } from "./qr";
   import { BUILT, server, serverIn, settle } from "./talk";
   let { room, close }: { room: Together; close: () => void } = $props();
@@ -24,12 +26,40 @@
     wrong = "";
     room.open();
   }
+  const desk = $derived(room.desk),
+    /** The parts that somebody has, and those that nobody may take. */
+    had = $derived(Object.values(desk.lots).filter((l) => l.owner || l.shut || room.guests.some((g) => g.part === l.id)));
+  let more = $state("");
+  const ways = { open: "Comes right in", ask: "Waits until I say yes", shut: "Is not let in" };
+  async function keep(list: { id: string; name: string }[]) {
+    const names = list.map((t) => t.name).join(", ");
+    if (!(await askSure(`Keep what they did with ${names}?`, "It becomes a part of this song, and is saved with it. Recordings that it needs are kept among your own sounds. Only the variation that plays now is kept. What was written in the patch can be undone there afterwards.", "Keep", false))) return;
+    for (const t of list) await desk.keep(t.id);
+  }
+  const revert = async (t: { id: string; name: string }) => { if (await askSure(`Take back ${t.name}?`, "Everything that guests changed in it goes away. What you and the others have done stays.", "Take it back")) desk.revert(t.id); };
   async function copy() {
     try { await navigator.clipboard.writeText(link); copied = true; setTimeout(() => (copied = false), 2000); } catch {}
   }
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && !document.querySelector("dialog[open]") && close()} />
+{#snippet trials()}
+  {#if desk.trials.length}
+    <h3>On trial</h3>
+    <small>It is heard and seen in Patch. It is not saved in the song before you keep it.</small>
+    <ul>
+      {#each desk.trials as t (t.id)}
+        <li class="trial"><span><b>{t.name}</b><small>{t.here ? (t.here === 1 ? "1 thing is different" : t.here + " things are different") : "Something else has taken its place"}</small></span>
+          {#if t.here}<button onclick={() => keep([t])} aria-label={"Keep " + t.name}>Keep</button><button onclick={() => revert(t)} aria-label={"Revert " + t.name}>Revert</button>{:else}<button onclick={() => desk.again(t.id)}>Put back</button><button onclick={() => desk.revert(t.id)}>Forget</button>{/if}</li>
+      {/each}
+    </ul>
+    {#if desk.trials.length > 1}<button class="plain" onclick={() => keep(desk.trials.filter((t) => t.here))}>Keep all of it</button>{/if}
+  {:else if desk.left}
+    <h3>From the last time</h3>
+    <small>Guests had changed this song when the page went away, and nobody had kept it.</small>
+    <div class="two"><button onclick={() => desk.again()}>Put it back</button><button onclick={() => desk.forgetLeft()}>Forget it</button></div>
+  {/if}
+{/snippet}
 <aside class="together" aria-label="Play together">
   <div class="top"><h2>Play together</h2><button aria-label="Put away" title="Put away. The room stays open" onclick={close}>{#if room.on}<Minus />{:else}<X />{/if}</button></div>
   {#if !room.on}
@@ -37,7 +67,7 @@
     <p>Others take an instrument, a knob or the picture on their telephones, and everything is heard here. They need no account and nothing to install.</p>
     {#if known}
       <button class="go" onclick={room.open}>Open a room</button>
-      <small>A server carries what is pressed, at {new URL(known).host}. It is told the name of the song and of its parts. The song itself and its sounds stay here.</small>
+      <small>A server carries what is pressed, at {new URL(known).host}. It is told the name of the song and of its parts. Those who take a part see its notes and its knobs, and can write in it. Nothing else of the song leaves this computer.</small>
       {#if known !== BUILT}<button class="plain" onclick={() => (settle(""), (known = server()))}>Use another server</button>{/if}
     {:else}
       <form onsubmit={use}>
@@ -46,6 +76,7 @@
         <button class="go" disabled={!address.trim()}>Use it</button>
       </form>
     {/if}
+    {@render trials()}
   {:else}
     {#if room.line !== "open"}<p class="why" role="status">{room.line === "opening" ? "Opening the room…" : "The net went away. Trying again…"}</p>{/if}
     {#if square}<svg class="square" viewBox={`-3 -3 ${square.length + 6} ${square.length + 6}`} role="img" aria-label={"Square code for " + link} shape-rendering="crispEdges"><rect x="-3" y="-3" width="100%" height="100%" fill="#fff" /><path d={qrPath(square)} fill="#000" /></svg>{/if}
@@ -56,11 +87,31 @@
     <ul>
       {#each room.guests as g (g.id)}
         <li>
-          {#key g.busy}<i class={{ hit: g.busy }}></i>{/key}<span><b>{g.name}</b><small>{room.partName(g.part) || "Is choosing"}</small></span>
+          {#key g.busy}<i class={{ hit: g.busy }}></i>{/key}<span><b>{g.name}</b><small>{g.waits ? "Is at the door" : room.partName(g.part) || "Is choosing"}</small></span>
+          {#if g.waits}<button class="yes" onclick={() => room.admit(g.id)}>Let in</button>{/if}
           <button aria-label={`Show ${g.name} out`} title="Show out" onclick={() => room.out(g.id)}><X /></button>
         </li>
       {/each}
     </ul>
+    {#each desk.asks as a (a.id)}<div class="asks" role="alert"><p><b>{a.name}</b> {a.says}</p><div class="two"><button onclick={() => desk.answer(a, true)}>Yes</button><button onclick={() => desk.answer(a, false)}>No</button></div></div>{/each}
+    {@render trials()}
+    {#if had.length}
+      <h3>Who may do what</h3>
+      <ul>
+        {#each had as l (l.id)}
+          <li class="lot">
+            <button class="name" aria-expanded={more === l.id} onclick={() => (more = more === l.id ? "" : l.id)}><b>{l.name || room.partName(l.id)}</b><small>{l.shut ? "You have it yourself" : l.ownerName || "Nobody writes in it"}{l.rec ? " · records" : ""}{l.next ? ` · ${l.next.slot} comes next` : l.slots.length > 1 ? ` · ${l.on}` : ""}</small></button>
+            {#if more === l.id}
+              <div class="may" role="group" aria-label={"What is allowed in " + l.name}>{#each rights as r (r)}<label><input type="checkbox" checked={l.may[r]} onchange={(e) => desk.allow(l.id, r, e.currentTarget.checked)} />{rightNames[r]}</label>{/each}</div>
+              <select aria-label={"Who has " + l.name} value={l.shut ? "me" : (room.guests.find((g) => (g.me ?? g.id) === l.owner)?.id ?? "")} onchange={(e) => { const v = e.currentTarget.value; v === "me" ? desk.give(l.id) : v ? desk.give(l.id, room.guests.find((g) => g.id === v)) : (desk.give(l.id), desk.openAgain(l.id)); }}><option value="">Whoever takes it</option><option value="me">Only me</option>{#each room.guests.filter((g) => (g.v ?? 1) > 1 && !g.waits) as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select>
+              <button onclick={() => room.hush(l.id)}>Let go of what they hold</button>
+              {#if room.turnsOf(l.id).length}<details><summary>Lock single knobs</summary><div class="may">{#each room.turnsOf(l.id) as t (t.to)}<label><input type="checkbox" checked={l.locked.includes(t.to)} onchange={(e) => desk.lockKnob(l.id, t.to, e.currentTarget.checked)} />{t.name}</label>{/each}</div></details>{/if}
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <label class="grid">Somebody new<select value={room.doors} onchange={(e) => (room.doors = e.currentTarget.value as typeof room.doors)}>{#each Object.entries(ways) as [k, t] (k)}<option value={k}>{t}</option>{/each}</select></label>
     <label class="grid" title="What they press waits for the next step while the song plays, so that it is in time">What they press lands on<select value={room.steps} onchange={(e) => (room.steps = +e.currentTarget.value)}>{#each grids as k (k.steps)}<option value={k.steps}>{k.name}</option>{/each}</select></label>
     <button class="plain" onclick={room.close}><DoorClosed />Close the room</button>
   {/if}
@@ -81,6 +132,7 @@
   .why { padding: 8px 10px; color: var(--bg); background: var(--ink); }
   form, form label { display: flex; flex-direction: column; gap: 10px; }
   input { height: 38px; padding: 0 10px; font: 13px var(--mono); color: var(--ink); background: var(--lift); border: 1px solid var(--edge); }
+  .together > :global(*) { flex-shrink: 0; }
   ul { display: flex; flex-direction: column; }
   li { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); }
   li span { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
@@ -89,7 +141,20 @@
   li i { border-radius: 0; width: 10px; height: 26px; background: var(--edge); }
   li i.hit { animation: hit 0.35s ease-out; }
   @keyframes hit { from { background: var(--accent); } }
+  li .yes, .trial button { width: auto !important; padding: 0 9px !important; border: 1px solid var(--edge); }
+  .two { display: flex; gap: 8px; }
+  .two button { flex: 1; height: 34px; justify-content: center; border: 1px solid var(--edge); }
+  .asks { padding: 10px; display: flex; flex-direction: column; gap: 8px; border: 2px solid var(--accent); }
+  li.lot { flex-direction: column; align-items: stretch; gap: 8px; padding: 4px 0; }
+  li.lot > button { width: 100%; height: auto; min-height: 36px; justify-content: center; border: 1px solid var(--edge); }
+  li.lot > .name { flex-direction: column; align-items: flex-start; gap: 0; border: 0; line-height: 1.3; }
+  .lot select { height: 34px; padding: 0 24px 0 10px; font: 13px var(--ui); background-color: var(--lift); border: 1px solid var(--edge); }
+  .may { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .may label { display: flex; align-items: center; gap: 7px; min-height: 26px; }
+  .may input { width: 16px; height: 16px; flex-shrink: 0; }
   .grid { display: flex; flex-direction: column; gap: 6px; }
   .grid select { height: 34px; padding: 0 24px 0 10px; font: 13px var(--ui); background-color: var(--lift); border: 1px solid var(--edge); }
+  /* The editor of a module stands beside it, so that both can write at once. */
+  @media (min-width: 1000px) { :global(body:has(.together) .sheet.deep) { right: 312px; } }
   @media (max-width: 600px) { .together { top: 45px; left: 0; width: auto; border: 0; } }
 </style>

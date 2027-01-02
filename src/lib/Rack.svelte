@@ -7,6 +7,7 @@
   import { midi, disconnect, enable } from "./midi.svelte";
   import { clock } from "./playback.svelte";
   import { askName, askSure } from "./question.svelte";
+  import { plain } from "./songs/still.svelte";
   import Knob from "./Knob.svelte";
   import type { Snippet } from "svelte";
   import { Plus, Trash2, Pencil, RotateCcw } from "lucide-svelte";
@@ -49,7 +50,7 @@
     const home = p,
       taken = (name: string) => home.scenes.findIndex((s) => s.name === name);
     // What is heard when the button is pressed, however long the name takes.
-    const scene = snapshot(home, "");
+    const scene = snapshot(plain(home), "");
     let count = home.scenes.length + 1,
       free = ["Intro", "Verse", "Chorus", "Breakdown"][count - 1];
     while (!free || taken(free) >= 0) free = "Scene " + count++;

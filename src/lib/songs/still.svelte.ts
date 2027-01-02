@@ -1,6 +1,7 @@
 // A plain copy of each project, made anew only when something in that one has changed. With
 // hundreds of them, every turn of a knob would otherwise copy them all.
 import type { Project } from "../projects";
+import { accepted } from "../together/jams.svelte";
 
 const all = new WeakMap<object, () => Project>();
 function still(p: Project): () => Project {
@@ -12,9 +13,9 @@ function still(p: Project): () => Project {
   });
   return read;
 }
-/** Read it, and do not change it. */
+/** Read it, and do not change it. What guests have changed, and nobody has accepted, is not in it. */
 export function plain(p: Project): Project {
   let one = all.get(p);
   if (!one) all.set(p, (one = still(p)));
-  return one();
+  return accepted(one());
 }

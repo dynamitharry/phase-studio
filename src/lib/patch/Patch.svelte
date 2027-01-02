@@ -150,7 +150,7 @@
     queued: string;
     error: string;
     /** Hand the patch and its code to the studio. False means: ask again. */
-    send: (patch: Patch, kin?: Record<string, string>) => Promise<boolean>;
+    send: (patch: Patch, kin?: Record<string, string>, at?: number) => Promise<boolean>;
     /** Lets something else be heard in the place of what the patch says. `put` goes up when it was called off from outside. */
     music?: Pick<Session, "hear" | "louder"> & { readonly put: number };
     /** Open the library to choose something for the place of a module. */
@@ -298,7 +298,9 @@
   const stage_ = performer(run);
 
   let waiting = false,
-    sending = false;
+    sending = false,
+    /** When the clock is there, and not before, what is sent now is heard. */
+    due: number | undefined;
   const heading = () => p.name + " · patched in Phase";
   async function flush() {
     if (sending || !waiting) return;
@@ -307,15 +309,18 @@
     waiting = false;
     const next = { ...copy(graph), code: made.code },
       known = seen,
-      now = made.labels;
+      now = made.labels,
+      at = due;
+    due = undefined;
     // It is our own, so there is nothing to read back when the project has it.
     seen = next.code;
     try {
-      if (await send(next, kinOf(now))) {
+      if (await send(next, kinOf(now), at)) {
         labels_ = now;
         for (const n of next.nodes) if (n.type === "macro") dialSeen.set(n.id, n.values.value);
       } else {
         waiting = true;
+        due ??= at;
         if (seen === next.code) seen = known;
       }
     } finally {
@@ -462,8 +467,8 @@
   /** Everything that is not in this browser, by name. */
   const lacks = (g: Patch) => g.nodes.flatMap((n): string[] => {
     const list: string[] = [];
-    if ((n.type === "own" || n.type === "chop") && n.values.sound && !own.names.includes(n.values.sound)) list.push("the sound " + n.values.sound.replace(/^own_/, "").replaceAll("_", " "));
-    if (n.type === "pads" || n.type === "dub") for (const s of n.type === "dub" ? soundsOf(n.values.dub) : soundsIn(n.values.kit)) if (s.startsWith("own_") && !own.names.includes(s)) list.push("the sound " + s.replace(/^own_/, "").replaceAll("_", " "));
+    if ((n.type === "own" || n.type === "chop") && n.values.sound && !own.names.includes(n.values.sound) && !own.lent.includes(n.values.sound)) list.push("the sound " + n.values.sound.replace(/^own_/, "").replaceAll("_", " "));
+    if (n.type === "pads" || n.type === "dub") for (const s of n.type === "dub" ? soundsOf(n.values.dub) : soundsIn(n.values.kit)) if (s.startsWith("own_") && !own.names.includes(s) && !own.lent.includes(s)) list.push("the sound " + s.replace(/^own_/, "").replaceAll("_", " "));
     if (n.type === "vPhoto" && n.values.image && !photos.names.includes(n.values.image) && !clips.names.includes(n.values.image)) list.push("the picture " + n.values.image);
     if (n.type === "vWorld") for (const t of (n.values.world as World).things) if (typeof t.values.model === "string" && t.values.model && !models.names.includes(t.values.model)) list.push("the model " + t.values.model);
     return list;
@@ -475,6 +480,16 @@
     end: () => end(),
     edit: (next) => edit(next),
     show: (next) => show(next),
+    outside(change, at) {
+      past = past.map(change);
+      future = future.map(change);
+      if (before) before = change(before);
+      due = at;
+      show(change(graph));
+      void flush();
+    },
+    settle: (was) => ((past = [...past.slice(-99), was]), (future = [])),
+    strike: (node, port, force = 1) => knock(node, port, force),
     undo: () => back("past"),
     redo: () => back("future"),
     get undoable() { return past.length > 0; },

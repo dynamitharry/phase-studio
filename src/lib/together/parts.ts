@@ -11,8 +11,8 @@ export type Part = {
   home?: number[];
   knobs?: string[];
 };
-export type Stage = { title: string; parts: Part[] };
-export type Beat = { /** Bars since the beginning, when it was said. */ cycle: number; cps: number; on: boolean };
+export type Stage = { title: string; parts: Part[]; /** Two, when the one with the song lets others write in it. */ v?: number };
+export type Beat = { /** Bars since the beginning, when it was said. */ cycle: number; cps: number; on: boolean; /** How far that is ahead of the place in the song. */ shift?: number };
 export const VOICE = "voice";
 /** Letters of sound in one message, and altogether: about four seconds. */
 export const PIECE = 48_000, MOST = 900_000, LONG = 4;
@@ -39,7 +39,7 @@ export function understood(m: any): Said | undefined {
     return pad === undefined ? undefined : { is: "up", part: text(m.up[0], 80), pad };
   }
   if (Array.isArray(m.turn)) {
-    const knob = whole(m.turn[1], 16), to = unit(m.turn[2]);
+    const knob = whole(m.turn[1], 64), to = unit(m.turn[2]);
     return knob === undefined || to === undefined ? undefined : { is: "turn", part: text(m.turn[0], 80), knob, to };
   }
   if (Array.isArray(m.voice)) {

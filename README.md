@@ -72,7 +72,7 @@ Press **Dub** with a song open, put on headphones and sing. When the song comes 
 
 ## Play together
 
-Press **Play together**, and let the others point their telephones at the square. One has the drums, one the bass, one moves the picture, and one sings something and plays it on pads. It all comes out of your computer, in time and in key.
+Press **Play together**, and let the others point their telephones at the square. One has the drums, one the bass, one moves the picture, and one sings something and plays it on pads. It all comes out of your computer, in time and in key. They see what their part already plays, and change it: the bassline comes round again as they wrote it, and you keep it or take it back.
 
 They need no account and install nothing. [More about playing together](GUIDE.md#play-together)
 

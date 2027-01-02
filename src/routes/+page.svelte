@@ -362,7 +362,7 @@
     say: (e) => music.message(e),
   });
   /** Others who play along on their telephones. */
-  const band = together(() => p, music, grip, () => desk.targets);
+  const band = together(() => p, music, grip, () => desk.targets, () => hold, () => p.patch && (patchOpen = true));
   let inviting = $state(false);
   onMount(() => () => band.quit());
   cable.wheel = desk.wheel;
@@ -883,16 +883,16 @@
   songs.doors.sheet = (s) => ((menu = ""), (sheet = s));
   songs.doors.library = () => ((collection = false), browse());
   songs.doors.browse = () => collection;
-  const portable = () =>
-    /\bset(cps|cpm)\s*\(/i.test(p.code)
-      ? p.code
-      : "setcpm(" + p.bpm + " / 4)\n\n" + p.code;
+  const portable = () => {
+    const { code } = plain(p);
+    return /\bset(cps|cpm)\s*\(/i.test(code) ? code : "setcpm(" + p.bpm + " / 4)\n\n" + code;
+  };
   const strudelLink = () => "https://strudel.cc/#" + code2hash(portable());
   function download(json: boolean, extension = ".js") {
     const code = portable();
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
-      new Blob([json ? JSON.stringify(p, null, 2) : code], {
+      new Blob([json ? JSON.stringify(plain(p), null, 2) : code], {
         type: json ? "application/json" : "text/javascript",
       }),
     );

@@ -2,6 +2,14 @@
   // Six letters, a name, something to play. Everything that is pressed here is heard where the song is.
   import { onMount } from "svelte";
   import { LONG, MOST, PIECE, VOICE, type Beat, type Part, type Stage } from "$lib/together/parts";
+  import { around, pace, stepAt } from "$lib/together/score";
+  import { SLOTS } from "$lib/together/wire";
+  import { pen } from "./pen.svelte";
+  import Roll from "./Roll.svelte";
+  import Rows from "./Rows.svelte";
+  import Chords from "./Chords.svelte";
+  import Sound from "./Sound.svelte";
+  import Front from "./Front.svelte";
   import { BUILT, codeIn, ended, server, serverIn, talk, type Talk } from "$lib/together/talk";
 
   const NAME = "phase-together-name";
@@ -20,9 +28,33 @@
     stands = $state<Record<string, number[]>>({}),
     beat = $state.raw<(Beat & { said: number }) | undefined>(),
     lit = $state(-1);
-  let talking: Talk | undefined;
+  let talking: Talk | undefined,
+    view = $state<"play" | "sequence" | "sound" | "front">("play"),
+    which = $state(0),
+    /** Said once, and gone after a while. */
+    notice = $state(""),
+    door = $state(false),
+    /** The time in the song, in bars, for everything that moves with it. */
+    time = $state(-1),
+    shift = $state(0),
+    landscape = $state(false),
+    settled = "",
+    anew = false,
+    noticed: ReturnType<typeof setTimeout> | undefined;
   const part = $derived(stage.parts.find((k) => k.id === chosen)),
     beside = $derived(who.filter((k) => k.id !== mine));
+  const say = (m: unknown) => talking?.send({ say: m });
+  function tip(text: string) { notice = text; clearTimeout(noticed); noticed = setTimeout(() => (notice = ""), 6000); }
+  const mine_ = pen(say, tip, () => chosen),
+    yours = $derived(mine_.yours?.part === chosen ? mine_.yours : undefined),
+    source = $derived(yours?.sources[Math.min(which, yours.sources.length - 1)]),
+    data = $derived(source && mine_.data(source.id)),
+    slot = $derived(mine_.asleep?.slot ?? yours?.on ?? "A"),
+    off = $derived(!yours?.may.write || !source || source.made || source.locked || source.also.length > 0 || line !== "open" || !here),
+    views = $derived([...(yours?.front ? (["front"] as const) : []), ...(part?.kind !== "turn" ? (["play"] as const) : []), ...(yours?.sources.length ? (["sequence"] as const) : []), ...(yours?.knobs.length && part?.kind !== "voice" ? (["sound"] as const) : [])]),
+    recs = $derived(yours?.sources.find((k) => ["steps", "kept", "drums", "pads"].includes(k.type) && !k.also.length && !k.locked)),
+    countdown = $derived(yours?.next && time >= 0 ? Math.max(0, yours.next.at - (time + shift)) : undefined);
+  const nowIn = (id: string, row = 0) => { const s = yours?.sources.find((k) => k.id === id), d = s && mine_.data(s.id); return !d || time < 0 || s.made || mine_.asleep ? -1 : s.type === "chords" ? (time * pace("chords", d)) % around("chords", d) : stepAt(s.type, d, time, row); };
   function read() { try { return localStorage.getItem(NAME) ?? ""; } catch { return ""; } }
 
   function enter(e?: Event) {
@@ -35,22 +67,32 @@
     talking?.close();
     talking = talk(at, code, () => ({ name: name.trim() }), {
       state: (s) => (line = s),
-      over: (c) => { why = ended[c]; line = ""; chosen = ""; held.clear(); },
+      over: (c) => { why = ended[c]; line = ""; chosen = ""; door = false; held.clear(); mine_.forget(); },
       said: (m) => {
         if (m.in) {
           mine = m.id;
           // After a while without a net the same instrument is still in the hands.
-          if (chosen) say({ take: chosen });
+          mine_.hello(chosen);
         }
-        if ("host" in m) here = m.host;
+        // One who loads their page anew knows nobody. They are told again, when there is something to take.
+        if ("host" in m) { if (m.host && !here && !m.in) anew = true; here = m.host; }
         if (m.stage) {
           stage = m.stage;
-          if (chosen && !stage.parts.some((k) => k.id === chosen)) leave();
+          if (anew) anew = false, mine_.hello(chosen);
+          if (chosen && !stage.parts.some((k) => k.id === chosen)) leave(), tip("What you had is not in the song any more.");
         }
         const t = m.tell;
         if (!t) return;
+        if ("wait" in t) { if (door && !t.wait) say({ take: chosen }); door = t.wait; }
+        if (t.go) { const k = stage.parts.find((v) => v.id === t.go); if (k && k.id !== chosen) take(k), tip(`${k.name} is yours now.`); }
+        mine_.heard(t);
+        if (t.yours && settled !== chosen && t.yours.part === chosen) {
+          // Where something is playing already, that is what there is to see first.
+          settled = chosen;
+          view = t.yours.front ? "front" : t.yours.sources.some((k: any) => !k.made) ? "sequence" : part?.kind === "turn" ? "sound" : "play";
+        }
         if (t.who) who = t.who;
-        if (t.beat) beat = { ...t.beat, said: performance.now() };
+        if (t.beat) beat = { ...t.beat, said: performance.now() }, (shift = t.beat.shift ?? 0);
         if (t.stands && !(t.by === mine)) stands[t.stands[0]] = (t.stands[1] as number[]).map((v, i) => (turning.has(t.stands[0] + "/" + i) ? (stands[t.stands[0]]?.[i] ?? v) : v));
         if ("voice" in t) (sent = t.voice ? "ready" : "", hint = t.voice ? "" : "Nothing was heard. Hold the button, and sing a little louder.");
       },
@@ -61,8 +103,9 @@
   async function awake() {
     try { await (navigator as any).wakeLock?.request("screen"); } catch {}
   }
-  const say = (m: unknown) => talking?.send({ say: m });
   function take(k: Part) {
+    for (const f of [...held.keys()]) up(f);
+    if (chosen !== k.id) mine_.forget(), (settled = ""), (which = 0), (view = k.kind === "turn" ? "sound" : "play"), (octave = 0);
     chosen = k.id;
     hint = "";
     say({ take: k.id });
@@ -71,13 +114,17 @@
   function leave() {
     for (const k of [...held.keys()]) up(k);
     chosen = "";
+    mine_.forget();
+    settled = "";
     say({ take: "" });
   }
 
   // --- pads -------------------------------------------------------------------------------
   /** Which pad each finger is on. */
   const held = new Map<number, number>();
-  let pressed = $state<number[]>([]);
+  let pressed = $state<number[]>([]), octave = $state(0);
+  /** Those that sound an octave away. */
+  const high = new Set<number>();
   const show = () => (pressed = [...held.values()]);
   function padAt(e: PointerEvent): { i: number; force: number } | undefined {
     const el = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest<HTMLElement>("[data-pad]");
@@ -88,7 +135,9 @@
   }
   function strike(finger: number, to: { i: number; force: number }) {
     held.set(finger, to.i);
-    say({ down: [chosen, to.i, to.force] });
+    const t = octave ? yours?.sources[0]?.tune : undefined, n = t?.scale.length ?? 7;
+    if (t) say({ note: [chosen, "o" + to.i, t.base + 12 * (Math.floor(to.i / n) + octave) + t.scale[to.i % n], to.force] }), high.add(to.i);
+    else say({ down: [chosen, to.i, to.force] });
     navigator.vibrate?.(8);
     show();
   }
@@ -97,7 +146,7 @@
     if (i === undefined) return;
     held.delete(finger);
     // Another finger may be on the same one.
-    if (![...held.values()].includes(i)) say({ up: [chosen, i] });
+    if (![...held.values()].includes(i)) high.delete(i) ? say({ note: [chosen, "o" + i, 0, 0] }) : say({ up: [chosen, i] });
     show();
   }
   function press(e: PointerEvent) {
@@ -116,7 +165,7 @@
   const keys = "zxcvasdfqwer1234",
     typed = new Map<string, number>();
   function key(e: KeyboardEvent, on: boolean) {
-    if (e.repeat || e.metaKey || e.ctrlKey || (e.target as Element).matches("input") || !part?.pads && part?.kind !== "voice") return;
+    if (e.repeat || e.metaKey || e.ctrlKey || (e.target as Element).matches("input, select") || view !== "play" || !part?.pads && part?.kind !== "voice") return;
     const i = keys.indexOf(e.key.toLowerCase());
     if (i < 0 || i >= many || (part.pads && !part.pads[i])) return;
     on ? strike(1000 + i, { i, force: 0.8 }) : up(1000 + i);
@@ -180,6 +229,7 @@
       stream.getTracks().forEach((t) => t.stop());
       sent = "sending";
       const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
+      void drawn(bytes.slice().buffer);
       let text = "";
       for (let i = 0; i < bytes.length; i += 8190) text += btoa(String.fromCharCode(...bytes.subarray(i, i + 8190)));
       if (text.length > MOST) return void ((sent = was), (hint = "That was too long. Try something shorter."));
@@ -191,6 +241,17 @@
     sent = "listening";
     setTimeout(() => r.state === "recording" && r.stop(), LONG * 1000);
   }
+  /** What it looks like, so that somebody can see where it begins. */
+  let shape = $state.raw<number[]>([]), cut = $state<[number, number]>([0, 1]);
+  async function drawn(raw: ArrayBuffer) {
+    shape = [], (cut = [0, 1]);
+    try {
+      const b = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(raw), x = b.getChannelData(0), n = 80, w = Math.floor(x.length / n), all = Array.from({ length: n }, (_, i) => { let top = 0; for (let k = i * w; k < (i + 1) * w; k += 8) top = Math.max(top, Math.abs(x[k])); return top; }), most = Math.max(...all, 0.01);
+      // The song leaves out the silence at both ends as well.
+      const loud = all.map((v) => v > most * 0.03);
+      shape = all.slice(Math.max(0, loud.indexOf(true)), loud.lastIndexOf(true) + 1).map((v) => v / most);
+    } catch {}
+  }
   function enough() {
     wants = false;
     if (recorder?.state === "recording") recorder.stop();
@@ -200,13 +261,19 @@
     let frame = 0;
     const loop = () => {
       frame = requestAnimationFrame(loop);
-      const now = beat?.on ? Math.floor((((beat.cycle + ((performance.now() - beat.said) / 1000) * beat.cps) % 1) + 1) % 1 * 4) : -1;
+      const cycle = beat?.on ? beat.cycle + ((performance.now() - beat.said) / 1000) * beat.cps : -1,
+        now = beat?.on ? Math.floor((((cycle % 1) + 1) % 1) * 4) : -1,
+        // A thirty-second is enough for everything that is drawn.
+        fine = beat?.on ? Math.floor(Math.max(0, cycle - (beat.shift ?? 0)) * 96) / 96 : -1;
+      if (fine !== time) time = fine;
       if (now !== lit) lit = now;
     };
     frame = requestAnimationFrame(loop);
+    const lying = matchMedia("(orientation: landscape) and (max-height: 520px)"), turned = () => (landscape = lying.matches);
+    turned(), lying.addEventListener("change", turned);
     const hide = () => { if (document.hidden) { for (const k of [...held.keys()]) up(k); enough(); } else if (line) void awake(); };
     document.addEventListener("visibilitychange", hide);
-    return () => { cancelAnimationFrame(frame); document.removeEventListener("visibilitychange", hide); talking?.close(); };
+    return () => { lying.removeEventListener("change", turned); cancelAnimationFrame(frame); document.removeEventListener("visibilitychange", hide); talking?.close(); };
   });
   const says: Record<Part["kind"], string> = { drums: "Hit them as hard as you like", pads: "Sixteen sounds", notes: "Notes in the key of the song, so none of them is wrong", turn: "", voice: "Sing or say something, and play it" },
     turns: Record<string, string> = { sound: "Turn the sound while it plays", mixer: "Who is loud, and who is soft", picture: "Move what everybody looks at" };
@@ -223,7 +290,7 @@
       <button class="go">Come in</button>
     </form>
     {#if why}<p class="why" role="alert">{why}</p>{/if}
-    <p class="small">The music comes from the one who plays it. Here you have the instruments. Only what you press, your name and what you record with the button are sent to them, and none of it is kept.</p>
+    <p class="small">The music comes from the one who plays it. Here you have the instruments. What you press and write, your name and what you record with the button are sent to them. The server on the way keeps none of it. What you write or record is in their song if they choose to keep it.</p>
   </main>
 {:else}
   <div class="play" style:--hue={part?.hue ?? 262}>
@@ -234,14 +301,70 @@
     </header>
     {#if line !== "open"}<p class="bar" role="status">{line === "lost" ? "The net went away. Trying again…" : "On the way in…"}</p>
     {:else if !here}<p class="bar" role="status">The one who has the song is away for a moment.</p>{/if}
+    {#if door}<p class="bar" role="status">You are at the door. The one who plays will let you in.</p>{/if}
+    {#if notice}<p class="bar" role="alert">{notice}</p>{/if}
+    {#if part && yours && views.length > 1}
+      <div class="tabs" role="tablist">{#each views as v (v)}<button role="tab" aria-selected={view === v} class={{ on: view === v }} onclick={() => { for (const f of [...held.keys()]) up(f); view = v; }}>{{ play: "Play", sequence: "Sequence", sound: "Sound", front: "Panel" }[v]}</button>{/each}</div>
+    {/if}
+    {#if part && yours?.silent}<p class="word_">{yours.silent}</p>{/if}
+    {#if part && yours?.where && !yours.silent && (view === "sequence" || view === "front")}<p class="where">{yours.where}</p>{/if}
+    {#if part && yours?.writer}<p class="word_">{part.kind === "turn" ? `${yours.writer} has this one, and you see what they do.` : `${yours.writer} writes this part. You can play along.`}</p>{/if}
+    {#if part && yours && view === "sequence" && source}
+      {#if yours.sources.length > 1}<div class="tools wrap" role="group" aria-label="Where the notes come from">{#each yours.sources as s, i (s.id)}<button class={{ on: s === source }} onclick={() => (which = i)}>{s.name}</button>{/each}</div>{/if}
+      {#if source.made}
+        <div class="ask"><h2>{source.name} makes this up as it goes</h2><p>There are no notes to write in. You can play along, or ask for four bars of it to work with. What makes it up stays in the song.</p>{#if yours.may.write}<button class="go" disabled={source.asked} onclick={() => say({ ask: [chosen, source!.id, "catch"] })}>{source.asked ? "You have asked" : "Ask for four bars"}</button>{/if}</div>
+      {:else if data}
+        {#if source.also.length}<div class="ask"><p>{source.also.join(", ")} {source.also.length > 1 ? "play" : "plays"} the same notes. What is written here changes that as well.</p>{#if yours.may.write}<div class="tools"><button disabled={source.asked} onclick={() => say({ ask: [chosen, source!.id, "own"] })}>{source.asked ? "You have asked" : "Ask for a copy of your own"}</button><button disabled={source.asked} onclick={() => say({ ask: [chosen, source!.id, "share"] })}>Ask to write for both</button></div>{/if}</div>{/if}
+        {#if source.locked}<p class="word_">It is locked in the song.</p>{/if}
+        {#key source.id}
+          {#if source.type === "steps" || source.type === "kept"}<Roll {source} d={data} {off} write={(c) => mine_.write(source!.id, c)} now={nowIn(source.id)} seen={landscape ? 32 : 16} />
+          {:else if source.type === "drums" || source.type === "pads"}<Rows {source} d={data} {off} write={(c) => mine_.write(source!.id, c)} now={(r) => nowIn(source!.id, r)} seen={landscape || source.type === "drums" ? 16 : 8} />
+          {:else}<Chords {source} d={data} {off} write={(c) => mine_.write(source!.id, c)} now={nowIn(source.id)} />{/if}
+        {/key}
+        {#if source.type === "steps" || source.type === "drums" || source.type === "pads"}
+          {const swing = $derived(source.type === "pads" ? "kit.swing" : "swing")}
+          <details class="more"><summary>Length and swing</summary>
+            {#if source.type === "steps"}<div class="tools"><span>Steps</span><button aria-label="Fewer steps" disabled={off || data.length <= 2} onclick={() => mine_.write(source!.id, [["length", -1, data!.length - 1]])}>−</button><b>{data.length}</b><button aria-label="More steps" disabled={off || data.length >= 64} onclick={() => mine_.write(source!.id, [["length", -1, data!.length + 1]])}>+</button><span>Octave</span><button aria-label="An octave down" disabled={off || data.register <= -3} onclick={() => mine_.write(source!.id, [["register", -1, data!.register - 1]])}>−</button><b>{data.register}</b><button aria-label="An octave up" disabled={off || data.register >= 3} onclick={() => mine_.write(source!.id, [["register", -1, data!.register + 1]])}>+</button></div>{/if}
+            {#if source.type === "pads"}<div class="tools"><span>Bars</span>{#each [1, 2, 4, 8] as b (b)}<button class={{ on: data["kit.bars"] === b }} disabled={off} onclick={() => mine_.write(source!.id, [["kit.bars", -1, b]])}>{b}</button>{/each}</div>{/if}
+            <label class="set"><span>Swing<b>{Math.round(data[swing] * 100)}%</b></span><input type="range" min="0" max="0.6" step="0.01" value={data[swing]} disabled={off} onchange={(e) => mine_.write(source!.id, [[swing, -1, +e.currentTarget.value]])} /></label>
+          </details>
+        {/if}
+      {/if}
+    {/if}
+    {#if part && yours && (view === "sequence" || view === "front") && yours.may.write && source && !source.made}
+      <footer>
+        {#if mine_.asleep}<p class="aside">This is {mine_.asleep.slot}. It does not play now, and nobody hears what you do. <button onclick={mine_.awake}>Back to {yours.on}</button></p>{/if}
+        <div class="tools slots" role="group" aria-label="Variations">
+          {#each SLOTS as s (s)}
+            {const has = $derived(yours.slots.includes(s))}
+            <button class={{ on: slot === s, plays: yours.on === s, next: yours.next?.slot === s, none: !has }} aria-label={has ? (yours.on === s ? `${s}, plays now` : `Look at ${s}`) : `Copy ${slot} to ${s}`} onclick={() => (s === yours!.on ? mine_.awake() : mine_.slot(s, has ? "show" : "copy"))}>{has ? s : "+" + s}</button>
+          {/each}
+          {#if yours.next}<button class="wide on" onclick={() => mine_.slot(yours!.on, "go")}>{yours.next.slot} begins in {countdown === undefined ? "a moment" : countdown < 1 ? (countdown * 4 < 1 ? "less than a beat" : Math.ceil(countdown * 4) + " beats") : countdown.toFixed(1) + " bars"}. Stop it</button>
+          {:else if mine_.asleep}<button class="wide go" onclick={() => mine_.slot(mine_.asleep!.slot, "go")}>Play {mine_.asleep.slot} next time round</button>{/if}
+        </div>
+        <div class="tools acts">
+          <button aria-label="Undo" disabled={!(mine_.asleep?.undo ?? yours.undo)} onclick={() => mine_.act("undo")}>↶</button><button aria-label="Redo" disabled={!(mine_.asleep?.redo ?? yours.redo)} onclick={() => mine_.act("redo")}>↷</button>
+          <button disabled={off} onclick={() => mine_.act("vary")}>Vary</button>{#if !mine_.asleep}<button disabled={off || time < 0 || !!yours.fill} onclick={() => mine_.act("fill")}>{yours.fill ? "Filling" : "Fill"}</button>{/if}<button disabled={off} onclick={() => mine_.act("clear")}>Clear</button><button disabled={off || (!yours.tried && !mine_.asleep)} title="As it was before anybody wrote in it" onclick={() => mine_.act("back")}>Original</button>
+          <i class={{ dot: true, on: mine_.waits > 0 }} role="status" aria-label={mine_.waits ? "On its way" : "Everything has arrived"}></i>
+        </div>
+      </footer>
+    {/if}
     {#if !part}
       <div class="list">
         <h2>What do you want to play?</h2>
         {#each stage.parts as k (k.id)}
           {const others = $derived(beside.filter((w) => w.part === k.id))}
-          <button class="part" style:--hue={k.hue} onclick={() => take(k)}><b>{k.name}</b><small>{others.length ? others.map((o) => o.name).join(" and ") + (others.length > 1 ? " have" : " has") + " this one. You can both play it" : says[k.kind] || turns[k.id]}</small></button>
+          <button class="part" style:--hue={k.hue} onclick={() => take(k)}><b>{k.name}</b><small>{others.length ? others.map((o) => o.name).join(" and ") + (others.length > 1 ? " have" : " has") + " this one. " + (k.kind === "turn" ? "You can look on" : "You can both play it") : says[k.kind] || turns[k.id]}</small></button>
         {/each}
       </div>
+    {:else if yours && view === "sequence"}<!-- It is above. -->
+    {:else if yours?.front && view === "front"}
+      <Front front={yours.front} {yours} stands={stands[part.id] ?? []} {set} beat={lit} note={(id, n, force) => say({ note: [chosen, id, n, force] })} write={mine_.write} data={mine_.data} now={nowIn} rec={recs && yours.may.record ? () => say({ rec: [chosen, yours!.rec ? "" : "over", recs!.id] }) : undefined} />
+      {#if yours.rec}<p class="tip hot" role="status">{time < 0 ? "It records as soon as the song plays." : "What you press goes into the song, on top of what is there."}</p>{/if}
+    {:else if yours && view === "sound"}
+      {#if yours.scenes}<div class="tools"><select aria-label="What is shown" value={yours.scenes.on} disabled={!yours.may.sound} onchange={(e) => say({ scene: [chosen, e.currentTarget.value] })}>{#each yours.scenes.all as s (s)}<option>{s}</option>{/each}</select></div>{/if}
+      {#if yours.strikes?.length}<div class="throws" role="group" aria-label="Strikes">{#each yours.strikes as s, i (i)}<button onpointerdown={() => say({ hit: [chosen, i] })}>{s}</button>{/each}</div>{/if}
+      <Sound {yours} stands={stands[part.id] ?? []} set={(i, v) => { turning.add(part.id + "/" + i); set(i, v); }} done={(i) => turning.delete(part.id + "/" + i)} curve={mine_.curve} cycle={() => Math.max(0, time)} throws={part.id === "effects"} />
     {:else if part.kind === "turn"}
       <div class="knobs">
         {#each part.knobs ?? [] as k, i (i)}
@@ -256,6 +379,19 @@
       {#if part.kind === "voice"}
         <button class={["mic", sent]} onpointerdown={(e) => { (e.currentTarget as Element).setPointerCapture(e.pointerId); void listen(); }} onpointerup={enough} onpointercancel={enough} oncontextmenu={(e) => e.preventDefault()}>{sent === "listening" ? "I am listening…" : sent === "sending" ? "On its way…" : sent === "ready" ? "Hold to sing something else" : "Hold, and sing or say something"}</button>
         {#if hint}<p class="bar" role="status">{hint}</p>{/if}
+        {#if sent === "ready" && yours?.may.record}
+          <div class="voice">
+            {#if shape.length}<div class="wave" aria-hidden="true">{#each shape as v, i (i)}<i class={{ on: i / shape.length >= cut[0] && i / shape.length < cut[1] }} style:height={`${Math.max(4, v * 100)}%`}></i>{/each}</div>{/if}
+            <div class="tools"><label>From<input type="range" min="0" max="0.95" step="0.01" bind:value={() => cut[0], (v) => (cut = [Math.min(v, cut[1] - 0.05), cut[1]])} /></label><label>To<input type="range" min="0.05" max="1" step="0.01" bind:value={() => cut[1], (v) => (cut = [cut[0], Math.max(v, cut[0] + 0.05)])} /></label></div>
+            <div class="tools wrap"><button onclick={() => say({ pad: ["", cut[0], cut[1]] })}>Make a rhythm of it</button>{#each yours.kits?.filter((k) => k.free) ?? [] as k (k.id)}<button onclick={() => say({ pad: [k.id, cut[0], cut[1]] })}>Put it on a pad in {k.name}</button>{/each}</div>
+          </div>
+        {/if}
+      {:else if yours}
+        <div class="tools recs">
+          {#if recs && yours.may.record}<button class={{ rec: yours.rec === "over" }} aria-pressed={yours.rec === "over"} onclick={() => say({ rec: [chosen, yours!.rec === "over" ? "" : "over", recs!.id] })}>{yours.rec === "over" ? "Stop" : "Record on top"}</button><button class={{ rec: yours.rec === "instead" }} aria-pressed={yours.rec === "instead"} onclick={() => say({ rec: [chosen, yours!.rec === "instead" ? "" : "instead", recs!.id] })}>{yours.rec === "instead" ? "Stop" : "Record instead"}</button><button aria-label="Undo" disabled={!yours.undo} onclick={() => mine_.act("undo")}>↶</button>{/if}
+          {#if part.kind === "notes" && yours.sources[0]}<button aria-label="An octave down" disabled={octave <= -2} onclick={() => octave--}>8↓</button><button aria-label="An octave up" disabled={octave >= 2} onclick={() => octave++}>8↑</button>{/if}
+        </div>
+        <p class={["tip", { hot: yours.rec }]} role="status">{yours.rec ? (time < 0 ? "It records as soon as the song plays." : yours.rec === "over" ? "What you press goes into the song, on top of what is there." : "What you press goes into the song, and what was there is taken away as it comes by.") : "You are only playing. Nothing is written down."}</p>
       {/if}
       <div class={["pads", { off: part.kind === "voice" && sent !== "ready" }]} style:--across={across} role="group" aria-label={part.name} onpointerdown={press} onpointermove={slide} onpointerup={(e) => up(e.pointerId)} onpointercancel={(e) => up(e.pointerId)} oncontextmenu={(e) => e.preventDefault()}>
         {#each Array.from({ length: many }, (_, i) => i) as i (i)}

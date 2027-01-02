@@ -1,49 +1,13 @@
 // Play together: the rooms by themselves, and then one who has the song and others with telephones.
 // node together-test.mjs [rooms] [worker] [words] [play] [knobs] [voice] [away] [--webkit]
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { build } from "esbuild";
-import { chromium, webkit } from "playwright";
-import { hum, standIn } from "./hum-sound.mjs";
+import { hum } from "./hum-sound.mjs";
 import { rooms, serve } from "./together/local.mjs";
-const wk = process.argv.includes("--webkit"), only = process.argv.slice(2).filter((a) => !a.startsWith("--")), url = process.env.URL || "http://localhost:5173", failures = [];
-let browser;
-const started = async () => (browser ??= await (wk ? webkit.launch({ executablePath: process.env.WEBKIT_PATH }) : chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined), args: ["--autoplay-policy=no-user-gesture-required"] })));
-const pause = (ms = 80) => new Promise((r) => setTimeout(r, ms));
-const until = async (fits, what, ms = 12000) => { for (const end = Date.now() + ms; ; await pause(60)) { if (await fits()) return; assert.ok(Date.now() < end, what); } };
-/** A server, somebody with a song, and a way in for others. */
-async function gathered({ example = "Undertow" } = {}) {
-  const server = await serve(0), at = "http://localhost:" + server.port, b = await started();
-  const page = async (size, sound) => {
-    const c = await b.newContext({ viewport: size, hasTouch: size.width < 500, serviceWorkers: "block" }), p = await c.newPage();
-    p.setDefaultTimeout(15000), p.on("pageerror", (e) => failures.push(e.message));
-    if (sound) await standIn(p, sound);
-    await p.addInitScript((at) => { localStorage.setItem("phase-met", "1"); localStorage.setItem("phase-together", at); }, at);
-    return p;
-  };
-  const host = await page({ width: 1440, height: 900 });
-  await host.addInitScript(() => {
-    window.told = [];
-    for (const of of [OscillatorNode, AudioBufferSourceNode, ConstantSourceNode]) { const s = of.prototype.start; of.prototype.start = function (t, ...more) { if (this.context instanceof AudioContext) window.told.push([t || this.context.currentTime, this.buffer?.duration ?? 0, this.playbackRate?.value ?? 1, this.context.currentTime]); return s.call(this, t, ...more); }; }
-  });
-  await host.goto(url), await host.locator(".lane").first().waitFor({ timeout: 30000 });
-  await host.getByRole("button", { name: "Patch", exact: true }).click(), await host.locator(".gallery button", { hasText: example }).first().click(), await host.locator('[data-module="mixer"]').waitFor();
-  await host.getByTitle("Play together").click(), await host.getByRole("button", { name: "Open a room" }).click();
-  const side = host.locator(".together");
-  await until(async () => /^[A-Z2-9]{3} [A-Z2-9]{3}$/.test((await side.locator(".code").textContent().catch(() => "")) ?? "") && !(await side.locator(".why").count()), "the room is open");
-  const code = (await side.locator(".code").textContent()).replace(" ", "");
-  return {
-    server, at, host, side, code, page,
-    async guest(name, sound, size = { width: 390, height: 780 }) {
-      const p = await page(size, sound);
-      await p.goto(url.replace(/\/$/, "") + "/join/#" + code), await p.getByLabel("What are you called?").fill(name), await p.getByRole("button", { name: "Come in" }).click(), await p.getByText("What do you want to play?").waitFor();
-      return p;
-    },
-    level: async () => parseFloat((await host.locator(".db").textContent()).replace("−∞", "-200")),
-    async loudest(ms = 1000) { let top = -200; for (const end = Date.now() + ms; Date.now() < end; await pause(40)) top = Math.max(top, await this.level()); return top; },
-    async done() { await host.context().close(); await server.stop(); },
-  };
-}
+import { by, failures, finish, gathered, pause, until } from "./together/people.mjs";
+import { chromium, webkit } from "playwright";
+const wk = process.argv.includes("--webkit"), only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+by(chromium, webkit, wk);
 const parts = {
   async rooms() {
     const s = await serve(0), key = "k".repeat(24), say = (w, m) => w.send(JSON.stringify(m));
@@ -127,7 +91,7 @@ const parts = {
     await t.side.getByText("2 are here").waitFor();
     const list = await mira.locator(".part b").allTextContents();
     assert.ok(list.includes("Your voice") && list.includes("The mixer") && list.length > 4, "there is something for everybody: " + list);
-    await mira.locator(".part", { hasText: "Hit them" }).first().click(), await t.side.getByText("Is choosing").waitFor();
+    await mira.locator(".part", { hasText: "Hit them" }).first().click(), await mira.getByRole("tab", { name: "Play" }).click(), await t.side.getByText("Is choosing").waitFor();
     await otto.locator(".part", { hasText: "Mira has this one" }).waitFor();
     // Nothing plays, and then what they press is heard at once.
     assert.ok((await t.loudest(300)) < -60);
@@ -136,7 +100,7 @@ const parts = {
     assert.ok((await t.loudest(900)) > -45, "the drum is heard where the song is");
     await mira.mouse.up();
     // A note that is held sounds for as long, and no longer.
-    await otto.locator(".part", { hasText: "none of them is wrong" }).first().click();
+    await otto.locator(".part", { hasText: "none of them is wrong" }).first().click(), await otto.getByRole("tab", { name: "Play" }).click();
     const key = await otto.locator("[data-pad='0']").boundingBox();
     await otto.mouse.move(key.x + 20, key.y + 20), await otto.mouse.down(), assert.ok((await t.loudest(1200)) > -50, "a note"), await otto.mouse.up();
     await until(async () => (await t.level()) < -60, "it ends when the finger goes");
@@ -152,7 +116,7 @@ const parts = {
   async time() {
     // Without a song of its own there is only what is pressed, and the clock.
     const t = await gathered({ example: "Sixteen Pads" }), mira = await t.guest("Mira");
-    await mira.locator(".part", { hasText: "Sixteen sounds" }).click();
+    await mira.locator(".part", { hasText: "Sixteen sounds" }).click(), await mira.getByRole("tab", { name: "Play" }).click();
     await t.host.locator('.play[title="Play"]').click(), await pause(1200);
     // What the song plays is told well before, and what a hand plays at the last moment.
     const grid = (hand) => t.host.evaluate((hand) => window.told.filter(([at, long, , now]) => long && at - now < 0.06 === hand).map(([at]) => at), hand);
@@ -167,10 +131,10 @@ const parts = {
   async knobs() {
     const t = await gathered(), mira = await t.guest("Mira"), otto = await t.guest("Otto");
     for (const p of [mira, otto]) await p.locator(".part", { hasText: "The mixer" }).click();
-    const bar = mira.locator(".track").first(), same = otto.locator(".track").first(), value = async (k) => +(await k.getAttribute("aria-valuenow"));
+    const bar = mira.locator(".across").first(), same = otto.locator(".across").first(), value = async (k) => +(await k.getAttribute("aria-valuenow"));
     await until(async () => (await value(bar)) > 10, "it stands where the song has it");
     const q = await bar.boundingBox();
-    await mira.mouse.move(q.x + q.width / 2, q.y + q.height * 0.3), await mira.mouse.down(), await mira.mouse.move(q.x + q.width / 2, q.y + q.height - 4, { steps: 8 }), await mira.mouse.up();
+    await mira.mouse.move(q.x + q.width * 0.7, q.y + q.height / 2), await mira.mouse.down(), await mira.mouse.move(q.x + 4, q.y + q.height / 2, { steps: 8 }), await mira.mouse.up();
     assert.equal(await value(bar), 0);
     await until(async () => (await value(same)) === 0, "the other one sees it move");
     // And it is so in the song.
@@ -209,6 +173,6 @@ const parts = {
   },
 };
 for (const [name, run] of Object.entries(parts)) if (!only.length || only.includes(name)) await run(), console.log("ok " + name);
-await browser?.close();
+await finish();
 assert.deepEqual(failures, []);
 console.log("Play together works in " + (wk ? "WebKit" : "Chrome"));

@@ -5,6 +5,7 @@ import type { Compiled } from "./compile";
 import type { Decision } from "./logic/rules";
 import { readAt, type Flow } from "../song/model";
 import { unsure, whenChanged } from "../motionlab/runtime";
+import { people } from "../shared/crowd";
 
 /** `up` is what a clip adds, in semitones. */
 export type Ev = { s: number; e: number; v: any; up?: number };
@@ -60,6 +61,12 @@ export function listener() {
     met.clear();
     for (const [other, a] of asked) if (known[other]?.includes(`phaseMotion('${id}'`)) (a.cycles.clear(), a.curve.clear());
   });
+  // Hands move all the time. Whatever reads them is asked again, and nothing else is.
+  function asks() {
+    met.clear();
+    for (const [other, a] of asked) if (known[other]?.includes("phaseWho('") || known[other]?.includes("live: true")) (a.cycles.clear(), a.curve.clear());
+  }
+  const shut = people.whenStirred(asks);
   async function follow(next: Compiled) {
     const mine = ++turn,
       made = new Map<string, Asked>();
@@ -181,7 +188,7 @@ export function listener() {
       read.forEach(unsure);
     },
     routed: (fn: typeof route) => ((route = fn), met.clear()),
-    close,
+    close: () => (close(), shut()),
     /** The clips or the place in the song have changed. */
     moved: () => met.clear(),
   };

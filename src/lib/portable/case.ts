@@ -23,7 +23,7 @@ export type Shape = keyof typeof shapes;
 export type Material = keyof typeof materials;
 export type Sides = keyof typeof sides;
 export type Screws = keyof typeof screws;
-export type Type = "knob" | "fader" | "button" | "switch" | "pads" | "keys" | "display" | "sequencer" | "label" | "socket" | "plate";
+export type Type = "knob" | "fader" | "button" | "switch" | "pads" | "keys" | "display" | "sequencer" | "label" | "socket" | "plate" | "sense" | "answer";
 export const types: { type: Type; title: string; says: string; w: number; h: number; least: [number, number]; styles: Record<string, string> }[] = [
   { type: "knob", title: "Knob", says: "Turns one thing or many", w: 64, h: 84, least: [28, 28], styles: { cap: "Cap", metal: "Spun metal", pointer: "Pointer", ring: "Ring of light" } },
   { type: "fader", title: "Fader", says: "The same, on a long track. Lay it down by making it wide", w: 44, h: 150, least: [24, 24], styles: { cap: "Cap", block: "Block", slim: "Slim" } },
@@ -37,7 +37,12 @@ export const types: { type: Type; title: string; says: string; w: number; h: num
   { type: "socket", title: "Socket", says: "Where a cable goes in or out", w: 54, h: 66, least: [30, 30], styles: { jack: "Large", mini: "Small" } },
   { type: "plate", title: "Plate", says: "A field, a line or holes for a speaker", w: 200, h: 100, least: [4, 2], styles: { field: "Field", sunk: "Sunk", line: "Outline", stripes: "Stripes", holes: "Speaker holes" } },
 ];
-export const typeOf = (type: Type) => types.find((k) => k.type === type)!;
+/** What is only on the telephone of a role: one of its controls, and a place where the world answers. */
+export const phoneTypes: typeof types = [
+  { type: "sense", title: "Control", says: "What the player's hand does", w: 362, h: 260, least: [64, 48], styles: { soft: "Filled", line: "Outline", bare: "Nothing but the mark" } },
+  { type: "answer", title: "Answer", says: "Lights up when the world answers, and says what came of it", w: 362, h: 54, least: [64, 24], styles: { line: "Words", light: "A light" } },
+];
+export const typeOf = (type: Type) => [...types, ...phoneTypes].find((k) => k.type === type)!;
 
 /** One row of steps: a Steps module, or one drum of a kit. */
 export type Lane = { node: string; row: number };
@@ -80,6 +85,10 @@ export type Part = {
   stays?: boolean;
   home?: number;
   stops?: number;
+  /** On the telephone of a role: which of its controls this is. */
+  sense?: string;
+  /** What a player reads here in each state of the role. Without it, it says what it says. */
+  says?: { rest?: string; held?: string; paused?: string };
   /** A button that does something to the machine: page/<id>, hold, up, down, write, rest or silence. */
   act?: string;
   play?: Fingers;
@@ -185,7 +194,7 @@ export function cleanedCase(raw: any): Case | undefined {
     seed: whole(raw.seed, 1, 99999, 7),
     wear: num(raw.wear, 0, 1, 0),
     pages,
-    parts: list(raw.parts).filter((k) => types.some((t) => t.type === k?.type) && fresh(name(k.id))).slice(0, MOST_PARTS).map((k) => cleanedPart(k, w, h, pages)),
+    parts: list(raw.parts).filter((k) => [...types, ...phoneTypes].some((t) => t.type === k?.type) && fresh(name(k.id))).slice(0, MOST_PARTS).map((k) => cleanedPart(k, w, h, pages)),
   };
 }
 function cleanedPart(k: any, W: number, H: number, pages: Case["pages"]): Part {
@@ -226,6 +235,8 @@ function cleanedPart(k: any, W: number, H: number, pages: Case["pages"]): Part {
       feeds = Object.entries(s.feeds && typeof s.feeds === "object" ? s.feeds : {}).filter(([a, v]) => /^[a-zA-Z]\w{0,23}$/.test(a) && typeof v === "string" && (Object.hasOwn(sources, v) || /^part\/[\w-]{1,40}$/.test(v))).slice(0, 12) as [string, string][];
     out.screen = { shows: one(s.shows, pictures, "little"), ...(name(s.of) ? { of: s.of } : {}), ...(feeds.length ? { feeds: Object.fromEntries(feeds) } : {}), ...(s.saver ? { saver: true } : {}) };
   }
+  if (k.type === "sense") out.sense = /^[a-z][a-z0-9]{0,11}$/.test(k.sense) ? k.sense : "";
+  if (k.says && typeof k.says === "object") { const says = Object.fromEntries((["rest", "held", "paused"] as const).flatMap((q) => (word(k.says[q], 60) ? [[q, word(k.says[q], 60)]] : []))); if (Object.keys(says).length) out.says = says; }
   if (k.type === "socket" && k.port && name(k.port.node) && name(k.port.key)) out.port = { io: k.port.io === "out" ? "out" : "in", node: k.port.node, key: k.port.key };
   return out;
 }

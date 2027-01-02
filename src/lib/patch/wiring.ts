@@ -1,6 +1,6 @@
 // What fits where, and what happens when it is connected. Plain functions on the
 // patch, so that what is shown before a cable is made is what the cable then does.
-import { MIXER, accepts, channel, connected, find, inputs, kindOf, reaches, same, starting, title, uid, type Cable, type Node, type Patch, gives, exitsOf, kindAt, rowNames } from "./graph";
+import { MIXER, accepts, branched, channel, connected, find, inputs, kindOf, reaches, same, starting, title, uid, type Cable, type Node, type Patch, gives, exitsOf, kindAt, rowNames } from "./graph";
 import { drumRows, moduleOf, modules, wanted, wants, type Kind } from "./modules";
 import type { Arrange } from "../song/model";
 
@@ -56,7 +56,7 @@ export function ways(p: Patch, node: string, port: string, back: boolean): Way[]
   if (!at) return [];
   const mid = (n: Node) => Math.hypot(n.x - at.x, n.y - at.y),
     moves = back && isValue(at, port),
-    all = back ? p.nodes.filter((n) => n.id !== MIXER).flatMap((n): Cable[] => (n.type === "motionlab" ? exitsOf(n).map((o) => ({ from: n.id, to: node, port, rows: [o.id] })) : [{ from: n.id, to: node, port }])) : p.nodes.flatMap((n) => ports(n).map((k): Cable => ({ ...drumOf(port), from: node, to: n.id, port: k })));
+    all = back ? p.nodes.filter((n) => n.id !== MIXER).flatMap((n): Cable[] => (branched(n.type) ? exitsOf(n).map((o) => ({ from: n.id, to: node, port, rows: [o.id] })) : [{ from: n.id, to: node, port }])) : p.nodes.flatMap((n) => ports(n).map((k): Cable => ({ ...drumOf(port), from: node, to: n.id, port: k })));
   return all
     .filter((c) => connected(p, c))
     .map((c) => {
@@ -64,7 +64,7 @@ export function ways(p: Patch, node: string, port: string, back: boolean): Way[]
         many = moduleOf(find(p, c.to)!).inputs.find((i) => i.port === c.port)?.many;
       return {
         c, id: other.id, name: title(other),
-        socket: back ? (other.type === "motionlab" ? rowNames(p, c) : wordOf(gives(p, c)) + " out") : portName(other, c.port),
+        socket: back ? (branched(other.type) ? rowNames(p, c) : wordOf(gives(p, c)) + " out") : portName(other, c.port),
         kind: gives(p, c), instead: replaces(p, c).map((k) => title(find(p, k.from)!)),
         beside: many ? inputs(p, c.to, c.port).length : 0,
       };
@@ -85,7 +85,7 @@ export function whyNot(p: Patch, node: string, port: string, back: boolean, othe
     to = back ? here : other,
     at = back ? port : into,
     g = find(p, other.id) ? p : { ...p, nodes: [...p.nodes, other] },
-    offers = from.type === "motionlab" ? exitsOf(from).map((o) => kindAt(g, from.id, "out." + o.id)) : [],
+    offers = branched(from.type) ? exitsOf(from).map((o) => kindAt(g, from.id, "out." + o.id)) : [],
     kind = !back && port.startsWith("out.") ? kindAt(g, from.id, port) : (offers.find((k) => at && accepts(to, at).includes(k as Kind)) ?? offers[0] ?? kindOf(g, from.id)),
     takes = at ? accepts(to, at) : [...new Set(ports(to).flatMap((k) => accepts(to, k)))],
     out = moduleOf(from).out;

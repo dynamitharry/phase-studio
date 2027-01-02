@@ -43,6 +43,8 @@ export type Part = {
   stay?: number[];
   /** Which cells count as neighbours: 25 places round the cell, which is the one in the middle. */
   near?: string;
+  /** Which part this was made from. Every rule about that one is about this one too. */
+  like?: string;
 };
 export type When = {
   on: string;
@@ -85,7 +87,7 @@ export type Knob = { id: string; name: string; min: number; max: number; value: 
 /** Parts and rules that belong together: something that can be kept, copied and run at a pace of its own. */
 export type Mechanism = { id: string; name: string; parts: string[]; rules: string[]; off?: boolean; v: Record<string, Num>; o: Record<string, string>; /** Shown as one thing. */ shut?: boolean; /** What it brings out, as "part/value". */ knobs: string[] };
 /** Something a hand did while it ran: at which bar, to what. */
-export type Touch = { at: number; do: "send" | "move" | "throw" | "set" | "tap" | "reset"; /** For a reset: "things" or "rules". */ of: string; x?: number; y?: number; value?: number };
+export type Touch = { at: number; do: "send" | "move" | "throw" | "set" | "tap" | "reset" | "push" | "launch" | "grow" | "clear"; /** For a reset: "things" or "rules". */ of: string; x?: number; y?: number; value?: number; /** A launch: how fast across and up, for how long, and which number it remembers. A push: how far it reaches. */ vx?: number; vy?: number; life?: number; kept?: number; reach?: number; /** Whose hand it was, while they are here. It is never saved. */ by?: string };
 export type Machine = {
   version: 1;
   name: string;
@@ -220,6 +222,8 @@ export const uid = () => Math.random().toString(36).slice(2, 8);
 export const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 export const isLive = (v: any): v is Live => !!v && typeof v === "object" && typeof v.read === "string";
 export const partOf = (m: Machine, id = "") => m.parts.find((k) => k.id === id);
+/** The same part, or one that was made from it. */
+export const akin = (m: Machine, id: string | undefined, want: string) => id === want || (!!id && partOf(m, id)?.like === want);
 export const outOf = (m: Machine, id = "") => m.outs.find((k) => k.id === id);
 /** Everything with values that a rule can change: parts, outputs, mechanisms and the machine's knobs. */
 export function propsOf(m: Machine, id: string): { title: string; props: Prop[]; choices: Choice[]; reads: [string, string][] } | undefined {
@@ -508,7 +512,7 @@ const counts = (v: any, or: number[]) => (Array.isArray(v) ? [...new Set(v.filte
 export function cleanedPart(raw: any): Part | undefined {
   if (!isId(raw?.id) || !Object.hasOwn(about, raw?.kind)) return;
   const kind = raw.kind as Kind,
-    k: Part = { id: raw.id, kind, ...(word(raw.name, 40) ? { name: word(raw.name, 40) } : {}), ...(raw.off === true ? { off: true } : {}), ...valued(raw, about[kind].props, about[kind].choices) };
+    k: Part = { id: raw.id, kind, ...(word(raw.name, 40) ? { name: word(raw.name, 40) } : {}), ...(raw.off === true ? { off: true } : {}), ...(isId(raw.like) && raw.like !== raw.id ? { like: raw.like } : {}), ...valued(raw, about[kind].props, about[kind].choices) };
   if (kind === "path") {
     const points = (Array.isArray(raw.points) ? raw.points : []).slice(0, MOST.points * 2 + 2).map((v: any) => +finite(v, -400, 400, 0).toFixed(4));
     if (points.length < 4) return;
@@ -524,8 +528,8 @@ export function cleanedPart(raw: any): Part | undefined {
   }
   return k;
 }
-export const eventNames = ["cross", "enter", "leave", "stay", "hit", "near", "turn", "passes", "tick", "born", "gone", "dies", "grew", "forked", "stuck", "signal", "start", "end", "lap", "steps"];
-export const deeds = ["play", "release", "set", "add", "times", "reverse", "start", "stop", "reset", "spawn", "split", "merge", "remove", "move", "attach", "free", "step", "write", "clear", "fill", "grow", "prune", "send", "again"];
+export const eventNames = ["pushed", "cross", "enter", "leave", "stay", "hit", "near", "turn", "passes", "tick", "born", "gone", "dies", "grew", "forked", "stuck", "signal", "start", "end", "lap", "steps"];
+export const deeds = ["play", "release", "set", "add", "times", "reverse", "start", "stop", "reset", "spawn", "split", "merge", "remove", "move", "attach", "free", "step", "write", "clear", "fill", "grow", "prune", "send", "push", "again"];
 export function cleanedRule(raw: any): Rule | undefined {
   if (!isId(raw?.id) || !eventNames.includes(raw?.when?.on)) return;
   const w = raw.when,
@@ -573,7 +577,7 @@ export function cleanedMachine(raw: any): Machine {
     claimed = new Set<string>(),
     mine = (ids: any, all: { id: string }[]) => (Array.isArray(ids) ? ids : []).filter((id: any) => all.some((k) => k.id === id) && !claimed.has(id) && claimed.add(id)) as string[],
     groups = list(raw?.groups, MOST.groups, (g): Mechanism | undefined => (isId(g?.id) ? { id: g.id, name: word(g.name, 40) || "Mechanism", parts: mine(g.parts, parts), rules: mine(g.rules, rules), ...(g.off === true ? { off: true } : {}), ...(g.shut === true ? { shut: true } : {}), ...valued(g, groupProps, []), knobs: (Array.isArray(g.knobs) ? g.knobs : []).filter((k: any) => typeof k === "string" && /^[\w-]+\/\w+$/.test(k) && parts.some((o) => k.startsWith(o.id + "/"))).slice(0, 12) } : undefined), taken).filter((g) => g.parts.length || g.rules.length),
-    touches = (Array.isArray(raw?.touches) ? raw.touches : []).slice(0, MOST.touches).filter((k: any) => Number.isFinite(k?.at) && k.at >= 0 && ["send", "move", "throw", "set", "tap", "reset"].includes(k.do) && isRef(k.of)).map((k: any): Touch => ({ at: k.at, do: k.do, of: k.of, ...Object.fromEntries(["x", "y", "value"].filter((a) => Number.isFinite(k[a])).map((a) => [a, clamp(k[a], -10000, 10000)])) })).sort((a: Touch, b: Touch) => a.at - b.at);
+    touches = (Array.isArray(raw?.touches) ? raw.touches : []).slice(0, MOST.touches).filter((k: any) => Number.isFinite(k?.at) && k.at >= 0 && (["send", "move", "throw", "set", "tap", "reset", "launch", "grow"].includes(k.do) && isRef(k.of) || ["push", "clear"].includes(k.do))).map((k: any): Touch => ({ at: k.at, do: k.do, of: isRef(k.of) ? k.of : "", ...Object.fromEntries(["x", "y", "value", "vx", "vy", "life", "kept", "reach"].filter((a) => Number.isFinite(k[a])).map((a) => [a, clamp(k[a], -10000, 10000)])) })).sort((a: Touch, b: Touch) => a.at - b.at);
   return {
     version: 1, name: word(raw?.name, 40).trim() || "Machine", ...(word(raw?.about, MOST.text) ? { about: word(raw.about, MOST.text) } : {}), ...(word(raw?.by, 60) ? { by: word(raw.by, 60) } : {}),
     seed: Math.round(finite(raw?.seed, 0, 9999, 1)), locked: raw?.locked !== false, again: [0, 1, 2, 4, 8, 16, 32, 64, -1].includes(raw?.again) ? raw.again : 0,

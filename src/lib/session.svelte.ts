@@ -3,8 +3,8 @@
 // the same in the two. Nothing here knows of editors or of storage.
 import { ctx, repl, reset, fader, ways } from "./engine";
 import { evaluate } from "./evaluate";
-import { clock, cycleNow, pause, play, stop } from "./playback.svelte";
-import { connect, follow, lend, levels, mix } from "./audio";
+import { clock, cycleNow, pause, play, stop, cycleDue } from "./playback.svelte";
+import { connect, follow, lend, levels, mix, ride as follows } from "./audio";
 import { FIRST, fade, fetched, retire, takenUp } from "./aside";
 import { fitted, snapshot, type Project, type Scene } from "./projects";
 import type { Track } from "./tracks";
@@ -13,7 +13,7 @@ import { moduleOf } from "./patch/modules";
 import { compile } from "./patch/compile";
 import { alike, between, effectsBetween, loudness, pairs, share, type Ends } from "./glide";
 import { arrangement, beginning, position, transportPattern, type Part, type Position } from "./arrangement";
-import { stage, type Dial } from "./performance";
+import { stage, standing, type Dial } from "./performance";
 import { blend, type Space } from "./space/room";
 import { askSure } from "./question.svelte";
 import { arranged, lengthOf, topOf, whole } from "./song/model";
@@ -420,6 +420,8 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       if (f) p.controls.fx[now] = f;
       else delete p.controls.fx[now];
     }
+    const drawn = p.controls.curves;
+    if (drawn && Object.keys(kin).length) p.controls.curves = Object.fromEntries([...Object.entries(drawn).filter(([id]) => !(id in kin) && !Object.values(kin).includes(id)), ...Object.entries(kin).flatMap(([now, was]) => (drawn[was] ? [[now, drawn[was]]] : []))]);
     // So do the knobs of a controller that turn them.
     for (const [control, key] of Object.entries(p.controls.bindings))
       for (const [now, was] of Object.entries(kin)) if (key === was || key.startsWith(was + "/")) p.controls.bindings[control] = now + key.slice(was.length);
@@ -760,8 +762,16 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     ready = true;
   }
   /** Called for every picture, or as often as the page can. */
+  let rode = 0;
   function pass() {
     carryOn();
+    if (performance.now() - rode > 60) {
+      rode = performance.now();
+      const on = clock.status === "Playing", cps = repl?.scheduler?.cps || 0.5, now = on ? cycleDue() : 0;
+      standing.at = on ? position(Math.max(0, now), move) : 0;
+      // While it is paused time stands still, and so does everything that was asked for.
+      if (clock.status !== "Paused" && !trip) follows(p, tracks, on, cps, (s) => position(Math.max(0, now + s * cps), move));
+    }
     if (pending && clock.cycle >= pending.at) pending.commit();
     if (joining && clock.cycle >= joining.at) joining.commit();
     // Played once: what rings gets a moment, and then everything stops.

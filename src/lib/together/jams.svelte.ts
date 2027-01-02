@@ -2,7 +2,8 @@
 // versions and for everything else that leaves this page.
 import type { Project } from "../projects";
 import { compile } from "../patch/compile";
-import { clean, isEmpty, nothing, type Jam } from "./jam";
+import { sameCurve } from "../curves";
+import { clean, curveIn, isEmpty, nothing, withCurve, type Jam } from "./jam";
 
 let jams = $state.raw<Record<string, Jam>>({});
 const KEY = "phase-together-jam";
@@ -69,6 +70,7 @@ export function accepted(p: Project): Project {
       out = { ...out, controls: { ...out.controls, fx: { ...out.controls.fx, [id]: t.base === undefined ? rest : { ...rest, [key]: t.base } } } };
     } else if (out.mix[id] && Math.abs(out.mix[id].volume / 100 - t.now) < 0.006 && t.base !== undefined) out = { ...out, mix: { ...out.mix, [id]: { ...out.mix[id], volume: Math.round(t.base * 100) } } };
   }
+  for (const t of jam.drawn ?? []) if (sameCurve(curveIn(out.controls, t.to), t.now)) out = { ...out, controls: withCurve(out.controls, t.to, t.base) };
   known.set(p, { jam, out });
   return out;
 }

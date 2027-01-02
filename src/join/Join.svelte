@@ -60,7 +60,7 @@
   const holds = new Map<string, ReturnType<typeof setInterval>>();
   let looping = $state(0);
   function holding(what: "throw" | "repeat", at: number, on: boolean) {
-    const k = what + at, m = (v: 0 | 1) => say({ hold: [chosen, what, at, v] });
+    const k = what + at, m = (v: 0 | 1) => say({ hold: [chosen, what, at, v, ...(what === "throw" && yours?.knobs[at] ? [yours.knobs[at].name] : [])] });
     if (on === holds.has(k)) return;
     if (on) m(1), holds.set(k, setInterval(() => m(1), ALIVE)), navigator.vibrate?.(8);
     else clearInterval(holds.get(k)), holds.delete(k), m(0);
@@ -213,7 +213,7 @@
     // Twenty-five times a second is as smooth as anybody hears.
     sending ??= setTimeout(() => {
       sending = undefined;
-      for (const [k, to] of waits) { const cut = k.lastIndexOf("/"); say({ turn: [k.slice(0, cut), +k.slice(cut + 1), +to.toFixed(3)] }); }
+      for (const [k, to] of waits) { const cut = k.lastIndexOf("/"); const i = +k.slice(cut + 1), called = k.slice(0, cut) === chosen ? yours?.knobs[i]?.name : undefined; say({ turn: [k.slice(0, cut), i, +to.toFixed(3), ...(called ? [called] : [])] }); }
       waits.clear();
     }, 40);
   }

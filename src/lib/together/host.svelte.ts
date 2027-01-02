@@ -173,7 +173,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     const l = desk.lot(w.part), seen = performance.now();
     if (w.what === "throw") {
       const t = means.get(w.part)?.to?.[w.at], was = t && (going.get(t.to)?.goal ?? t.get() ?? 0);
-      if (!t || was === undefined || !/Delay|Room/.test(t.name) || [...held.keys()].some((k) => k.endsWith(`/${w.part}/throw/${w.at}`)) || !turned(g, t, 0.85)) return;
+      if (!t || was === undefined || (w.name && w.name !== t.name.slice(0, 32)) || !/Delay|Room/.test(t.name) || [...held.keys()].some((k) => k.endsWith(`/${w.part}/throw/${w.at}`)) || !turned(g, t, 0.85)) return;
       // Whoever has turned it since has the last word.
       held.set(name, { seen, end: () => { const at = going.get(t.to)?.goal ?? t.get(); if (at !== undefined && Math.abs(at - 0.85) < 0.01) turned(g, t, was), stood.delete(w.part); } });
       return;
@@ -335,6 +335,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     else {
       const t = means.get(s.part)?.to?.[s.knob];
       if (!t || s.part !== g.part) return;
+      if (s.name && s.name !== t.name.slice(0, 32)) return void stood.delete(s.part);
       if (!desk.turns(g, t, s.to)) return void (stood.delete(s.part), look());
       g.busy++;
       const m = going.get(t.to);

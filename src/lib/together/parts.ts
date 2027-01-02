@@ -24,7 +24,7 @@ export type Said =
   | { is: "take"; part: string }
   | { is: "down"; part: string; pad: number; force: number }
   | { is: "up"; part: string; pad: number }
-  | { is: "turn"; part: string; knob: number; to: number }
+  | { is: "turn"; part: string; knob: number; to: number; /** What it was called where it was turned, since the list can be another by now. */ name?: string }
   | { is: "voice"; at: number; of: number; data: string };
 /** What a guest said, or nothing. Anybody can write anything on a line, so all of it is looked at. */
 export function understood(m: any): Said | undefined {
@@ -40,7 +40,7 @@ export function understood(m: any): Said | undefined {
   }
   if (Array.isArray(m.turn)) {
     const knob = whole(m.turn[1], 64), to = unit(m.turn[2]);
-    return knob === undefined || to === undefined ? undefined : { is: "turn", part: text(m.turn[0], 80), knob, to };
+    return knob === undefined || to === undefined ? undefined : { is: "turn", part: text(m.turn[0], 80), knob, to, ...(typeof m.turn[3] === "string" ? { name: text(m.turn[3], 32) } : {}) };
   }
   if (Array.isArray(m.voice)) {
     const of = whole(m.voice[1], Math.ceil(MOST / PIECE) + 1), at = of ? whole(m.voice[0], of) : undefined;

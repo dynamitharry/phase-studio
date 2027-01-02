@@ -286,7 +286,9 @@
   <Knob
     label={key}
     value={value ?? (key === "Cutoff" ? 1 : 0)}
-    display={value === undefined
+    display={p.controls.curves?.[t.id]?.[key]
+      ? "follows a curve"
+      : value === undefined
       ? "as written"
       : key === "Cutoff"
         ? Math.round(60 * 333 ** value) + " Hz"

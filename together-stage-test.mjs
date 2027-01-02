@@ -1,12 +1,12 @@
 // Playing together as a performance: heard before it is sent, held for a moment, drawn for a fader, and looked through afterwards.
-// node together-stage-test.mjs [ear] [listen] [hold] [--webkit]
+// node together-stage-test.mjs [ear] [listen] [hold] [curves] [--webkit]
 import assert from "node:assert/strict";
 import * as C from "@strudel/core";
 import * as M from "@strudel/mini";
 import * as T from "@strudel/tonal";
 import { transpiler } from "@strudel/transpiler";
 import { chromium, webkit } from "playwright";
-import { bare, bundle, by, drag, failures, finish, gathered, node, notes, pause, play, same, saved, sayYes, spot, takes, until } from "./together/people.mjs";
+import { bare, bundle, by, drag, failures, finish, gathered, node, notes, pause, play, same, saved, sayYes, spot, takes, until, whole } from "./together/people.mjs";
 const wk = process.argv.includes("--webkit"), only = process.argv.slice(2).filter((a) => !a.startsWith("--")), PASS = "Pass It On";
 /** What the song plays, out of its own code. */
 function played(code, from, to) {
@@ -111,6 +111,36 @@ const parts = {
     const stand = () => otto.getByRole("slider", { name: /Room/ }).first().getAttribute("aria-valuenow"), was = await stand(), fling = otto.getByRole("group", { name: "Throws" }).getByRole("button").first();
     await fling.dispatchEvent("pointerdown", { pointerId: 6, pointerType: "touch", bubbles: true }), await same(stand, "85", "thrown"), await otto.close(), await pause(1200);
     const ines = await t.guest("Ines"); await takes(ines, "Effects"), await same(() => ines.getByRole("slider", { name: /Room/ }).first().getAttribute("aria-valuenow"), was, "back where it was"), await until(async () => !(await t.side.locator(".trial", { hasText: "Effects" }).count()), "and nothing is on trial");
+    await t.done();
+  },
+  async curves() {
+    // A curve for a fader: it goes round with the song, is on trial like everything else, and the fader comes back softly.
+    const m = await bundle('export * from "./src/lib/curves"; export * from "./src/lib/together/jam";');
+    const c = (v, bars = 1) => ({ points: Array.from({ length: 16 }, (_, i) => v(i)), bars }), up = c((i) => i / 16, 2);
+    assert.ok([0, 0.5, 1, 1.5, 7, -1.5].every((t) => Math.abs(m.curveAt(up, t) - ((((t / 2) % 1) + 1) % 1)) < 1e-9)), assert.ok(Math.abs(m.curveAt(up, 2 - 1 / 16) - 15 / 32) < 1e-9, "and round the end");
+    const none = { fx: {}, values: {}, bindings: {} }, one = m.withCurve(none, "fx/track:a/b/Delay", up); assert.deepEqual(one.curves, { "track:a/b": { Delay: up } }), assert.deepEqual(m.withCurve(one, "fx/track:a/b/Delay"), none), assert.equal(m.curveIn(m.withCurve(one, "mix/track:a/b", up), "mix/track:a/b"), up);
+    let j = m.drew(m.nothing(), "x", "mix/track:a", undefined, up); const down = c((i) => 1 - i / 16); j = m.drew(j, "x", "mix/track:a", up, down); assert.equal(j.drawn[0].base, undefined), assert.deepEqual(m.drew(j, "x", "mix/track:a", down, undefined), m.nothing());
+    const t = await gathered({ example: PASS }), h = t.host, mira = await t.guest("Mira"), otto = await t.guest("Otto"), bar = 240 / 118;
+    await takes(mira, "The mixer"); await play(h), await h.getByRole("button", { name: /^Solo (Filter|Bass)/ }).first().evaluate((e) => e.click()), await until(async () => (await mira.getByRole("slider").count()) === 1, "only what is heard alone has a fader"), await pause(900); const before = await whole(h);
+    const names = await mira.getByRole("slider").evaluateAll((a) => a.map((e) => e.getAttribute("aria-label"))), i = names.findIndex((n) => /bass/i.test(n)); assert.ok(i >= 0, names.join());
+    await h.evaluate(() => { const s = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (at, ...more) { if (this.context instanceof AudioContext) window.ac = this.context; return s.call(this, at, ...more); }; });
+    const half = Array.from({ length: 16 }, (_, k) => (k < 8 ? 0.9 : 0.02)), strip = async (k) => (await whole(h)).controls.curves;
+    await mira.getByRole("button", { name: "A curve for " + names[i] }).click();
+    await mira.getByRole("group", { name: `Draw how ${names[i]} moves` }).scrollIntoViewIfNeeded(); const area = await mira.getByRole("group", { name: `Draw how ${names[i]} moves` }).boundingBox(); await drag(mira, [area.x + 3, area.y + 4], [area.x + area.width - 3, area.y + area.height - 4]);
+    await mira.getByText("A curve moves it").waitFor().catch(async (e) => { await mira.screenshot({ path: (process.env.S ?? ".") + "/curve.png" }); throw e; });
+    await mira.evaluate(([i, half]) => window.say({ curve: ["mixer", i, half, 1] }), [i, half]), await pause(1200);
+    await mira.evaluate(([i, half]) => window.say({ curve: ["mixer", i, half.map(() => 0), 1, "somebody else"] }), [i, half]), await mira.getByText("The knobs are others now").waitFor();
+    const heard = (ms) => h.evaluate(async (ms) => { const all = []; for (const end = performance.now() + ms; performance.now() < end; await new Promise((r) => setTimeout(r, 15))) all.push([window.ac.currentTime, parseFloat(document.querySelector(".db").textContent.replace("−∞", "-200").replace("−", "-"))]); return all; }, ms);
+    const list = await heard(bar * 3000), low = list.filter(([, v]) => v < -45), high = list.filter(([, v]) => v > -38); console.log(`   loud ${high.length}, soft ${low.length} of ${list.length}`);
+    assert.ok(low.length > list.length * 0.25 && high.length > list.length * 0.25, "half of each bar is soft");
+    // It is not in the song, and whoever else has that fader is told whose it is.
+    assert.deepEqual((await whole(h)).controls, before.controls), await h.getByRole("button", { name: "Code", exact: true }).first().click(), await h.getByRole("button", { name: /^Curves of/ }).waitFor();
+    await takes(otto, "Chords").catch(() => {});
+    await mira.getByRole("button", { name: "Choose something else" }).click(), await takes(mira, "The mixer"), await mira.getByText("A curve moves it").waitFor();
+    // Kept, and there after a reload. Then away with it: the sound comes back, and not with a jump.
+    await t.side.getByRole("button", { name: "Keep The mixer" }).click(), await sayYes(h, "Keep"), await until(async () => !!(await strip()), "it is saved"); const kept = await strip(); assert.deepEqual(Object.values(kept)[0].Volume, { points: half, bars: 1 });
+    h.on("dialog", (d) => d.accept()), await pause(500), await h.reload(), await h.locator(".lane").first().waitFor(), assert.deepEqual(await strip(), kept, "the same after a reload");
+    await h.getByRole("button", { name: /^Curves of/ }).evaluate((e) => e.click()), await sayYes(h, "Stand still"), await until(async () => !(await strip()), "and it stands still"), assert.deepEqual((await whole(h)).mix, before.mix, "where it stood");
     await t.done();
   },
 };

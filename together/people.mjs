@@ -67,6 +67,8 @@ export const finish = () => browser?.close();
 export const bundle = async (contents) => { const made = await build({ stdin: { contents, resolveDir: ".", loader: "ts" }, bundle: true, write: false, format: "esm", platform: "node", packages: "external", define: { "import.meta.env": "{}" } }); return import("data:text/javascript;base64," + Buffer.from(made.outputFiles[0].text).toString("base64")); };
 /** The song as it is saved, with nothing of what is on trial. */
 export const saved = (h) => h.evaluate(() => new Promise((ok) => { const r = indexedDB.open("keyval-store"); r.onsuccess = () => { const q = r.result.transaction("keyval").objectStore("keyval").get("phase-v1"); q.onsuccess = () => { const s = q.result; r.result.close(); ok(JSON.parse(JSON.stringify(s.list.find((k) => k.id === s.id).patch))); }; }; }));
+/** All of the song as it is saved. */
+export const whole = (h) => h.evaluate(() => new Promise((ok) => { const r = indexedDB.open("keyval-store"); r.onsuccess = () => { const q = r.result.transaction("keyval").objectStore("keyval").get("phase-v1"); q.onsuccess = () => { const s = q.result; r.result.close(); ok(JSON.parse(JSON.stringify(s.list.find((k) => k.id === s.id)))); }; }; }));
 /** What is patched, without the code that is made from it. */
 export const bare = (p) => Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v !== "string"));
 export const node = (p, type) => p.nodes.find((n) => n.type === type);

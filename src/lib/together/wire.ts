@@ -82,11 +82,11 @@ export type Wish =
   | { is: "act"; n: number; part: string; how: "undo" | "redo" | "vary" | "fill" | "clear" | "back"; much: number; source: string; slot?: Slot; to?: To }
   | { is: "rec"; part: string; how: "" | "over" | "instead"; source: string; slot?: Slot; to?: To }
   | { is: "ask"; part: string; source: string; how: "share" | "own" | "catch" }
-  | { is: "curve"; n: number; part: string; knob: number; points: number[] | null; bars: number }
+  | { is: "curve"; n: number; part: string; knob: number; points: number[] | null; bars: number; /** What the knob was called where it was drawn. */ name?: string }
   | { is: "scene"; part: string; name: string }
   | { is: "hit"; part: string; at: number }
   | { is: "note"; part: string; id: string; note: number; force: number }
-  | { is: "hold"; part: string; /** Steps in a bar that go round, or the knob that is thrown. */ what: "repeat" | "throw"; at: number; on: boolean }
+  | { is: "hold"; part: string; /** Steps in a bar that go round, or the knob that is thrown. */ what: "repeat" | "throw"; at: number; on: boolean; name?: string }
   | { is: "pad"; kit: string; from: number; to: number };
 const word = (v: unknown, most = 80) => (typeof v === "string" && v.length <= most ? v : undefined),
   num = (v: unknown, a: number, b: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : undefined),
@@ -110,13 +110,13 @@ export function wished(m: any): Wish | undefined {
   if (Array.isArray(m.rec)) { const [part, how, source, slot, to] = m.rec; return all({ ...(slot ? { slot: one(slot, SLOTS) } : {}), ...(to ? { to: where(to) } : {}), is: "rec", part: word(part), how: one(how, ["", "over", "instead"]), source: word(source ?? "") }); }
   if (Array.isArray(m.ask)) { const [part, source, how] = m.ask; return all({ is: "ask", part: word(part), source: word(source), how: one(how, ["share", "own", "catch"]) }); }
   if (Array.isArray(m.curve)) {
-    const [n, part, knob, points, bars] = m.curve;
-    return all({ is: "curve", n: count(n), part: word(part), knob: Number.isInteger(knob) ? num(knob, 0, 63) : undefined, points: points === null ? null : Array.isArray(points) && points.length === 16 && points.every((v) => num(v, 0, 1) !== undefined) ? points.map((v) => +num(v, 0, 1)!.toFixed(3)) : undefined, bars: [0.25, 0.5, 1, 2, 4, 8].includes(bars) ? bars : undefined });
+    const [n, part, knob, points, bars, name] = m.curve;
+    return all({ ...(name ? { name: word(name, 32) } : {}), is: "curve", n: count(n), part: word(part), knob: Number.isInteger(knob) ? num(knob, 0, 63) : undefined, points: points === null ? null : Array.isArray(points) && points.length === 16 && points.every((v) => num(v, 0, 1) !== undefined) ? points.map((v) => +num(v, 0, 1)!.toFixed(3)) : undefined, bars: [0.25, 0.5, 1, 2, 4, 8].includes(bars) ? bars : undefined });
   }
   if (Array.isArray(m.scene)) return all({ is: "scene", part: word(m.scene[0]), name: word(m.scene[1]) });
   if (Array.isArray(m.hit)) return all({ is: "hit", part: word(m.hit[0]), at: Number.isInteger(m.hit[1]) ? num(m.hit[1], 0, 63) : undefined });
   if (Array.isArray(m.note)) return all({ is: "note", part: word(m.note[0]), id: word(m.note[1], 12), note: Number.isInteger(m.note[2]) ? num(m.note[2], 0, 127) : undefined, force: num(m.note[3], 0, 1) });
-  if (Array.isArray(m.hold)) { const [part, what, at, on] = m.hold; return all({ is: "hold", part: word(part), what: one(what, ["repeat", "throw"]), at: what === "repeat" ? (REPEATS.includes(at) ? at : undefined) : Number.isInteger(at) ? num(at, 0, 63) : undefined, on: on === 1 || on === 0 ? !!on : undefined }); }
+  if (Array.isArray(m.hold)) { const [part, what, at, on, name] = m.hold; return all({ ...(name ? { name: word(name, 32) } : {}), is: "hold", part: word(part), what: one(what, ["repeat", "throw"]), at: what === "repeat" ? (REPEATS.includes(at) ? at : undefined) : Number.isInteger(at) ? num(at, 0, 63) : undefined, on: on === 1 || on === 0 ? !!on : undefined }); }
   if (Array.isArray(m.pad)) { const [kit, from, to] = m.pad; return all({ is: "pad", kit: word(kit), from: num(from, 0, 1), to: num(to, 0, 1) }); }
 }
 export type Did = [n: number, source: string, rev: number, refused?: string, instead?: Change[]];

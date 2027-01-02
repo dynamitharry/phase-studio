@@ -88,7 +88,7 @@ export function pen(say: (m: unknown) => void, hint: (text: string) => void, cho
     slot(to: Slot, how: Way, where?: To) { if (how === "show" || how === "copy") want = to; act("slot", [to, how, ...(how === "copy" ? [letter] : where ? [null, where] : [])]); },
     /** A letter is tapped. What it plays is known already, or is asked for. */
     look(to: Slot) { if (to === yours?.on || kept[to]) (looks = to), (want = undefined); if (to !== yours?.on) this.slot(to, "show"); },
-    curve: (knob: number, points: number[] | null, bars: number) => act("curve", [knob, points, bars]),
+    curve: (knob: number, points: number[] | null, bars: number) => act("curve", [knob, points, bars, yours?.knobs[knob]?.name]),
     /** Back to the one that plays. */
     awake: () => (looks = undefined),
     forget() { yours = undefined; truth = {}; revs = {}; out = []; asked = []; kept = {}; looks = want = pinned = undefined; reach = "here"; },

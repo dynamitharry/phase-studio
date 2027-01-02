@@ -14,7 +14,8 @@ import { height, run } from "../patch/live";
 import { cinematic } from "../cinema";
 import { modes as pictures } from "../visuals";
 import { allowed, around, between, heard as after, held, laid, lasts, lifted, pace, read, same, stepAt, told, written, type Change, type Value } from "./score";
-import { again, clean, count, marked, partsIn, plugged, unplugged, without, wrote, type Extra } from "./jam";
+import { sameCurve, type Curve } from "../curves";
+import { again, clean, count, curveIn, drew, placeIn, withCurve, marked, partsIn, plugged, unplugged, without, wrote, type Extra } from "./jam";
 import { forgetLeft, jamOf, left, setJam } from "./jams.svelte";
 import { drives, earOf, instead, mover, open, silent, sourceFor, sourcesOf, wayOut } from "./source";
 import { emptied, filled, longest, varied } from "./vary";
@@ -30,7 +31,7 @@ export type Means = { node?: Node; drums?: Node[]; to?: Turn[] };
 /** What was written. Its addresses are those of the variation it was done in, except where it says which variation a section has. */
 type Step = { source: string; before: Change[]; after: Change[]; form?: boolean };
 /** One thing that somebody did, and can take back. */
-type Deed = { steps: Step[]; extra?: Extra };
+type Deed = { steps: Step[]; extra?: Extra; curve?: { to: string; before?: Curve; after?: Curve } };
 type Plan = { at: number; do: () => void; slot?: Slot; done?: boolean; /** When it is instead, after the song has gone somewhere else. */ anew: () => number };
 /** A bar that is different for a moment. Once it has begun it has to end, whatever else happens to the part. */
 type Brief = { at: number; end: number; begun: boolean; slot: Slot; /** One variation in one section, or else a fill. */ section?: number; do: (f: Brief) => Step[]; steps: Step[] };
@@ -218,6 +219,10 @@ export function writing(o: Around) {
         }),
         knobs: (m?.to ?? []).map((t) => {
           const by = p && moverOf(p, t);
+          if (t.mixer) {
+            const c = curveIn(o.project().controls, t.mixer), other = jam().drawn?.find((k) => k.to === t.mixer && k.by !== part);
+            return { name: t.name.slice(0, 32), ...(l.locked.includes(t.to) ? { locked: true } : {}), ...(other ? { moved: o.partName(other.by) || "Somebody else" } : { draws: true, ...(c ? { curve: { points: [...c.points], bars: c.bars } } : {}) }) };
+          }
           return { name: t.name.slice(0, 32), ...(t.moved && !by ? { moved: t.moved } : {}), ...(l.locked.includes(t.to) ? { locked: true } : {}), ...(by ? { curve: { points: by.values.points.slice(0, 16), bars: by.values.bars } } : {}), ...(t.param && turnable(t.param) && !t.moved ? { draws: true } : {}) };
         }),
         silent: quiet.length && quiet.every(Boolean) ? quiet[0] : "",
@@ -304,7 +309,7 @@ export function writing(o: Around) {
   }
   /** One more thing that can be taken back, in the variation it was done in. What changed nothing is none. */
   function did(part: string, deed: Deed, slot = lot(part).on) {
-    if (!deed.extra && !deed.steps.some((s) => s.after.some((c, i) => !alike(c[2], s.before[i]?.[2])))) return;
+    if (!deed.extra && !deed.curve && !deed.steps.some((s) => s.after.some((c, i) => !alike(c[2], s.before[i]?.[2])))) return;
     const l = deeds(done, part, slot);
     l.push(deed);
     if (l.length > DEEDS) l.shift();
@@ -333,6 +338,7 @@ export function writing(o: Around) {
   function back(part: string, deed: Deed, redo = false, at?: number, slot = lot(part).on) {
     const h = o.hold();
     if (!h) return;
+    if (deed.curve) { const c = deed.curve; if (sameCurve(curveIn(o.project().controls, c.to), redo ? c.before : c.after)) draws(part, c.to, redo ? c.after : c.before); }
     if (redo && deed.extra) plug(deed.extra);
     for (const s of redo ? deed.steps : [...deed.steps].reverse()) {
       const n = graph() && find(graph()!, s.source);
@@ -342,6 +348,13 @@ export function writing(o: Around) {
       else write(part, s.source, to.filter((_, i) => alike(stands(part, slot, n, from[i][0], from[i][1]), from[i][2])), "", at, slot);
     }
     if (!redo && deed.extra) unplug(deed.extra.node.id);
+  }
+  /** A fader or an effect of the mixer follows a curve, or stands still again. */
+  function draws(part: string, to: string, now?: Curve) {
+    const pr = o.project(), was = curveIn(pr.controls, to), plain = (c?: Curve) => c && { points: [...c.points], bars: c.bars };
+    setJam(pr.id, drew(jam(), part, to, plain(was), plain(now)));
+    const next = withCurve($state.snapshot(pr.controls) as Project["controls"], to, plain(now));
+    next.curves ? (pr.controls.curves = next.curves) : delete pr.controls.curves;
   }
   function plug(e: Extra, at?: number) {
     const h = o.hold();
@@ -681,6 +694,15 @@ export function writing(o: Around) {
       asks = [...asks, { id: ++many, guest: g.id, name: g.name, part: s.part, source: n.id, how: s.how, says: s.how === "share" ? `wants to write in ${title(n)}, which ${also} plays as well.` : s.how === "own" ? `wants a copy of ${title(n)} for ${o.partName(s.part)} alone. ${also} keeps the old one.` : `wants four bars of what ${title(n)} plays now, to write in. ${title(n)} stays in the patch, and is connected again with Revert.` }];
     } else if (s.is === "curve") {
       const t = o.means.get(s.part)?.to?.[s.knob];
+      if (t && s.name && s.name !== t.name.slice(0, 32)) return no("The knobs are others now. Try once more.");
+      if (t?.mixer && !l.locked.includes(t.to) && can(g, l, "sound")) {
+        const now = s.points ? { points: s.points, bars: s.bars } : undefined, was = curveIn(o.project().controls, t.mixer), other = jam().drawn?.find((k) => k.to === t.mixer && k.by !== s.part);
+        if (other) return no(`${o.partName(other.by) || "Somebody else"} has drawn for that one.`);
+        const before = was && { points: [...was.points], bars: was.bars };
+        draws(s.part, t.mixer, now), did(s.part, { steps: [], curve: { to: t.mixer, before, after: now } });
+        o.tell(g.id, { did: [s.n, "", 0] });
+        return void tellAll();
+      }
       if (!p || !t?.node || !t.key || !t.param || l.locked.includes(t.to) || !can(g, l, "sound")) return no("That one cannot be drawn for.");
       const by = moverOf(p, t);
       if (by && s.points) { const w = write(s.part, by.id, [...s.points.map((v, i): Change => ["points", i, v]), ["bars", -1, s.bars]], g.me); if (w) did(s.part, { steps: [w] }); }
@@ -709,7 +731,7 @@ export function writing(o: Around) {
   function turns(g: Guest, t: Turn, to: number): boolean {
     const l = lot(g.part), sure = performance.now() - (turnedAt.get(t.to) ?? -1e9) < 2000;
     // Those with an older page have no name of their own, and can only play along.
-    if (l.shut || !l.may.sound || l.locked.includes(t.to) || t.moved || (l.owner && l.owner !== (g.me ?? g.id))) return false;
+    if (l.shut || !l.may.sound || l.locked.includes(t.to) || t.moved || (t.mixer && curveIn(o.project().controls, t.mixer)) || (l.owner && l.owner !== (g.me ?? g.id))) return false;
     turnedAt.set(t.to, performance.now());
     const id = o.project().id, j = jam(), p = graph(), n = p && t.node ? find(p, t.node) : undefined;
     if (n && t.key && p && (t.param?.options || !reachable(t))) {
@@ -736,6 +758,7 @@ export function writing(o: Around) {
       if (t.to.startsWith("mix/")) { const m = pr.mix[t.to.slice(4)]; if (m && t.base !== undefined) m.volume = Math.round(t.base * 100); }
       else { const f = (pr.controls.fx[t.to.slice(3, cut)] ??= {}) as Record<string, number>; t.base === undefined ? delete f[t.to.slice(cut + 1)] : (f[t.to.slice(cut + 1)] = t.base); }
     }
+    for (const t of j.drawn ?? []) if (t.by === part && sameCurve(curveIn(pr.controls, t.to), t.now)) { const next = withCurve($state.snapshot(pr.controls) as Project["controls"], t.to, t.base); next.curves ? (pr.controls.curves = next.curves) : delete pr.controls.curves; }
     if (h && !h.detached) h.outside((p) => clean(p, j, part));
     setJam(id, without(j, part));
     forget(part);
@@ -818,7 +841,13 @@ export function writing(o: Around) {
     again(part?: string) {
       const id = o.project().id, j = part ? jam() : left(id);
       if (!j || !o.hold()) return;
-      if (!part) setJam(id, j);
+      if (!part) {
+        setJam(id, j);
+        // The song was saved without them, so the faders and their curves are put there as well.
+        const pr = o.project();
+        for (const t of j.turned) { const [track, key] = placeIn(t.to); if (key !== "Volume") ((pr.controls.fx[track] ??= {}) as Record<string, number>)[key] = t.now; else if (pr.mix[track]) pr.mix[track].volume = Math.round(t.now * 100); }
+        for (const t of j.drawn ?? []) { const next = withCurve($state.snapshot(pr.controls) as Project["controls"], t.to, t.now); next.curves ? (pr.controls.curves = next.curves) : delete pr.controls.curves; }
+      }
       o.hold()!.outside((p) => again(p, j, part));
       tellAll();
     },

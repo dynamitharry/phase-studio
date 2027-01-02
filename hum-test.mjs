@@ -198,7 +198,7 @@ const small = async () => {
   const { page, done } = await open({ size: { width: 390, height: 780 } });
   await go(page);
   const fits = async (where) => {
-    const out = await dialog(page).evaluate((d) => [...d.querySelectorAll("button, select, h1")].filter((e) => e.offsetWidth && !e.closest(".bands, .ways-of")).map((e) => [e.textContent.trim() || e.ariaLabel, e.getBoundingClientRect()]).filter(([, q]) => q.left < -1 || q.right > innerWidth + 1 || q.bottom > innerHeight + 1 || q.height < 36).map(([n, q]) => n + " " + [q.left, q.top, q.right, q.bottom].map(Math.round)));
+    const out = await dialog(page).evaluate((d) => [...d.querySelectorAll("button, select, h1")].filter((e) => e.offsetWidth && !e.closest(".bands, .ways-of, .parts")).map((e) => [e.textContent.trim() || e.ariaLabel, e.getBoundingClientRect()]).filter(([, q]) => q.left < -1 || q.right > innerWidth + 1 || q.bottom > innerHeight + 1 || q.height < 36).map(([n, q]) => n + " " + [q.left, q.top, q.right, q.bottom].map(Math.round)));
     assert.deepEqual(out, [], where);
   };
   await fits("the beginning, in a hand");
@@ -206,14 +206,120 @@ const small = async () => {
   await page.locator(".hum.band").waitFor();
   for (const size of [{ width: 390, height: 780 }, { width: 800, height: 400 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(size);
-    await page.waitForTimeout(200);
-    await fits(size.width + " wide");
+    for (const tab of ["Beat", "Song", "Voice"]) {
+      await key(page, tab).first().click();
+      await page.waitForTimeout(150);
+      await fits(`${tab}, ${size.width} wide`);
+    }
     const tall = await page.locator(".hum canvas").evaluate((e) => e.clientHeight);
     assert.ok(tall > 120, `there is room for the picture at ${size.width}: ${tall}`);
   }
   await done();
 };
-const tests = { sing, melody, long, away, beat, trouble, small };
+/** Whoever sings sees every note, also in a voice that is hardly heard, and the last of them stays while nobody sings. */
+const notes = async () => {
+  for (const level of [0.3, 0.014]) {
+    const { page, done } = await open({ sound: hum([...TUNE.slice(0, 6), [null, 12], ...TUNE], { bpm: 132, level, noise: 0.0005 }) });
+    await go(page);
+    await key(page, "Hum a tune").click();
+    await key(page, "Done").waitFor();
+    const said = await page.evaluate(() => new Promise((ok) => {
+      const out = [], from = performance.now();
+      const look = () => {
+        out.push([document.querySelector(".now b").textContent, parseInt(document.querySelector(".now small")?.textContent ?? "0")]);
+        performance.now() - from < 5600 ? requestAnimationFrame(look) : ok(out);
+      };
+      look();
+    }));
+    const begun = said.findIndex(([n]) => n !== "…"), after = said.slice(begun);
+    assert.ok(begun >= 0 && after.length > 30, "a note is seen");
+    assert.ok(after.every(([n]) => /^[A-G]#?\d$/.test(n)), "there is always a note: " + [...new Set(after.map(([n]) => n))]);
+    assert.ok(after.every(([, n], i) => !i || n >= after[i - 1][1]), "no note goes away");
+    const names = after.map(([n]) => n).filter((n, i, l) => n !== l[i - 1]);
+    assert.deepEqual(names.slice(0, 6), ["A3", "C4", "E4", "D4", "C4", "B3"], `as it was sung, at ${level}`);
+    assert.ok(after.at(-1)[1] >= 8, "they are counted");
+    await done();
+  }
+};
+/** A beat is added to a tune: it is heard from the first bar, it is seen stroke by stroke, and it can be put right. */
+const drums = async () => {
+  const { page, done } = await open({ sound: mouth({ kick: "x.....x...x.....", snare: "....x.......x...", hat: "..x.....x.....x." }, { bpm: 92 }) });
+  await go(page);
+  await key(page, "Try it with a made-up voice").click();
+  await page.locator(".hum.band").waitFor();
+  await key(page, "Beat").click();
+  await dialog(page).getByText("Your mouth takes over").waitFor();
+  await key(page, "Add a beat").click();
+  await key(page, "Done").waitFor();
+  await dialog(page).getByText("Becomes the drums").waitFor();
+  // Whoever wears headphones can hear the song meanwhile.
+  await key(page, "Hear the song").click();
+  await plays(page);
+  await key(page, "Hear the song").click();
+  await page.waitForTimeout(8000);
+  assert.match(await page.locator(".now").textContent(), /(kick|snare|hat)\s*\d+ strokes/);
+  await key(page, "Done").click();
+  await page.locator(".hum.band").waitFor();
+  await plays(page);
+  const cells = (drum) => page.locator(`.grid button.${drum}`).evaluateAll((l) => l.map((e) => (e.ariaPressed === "true" ? "x" : ".")).join(""));
+  assert.deepEqual([await cells("kick"), await cells("snare"), await cells("hat")], ["x.....x...x.....", "....x.......x...", "..x.....x.....x."]);
+  await key(page, "snare 16").click();
+  await page.waitForFunction(() => !document.querySelector(".hum .big.first").disabled);
+  assert.equal(await cells("snare"), "....x.......x..x");
+  for (const k of ["Drum machine", "The band’s own", "Your mouth"]) {
+    await key(page, k).click();
+    await page.waitForFunction(() => !document.querySelector(".hum .big.first").disabled);
+    await plays(page);
+    assert.equal(await page.locator(".error, .hum .trouble").count(), 0, k);
+  }
+  await key(page, "Keep it").click();
+  await page.locator('.module[data-module="drums"]').waitFor();
+  assert.ok((await kept(page)).includes("own_hum_kick"));
+  await done();
+};
+/** From a tune to a whole song, with a chorus that was sung for it. It is kept as a song, and plays as one. */
+const whole = async () => {
+  const { page, done } = await open({ sound: hum([[67, 4], [65, 4], [64, 4], [60, 4], [62, 8], [60, 8]], { bpm: 92 }) });
+  await go(page);
+  await key(page, "Try it with a made-up voice").click();
+  await page.locator(".hum.band").waitFor();
+  await key(page, "Song").first().click();
+  const parts = () => page.locator(".parts button").allTextContents(), free = () => page.waitForFunction(() => !document.querySelector(".hum .big.first").disabled);
+  assert.deepEqual(await parts(), ["Alone", "Together", "Everybody"]);
+  const shape = (name) => dialog(page).getByRole("group", { name: "How the song goes" }).getByRole("button", { name, exact: true });
+  await shape("Song").click();
+  await free();
+  const song = ["Intro", "Verse", "Lift", "Chorus", "Verse 2", "Chorus 2", "Break", "Last chorus", "End"];
+  assert.deepEqual(await parts(), song);
+  await page.waitForFunction(() => document.querySelector(".parts [aria-current=true]")?.textContent === "Intro");
+  await key(page, "Break").click();
+  await page.waitForFunction(() => document.querySelector(".parts [aria-current=true]")?.textContent === "Break");
+  await key(page, "Sing a chorus").click();
+  await key(page, "Done").waitFor();
+  await dialog(page).getByText("Becomes the chorus").waitFor();
+  await page.waitForTimeout(6500);
+  await key(page, "Done").click();
+  await page.locator(".hum.band").waitFor();
+  await plays(page);
+  await key(page, "Chorus").click();
+  await page.waitForFunction(() => document.querySelector(".parts [aria-current=true]")?.textContent === "Chorus");
+  for (const s of ["Neon", "Back room"]) await page.locator(".bands button", { hasText: s }).click(), await free();
+  await key(page, "Voice").click(), await key(page, "Robot").click(), await free();
+  assert.equal(await page.locator(".error, .hum .trouble").count(), 0);
+  await key(page, "Keep it").click();
+  await dialog(page).waitFor({ state: "detached" });
+  await page.locator('.module[data-module="kept"]').first().waitFor();
+  await page.waitForTimeout(1200);
+  assert.equal((await kept(page)).filter((n) => n.startsWith("own_hum_voice")).length, 2, "the verse and the chorus are kept, and nothing else of the voice");
+  await page.reload();
+  await page.locator(".lane").first().waitFor({ timeout: 30000 });
+  assert.ok((await page.locator(".lane .track b").allTextContents()).includes("yourChorus"));
+  await page.locator(".play").first().click();
+  await plays(page);
+  assert.equal(await page.locator(".error").count(), 0);
+  await done();
+};
+const tests = { sing, notes, drums, whole, melody, long, away, beat, trouble, small };
 let bad = 0;
 for (const [name, test] of Object.entries(tests)) {
   if (only.length && !only.includes(name)) continue;

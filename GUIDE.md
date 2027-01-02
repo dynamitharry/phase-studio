@@ -1013,15 +1013,22 @@ The first example in Patch. Three lights on black water, a panel, a room and two
 
 **Hum** is beside **REC**, beside **Stop** on a telephone, and among the ways in after the first minute. Hum, sing or whistle for up to a minute and a half and press **Done**. There is room for a song of 32 bars. **Use a recording** takes a sound file instead, and **Try it with a made-up voice** needs neither.
 
-What it heard is drawn as it was sung, on top of the notes it took it for. Below are the bass and the drums, and above are the chords. While it plays:
+Every note is there on the screen as you sing it, with its name, and stays where it was sung. The large one beside them is the last that was heard, and it is paler while nobody sings. They are the same notes that the band plays afterwards. A voice that is hardly heard is followed too, and if it is very quiet Phase says so.
+
+**Beatbox a beat** becomes the drums. “b” is a kick, “k” a snare and “ts” a hat, each on a line of its own. Begin with either, and add the other when the band plays. You can also beat between the notes while you hum: when it is clearly a beat, with both a kick and a snare in it, you get a tune and a beat out of one recording, and the strokes are taken out of the voice.
+
+When the band plays, what it heard is drawn as it was sung, on top of the notes it took it for. Below are the bass and the drums, and above are the chords. While it plays:
 
 | | |
 | :--- | :--- |
 | **The six bands** | Another band takes over at once, with the same tune |
-| **Your voice, Both, Melody** | Who has the tune: you, an instrument, or the two of you |
+| **Voice**: your voice, both, melody | Who has the tune: you, an instrument, or the two of you |
 | **Tempo and key** | If Phase took it for half as fast, or for another key, put it right here. Your voice follows |
 | **Other chords** | Four ways to harmonise the same tune |
-| **Sing again**, **Add a beat** | Do one of them over, and keep the other |
+| **Beat** | Your beat, stroke by stroke in one bar. Touch a square to put a stroke there or take it away. **Your mouth** plays it with your own sounds, **Drum machine** with a kit, and **The band’s own** puts it aside. It is heard from the first bar |
+| **Song** | How it goes. **Round**: everybody comes in, and then it goes round. **Song**: intro, verse, lift, chorus, break and an end. **Slow build**: one more at a time, and then only you. Touch a part to hear it from there |
+| **Sing a chorus** | A second melody for the same song. It is moved to the key of the first, and sung in every chorus |
+| **Sing again**, **Add a beat** | Do one of them over, and keep the other. **Hear the song** plays it meanwhile. Wear headphones then, or the microphone hears it too |
 | **Keep it** | Makes an ordinary project of it and opens it in Patch |
 
 The voice is the whole recording with its words, stretched to fit the band. How it sounds is up to you:
@@ -1039,7 +1046,7 @@ Leaving without keeping it puts back the project you came from, and the sounds a
 
 It hears one voice at a time. A tune with chords under it, a loud room or a song through a loudspeaker will confuse it. Some Bluetooth headphones sound like a telephone for as long as their microphone is on, and the microphone of the computer or the telephone then does better.
 
-`src/lib/hum/listen.ts` follows the pitch (YIN with several guesses for each moment, and the likeliest way through them), cuts it into notes, finds a tempo that may drift, and weighs the notes against the major and minor keys. `singer.ts` stretches and turns the voice one wave at a time (PSOLA), so that it keeps its own sound on any note. `throat.ts` makes the choir and the drums, `band.ts` writes the patch, and `ear.ts` is the microphone. `hum-model-test.mjs` sings to it in numbers, too low, late and slower and slower. `hum-test.mjs` does it in a browser.
+`src/lib/hum/listen.ts` follows the pitch (YIN with several guesses for each moment, and the likeliest way through them), cuts it into notes, finds a tempo that may drift, and weighs the notes against the major and minor keys. `singer.ts` stretches and turns the voice one wave at a time (PSOLA), so that it keeps its own sound on any note. `throat.ts` makes the choir and the drums, `band.ts` writes the patch, and `ear.ts` is the microphone. `hearer` does the same while somebody sings. `formOf` in `band.ts` says who is in each part of the song, and the patch gets other notes in some of its sections for it. `hum-model-test.mjs` sings to it in numbers, too low, late and slower and slower. `hum-test.mjs` does it in a browser.
 
 ## Flip: cut it up and make something else
 

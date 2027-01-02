@@ -19,7 +19,7 @@ import { garden, tide, lanterns, chrome, trampoline, urchin, division, eclipse, 
 /** Build a patch by hand: modules first, then the cables between them. */
 export function build(
   key: [string, string],
-  nodes: Record<string, [type: string, values?: Values, name?: string, more?: Pick<Node, "turns" | "looks">]>,
+  nodes: Record<string, [type: string, values?: Values, name?: string, more?: Pick<Node, "turns" | "looks" | "phrases">]>,
   cables: string[],
   sections: Section[] = [{ name: "A", length: 4 }],
   channels: Record<string, { level?: number; rests?: number[] }> = {},

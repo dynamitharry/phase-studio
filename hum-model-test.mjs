@@ -163,3 +163,65 @@ await part("bands", async () => {
       assert.ok(graph.heard(p, 0).size, where + " begins in silence");
     }
 });
+await part("live", async () => {
+  // While somebody sings every note is there within a moment, none of them goes away again, and they are the same as afterwards.
+  const [, bpm, notes] = tunes.minor, ways = { plain: {}, legato: { legato: true }, faint: { level: 0.012, noise: 0.0004 }, noisy: { level: 0.06, noise: 0.006 }, whistle: { up: 24, tones: [1, 0.05] }, low: { up: -14 } };
+  for (const [name, { up = 0, ...way }] of Object.entries(ways)) {
+    const sound = hum(notes.map(([k, l]) => [k === null ? k : k + up, l]), { bpm, ...way }), h = L.hearer(RATE), { tune } = L.tuneOf(sound, RATE);
+    let seen = 0, late = 0;
+    // As it comes from the microphone, and as often as a slow telephone paints.
+    for (let i = 0, k = 0; i < sound.length; i += 1024, k++) {
+      h.add(sound.subarray(i, i + 1024));
+      if (k % 4) continue;
+      h.hear();
+      assert.ok(h.notes.length >= seen, `${name}: a note that was there has gone`);
+      for (; seen < h.notes.length; seen++) late = Math.max(late, (i + 1024) / RATE - h.notes[seen].at);
+    }
+    h.hear();
+    assert.deepEqual(h.notes.map((n) => n.key), tune.sung.map((n) => n.key), name);
+    assert.ok(late < 0.3, `${name}: a note was first seen after ${late.toFixed(2)} s`);
+  }
+});
+await part("both", async () => {
+  // Two bars of a tune with a beat in its rests. Both are found, each where it was, and the voice is left without the strokes.
+  const bpm = 100, bar = [[60, 4], [null, 4], [64, 4], [null, 4]], other = [[67, 4], [null, 4], [64, 4], [null, 4]], rows = { kick: "....x.........x.", snare: "......x.....x..." },
+    sing = hum([...bar, ...other, ...bar, ...other], { bpm, noise: 0.0005 }), beats = mouth(rows, { bpm, bars: 4, noise: 0.0005 }), sound = sing.map((v, i) => v + (beats[i] ?? 0)),
+    all = L.notesIn(L.follow(sound, RATE)), two = L.apart(all, L.hitsIn(sound, RATE));
+  assert.ok(two, "a beat is heard between the notes");
+  const clean = L.without(sound, RATE, two.hits), { tune } = L.tuneOf(clean, RATE), beat = L.beatFrom(two.hits, tune.bpm, tune.from);
+  assert.deepEqual(found(tune), real([...bar, ...other, ...bar, ...other]));
+  for (const d of ["kick", "snare"]) assert.equal(beat.rows[d].map((v) => (v ? "x" : ".")).join(""), rows[d], d);
+  // Who only sings has no beat, however it is sung.
+  for (const [, [, bpm, notes]] of Object.entries(tunes)) for (const way of ways) { const x = hum(notes, { bpm, ...way }); assert.equal(L.apart(L.notesIn(L.follow(x, RATE)), L.hitsIn(x, RATE)), undefined); }
+});
+await part("song", async () => {
+  const [, bpm, notes] = tunes.minor, { tune } = L.tuneOf(hum(notes, { bpm }), RATE), beat = L.beatOf(mouth({ kick: "x.....x...x.....", snare: "....x.......x...", hat: "..x...x...x...x." }, { bpm }), RATE),
+    // Sung later and by themselves, so a little too high, and not in the same key.
+    later = L.tuneOf(hum([[70, 4], [68, 4], [66, 4], [63, 4], [65, 8], [63, 8]], { bpm: bpm + 3 }), RATE, { bpm }).tune, second = L.besides(later, tune), sounds = { voice: "own_hum_voice", kit: { kick: "own_hum_kick", snare: "own_hum_snare" } };
+  assert.ok(second.bars % tune.bars === 0 || tune.bars % second.bars === 0);
+  assert.deepEqual(second.notes.map((n) => L.pitchOf(tune.key, n.degree) - second.sung[n.of].key), second.notes.map(() => 0), "the chorus is moved into the key as it is, and not bent");
+  for (const { name: style } of B.styles) for (const shape of ["round", "song", "build"]) for (const chorus of [undefined, { tune: second, voice: "own_hum_voice_2" }]) for (const kit of ["mouth", "machine", "band"]) {
+    const ask = { style, tune, beat, bpm, key: tune.key, sounds, shape, chorus, kit }, p = B.band(ask), form = B.formOf(ask), where = [style, shape, !!chorus, kit].join(), { code } = compile(p, "x");
+    assert.equal(compile(graph.cleaned(JSON.parse(JSON.stringify(p))), "x").code, code, where + " can be kept and read back");
+    assert.deepEqual(p.sections, form.map(({ name, length }) => ({ name, length })));
+    const on = (i) => new Set([...graph.heard(p, i)].map((id) => p.nodes.find((n) => n.id === id)?.name)), longest = Math.max(tune.bars, chorus?.tune.bars ?? 0, 4);
+    // A band that breathes with the drums still listens to them where they rest.
+    const beats = (i) => { const n = p.nodes.find((n) => n.name === "Your beat"); return !!n && !p.channels[n.id].rests.includes(i); };
+    let at = 0;
+    form.forEach((f, i) => {
+      // Everything goes round from the beginning of the song, so a melody begins where its part does.
+      if (shape !== "round" || f.chorus) assert.equal(at % longest, 0, `${where}: ${f.name} begins in the middle of a melody`);
+      at += f.length;
+      const here = on(i);
+      assert.ok(here.size, `${where}: nobody is in ${f.name}`);
+      assert.equal(here.has("Your voice"), f.lead && !(f.chorus && chorus), `${where}: ${f.name}`);
+      assert.equal(here.has("Your chorus"), !!(f.chorus && chorus), `${where}: ${f.name}`);
+      assert.equal(beats(i), kit !== "band" && !!f.drums, `${where}: ${f.name}`);
+      assert.equal(here.has("Bass line"), f.bass, `${where}: ${f.name}`);
+    });
+    assert.equal(at % longest, 0, where + " can begin again");
+    assert.equal(code.includes("own_hum_kick"), kit === "mouth", where);
+    // One's own beat is there from the first bar.
+    if (shape === "round" && kit !== "band") assert.ok(beats(0), where);
+  }
+});

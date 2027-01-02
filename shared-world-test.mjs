@@ -143,10 +143,10 @@ const tests = {
     const tones = w.heard.filter((h) => h.name === "synth"), hits = w.heard.filter((h) => h.name === "kick"); assert.equal(hits.length, 1, JSON.stringify(w.heard)); assert.ok(tones.length === 2 && tones[0].v.note !== tones.at(-1).v.note, JSON.stringify(w.heard)); assert.ok(hits[0].t >= 0.25 && hits[0].t < 0.3);
   },
   cost() {
-    // A full room: sixteen hands that move thirty times a second while the world plays.
+    // Three who tilt without a pause while the world plays. Counting which lines were reached makes it some fifteen times slower.
     const w = play(worlds.garden(build)); w.go(1); for (let i = 0; i < 3; i++) w.people.join("g" + i, w.id("Gravity"));
     const t = performance.now(); for (let i = 0; i < 160; i++) { for (let k = 0; k < 3; k++) w.people.move("g" + k, { sense: "tilt", x: Math.random(), y: Math.random(), held: true }); w.go(0.025); } const each = (performance.now() - t) / 160;
-    console.log(`   ${each.toFixed(2)} ms for each 50 ms of song`); assert.ok(each < 25, String(each));
+    console.log(`   ${each.toFixed(2)} ms for each 50 ms of song`); assert.ok(each < (process.env.NODE_V8_COVERAGE ? 150 : 25), String(each));
   },
 };
 const only = process.argv.slice(2);

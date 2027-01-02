@@ -209,7 +209,7 @@ export function accepts(n: Node, port: string): Kind[] {
 }
 /** Pictures can be moved by anything that sounds, and not only by movement. */
 const seen = (type: string) => type === "screen" || modules[type].out === "image";
-const strikable = (n: Node, port: string) => (seen(n.type) || n.type === "motionlab") && accepts(n, port).includes("rhythm");
+export const strikable = (n: Node, port: string) => (seen(n.type) || n.type === "motionlab") && accepts(n, port).includes("rhythm");
 /** A cable with what belongs to it, and nothing that would mean nothing there. */
 function proper(p: Patch, c: Cable): Cable {
   const to = find(p, c.to)!,

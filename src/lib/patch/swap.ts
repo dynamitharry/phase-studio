@@ -2,7 +2,7 @@
 // functions on the patch: nothing is heard, drawn or kept here. The module keeps its
 // identity, so the cables, the timeline and the panel go on finding it, and whatever
 // does not find a place in the new one is told of and never just left out.
-import { MIXER, accepts, box, connected, copy, find, inputs, kept, kindOf, place, placed, size, title, turnable, uid, type Area, type Cable, type Group, type Node, type Patch, type Turn, gives, rowNames } from "./graph";
+import { MIXER, accepts, box, connected, copy, find, inputs, kept, kindOf, place, placed, size, title, strikable, turnable, uid, type Area, type Cable, type Group, type Node, type Patch, type Turn, gives, rowNames } from "./graph";
 import { drumName, drumRows, moduleOf, modules, wanted, wants as wants_, type Kind, type Param } from "./modules";
 import { additions, normalize } from "./expansion";
 import { portName, renamed, wordOf } from "./wiring";
@@ -305,7 +305,8 @@ export function exchanged(p: Patch, target: Target, part: Part, repairs: Repairs
     if (c.to === old.id) {
       const port = socket(c);
       if (!port) continue;
-      const k = { ...c, to: main, port };
+      // Single drums are only chosen where something is struck. Anywhere else the cable would be gone when the song is opened again.
+      const { rows, ...whole } = c, k: Cable = rows && find(p, c.from)?.type === "drums" && !strikable(now, port) ? { ...whole, to: main, port } : { ...c, to: main, port };
       if (!cables.some((o) => o.from === k.from && o.to === k.to && o.port === k.port)) cables.push(k);
     } else cables.push(c.from === old.id ? { ...c, from: exit } : c);
   }

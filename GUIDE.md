@@ -1126,6 +1126,18 @@ Below are the sections of the song, with the letter that each of them plays. Pre
 
 Those who take a part are sent its notes, its knobs and its panel, and nothing else of the song. [How it works, and how to put up a server](docs/together.md).
 
+### Shared World: one world, and everybody has a role in it
+
+Open **Gravity Garden** in Patch and press **Play together**. Under **Shared World**, open the stage, and let others point their camera at it. One of them tilts what everything falls towards, another draws walls and strings, and others plant, send waves, launch whales and change the air. What moves through the rings is what you hear. Nobody has to come for it to be fun: press **Play it here** for a telephone on your own screen, or **By itself** for a role that plays alone.
+
+* **Freeze** stops it and says what rang, where and because of whom. **Keep four bars** makes notes of what was just heard, and they lie in the patch where you can change them. **Keep what they made** makes the lines and plants a part of the machine. **Begin again** takes away what people have made, and nothing of yours.
+* Each role can be paused and muted, and each person can be given another one. **Hide controls** leaves only the world, for a wall.
+* **It is an ordinary patch.** A **Player** is a role, and **Open Role** is where you decide what is on the telephone, how it looks, and what several of them become together. Cable what comes out of it to whatever you like: a filter, the gravity of a World, a knob in a shader, or **People** on a Motion Lab, where they can draw and launch. A **Gathering** is what they only can do together, such as a chord that opens when two hold still.
+* **One more telephone** in Role Lab lets you try what several do, by yourself. **Follow an event** shows a touch from the finger to the note.
+* **Two Tilts**, **Fingertips** and **Drawn Gates** are small ones to take apart. **Constellations** is another whole world, made of the same parts.
+
+[What everything is, one built from nothing in two minutes, and what it costs](docs/shared-world.md).
+
 ## Glide
 
 Scenes in **Live** can be glided between as well as launched. Choose a scene at the free end and drag the handle toward it. Let go anywhere and the music stays there, for as long as you like. At the far end the scene has taken over, and the end you left keeps what you came from, so you can go back. **Glide** makes the journey by itself over the number of cycles you choose. The handle can be mapped to a MIDI controller as *Glide between scenes*.

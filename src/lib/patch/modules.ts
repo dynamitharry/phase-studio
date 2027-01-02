@@ -880,11 +880,11 @@ const list: Module[] = [
     out: "same",
     produces: () => "mod",
     params: [
-      { key: "when", label: "the moment", full: "The moment", options: Object.keys(moments), show: (v) => moments[v as keyof typeof moments] },
+      { key: "when", label: "opens", full: "The moment", options: Object.keys(moments), show: (v) => moments[v as keyof typeof moments] },
       { key: "many", label: "at least", full: "At least so many", min: 1, max: 16, step: 1, show: (v) => `${v} ${v === 1 ? "player" : "players"}` },
       { key: "near", label: "how near", full: "How near counts", min: 0.02, max: 1, step: 0.01, show: (v) => Math.round(v * 100) + "%" },
       { key: "long", label: "for", full: "For how long", min: 0, max: 8, step: 0.1, show: (v) => v.toFixed(1) + " s" },
-      { key: "calm", label: "settles in", full: "Settles in", min: 0, max: 4, step: 0.05, show: (v) => v.toFixed(2) + " s" },
+      { key: "calm", label: "calms", full: "Settles in", min: 0, max: 4, step: 0.05, show: (v) => v.toFixed(2) + " s" },
     ],
     defaults: gatheringStarts,
   },

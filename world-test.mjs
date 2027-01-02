@@ -69,7 +69,7 @@ if (part("model")) {
     assert.equal(W.cleanedWorld(w).things.length, w.things.length, s.name);
     for (const t of w.things)
       for (const f of W.kindOf[t.type].fields) {
-        const v = t.values[f.key];
+        const v = t.values[f.key] ?? (f.later ? f.value : undefined);
         for (const x of Array.isArray(v) ? v : [v]) if (f.min !== undefined) assert.ok(x >= f.min && x <= f.max, `${s.name}: ${t.name} ${f.key} is ${x}`);
         if (f.options) assert.ok(f.options.includes(v), `${s.name}: ${t.name} ${f.key} is ${v}`);
       }
@@ -108,7 +108,7 @@ if (part("model")) {
     assert.equal(L.compile(other, e.name).code, code, "another world, the same music");
     assert.ok(!other.cables.some((c) => c.to === n.id && /^hit_/.test(c.port)), "cables to what is gone go too");
   }
-  assert.equal(seen, 19, "nineteen examples with a world");
+  assert.equal(seen, 20, "twenty examples with a world");
   assert.equal(new Set(L.examples.map((e) => e.name)).size, L.examples.length, "no two examples share a name");
   // A world saved before there were beams, blinds and sounds looks and sounds as it did.
   const old = again(L.starts.find((s) => s.name === "Collapse").make());

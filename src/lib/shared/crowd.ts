@@ -19,9 +19,9 @@ export type Act = { sense: string; do: (typeof acts)[number]; x?: number; y?: nu
 type Hand = { x: number; y: number; wide: number; turn: number; held: boolean; force: number; at: number; speed: number; /** It has been touched at all. */ used: boolean; down: number; grown: number; piece?: string };
 export type Player = { id: string; role: string; seat: number; name: string; colour: string; here: boolean; seen: number; paused: boolean; muted: boolean; pretend: boolean; hands: Map<string, Hand>; last: Map<string, number>; busy: number };
 export type Happening = { /** It has sounded already, and the song leaves it alone. It is here for what is kept. */ early?: true; t: number; long?: number; step?: number; force: number; exit: string; by?: string };
-/** One thing somebody did, all the way: when it came, when it is heard and what it became. */
 /** What somebody did, in words. */
 const did: Record<(typeof acts)[number], string> = { down: "touched", up: "let go", shake: "shook it", draw: "drew", plant: "planted", launch: "sent something off", push: "sent a wave", undo: "took back the last" };
+/** One thing somebody did, all the way: when it came, when it is heard and what it became. */
 export type Trace = { n: number; at: number; seat: number; role: string; by: string; what: string; where: [number, number]; value: string; stamp: number; to: string[]; refused?: string };
 type Output = { raw: number; v: number; told: number };
 type Live = { id: string; role: Role; title: string; machines: string[]; outs: Map<string, Output>; list: Happening[]; heard: number; changed: number; many: number; muted: boolean; paused: boolean };

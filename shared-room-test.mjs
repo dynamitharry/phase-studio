@@ -1,5 +1,5 @@
 // Shared World in real browsers: somebody with a world, and others with telephones that have a role in it.
-// node shared-room-test.mjs [story] [six] [rights] [away] [kept] [build] [distance] [drawn] [tilts] [stars] [out] [--webkit]
+// node shared-room-test.mjs [story] [six] [rights] [away] [kept] [build] [distance] [drawn] [tilts] [stars] [busy] [out] [--webkit]
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -224,6 +224,21 @@ const parts = {
     await finger(a, "Finger", [[0.4, 0.5]], { up: false }), await finger(b, "Finger", [[0.5, 0.5]], { up: false });
     await until(async () => /It rang/.test(await says(a)), "both telephones are told when it opens", 8000), await a.mouse.up(), await b.mouse.up();
     await t.done();
+  },
+  async busy() {
+    // Four at once who draw, change role and go away, and a world that begins again many times.
+    const t = await gathered({ example: "Gravity Garden" }), h = t.host, all = await Promise.all(["Ada", "Bo", "Cy", "Di"].map((n) => t.guest(n)));
+    await staged(h), await Promise.all(all.slice(0, 3).map((p) => be(p, "Architect")));
+    // There is room for three. The fourth is told so, and can have something else.
+    const full = all[3].locator(".part.role", { has: all[3].locator("b", { hasText: /^Architect$/ }) }); await until(async () => (await full.isDisabled()) || /3 of 3|full/i.test(await full.textContent()), "it says that it is full"); await be(all[3], "Life");
+    const again = async () => { await press(h, "Begin again"), await h.getByRole("dialog").getByRole("button", { name: "Take it away" }).click(), await until(async () => (await made(h)) === 0, "everything is gone"); };
+    for (let k = 0; k < 8; k++) {
+      await Promise.all(all.slice(0, 3).map(async (p, i) => { await finger(p, "Stage", [[0.2 + i * 0.2, 0.2], [0.25 + i * 0.2, 0.5], [0.2 + i * 0.2, 0.8]]), await heard(p, "Drawn"); }));
+      assert.equal(await made(h), 3, "one line from each, and none is lost: round " + k), await again();
+    }
+    // In the middle of a line the role is changed, and nothing of it hangs.
+    await finger(all[0], "Stage", [[0.3, 0.3], [0.4, 0.6]], { up: false }), await stage(h).getByLabel(/^What Ada \d is$/).evaluate((e) => { e.value = [...e.options].find((o) => o.label.endsWith(": Gravity")).value; e.dispatchEvent(new Event("change", { bubbles: true })); }), await all[0].getByText("You have another role now").waitFor(), await all[0].mouse.up();
+    await pause(400), assert.equal(await made(h), 0), await until(async () => (await t.loudest(400)) > -50, "and it still plays"), await t.done();
   },
   async out() {
     const t = await gathered({ example: "Gravity Garden" }), h = t.host, a = await t.guest("Xanthippe");

@@ -55,7 +55,7 @@ export const padHex = Array.from({ length: PADS }, (_, i) => {
 export const emptyPad = (): Pad => ({ sound: "", name: "", secs: 0, from: 0, to: 1, root: 60, tune: 0, level: 0.8, pan: 0.5, attack: 0, fade: 0, tone: 0, bite: 0, grit: 0, back: false, way: "once", group: "itself", span: 0, mute: false });
 export const padOf = (sound: string, more: Partial<Pad> = {}): Pad => ({ ...emptyPad(), sound, ...more });
 export const emptyKit = (): Kit => ({ pads: Array.from({ length: PADS }, emptyPad), hits: [], bars: 1, swing: 0 });
-const fine = (v: number) => Math.round(v * FINE) / FINE;
+export const fine = (v: number) => Math.round(v * FINE) / FINE;
 export const hit = (at: number, pad: number, force = 1, long = 1, up = 0): Hit => ({ at, pad, force, long, up });
 export const padName = (p: Pad, i: number) => p.name || (p.sound ? p.sound.replace(/^(own|vcsl)_/, "").replaceAll("_", " ") : "Pad " + (i + 1));
 

@@ -1,5 +1,5 @@
 // The one who has the song. Others press and turn on their telephones, and here it becomes sound.
-import { ctx, output, repl } from "../engine";
+import { ctx, looped, output, repl } from "../engine";
 import { clock, cycleDue } from "../playback.svelte";
 import type { Project } from "../projects";
 import type { Session } from "../session.svelte";
@@ -23,7 +23,7 @@ import { moduleOf } from "../patch/modules";
 import { caseOf } from "./front";
 import { inputs } from "../patch/graph";
 import { anyJam } from "./jams.svelte";
-import { SPOKEN, wished } from "./wire";
+import { ALIVE, SPOKEN, wished, type Wish } from "./wire";
 import { writing, type Guest, type Means, type Turn } from "./write.svelte";
 
 const KEYS = 15,
@@ -119,6 +119,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
   function look(all = false) {
     if (song !== project().id) {
       if (song) for (const k of [...down.keys()]) lift(k);
+      if (song) for (const k of [...held.keys()]) k.includes("/repeat/") ? drop(k) : held.delete(k);
       if (song) desk.moved(), going.clear();
       song = project().id;
     }
@@ -153,7 +154,43 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     const left = d.began - performance.now() + 90;
     left > 0 ? setTimeout(d.lift, left) : d.lift();
   }
-  const empty = (from: string) => { for (const k of [...down.keys()]) if (k.startsWith(from + "/")) lift(k); };
+  const empty = (from: string) => { for (const k of [...down.keys()]) if (k.startsWith(from + "/")) lift(k); for (const k of [...held.keys()]) if (k.startsWith(from + "/")) drop(k); };
+  /** What a finger holds: something that goes round, or a knob that goes back. Here, so that it ends whatever happens to the telephone. */
+  const held = new Map<string, { seen: number; cps?: number; from?: number; end: () => void }>();
+  function drop(name: string) { const h = held.get(name); held.delete(name), h?.end(); }
+  function turned(g: Guest, t: Turn, to: number): boolean {
+    if (!desk.turns(g, t, to)) return false;
+    const m = going.get(t.to);
+    if (m) m.goal = to;
+    else going.set(t.to, { t, goal: to, now: t.get() ?? 0 });
+    return true;
+  }
+  function holds(g: Guest, w: Extract<Wish, { is: "hold" }>) {
+    const name = `${g.id}/${w.part}/${w.what}/${w.at}`, there = held.get(name);
+    if (!w.on) return drop(name);
+    if (there) return void (there.seen = performance.now());
+    if (w.part !== g.part || clock.status !== "Playing" || held.size > 24) return;
+    const l = desk.lot(w.part), seen = performance.now();
+    if (w.what === "throw") {
+      const t = means.get(w.part)?.to?.[w.at], was = t && (going.get(t.to)?.goal ?? t.get() ?? 0);
+      if (!t || was === undefined || !/Delay|Room/.test(t.name) || [...held.keys()].some((k) => k.endsWith(`/${w.part}/throw/${w.at}`)) || !turned(g, t, 0.85)) return;
+      // Whoever has turned it since has the last word.
+      held.set(name, { seen, end: () => { const at = going.get(t.to)?.goal ?? t.get(); if (at !== undefined && Math.abs(at - 0.85) < 0.01) turned(g, t, was), stood.delete(w.part); } });
+      return;
+    }
+    if (!desk.can(g, l, "play")) return;
+    // One at a time. Another length takes over on its own step.
+    for (const k of [...held.keys()]) if (k.includes(`/${w.part}/repeat/`)) drop(k);
+    const cps = repl.scheduler.cps, now = cycleDue(), at = ctx.currentTime + (Math.ceil((now + 0.012 * cps) * w.at) / w.at - now) / cps, ends = desk.orbitsOf(w.part).map((orbit) => looped(orbit, at, 1 / w.at / cps));
+    if (!ends.length) return;
+    g.busy++;
+    held.set(name, { seen, cps, from: now - ctx.currentTime * cps, end: () => ends.forEach((e) => e()) });
+  }
+  /** Nobody holds on for somebody who is gone, and nothing goes round in another time than the song. */
+  function watch() {
+    const now = performance.now(), playing = clock.status === "Playing";
+    for (const [k, h] of [...held]) if (now - h.seen > ALIVE * 2.5 || !playing || (h.cps && (Math.abs(repl.scheduler.cps - h.cps) > 1e-4 || Math.abs(cycleDue() - ctx.currentTime * h.cps - h.from!) > 0.05))) drop(k);
+  }
   function press(g: Guest, s: Extract<Said, { is: "down" }>) {
     if (s.part !== g.part || !desk.can(g, desk.lot(s.part), "play")) return;
     const name = `${g.id}/${s.part}/${s.pad}`,
@@ -281,6 +318,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     }
     if (g.waits) return;
     if (w?.is === "note") return (g.busy++, note(g, w.part, w.id, w.note, w.force));
+    if (w?.is === "hold") return holds(g, w);
     if (w?.is === "pad") return void padded(g, w.kit, w.from, w.to);
     if (w) return desk.heard(g, w);
     if (!s) return;
@@ -339,6 +377,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
         if (m.now === m.goal) going.delete(k);
       }
       desk.tick();
+      if (held.size) watch();
     }, 16);
     lately = setInterval(look, 250);
     // The sound may only be woken by a press here, and this is one.
@@ -373,6 +412,8 @@ export function together(project: () => Project, music: Session, hands: Hands, t
   }
   function quit() {
     clearInterval(timer), clearInterval(lately);
+    for (const k of [...held.keys()]) drop(k);
+    for (const [k, m] of going) (targets().get(k) ?? m.t).set(m.goal);
     desk.rest();
     for (const k of [...down.keys()]) lift(k);
     talking?.close();
@@ -390,7 +431,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     set doors(v) { doors = v; if (v === "open") for (const g of guests) if (g.waits) admit(g); },
     admit: (id: string) => { const g = guests.find((k) => k.id === id); if (g) admit(g); },
     /** Everything that somebody holds down is let go. */
-    hush: (part: string) => { for (const k of [...down.keys()]) if (k.includes("/" + part + "/")) lift(k); },
+    hush: (part: string) => { for (const k of [...down.keys()]) if (k.includes("/" + part + "/")) lift(k); for (const k of [...held.keys()]) if (k.includes("/" + part + "/")) drop(k); },
     turnsOf: (part: string) => means.get(part)?.to ?? [],
     get on() { return on; },
     get line() { return line; },

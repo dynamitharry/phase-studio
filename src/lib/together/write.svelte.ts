@@ -16,7 +16,7 @@ import { modes as pictures } from "../visuals";
 import { allowed, around, between, heard as after, held, laid, lasts, lifted, pace, read, same, stepAt, told, written, type Change, type Value } from "./score";
 import { again, clean, count, marked, partsIn, plugged, unplugged, without, wrote, type Extra } from "./jam";
 import { forgetLeft, jamOf, left, setJam } from "./jams.svelte";
-import { drives, instead, mover, open, silent, sourceFor, sourcesOf, wayOut } from "./source";
+import { drives, earOf, instead, mover, open, silent, sourceFor, sourcesOf, wayOut } from "./source";
 import { emptied, filled, longest, varied } from "./vary";
 import { caseOf, frontOf, turnsIn } from "./front";
 import { turnedTo, dialAt, valueOf } from "../portable/portable";
@@ -228,9 +228,18 @@ export function writing(o: Around) {
         tried: partsIn(jam()).includes(part),
         ...(part === "picture" && p ? { ...(screen(p) ? { scenes: { all: pictures.filter(cinematic), on: screen(p)!.values.scene } } : {}), strikes: world(p).map((s) => s.name) } : {}),
         ...(front ? { front } : {}),
+        ...((g.v ?? 1) > 2 && orbitsOf(part).length ? { repeats: true } : {}),
+        ...((g.v ?? 1) > 2 && p && m?.node ? (() => { const ear = earOf(p, m.node.id, from); return ear ? { ear } : {}; })() : {}),
         ...(part === "voice" ? { kits: kits(p) } : {}),
       },
     };
+  }
+  /** Where the sound of a part is mixed. Under the effects lies all of it. */
+  function orbitsOf(part: string): number[] {
+    const p = graph(), h = o.hold();
+    if (!p || !h || h.detached) return [];
+    const mine = part === "effects" ? undefined : nodesOf(part).flatMap((id) => wayOut(p, id).map((n) => n.id)), of = h.tracks.filter((t) => !t.source && (!mine || mine.includes(t.channel))).map((t) => "track:" + t.label);
+    return o.music.tracks.filter((t) => of.includes(t.id)).map((t) => t.orbit);
   }
   const kits = (p?: Patch) => (p?.nodes ?? []).filter((n) => n.type === "pads" && !n.off).map((n) => ({ id: n.id, name: title(n).slice(0, 32), free: n.values.kit.pads.filter((k: any) => !k.sound).length }));
   const section = (p: Patch, at: number) => { const all = p.sections.reduce((n, s) => n + s.length, 0); let t = ((at % all) + all) % all, i = 0; while (i < p.sections.length - 1 && t >= p.sections[i].length) t -= p.sections[i++].length; return i; };
@@ -712,8 +721,9 @@ export function writing(o: Around) {
       const a = t.param, now = a ? +placed(a, to).toFixed(5) : to;
       setJam(id, marked(j, n, g.part, [[t.key, -1, now]], a ? (a.log ? Math.abs(now) * 0.03 : (a.max! - a.min!) * 0.012) : 0.012, sure));
     } else if (t.mixer) {
-      const old = j.turned.find((k) => k.to === t.mixer), stood = t.get();
-      setJam(id, { ...j, turned: [...j.turned.filter((k) => k !== old), { by: g.part, to: t.mixer, base: old && (sure || Math.abs((stood ?? 0) - old.now) < 0.006) ? old.base : stood, now: to }] });
+      const old = j.turned.find((k) => k.to === t.mixer), stood = t.get(), base = old && (sure || Math.abs((stood ?? 0) - old.now) < 0.006) ? old.base : stood;
+      // Back where it was, there is nothing left to decide.
+      setJam(id, { ...j, turned: [...j.turned.filter((k) => k !== old), ...(Math.abs((base ?? (t.mixer.startsWith("fx/") ? 0 : 9)) - to) < 0.004 ? [] : [{ by: g.part, to: t.mixer, base, now: to }])] });
     }
     return true;
   }
@@ -776,6 +786,7 @@ export function writing(o: Around) {
     } catch {}
   }
   return {
+    orbitsOf,
     get lots() { return lots; },
     get asks() { return asks; },
     lot, heard, tick, tellAll, turns, can, owns, knobs, down, up, plug, write, did, answer, keep,

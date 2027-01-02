@@ -1,6 +1,7 @@
 // What somebody who writes a part is told about it, and what they may say. Version two of what
 // goes over the line; the first is in parts.ts and is still spoken with those who know no other.
 import type { Change } from "./score";
+import type { Ear } from "./play";
 
 export const SPOKEN = 3;
 import { SLOTS, type Slot } from "../patch/phrases";
@@ -61,6 +62,10 @@ export type Yours = {
   /** Things in the picture that can be struck. */
   strikes?: string[];
   front?: Front;
+  /** A part of a bar can go round, for as long as a finger is down. */
+  repeats?: boolean;
+  /** How it can be heard in the telephone alone. Since version three. */
+  ear?: Ear;
   /** Parts where a recording can become a pad. */
   kits?: { id: string; name: string; free: number }[];
 };
@@ -81,12 +86,17 @@ export type Wish =
   | { is: "scene"; part: string; name: string }
   | { is: "hit"; part: string; at: number }
   | { is: "note"; part: string; id: string; note: number; force: number }
+  | { is: "hold"; part: string; /** Steps in a bar that go round, or the knob that is thrown. */ what: "repeat" | "throw"; at: number; on: boolean }
   | { is: "pad"; kit: string; from: number; to: number };
 const word = (v: unknown, most = 80) => (typeof v === "string" && v.length <= most ? v : undefined),
   num = (v: unknown, a: number, b: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : undefined),
   one = <T extends string>(v: unknown, of: readonly T[]) => (of.includes(v as T) ? (v as T) : undefined),
   count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : undefined);
 const where = (v: unknown): To | undefined => (Array.isArray(v) && v.length === 3 && Number.isInteger(v[0]) && v[0] >= 0 && v[0] < 16 && (v[1] === "here" || v[1] === "every") && word(v[2]) !== undefined ? [v[0], v[1], v[2]] : undefined);
+/** How short something can be that goes round, in parts of a bar. */
+export const REPEATS = [2, 4, 8, 16, 32];
+/** What is held says so again as often as this, and is let go when it has not been heard for twice as long. */
+export const ALIVE = 1000;
 /** Changes in one message. A whole kit with everything in it is less. */
 export const MANY = 700;
 /** What somebody wishes, or nothing at all when it is not quite right. */
@@ -106,6 +116,7 @@ export function wished(m: any): Wish | undefined {
   if (Array.isArray(m.scene)) return all({ is: "scene", part: word(m.scene[0]), name: word(m.scene[1]) });
   if (Array.isArray(m.hit)) return all({ is: "hit", part: word(m.hit[0]), at: Number.isInteger(m.hit[1]) ? num(m.hit[1], 0, 63) : undefined });
   if (Array.isArray(m.note)) return all({ is: "note", part: word(m.note[0]), id: word(m.note[1], 12), note: Number.isInteger(m.note[2]) ? num(m.note[2], 0, 127) : undefined, force: num(m.note[3], 0, 1) });
+  if (Array.isArray(m.hold)) { const [part, what, at, on] = m.hold; return all({ is: "hold", part: word(part), what: one(what, ["repeat", "throw"]), at: what === "repeat" ? (REPEATS.includes(at) ? at : undefined) : Number.isInteger(at) ? num(at, 0, 63) : undefined, on: on === 1 || on === 0 ? !!on : undefined }); }
   if (Array.isArray(m.pad)) { const [kit, from, to] = m.pad; return all({ is: "pad", kit: word(kit), from: num(from, 0, 1), to: num(to, 0, 1) }); }
 }
 export type Did = [n: number, source: string, rev: number, refused?: string, instead?: Change[]];

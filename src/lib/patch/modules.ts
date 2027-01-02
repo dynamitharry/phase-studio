@@ -14,6 +14,8 @@ import { strung, tuned as strungUp } from "./sound/module";
 import { PADS, STEPS as IN_A_BAR, firstKit, kitCode, padCode, tidyHits, type Kit } from "../sampler/kit";
 import { dubCode, emptyDub, type Dub } from "../dub/dub";
 import { geared, starter as firstMachine, wound } from "../motionlab/module";
+import { firstRole, seated } from "../shared/role";
+import { gatheringStarts, moments } from "../shared/gathering";
 import type { Key, Values } from "./graph";
 
 export type Kind = "rhythm" | "notes" | "mod" | "sound" | "image";
@@ -852,6 +854,41 @@ const list: Module[] = [
     defaults: wound({ machine: firstMachine() }),
   },
   {
+    type: "role",
+    title: "Player",
+    called: (v) => v.role.name,
+    group: "People",
+    blurb: "Somebody with a telephone: their hands as values, hits and notes",
+    hint: "Tap Open Role to decide what they see and do. Drag from an output on the right to anything that can be played or moved.",
+    w: 264,
+    h: 148,
+    inputs: [],
+    out: "same",
+    produces: () => "mod",
+    params: [],
+    defaults: { role: firstRole() },
+  },
+  {
+    type: "gathering",
+    title: "Gathering",
+    group: "People",
+    blurb: "What players are to each other: how far apart, whether they agree, whether all hold still",
+    hint: "Connect the players on the left. Distance and agreement move things, and a moment opens something for as long as it lasts.",
+    w: 264,
+    h: 246,
+    inputs: [{ port: "people", label: "players", kinds: ["mod"], many: true, only: "role" }],
+    out: "same",
+    produces: () => "mod",
+    params: [
+      { key: "when", label: "opens", full: "The moment", options: Object.keys(moments), show: (v) => moments[v as keyof typeof moments] },
+      { key: "many", label: "at least", full: "At least so many", min: 1, max: 16, step: 1, show: (v) => `${v} ${v === 1 ? "player" : "players"}` },
+      { key: "near", label: "how near", full: "How near counts", min: 0.02, max: 1, step: 0.01, show: (v) => Math.round(v * 100) + "%" },
+      { key: "long", label: "for", full: "For how long", min: 0, max: 8, step: 0.1, show: (v) => v.toFixed(1) + " s" },
+      { key: "calm", label: "calms", full: "Settles in", min: 0, max: 4, step: 0.05, show: (v) => v.toFixed(2) + " s" },
+    ],
+    defaults: gatheringStarts,
+  },
+  {
     type: "kept",
     title: "Kept phrase",
     group: "Melody",
@@ -1686,8 +1723,8 @@ const list: Module[] = [
 for(const m of list) if(additions[m.type])m.defaults=normalize(m.type,m.defaults)
 export const modules: Record<string, Module> = Object.fromEntries(list.map((m) => [m.type, m]));
 /** What a module is. A shader decides for itself which knobs it has. */
-export const moduleOf = (n: { type: string; values?: Values }): Module => (n.type === "vShader" && n.values?.lab ? shaped(modules.vShader, n.values.lab) : n.type === "vWorld" && n.values?.world ? settled(modules.vWorld, n.values.world) : n.type === "tone" && n.values?.voice ? strungUp(modules.tone, n.values.voice) : n.type === "rules" && n.values?.rules ? ruled(modules.rules, n.values.rules) : n.type === "motionlab" && n.values?.machine ? geared(modules.motionlab, n.values.machine) : modules[n.type]);
-export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "3D forms", "Pictures", "Picture effects", "Picture", "Custom"];
+export const moduleOf = (n: { type: string; values?: Values }): Module => (n.type === "vShader" && n.values?.lab ? shaped(modules.vShader, n.values.lab) : n.type === "vWorld" && n.values?.world ? settled(modules.vWorld, n.values.world) : n.type === "tone" && n.values?.voice ? strungUp(modules.tone, n.values.voice) : n.type === "rules" && n.values?.rules ? ruled(modules.rules, n.values.rules) : n.type === "motionlab" && n.values?.machine ? geared(modules.motionlab, n.values.machine) : n.type === "role" && n.values?.role ? seated(modules.role, n.values.role) : modules[n.type]);
+export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "People", "3D forms", "Pictures", "Picture effects", "Picture", "Custom"];
 /** The basics come first in each group, and the more particular modules after them. */
 export const catalog = [...list.filter((m) => m.type !== "mixer" && !extra.includes(m)), ...extra];
 

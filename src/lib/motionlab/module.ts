@@ -21,7 +21,7 @@ const known = new Map<string, Module>();
 /** The module of this machine. It stays the same object for as long as its sockets and knobs do. */
 export function geared(base: Module, m: Machine): Module {
   const params = turned(m),
-    ins = waysIn(m).map((k) => ({ port: k.id, label: (k.name ?? "hits").toLowerCase(), kinds: ["rhythm", "notes", "sound"] as Kind[], many: true })),
+    ins = [...waysIn(m).map((k) => ({ port: k.id, label: (k.name ?? "hits").toLowerCase(), kinds: ["rhythm", "notes", "sound"] as Kind[], many: true })), { port: "people", label: "players", kinds: ["mod"] as Kind[], many: true, only: "role" }],
     key = JSON.stringify([m.knobs, params, ins, m.outs.map((o) => [o.id, o.kind, o.name])]);
   let made = known.get(key);
   if (!made) {

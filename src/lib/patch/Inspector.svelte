@@ -55,7 +55,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronRight, FoldVertical, Lock, LockOpen, Minus, Pause, Pencil, Pin, PinOff, Play, Plus, Power, RotateCcw, Scissors, SlidersVertical, Ungroup, WandSparkles, X } from "lucide-svelte";
-  import { MIXER, accepts, find, inputs, kindOf, place, placed, same, tints, title, turnable, gives, exitsOf, kindAt, rowNames } from "./graph";
+  import { MIXER, accepts, branched, find, inputs, kindOf, place, placed, same, tints, title, turnable, gives, exitsOf, kindAt, rowNames } from "./graph";
   import { drumRows, moduleOf, shown, type Param } from "./modules";
   import { effectOf, formal, layersOf, longName, purpose, range, wayOut, written, type Layer } from "./explain";
   import { isValue, kinds, portName, ports, wordOf } from "./wiring";
@@ -368,7 +368,7 @@
       {const list = $derived(out ? graph.cables.filter((c) => c.from === node.id && (spot.port === "out" || c.rows?.includes(spot.port.slice(4)))) : inputs(graph, node.id, spot.port))}
       <button class="crumb" onclick={() => api.go({ kind: "module", id: node.id })}><Kind kind={kindOf(graph, node.id)} />{title(node)}<ChevronRight /></button>
       <h2>{portName(node, spot.port)}</h2>
-      {#if out}<p>{spot.port === "out" ? `Here ${title(node)} gives ` : node.type === "motionlab" ? `${exitsOf(node).find((o) => "out." + o.id === spot.port)?.name ?? "This output"} gives ` : "Here one drum gives "}<Kind kind={kindAt(graph, node.id, spot.port)} word />. It can go to as many places as you like.</p>
+      {#if out}<p>{spot.port === "out" ? `Here ${title(node)} gives ` : branched(node.type) ? `${exitsOf(node).find((o) => "out." + o.id === spot.port)?.name ?? "This output"} gives ` : "Here one drum gives "}<Kind kind={kindAt(graph, node.id, spot.port)} word />. It can go to as many places as you like.</p>
       {:else}<p>Takes {#each accepts(node, spot.port) as k, i}{i ? ", " : ""}<Kind kind={k} word />{/each}. {isValue(node, spot.port) ? purpose(node, spot.port) : node.id === MIXER || moduleOf(node).inputs.find((i) => i.port === spot.port)?.many ? "Several cables can go in here." : "One cable goes in here. A new one takes the place of the old."}</p>{/if}
       <button class="wide strong" onclick={() => api.connect(node.id, spot.port)}><Plus />{out ? "Connect it to something" : list.length ? "Connect something else" : "Connect something"}</button>
       <section aria-label="Connected"><h3>{out ? "Where it leads" : "What is connected"}</h3>{#each list as c (c.from + c.to + c.port)}{@render row(c, !out)}{:else}<p>Nothing yet.</p>{/each}</section>

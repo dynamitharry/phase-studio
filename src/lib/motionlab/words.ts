@@ -23,6 +23,7 @@ const near: Event = { on: "near", says: "comes close to %", by: true, asks: "nea
 const turn: Event = { on: "turn", says: "turns back", ways: [["", "anywhere"], ["left", "at the left"], ["right", "at the right"], ["top", "at the top"], ["low", "at the bottom"]] };
 const dots: Event[] = [
   { on: "hit", says: "hits, or is hit by, %", by: true }, turn, near, passes,
+  { on: "pushed", says: "is reached by a wave" },
   { on: "born", says: "begins" }, { on: "gone", says: "is gone" },
 ];
 export const events: Record<Kind, Event[]> = {
@@ -177,7 +178,7 @@ const onDots: Deed[] = [
   { do: "attach", says: "put % on", asks: ["path"] }, { do: "free", says: "let go of %" }, { do: "move", says: "move % to", asks: ["place"] }, { do: "stop", says: "hold % still" }, { do: "start", says: "let % go on" },
 ];
 export function deedsFor(m: Machine, to = "", w?: When): Deed[] {
-  if (!to) return [{ do: "again", says: "start the whole machine over" }];
+  if (!to) return [{ do: "again", says: "start the whole machine over" }, { do: "push", says: "send out a wave from there", asks: ["value"], value: { label: "how hard", min: -60, max: 60, step: 1, or: 12 } }];
   const itPart = partOf(m, w?.of), living = to === "it" && w && !["tick", "signal", "steps", "start"].includes(w.on);
   if (to === "it") {
     if (living && itPart?.kind === "cells" && !["enter", "passes"].includes(w.on)) return [{ do: "remove", says: "kill %" }];

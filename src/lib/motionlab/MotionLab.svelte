@@ -204,6 +204,8 @@
   const run = () => sight?.run;
   /** The design as it can be drawn: the one that runs, until it has everything that the new one has. */
   const drawable = () => { const r = run(); return !r || m.parts.every((k) => r.s.v[k.id]) ? m : r.m; };
+  /** With what players have put into the one that is heard. It is seen here, and is no part of the design before somebody keeps it. */
+  const withTheirs = () => { const d = drawable(), r = run(), theirs = r ? r.m.parts.filter((k) => k.like && !partOf(d, k.id) && r.s.v[k.id]) : []; return theirs.length ? { ...d, parts: [...d.parts, ...theirs] } : d; };
   /** What is new in the design is in the machine that runs a moment later. */
   const known = (k: string) => { const r = run(); return !!r && !!partOf(r.m, k); };
   const spotOf = (k: string): [number, number] | undefined => { const b = run()?.s.bodies.find((b) => b.p === k); return b && [b.x, b.y]; };
@@ -524,7 +526,7 @@
     }
     was = here;
     const trace = asked?.trace;
-    paint(c, view, drawable(), sight, ink, { build: !show, picked: show ? [] : picked, over: show ? undefined : over_, marks, soon: show || !predict ? [] : soon, trails: calm() ? undefined : trails, lit: trace ?? looked, names: names && !show, ...(trace ? { only: trace } : {}) });
+    paint(c, view, withTheirs(), sight, ink, { build: !show, picked: show ? [] : picked, over: show ? undefined : over_, marks, soon: show || !predict ? [] : soon, trails: calm() ? undefined : trails, lit: trace ?? looked, names: names && !show, ...(trace ? { only: trace } : {}) });
     if (!show) marks_(c);
     soonest = soon.sort((a, b) => a.t - b.t)[0];
     // The offers stand by what is chosen, and go along with it.

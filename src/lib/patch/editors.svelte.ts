@@ -9,6 +9,7 @@ const from = {
   pads: () => import("../sampler/Sampler.svelte"),
   rules: () => import("./logic/LogicLab.svelte"),
   motionlab: () => import("../motionlab/MotionLab.svelte"),
+  role: () => import("../shared/RoleLab.svelte"),
   vShader: () => import("./lab/Lab.svelte"),
 };
 type From = typeof from;

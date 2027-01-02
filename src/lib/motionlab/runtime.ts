@@ -3,16 +3,18 @@
 // answered from there. What has been handed to the scheduler stays as it was: a machine
 // that is changed, or touched, goes on from the first moment that nobody has heard yet.
 import { Fraction, Hap, Pattern, TimeSpan, reify, silence, stack } from "@strudel/web";
-import { STEPS, cleanedMachine, scales, rootNames, type Machine, type Out, type Touch } from "./machine";
+import { MOST, STEPS, cleanedMachine, type Part, scales, rootNames, type Machine, type Out, type Touch } from "./machine";
 import { Run, type Hold, type Note, type Ways } from "./engine";
 import { named } from "./maths";
 
 /** It starts over here even if nobody asked for it, so that any place in a song can be reached. */
 export const LONGEST = 256;
+/** How far before it is heard a machine is worked out while somebody plays it, in bars. */
+const AHEAD = 1 / 32;
 /** Milliseconds of a tick of the clock that a machine may take before it says that it is behind. */
 export const patience = { ms: 24 };
 
-export type Extra = { in?: Record<string, any>; set?: Record<string, any>; key?: [root: string, mode: string]; sections?: number[]; ways?: string };
+export type Extra = { in?: Record<string, any>; set?: Record<string, any>; key?: [root: string, mode: string]; sections?: number[]; ways?: string; /** Somebody is moving it right now, so nothing of it is worked out long before it is heard. */ live?: boolean };
 type Listener = (id: string) => void;
 const told = new Set<Listener>();
 /** Somebody wants to know when what a machine will play is not what it was. */
@@ -51,16 +53,18 @@ export class Playing {
   private incoming(of: string, from: number, to: number) {
     const p = this.extra.in?.[of], bar = Math.floor(from + 1e-9), key = of + bar;
     if (!p) return [];
-    let list = this.asked.get(key);
+    // A bar that hands are playing in is not over until it is over.
+    const over = !this.extra.live || bar + 1 < this.heard;
+    let list = over ? this.asked.get(key) : undefined;
     if (!list) {
       try {
-        list = reify(p).queryArc(bar, bar + 1).filter((h: any) => h.whole && h.hasOnset()).map((h: any) => {
+        list = (over ? reify(p).queryArc(bar, bar + 1) : reify(p).queryArc(from, to)).filter((h: any) => h.whole && h.hasOnset()).map((h: any) => {
           const v = h.value, n = typeof v === "object" ? (v?.note ?? v?.n) : v;
           return { t: +h.whole.begin, ...(Number.isFinite(+n) ? { note: +n } : {}), force: Math.min(1, +(v?.velocity ?? 1)) };
         }).sort((a: any, b: any) => a.t - b.t) as { t: number; note?: number; force: number }[];
       } catch { list = []; }
       if (this.asked.size > 200) this.asked.clear();
-      this.asked.set(key, list);
+      if (over) this.asked.set(key, list);
     }
     return list.filter((h) => h.t >= from - 1e-9 && h.t < to - 1e-9);
   }
@@ -224,6 +228,8 @@ export class Playing {
     const at = Math.max(this.heard, now, 0) + 1e-6,
       done = { ...k, at: Math.ceil(at * 192) / 192 + 1e-7 };
     this.touches = [...this.touches, done];
+    // What was done long ago is in what has come of it. Nobody goes back that far without beginning again.
+    if (this.touches.length > 600) { const old = at - 12; this.touches = this.touches.filter((k) => k.at > old || this.m.touches?.includes(k)); }
     this.version++;
     this.changed = true;
     this.touches.sort((a, b) => a.at - b.at);
@@ -265,6 +271,19 @@ const all = new Map<string, Playing>();
 const front = new Map<string, Playing>();
 let turn = 0,
   sounding = false;
+/** What people put into a machine while they play it: lines, seeds, whatever it was. It lies on top, and is not a part of the song before somebody keeps it. */
+const layers = new Map<string, { v: number; parts: Part[] }>();
+let laid = 0;
+export const layerOf = (id: string): Part[] => layers.get(id)?.parts ?? [];
+export function lay(id: string, parts: Part[]) {
+  if (!parts.length && !layers.has(id)) return;
+  layers.set(id, { v: ++laid, parts });
+  // Nothing plays it, so there is nobody to take over from.
+  if (!sounding) for (const [k, p] of [...all]) if (p.id === id) (p.drop(), all.delete(k), front.delete(id));
+  tell(id);
+}
+/** The machine with what people have put there. What it was made from says how it looks and which rules it has. */
+export const withLayer = (m: Machine, parts: Part[]): Machine => (parts.length ? { ...m, parts: [...m.parts, ...parts.slice(0, Math.max(0, MOST.parts - m.parts.length))] } : m);
 const machines = new Map<string, Machine>();
 /** A machine from its text. Read once, however often it is asked for. */
 function machineOf(text: string): Machine {
@@ -278,10 +297,10 @@ function machineOf(text: string): Machine {
   return m;
 }
 export function playing(id: string, text: string, extra: Extra = {}): Playing {
-  const key = `${id}|${named(text)}|${text.length}|${extra.ways ?? ""}`;
+  const key = `${id}|${named(text)}|${text.length}|${extra.ways ?? ""}|${layers.get(id)?.v ?? 0}`;
   let p = all.get(key);
   if (!p) {
-    p = new Playing(id, machineOf(text), extra);
+    p = new Playing(id, withLayer(machineOf(text), layerOf(id)), extra);
     const old = front.get(id);
     if (old && sounding && old.heard > 0 && !old.behind) p.take(old, old.heard);
     all.set(key, p);
@@ -297,6 +316,9 @@ export const current = (id: string): Playing | undefined => front.get(id) ?? [..
 export const sounds = (id: string): Playing | undefined => (sounding ? front.get(id) : undefined);
 /** Pause this machine while the song goes on, or let it go on. */
 export const hold = (id: string) => sounds(id)?.hold();
+const begun = new Set<() => void>();
+/** Somebody else who has to begin again when the machines do. */
+export const whenBegun = (f: () => void) => (begun.add(f), () => void begun.delete(f));
 /** The music has stopped, or jumped. The machines begin again as they were made. */
 export function restart(still = true) {
   sounding = !still;
@@ -305,6 +327,7 @@ export function restart(still = true) {
   all.clear();
   front.clear();
   ids.forEach(tell);
+  begun.forEach((f) => f());
 }
 /** A knob was turned that this machine reads. */
 export function unsure(id: string) {
@@ -337,7 +360,9 @@ export function phaseMotion(id: string, text: string, extra: Extra = {}, eye = f
       // Only the scheduler says how fast it goes and asks for a sliver at a time. Those are the notes somebody hears.
       const live = !eye && q.controls?._cps !== undefined && q.controls?.cyclist !== undefined;
       if (live) listening(id, p, a, b);
-      return p.notes(out.id, a, Math.max(b, a + 1e-9)).flatMap((n) => {
+      // Whoever only looks does not ask for what hands have not done yet.
+      const end = !live && p.extra.live && sounding ? Math.min(b, Math.max(a, p.heard + AHEAD)) : b;
+      return p.notes(out.id, a, Math.max(end, a + 1e-9)).flatMap((n) => {
         const begin = Fraction(Math.round(n.q * 7680)).div(7680), whole = new TimeSpan(begin, begin.add(Fraction(Math.max(1, Math.round(n.long * 7680))).div(7680))), part = q.span.begin.equals(q.span.end) ? (whole.begin.lte(q.span.begin) && whole.end.gt(q.span.begin) ? q.span : undefined) : whole.intersection(q.span);
         return part && (part.end.gt(part.begin) || q.span.begin.equals(q.span.end)) ? [new Hap(whole, part, out.kind === "hits" ? 1 : valued(n, out.kind), { locations: [] })] : [];
       });

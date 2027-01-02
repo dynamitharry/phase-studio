@@ -6,6 +6,8 @@ import { cleanedDirector, undirected, type Director } from "./director";
 import type { Vec } from "$lib/world/maths";
 
 export type Field = {
+  /** It came after people had saved worlds. It is only written down when it is something else than it begins as, so that an old world stays the same. */
+  later?: true;
   key: string;
   label: string;
   type: "num" | "vec" | "pick" | "col" | "thing" | "model" | "text";
@@ -270,7 +272,7 @@ export const kinds: Kind[] = [
   force("vortex", "Vortex", "Carries everything around an axis", [at(), vec("axis", "axis", [0, 1, 0], 1), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group, rides]),
   force("wind", "Wind", "Blows the same way everywhere, in gusts if you like", [vec("way", "towards", [1, 0, 0], 1), num("strength", "strength", 2, 0, 20, 0.1), num("gusts", "gusts", 0.3, 0, 1)]),
   force("swirl", "Turbulence", "Restless air that curls everything it carries", [num("strength", "strength", 1, 0, 10, 0.05), num("detail", "detail", 1.2, 0.1, 6, 0.05), num("speed", "speed", 0.4, 0, 4, 0.05, { rate: true })]),
-  force("gravity", "Gravity", "Down. Below zero everything rises.", [num("strength", "strength", 9.8, -20, 20, 0.1)]),
+  force("gravity", "Gravity", "Down. Below zero everything rises.", [num("strength", "strength", 9.8, -20, 20, 0.1), num("across", "leans across", 0, -1, 1, 0.01, { later: true }), num("away", "leans away", 0, -1, 1, 0.01, { later: true })]),
   {
     type: "burst", title: "Shockwave", family: "Strikes", blurb: "Every strike sends one wave outwards through everything", hue: "#ff5d8f", strikes: "strike",
     fields: [at(), num("force", "force", 5, -20, 20, 0.1), num("speed", "speed", 7, 0.5, 20, 0.1), num("reach", "reach", 2.5, 0.2, 10, 0.05), num("wide", "thickness", 0.25, 0.05, 1.5), group, rides],
@@ -388,7 +390,7 @@ let count = 0;
 export const newId = (type: string) => type + Date.now().toString(36).slice(-5) + (count++).toString(36);
 export function fresh(type: string, values: Record<string, any> = {}, name?: string, id = newId(type)): Thing {
   const k = kindOf[type];
-  return { id, type, name: name ?? k.title, values: { ...Object.fromEntries(k.fields.map((f) => [f.key, copy(f.value)])), ...copy(values) }, bound: {} };
+  return { id, type, name: name ?? k.title, values: { ...Object.fromEntries(k.fields.filter((f) => !f.later).map((f) => [f.key, copy(f.value)])), ...copy(values) }, bound: {} };
 }
 export const empty = (): World => ({ name: "World", seed: 1, again: "when you press Play", quality: "auto", things: [fresh(CAMERA, {}, undefined, CAMERA), fresh(AIR, { contact: 0.5 }, undefined, AIR), fresh("light", {}, undefined, "lamp")], params: [] });
 export const again = ["when you press Play", "with every section"],
@@ -401,7 +403,9 @@ export const triggers = (w: World) => w.things.filter((t) => kindOf[t.type].stri
 /** A value of a thing right now, moved by its knob if it has one. "at.1" is the second part of a place. */
 export function valuesOf(t: Thing, params: Record<string, any>, led?: Record<string, any>): Record<string, any> {
   const keys = Object.keys(t.bound),
-    stands = led ? { ...t.values, ...led } : t.values;
+    later = kindOf[t.type]?.fields.filter((f) => f.later && t.values[f.key] === undefined) ?? [],
+    own = later.length ? { ...Object.fromEntries(later.map((f) => [f.key, f.value])), ...t.values } : t.values,
+    stands = led ? { ...own, ...led } : own;
   if (!keys.length) return stands;
   const v = { ...stands };
   for (const key of keys) {
@@ -469,7 +473,7 @@ export function bound(w: World, id: string, key: string, to?: string): World | u
     const plain = f.label.length < 4 || f.type === "vec" || w.params.some((p) => p.label.toLowerCase() === f.label) ? `${t.name} ${f.label}${part ? " " + "xyz"[+part] : ""}` : f.label,
       label = (plain[0].toUpperCase() + plain.slice(1)).slice(0, 24);
     knob = named(label, params.map((p) => p.key));
-    const value = part ? t.values[k][+part] : t.values[k];
+    const value = part ? t.values[k][+part] : (t.values[k] ?? f.value);
     params = [...params, { key: knob, label, min: f.min!, max: f.max!, value, ...(f.unit ? { unit: f.unit } : {}) }];
   }
   return { ...w, params, things: w.things.map((o) => (o === t ? { ...o, bound: { ...o.bound, [key]: knob! } } : o)) };
@@ -512,6 +516,7 @@ export function cleanedWorld(raw: any): World {
     const fields = fieldsOf({ type: k.type, chain });
     for (const f of fields) {
       const v = r.values?.[f.key];
+      if (f.later && (typeof v !== "number" || v === f.value)) continue;
       const fit = (x: any, or: number) => (typeof x === "number" && Number.isFinite(x) ? Math.max(f.min!, Math.min(f.max!, x)) : or);
       values[f.key] =
         f.type === "num" ? fit(v, f.value)

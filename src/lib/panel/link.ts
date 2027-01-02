@@ -48,6 +48,17 @@ export const link = {
   pack: undefined as ((patch: Patch, ids: string[], name: string) => Promise<string | undefined>) | undefined,
   /** What is chosen in the patch, to be kept. */
   chosen: undefined as (() => { name: string; keep: () => void } | undefined) | undefined,
+  /** Show the stage of a world that several play, or put it away. */
+  stage: undefined as ((on?: boolean) => void) | undefined,
+  /** The same, also when the patch has not been opened. */
+  world: undefined as (() => void) | undefined,
+  /** Begin one of the examples, as a project of its own. */
+  begin: undefined as ((name: string) => unknown) | undefined,
+  /** The room that others come to, while it is open, and how it is opened. */
+  room: undefined as (() => { link: string; code: string } | undefined) | undefined,
+  /** Play, or stand still. */
+  play: undefined as (() => void) | undefined,
+  ask: undefined as (() => void) | undefined,
   /** Somebody waits to be shown a value. The next one that is turned is the one. */
   shown: undefined as ((to: string) => void) | undefined,
 };

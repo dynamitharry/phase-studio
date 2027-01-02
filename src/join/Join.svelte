@@ -13,6 +13,8 @@
   import Front from "./Front.svelte";
   import Strip from "./Strip.svelte";
   import Shape from "./Shape.svelte";
+  import Surface from "$lib/shared/Surface.svelte";
+  import { moved, shapes as marks, type Scene, type Sky, type Told } from "$lib/shared/card";
   import { heard as bentIn, type Change } from "$lib/together/score";
   import { longOf, type Area } from "$lib/together/shape";
   import { BUILT, codeIn, ended, server, serverIn, talk, type Talk } from "$lib/together/talk";
@@ -49,6 +51,24 @@
   const part = $derived(stage.parts.find((k) => k.id === chosen)),
     beside = $derived(who.filter((k) => k.id !== mine));
   const say = (m: unknown) => talking?.send({ say: m });
+  // --- a role in a world that several play ------------------------------------------------
+  let role = $state(""), seat = $state.raw<NonNullable<Told["seat"]>>(), ack = $state.raw<{ n: number; ok: boolean; says: string }>(), litUp = $state.raw<{ at: number; force: number; says: string }>(), scene = $state.raw<Scene>(), sky = $state.raw<Sky>(), shown = $state<number>(),
+    lefty = $state(hand()), surface = $state<{ letGo: () => void }>();
+  const card = $derived(stage.roles?.find((r) => r.id === role)), others = $derived(stage.parts.filter((k) => k.kind !== "voice" || !stage.roles?.length));
+  let count = 0;
+  function hand() { try { return localStorage.getItem("phase-together-left") === "1"; } catch { return false; } }
+  function swap() { lefty = !lefty; try { localStorage.setItem("phase-together-left", lefty ? "1" : "0"); } catch {} }
+  const ours = (m: object) => say({ role: { ...m, t: Math.round(performance.now()) } });
+  function be(id: string) { if (chosen) leave(); (role = id), (seat = undefined), (scene = undefined), (sky = undefined), (shown = undefined), (litUp = undefined); ours({ take: id }); navigator.vibrate?.(12); }
+  function rise() { surface?.letGo(); ours({ take: "" }); (role = ""), (seat = undefined); }
+  function told(t: Told) {
+    if (t.seat) { if (!t.seat.role) { if (role && t.seat.full) tip("Every place in that role is taken."); else if (role) tip("You are not in that role any more."); role = "", seat = undefined; } else if (role) { if (t.seat.role !== role) surface?.letGo(), (scene = sky = undefined), tip("You have another role now."); role = t.seat.role, seat = t.seat; } }
+    if (t.ack) ack = { n: t.ack[0], ok: !!t.ack[1], says: t.ack[2] };
+    if (t.lit) litUp = { at: performance.now(), force: t.lit[0], says: t.lit[1] };
+    if (t.scene) scene = t.scene;
+    if (t.sky) sky = t.sky;
+    if (t.shown !== undefined) shown = t.shown;
+  }
   function tip(text: string) { notice = text; clearTimeout(noticed); noticed = setTimeout(() => (notice = ""), 6000); }
   const mine_ = pen(say, tip, () => chosen),
     yours = $derived(mine_.yours?.part === chosen ? mine_.yours : undefined),
@@ -104,23 +124,26 @@
     talking?.close();
     talking = talk(at, code, () => ({ name: name.trim() }), {
       state: (s) => (line = s),
-      over: (c) => { why = ended[c]; line = ""; chosen = ""; door = false; ear.stop(); held.clear(); mine_.forget(); },
+      over: (c) => { why = ended[c]; line = ""; chosen = ""; role = ""; door = false; ear.stop(); held.clear(); mine_.forget(); },
       said: (m) => {
         if (m.in) {
           mine = m.id;
           // After a while without a net the same instrument is still in the hands.
           mine_.hello(chosen);
+          if (role) ours({ take: role });
         }
         // One who loads their page anew knows nobody. They are told again, when there is something to take.
         if ("host" in m) { if (m.host && !here && !m.in) anew = true; here = m.host; }
         if (m.stage) {
           stage = m.stage;
-          if (anew) anew = false, mine_.hello(chosen);
+          if (anew) { anew = false, mine_.hello(chosen); if (role) ours({ take: role }); }
+          if (role && !stage.roles?.some((r) => r.id === role)) (role = ""), (seat = undefined), tip("What you were is not in the song any more.");
           if (chosen && !stage.parts.some((k) => k.id === chosen)) leave(), tip("What you had is not in the song any more.");
         }
         const t = m.tell;
         if (!t) return;
-        if ("wait" in t) { if (door && !t.wait) say({ take: chosen }); door = t.wait; }
+        told(t);
+        if ("wait" in t) { if (door && !t.wait) role ? ours({ take: role }) : say({ take: chosen }); door = t.wait; }
         if (t.go) { const k = stage.parts.find((v) => v.id === t.go); if (k && k.id !== chosen) take(k), tip(`${k.name} is yours now.`); }
         mine_.heard(t);
         if (t.yours && settled !== chosen && t.yours.part === chosen) {
@@ -336,8 +359,8 @@
 {:else}
   <div class="play" style:--hue={part?.hue ?? 262}>
     <header>
-      {#if part}<button class="back" onclick={leave} aria-label="Choose something else">←</button>{/if}
-      <strong>{part ? part.name : stage.title || "Play along"}</strong>
+      {#if part || card}<button class="back" onclick={card ? rise : leave} aria-label="Choose something else">←</button>{/if}
+      <strong>{card ? card.name : part ? part.name : stage.title || "Play along"}</strong>
       <span class="beats" aria-hidden="true">{#each [0, 1, 2, 3] as i (i)}<i class={{ on: lit === i }}></i>{/each}</span>
     </header>
     {#if line !== "open"}<p class="bar" role="status">{line === "lost" ? "The net went away. Trying again…" : "On the way in…"}</p>
@@ -387,10 +410,21 @@
         </div>{/if}
       </footer>
     {/if}
-    {#if !part}
+    {#if card}
+      {#if card.controls.some((c) => c.kind === "map" || c.kind === "tilt")}<div class="tabs side"><button aria-pressed={lefty} onclick={swap}>{lefty ? "Left hand" : "Right hand"}</button></div>{/if}
+      <div class="holds">{#if seat}<Surface bind:this={surface} {card} colour={seat.colour} seat={seat.seat} paused={seat.paused || line !== "open" || !here} muted={seat.muted} {ack} lit={litUp} {scene} {sky} {shown} real left={lefty}
+        move={(list) => ours({ move: list.map(moved) })} act={(a) => { ours({ act: [++count, a] }); return count; }} />{:else}<p class="tip">{door ? "" : "Finding your place…"}</p>{/if}</div>
+    {:else if !part}
       <div class="list">
-        <h2>What do you want to play?</h2>
-        {#each stage.parts as k (k.id)}
+        {#if stage.roles?.length}
+          <h2>Who do you want to be?</h2>
+          {#each stage.roles as r (r.id)}
+            {const there = $derived(beside.filter((w) => w.part === r.id))}
+            <button class="part role" style:--c={r.colour} disabled={there.length >= r.seats} onclick={() => be(r.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={marks[r.mark]} /></svg><b>{r.name}</b><small>{r.says}{there.length ? `. ${there.map((o) => o.name).join(" and ")} ${there.length > 1 ? "are" : "is"} here` : ""}{there.length >= r.seats ? ". No place left" : ""}</small></button>
+          {/each}
+          <h2>Or play an instrument</h2>
+        {:else}<h2>What do you want to play?</h2>{/if}
+        {#each others as k (k.id)}
           {const others = $derived(beside.filter((w) => w.part === k.id))}
           <button class="part" style:--hue={k.hue} onclick={() => take(k)}><b>{k.name}</b><small>{others.length ? others.map((o) => o.name).join(" and ") + (others.length > 1 ? " have" : " has") + " this one. " + (k.kind === "turn" ? "You can look on" : "You can both play it") : says[k.kind] || turns[k.id]}</small></button>
         {/each}
@@ -476,6 +510,11 @@
   .bar { flex-shrink: 0; padding: 9px 16px; background: var(--ink); color: var(--bg); }
   .list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 24px; }
   .part { flex-shrink: 0; min-height: 72px; padding: 12px 16px; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left; background: hsl(var(--hue) 45% 15%); border-left: 8px solid hsl(var(--hue) 85% 68%); }
+  .holds { flex: 1; min-height: 0; }
+  .part.role { position: relative; padding-left: 64px; background: #171925; border-left-color: var(--c); }
+  .part.role svg { position: absolute; left: 16px; top: 50%; width: 32px; translate: 0 -50%; fill: var(--c); }
+  .part:disabled { opacity: 0.5; }
+  .side { justify-content: flex-end; }
   .part b { font: 750 18px var(--display); }
   .part:active { background: hsl(var(--hue) 50% 26%); }
   .pads { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--across), 1fr); grid-auto-rows: 1fr; gap: 6px; padding: 10px; touch-action: none; }

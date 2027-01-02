@@ -5,7 +5,7 @@
 //
 // A run is the same every time for the same machine, dice, way in and touches. It never
 // looks at the clock or at the screen, so it can be asked about any bar, in any order.
-import { MOST, STEPS, about, called, groupAt, groupProps, outProps, isClosed, isLive, outOf, partOf, scales, rootNames, shaped, type Action, type Cond, type Live, type Machine, type Num, type Out, type Part, type Rule, type Touch } from "./machine";
+import { MOST, STEPS, about, akin, called, groupAt, groupProps, outProps, isClosed, isLive, outOf, partOf, scales, rootNames, shaped, type Action, type Cond, type Live, type Machine, type Num, type Out, type Part, type Rule, type Touch } from "./machine";
 import { atan2, clamp, cos, deg, dice, exp, named, rad, sin, wrap } from "./maths";
 
 export type Body = {
@@ -19,11 +19,17 @@ export type Body = {
   born: number; life: number; kept: number; lap: number; halt?: boolean;
   /** What was left of a step when it hit a wall. The next one is that much longer. */
   rest?: number;
+  /** Whoever sent it out. */
+  by?: string;
 };
+/** A push that spreads from a place, and moves what it reaches. */
+export type Wave = { x: number; y: number; t: number; force: number; reach: number; by?: string; /** Those it has passed. */ hit: number[] };
+/** How far a wave gets in a bar. */
+export const WAVE = 26;
 export type Twig = { i: number; x: number; y: number; from: number; deep: number; h: number; born: number; kept: number; tip: boolean };
 type Grid = { w: number; h: number; age: number[]; gen: number; births: number; deaths: number };
 /** What a rule is about: read when it happened, and known again afterwards. */
-export type It = { part: string; tag: string; x: number; y: number; u?: number; twig?: number; cell?: [number, number]; is: Record<string, number> };
+export type It = { part: string; tag: string; x: number; y: number; u?: number; twig?: number; cell?: [number, number]; is: Record<string, number>; /** Whoever sent it out. */ by?: string };
 type Wait = { t: number; n: number; r: string; a: number; it?: It; other?: It; deep: number };
 type Glide = { id: string; key: string; a: number; b: number; from: number; to: number };
 export type State = {
@@ -44,6 +50,7 @@ export type State = {
   watch: Record<string, [side: number, was: number]>;
   smooth: Record<string, number>;
   geo: Record<string, number[]>;
+  waves: Wave[];
   work: number; events: number; tired: number;
   /** It has said that it starts. */
   begun?: boolean;
@@ -69,7 +76,7 @@ const DT = 1 / STEPS,
   WORK = 30e6,
   /** Nothing is held for longer than this. */
   HELD = 2;
-const fresh = (): Omit<State, "k"> => ({ next: 1, bodies: [], v: {}, o: {}, off: {}, clocks: {}, cells: {}, plants: {}, waits: [], glides: [], turns: {}, last: {}, touch: {}, watch: {}, smooth: {}, geo: {}, work: 0, events: 0, tired: 0 });
+const fresh = (): Omit<State, "k"> => ({ next: 1, bodies: [], v: {}, o: {}, off: {}, clocks: {}, cells: {}, plants: {}, waits: [], glides: [], turns: {}, last: {}, touch: {}, watch: {}, smooth: {}, geo: {}, waves: [], work: 0, events: 0, tired: 0 });
 /** Notes stand on whole parts of a bar this fine: a quarter of a millisecond at 120. */
 export const FINE = 7680;
 const upwards = (t: number) => Math.ceil(t * FINE - 1e-4) / FINE;
@@ -231,7 +238,9 @@ export class Run {
     for (const k of this.parts.plant ?? []) if (kept.plants[k.id] && same(k.id, (p) => [p.v.x, p.v.y, p.v.heading])) s.plants[k.id] = kept.plants[k.id];
     s.waits = kept.waits.filter((w) => { const r = this.m.rules.find((r) => r.id === w.r), q = was?.rules.find((r) => r.id === w.r); return r && !r.off && JSON.stringify(r.do[w.a]) === JSON.stringify(q?.do[w.a]); });
     s.glides = kept.glides.filter((g) => s.v[g.id] || s.bodies.some((b) => "u" + b.u === g.id));
-    ((s.turns = kept.turns), (s.last = kept.last), (s.touch = kept.touch), (s.watch = kept.watch), (s.smooth = kept.smooth), (s.work = kept.work), (s.events = kept.events), (s.off = kept.off));
+    ((s.turns = kept.turns), (s.last = kept.last), (s.touch = kept.touch), (s.watch = kept.watch), (s.smooth = kept.smooth), (s.work = kept.work), (s.events = kept.events), (s.off = kept.off), (s.waves = kept.waves ?? []));
+    // What was not here before, and was made from something that is off, is on all the same.
+    for (const k of this.m.parts) if (k.like && !k.off) delete s.off[k.id];
     // The line may have been redrawn under a dot. It is not crossed because of that.
     s.geo = {};
     return s;
@@ -288,6 +297,8 @@ export class Run {
     this.trips = left(this.trips, 2);
     this.wrote = [...from.wrote];
     this.to(k / STEPS);
+    // Hands move many times in a bar, and each time this is asked for again from nearly the same place.
+    if (!this.quiet && this.s.k > from.k + 6) this.save();
   }
   /** As it was at some time, to look at. It leaves this run alone. */
   seen(t: number): Run {
@@ -371,7 +382,7 @@ export class Run {
     return deg(atan2(b.vy, b.vx));
   }
   private about(b: Body, t = this.now, x = b.x, y = b.y, more: Record<string, number> = {}): It {
-    return { part: b.p, tag: b.tag, x, y, u: b.u, is: { speed: Math.abs(this.speed(b)), heading: this.heading(b), along: b.s, age: t - b.born, laps: b.lap, swing: deg(b.th), mass: b.m, size: b.r, kept: b.kept, side: b.v < 0 ? -1 : 1, ...more } };
+    return { part: b.p, tag: b.tag, x, y, u: b.u, ...(b.by ? { by: b.by } : {}), is: { speed: Math.abs(this.speed(b)), heading: this.heading(b), along: b.s, age: t - b.born, laps: b.lap, swing: deg(b.th), mass: b.m, size: b.r, kept: b.kept, side: b.v < 0 ? -1 : 1, ...more } };
   }
   private twig(id: string, k: Twig, t = this.now): It {
     return { part: id, tag: "", x: k.x, y: k.y, twig: k.i, is: { depth: k.deep, heading: k.h, age: t - k.born, kept: k.kept } };
@@ -714,7 +725,30 @@ export class Run {
       path.push(x0, y0, 0, b.x, b.y, 1);
     }
     this.meet(t);
+    this.surge(t);
     for (const b of new Set(gone)) this.lose(b, t + (b.life ? clamp((b.born + b.life - t) / DT) * DT : 0));
+  }
+  /** Waves reach what they reach, one ring at a time, and are weaker the further they have gone. */
+  private surge(t: number) {
+    const s = this.s;
+    if (!s.waves.length) return;
+    for (const w of s.waves) {
+      const from = (t - w.t) * WAVE, to = from + DT * WAVE;
+      s.work += s.bodies.length;
+      for (const b of s.bodies) {
+        const dx = b.x - w.x, dy = b.y - w.y, d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= to || d < from - 1 || d > w.reach || w.hit.includes(b.u)) continue;
+        w.hit.push(b.u);
+        const hard = (w.force * (1 - 0.7 * (d / w.reach))) / b.m, nx = d > 1e-4 ? dx / d : 0, ny = d > 1e-4 ? dy / d : 1;
+        // What follows a line is shaken off it, when the push is stronger than its hold.
+        if (b.on && hard > 2) this.loose(b);
+        if (b.on) { const [, , ax, ay] = this.at(b.on, b.s); b.v += hard * (nx * ax + ny * ay); }
+        else if (b.j) b.om += (hard * (nx * cos(b.th) + ny * sin(b.th))) / Math.max(0.05, s.v[b.j].length);
+        else { if (b.halt) ((b.halt = false), (b.vx = 0), (b.vy = 0)); ((b.vx += hard * nx), (b.vy += hard * ny)); }
+        this.say(t + clamp((d - from) / (to - from)) * DT, "pushed", b.p, this.about(b, t, b.x, b.y, { impact: hard }));
+      }
+    }
+    s.waves = s.waves.filter((w) => (t - w.t) * WAVE < w.reach);
   }
   private velocity(b: Body): [number, number] {
     if (b.halt) return [0, 0];
@@ -946,7 +980,7 @@ export class Run {
           this.say(t + hi * DT, "leave", zone, this.about(b, t), this.thing(zone));
         }
       }
-      for (const r of this.rulesOn.get("stay") ?? []) if (r.when.of === zone) for (const b of s.bodies) {
+      for (const r of this.rulesOn.get("stay") ?? []) if (r.when.of && akin(this.m, zone, r.when.of)) for (const b of s.bodies) {
         const since = s.touch[`z/${zone}/${b.u}`], due = since + (r.when.long ?? 0.25);
         if (since !== undefined && due >= t && due < t + DT) this.say(due, "stay", zone, this.about(b, t), this.thing(zone), undefined, 0, r.id);
       }
@@ -1049,6 +1083,8 @@ export class Run {
     const s = this.s, end = t + DT;
     for (const k of this.touches) {
       if (k.at < t - 1e-9 || k.at >= end - 1e-9) continue;
+      if (k.do === "push") { s.waves = [...s.waves.slice(-11), { x: k.x ?? 0, y: k.y ?? 0, t: k.at, force: clamp(k.value ?? 12, -60, 60), reach: clamp(k.reach ?? 10, 0.5, 60), hit: [], ...(k.by ? { by: k.by } : {}) }]; continue; }
+      if (k.do === "clear") { for (const b of s.bodies.filter((b) => b.by && (!k.by || b.by === k.by))) this.lose(b, k.at); continue; }
       const p = partOf(this.m, k.of), b = s.bodies.find((b) => b.p === k.of || "u" + b.u === k.of);
       if (k.do === "reset") {
         // What moves and grows, or what the rules remember. Each by itself.
@@ -1060,6 +1096,12 @@ export class Run {
       else if (k.do === "tap" && p?.kind === "plant") this.prune(k.of, "near", 1, k.at, { part: k.of, tag: "", x: k.x ?? 0, y: k.y ?? 0, is: {} });
       else if (k.do === "tap" && p?.kind === "cells") { const at = this.cellAt(k.of, k.x ?? 0, k.y ?? 0); if (at) this.write(k.of, at[0], at[1], k.value === undefined ? "flip" : k.value ? "x" : ".", k.at, 0); }
       else if (k.do === "tap" && p?.kind === "emitter") this.spawn(p, 1, k.at, 0, undefined);
+      else if (k.do === "launch" && p?.kind === "emitter") {
+        const before = s.next;
+        this.spawn(p, 1, k.at, 0, { ...this.thing(k.of), x: k.x ?? s.v[k.of].x, y: k.y ?? s.v[k.of].y });
+        const made = s.bodies.find((b) => b.u >= before && b.p === k.of);
+        if (made) { if (!made.on) ((made.vx = clamp(k.vx ?? made.vx, -60, 60)), (made.vy = clamp(k.vy ?? made.vy, -60, 60))); if (k.life !== undefined) made.life = Math.max(0, k.life); if (k.kept !== undefined) made.kept = k.kept; if (k.by) made.by = k.by; }
+      } else if (k.do === "grow" && p?.kind === "plant" && s.plants[k.of]) this.grow(k.of, undefined, Math.round(k.value ?? 1), k.at, 0, "");
       else if (k.do === "tap" && (p?.kind === "switch" || p?.kind === "clock" || p?.kind === "field")) this.turn(k.of);
       else if (b && (k.do === "move" || k.do === "throw")) {
         if (b.on) { b.s = this.nearest(b.on, k.x ?? b.x, k.y ?? b.y); [b.x, b.y] = this.at(b.on, b.s); }
@@ -1077,7 +1119,7 @@ export class Run {
 
   // --- rules ----------------------------------------------------------------------------------------------------
   private means(want: string | undefined, it: It | undefined): boolean {
-    return !want || (!!it && (want.startsWith("#") ? it.tag === want.slice(1) : it.part === want));
+    return !want || (!!it && (want.startsWith("#") ? it.tag === want.slice(1) : akin(this.m, it.part, want)));
   }
   private answer(e: Happened) {
     const s = this.s;
@@ -1097,7 +1139,7 @@ export class Run {
         const fits = (a?: It, b?: It) => this.means(w.by, a) && a?.u !== undefined && this.means(w.of, b);
         if (!fits(it, other)) { if (fits(other, it)) [it, other] = [other, it]; else continue; }
       } else {
-        if (w.of && w.of !== e.of && !(w.of.startsWith("#") && this.means(w.of, e.it))) continue;
+        if (w.of && !akin(this.m, e.of, w.of) && !(w.of.startsWith("#") && this.means(w.of, e.it))) continue;
         if (!this.means(w.by, e.it)) continue;
       }
       if (w.way && w.way !== e.way) continue;
@@ -1188,6 +1230,7 @@ export class Run {
       return;
     }
     if (a.do === "send") { if (a.to && s.v[a.to]) this.sent(a.to, t, val(it?.is.kept ?? 1), clamp(this.num(a.force, it, other, r.id, 1)), deep + 1); return; }
+    if (a.do === "push") { const at = this.where(a.to ?? "", it, other); if (at) s.waves = [...s.waves.slice(-11), { x: at[0], y: at[1], t, force: clamp(val(12), -60, 60), reach: 10, hit: [] }]; return; }
     if (a.do === "merge") {
       const x = this.one("it", it)[0]?.b, y = this.one("other", it, other)[0]?.b;
       if (!x || !y || x === y) return;
@@ -1205,7 +1248,7 @@ export class Run {
       for (let y = -big; y <= big; y++) for (let x = -big; x <= big; x++) if (x * x + y * y <= big * big + 0.5) this.write(a.to, at[0] + x, at[1] + y, a.text ?? "x", t, deep + 1);
       return;
     }
-    if (a.do === "grow") { if (a.to && s.plants[a.to]) this.grow(a.to, it?.part === a.to ? it.twig : undefined, Math.round(val(0)), t, deep + 1, r.id); return; }
+    if (a.do === "grow") { for (const id of Object.keys(s.plants)) if (a.to && akin(this.m, id, a.to)) this.grow(id, it?.part === id ? it.twig : undefined, Math.round(val(0)), t, deep + 1, r.id); return; }
     if (a.do === "prune") { if (a.to && s.plants[a.to]) this.prune(a.to, a.text || "it", Math.max(1, Math.round(val(1))), t, it, deep + 1); return; }
     for (const k of this.one(to, it, other)) {
       const id = k.id ?? "", p = partOf(this.m, id), group = this.m.groups.find((g) => g.id === id);
@@ -1253,7 +1296,7 @@ export class Run {
       } else if (a.do === "attach" || a.do === "free") {
         for (const b of k.b ? [k.b] : this.bodiesOf(id)) {
           if (a.do === "free") { if (b.on || b.j) this.loose(b); b.halt = false; continue; }
-          const on = partOf(this.m, a.key);
+          const on = partOf(this.m, a.key === "other" ? other?.part : a.key && akin(this.m, of, a.key) ? of : a.key);
           if (on?.kind === "path" && this.track(on.id)) {
             const [vx, vy] = this.velocity(b), s1 = a.value !== undefined ? clamp(val()) : this.nearest(on.id, b.x, b.y), [x, y, dx, dy] = this.at(on.id, s1), v = Math.sqrt(vx * vx + vy * vy), way = vx * dx + vy * dy < 0 ? -1 : 1;
             if (!b.on) b.v = (b.laps ? Math.abs(b.v) : v) * way;

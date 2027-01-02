@@ -13,7 +13,7 @@ export const started = async () => (browser ??= await (wk ? kind.launch({ execut
 export const pause = (ms = 80) => new Promise((r) => setTimeout(r, ms));
 export const until = async (fits, what, ms = 12000) => { for (const end = Date.now() + ms; ; await pause(60)) { if (await fits()) return; assert.ok(Date.now() < end, what); } };
 /** A server, somebody with a song, and a way in for others. */
-export async function gathered({ example = "Undertow" } = {}) {
+export async function gathered({ example = "Undertow", init } = {}) {
   const server = await serve(0), at = "http://localhost:" + server.port, b = await started();
   const page = async (size, sound) => {
     const c = await b.newContext({ viewport: size, hasTouch: size.width < 500, serviceWorkers: "block" }), p = await c.newPage();
@@ -35,6 +35,7 @@ export async function gathered({ example = "Undertow" } = {}) {
       /** Something that the page itself would not say. */
       window.say = (m) => { const key = Object.keys(m)[0]; if (Array.isArray(m[key]) && ["do", "slot", "act", "curve"].includes(key)) m[key] = [++window.count, ...m[key]]; s.call(window.lines.at(-1), JSON.stringify({ say: m })); };
     });
+    if (init) await p.addInitScript(init);
     return p;
   };
   const host = await page({ width: 1440, height: 900 });
@@ -43,7 +44,7 @@ export async function gathered({ example = "Undertow" } = {}) {
     for (const of of [OscillatorNode, AudioBufferSourceNode, ConstantSourceNode]) { const s = of.prototype.start; of.prototype.start = function (t, ...more) { if (this.context instanceof AudioContext) window.told.push([t || this.context.currentTime, this.buffer?.duration ?? 0, this.playbackRate?.value ?? 1, this.context.currentTime]); return s.call(this, t, ...more); }; }
   });
   await host.goto(url), await host.locator(".lane").first().waitFor({ timeout: 30000 });
-  await host.getByRole("button", { name: "Patch", exact: true }).click(), await host.locator(".gallery button", { hasText: example }).first().click(), await host.locator('[data-module="mixer"]').waitFor();
+  await host.getByRole("button", { name: "Patch", exact: true }).click(), await host.locator(example ? ".gallery button" : ".begin", { hasText: example || "Start with one synth" }).first().click(), await host.locator('[data-module="mixer"]').waitFor();
   await host.getByTitle("Play together").click(), await host.getByRole("button", { name: "Open a room" }).click();
   const side = host.locator(".together");
   await until(async () => /^[A-Z2-9]{3} [A-Z2-9]{3}$/.test((await side.locator(".code").textContent().catch(() => "")) ?? "") && !(await side.locator(".why").count()), "the room is open");
@@ -52,7 +53,7 @@ export async function gathered({ example = "Undertow" } = {}) {
     server, at, host, side, code, page,
     async guest(name, sound, size = { width: 390, height: 780 }) {
       const p = await page(size, sound);
-      await p.goto(url.replace(/\/$/, "") + "/join/#" + code), await p.getByLabel("What are you called?").fill(name), await p.getByRole("button", { name: "Come in" }).click(), await p.getByText("What do you want to play?").waitFor();
+      await p.goto(url.replace(/\/$/, "") + "/join/#" + code), await p.getByLabel("What are you called?").fill(name), await p.getByRole("button", { name: "Come in" }).click(), await p.getByText(/What do you want to play|Who do you want to be/).first().waitFor();
       return p;
     },
     level: async () => parseFloat((await host.locator(".db").textContent()).replace("−∞", "-200")),

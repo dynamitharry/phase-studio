@@ -27,6 +27,10 @@ Press **Play together** in the header of Studio, then **Open a room**. Others po
 | `together/measure.mjs` · `capture.mjs` | What a room costs, for two versions beside each other · a film of the computer and two telephones with their sound |
 | `together-write-test.mjs` | Writing: the bass from the first note to Keep, variations, conflicts, locks, the door, voices and portables |
 
+## A world together
+
+Since the fourth version several people can also play one world, with roles that whoever makes the song has built in Patch. It is another way to use the same room, and everything about it is in [shared-world.md](shared-world.md). The rest of this page is about instruments, writing and the room itself.
+
 ## In time
 
 What is pressed goes over the net, and that takes a moment that is never the same. While the song plays a note therefore waits for the next sixteenth. One that is only a little late sounds at once. Under **What they press lands on** it can be eighths, beats, or at once. When the song stands still everything sounds at once.
@@ -155,7 +159,7 @@ A WebSocket to `/room/<six letters>`, with JSON. The first thing anybody says is
 | | `{say}` | To the one who plays. The room writes who it is from |
 | The room | `{in, id, host, stage}` · `{people}` · `{from, say}` · `{left}` · `{host}` | |
 
-In `say`: `{take: part}`, `{down: [part, pad, force]}`, `{up: [part, pad]}`, `{turn: [part, knob, 0–1]}`, `{voice: [piece, pieces, base64]}`. From version 2 also `hi`, `do`, `slot`, `act`, `rec`, `ask`, `curve`, `scene`, `hit`, `note`, `pad` and `hold`, which are described in `wire.ts`. What is answered goes in `tell` to that guest alone: `yours` is the whole of their part, `more` what is new in it, and `did` what became of something they asked for. Studio looks at every one of them before it does anything (`understood` in `parts.ts`, `wished` in `wire.ts`), since anybody can write anything on a line. A guest can press, turn and write in what is on the list, as far as the one who plays allows, and nothing else.
+In `say`: `{role}`, which is described in [shared-world.md](shared-world.md#on-the-line), `{take: part}`, `{down: [part, pad, force]}`, `{up: [part, pad]}`, `{turn: [part, knob, 0–1]}`, `{voice: [piece, pieces, base64]}`. From version 2 also `hi`, `do`, `slot`, `act`, `rec`, `ask`, `curve`, `scene`, `hit`, `note`, `pad` and `hold`, which are described in `wire.ts`. What is answered goes in `tell` to that guest alone: `yours` is the whole of their part, `more` what is new in it, and `did` what became of something they asked for. Studio looks at every one of them before it does anything (`understood` in `parts.ts`, `wished` in `wire.ts`), since anybody can write anything on a line. A guest can press, turn and write in what is on the list, as far as the one who plays allows, and nothing else.
 
 ## Limits, and what is kept
 

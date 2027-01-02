@@ -1,5 +1,6 @@
 // What there is to take for those who come in, and when a note of theirs sounds. Plain
 // data: the page that they get (src/join) knows nothing of patches and has no sound of its own.
+import type { Card } from "../shared/card";
 export type Part = {
   id: string;
   kind: "drums" | "pads" | "notes" | "turn" | "voice";
@@ -11,7 +12,7 @@ export type Part = {
   home?: number[];
   knobs?: string[];
 };
-export type Stage = { title: string; parts: Part[]; /** Two, when the one with the song lets others write in it. */ v?: number };
+export type Stage = { title: string; parts: Part[]; /** Two, when the one with the song lets others write in it. */ v?: number; /** What there is to be in a world that several play. Older telephones do not know of it. */ roles?: Card[] };
 export type Beat = { /** Bars since the beginning, when it was said. */ cycle: number; cps: number; on: boolean; /** How far that is ahead of the place in the song. */ shift?: number };
 export const VOICE = "voice";
 /** Letters of sound in one message, and altogether: about four seconds. */

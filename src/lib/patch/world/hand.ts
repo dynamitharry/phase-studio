@@ -258,7 +258,7 @@ export function guides(d: Drawing) {
   const t = world.things.find((k) => k.id === picked);
   if (t && !t.off && ["wind", "gravity", "swirl"].includes(t.type)) {
     const v = valuesOf(t, params),
-      way: Vec = t.type === "gravity" ? [0, -1, 0] : t.type === "wind" ? unit(v.way) : [0, 1, 0];
+      way: Vec = t.type === "gravity" ? (v.across || v.away ? unit([v.across ?? 0, -1, -(v.away ?? 0)]) : [0, -1, 0]) : t.type === "wind" ? unit(v.way) : [0, 1, 0];
     for (let i = -1; i <= 1; i++)
       for (let k = -1; k <= 1; k++) {
         const from = add(mul(right, i * 0.9), mul(up, k * 0.7)),

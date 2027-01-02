@@ -1,5 +1,5 @@
 // Playing together as a performance: heard before it is sent, held for a moment, drawn for a fader, and looked through afterwards.
-// node together-stage-test.mjs [ear] [listen] [hold] [curves] [--webkit]
+// node together-stage-test.mjs [ear] [listen] [hold] [curves] [bend] [shape] [--webkit]
 import assert from "node:assert/strict";
 import * as C from "@strudel/core";
 import * as M from "@strudel/mini";
@@ -141,6 +141,55 @@ const parts = {
     await t.side.getByRole("button", { name: "Keep The mixer" }).click(), await sayYes(h, "Keep"), await until(async () => !!(await strip()), "it is saved"); const kept = await strip(); assert.deepEqual(Object.values(kept)[0].Volume, { points: half, bars: 1 });
     h.on("dialog", (d) => d.accept()), await pause(500), await h.reload(), await h.locator(".lane").first().waitFor(), assert.deepEqual(await strip(), kept, "the same after a reload");
     await h.getByRole("button", { name: /^Curves of/ }).evaluate((e) => e.click()), await sayYes(h, "Stand still"), await until(async () => !(await strip()), "and it stands still"), assert.deepEqual((await whole(h)).mix, before.mix, "where it stood");
+    await t.done();
+  },
+  async bend() {
+    // Each knob by itself, back again, inside what is marked, and never what is pinned.
+    const m = await bundle('export * from "./src/lib/together/shape"; export {told,heard,tones,allowed} from "./src/lib/together/score"; export {cleanedKit} from "./src/lib/sampler/kit"; export {normalize} from "./src/lib/patch/expansion"; export {build} from "./src/lib/patch/examples";');
+    const tune = { root: 0, scale: [0, 2, 3, 5, 7, 8, 10], unit: "scale", base: 36 }, half = { ...tune, unit: "half" }, n = null, none = new Set();
+    const fresh = { steps: { length: 16, bars: 2, notes: [0, n, n, 0, n, 4, n, n, 3, n, n, 3, n, 2, n, n], force: [1, 1, 1, 0.6, 1, 0.9, 1, 1, 1, 1, 1, 0.5, 1, 0.8, 1, 1] }, kept: { bars: 1, grid: "1/16", steps: "semitones", notes: [[0, 0.25, 0, 1], [0.3, 0.1, 3, 0.5], [0.5, 0.25, 7, 0.9], [0.8, 0.1, 10, 0.4]] }, drums: {}, pads: { kit: m.cleanedKit({ bars: 1, pads: [{ sound: "bd" }, { sound: "sd" }], hits: [{ at: 0, pad: 0, force: 1, long: 1, up: 0 }, { at: 3, pad: 1, force: 0.5, long: 1, up: 0 }, { at: 9, pad: 0, force: 1, long: 1, up: 0 }] }) }, euclid: { pulses: 5, steps: 8, turn: 0 }, chords: { chords: [0, 3, 4, 5], count: 4 } };
+    const p = m.build(["C", "minor"], Object.fromEntries(Object.entries(fresh).map(([k, v]) => [k, [k, v]])), [], [{ name: "A", length: 4 }]);
+    const data = Object.fromEntries(p.nodes.filter((k) => fresh[k.type]).map((k) => [k.type, m.told(k.type, m.normalize(k.type, k.values))])), all = { from: 0, to: 16, pins: none };
+    const count = (t, d) => (t === "steps" || t === "kept" ? m.tones(t, d).length : t === "drums" ? d.rows.filter(Boolean).length : t === "pads" ? Object.keys(d["kit.hits"]).length : 0);
+    for (const [type, d] of Object.entries(data)) {
+      const t = type === "kept" ? half : tune;
+      assert.deepEqual(m.bent(type, d, m.straight(3), all, t), [], type + " straight is nothing");
+      for (let seed = 1; seed < 40; seed++) for (const key of m.bends[type]) for (const v of key === "chance" ? [0.4] : key === "register" ? [-7, 3] : key === "density" ? [-0.6, 0.6] : [0.7]) {
+        const b = { ...m.straight(seed), [key]: v }, list = m.bent(type, d, b, all, t), next = m.heard(d, list), what = `${type} ${key} ${v} ${seed}`;
+        for (const c of list) assert.ok(m.allowed(type, [c[0], c[1], c[2] ?? null]), what + " " + JSON.stringify(c)), c[0] === "notes" && type === "steps" && assert.ok(c[2] === null || Number.isInteger(c[2]), what);
+        assert.deepEqual(m.bent(type, d, b, all, t), list, "the same twice");
+        if (["steps", "kept", "drums", "pads"].includes(type)) {
+          if (key === "density") assert.ok(v < 0 ? count(type, next) < count(type, d) : count(type, next) > count(type, d), what); else assert.equal(count(type, next), count(type, d), what + " has as many");
+          // The first half only, with a pin in it.
+          const at = type === "pads" || type === "drums" ? "0/0" : "0", area = { from: 0, to: 8, pins: new Set([at]) }, part = m.bent(type, d, b, area, t), where = (c) => (type === "steps" ? c[1] : type === "drums" ? c[1] % 16 : type === "pads" ? +String(c[1]).split("|")[0] : +String(c[1]).split("|")[0] * 16);
+          for (const c of part) assert.ok(where(c) < 8, what + " is outside " + c), assert.ok(!(where(c) === 0 && (type === "steps" || type === "kept" || c[1] === 0 || c[1] === "0|0|0")), what + " moved the pin " + c);
+        }
+        if (type === "kept" && key !== "density") for (const k of Object.keys(next.notes)) assert.ok(tune.scale.includes((((+k.split("|")[1]) % 12) + 12) % 12), what + " leaves the key");
+        if (type === "steps" && key === "notes") assert.ok(next.notes.every((v) => v === null || (v >= 0 && v <= 4)), "within what it had");
+      }
+      const role = m.roleOf(type, tune); if (type !== "euclid") for (const [id] of m.moves[role]) { const list = m.moved(type, d, id, all, t); assert.ok(list.length || id === "close", type + " " + id); for (const c of list) assert.ok(m.allowed(type, [c[0], c[1], c[2] ?? null]), id + JSON.stringify(c)); assert.ok(m.moved(type, d, id, { ...all, pins: new Set(Array.from({ length: 16 }, (_, i) => String(i))) }, t).length === 0, type + " " + id + " with everything pinned"); }
+    }
+    assert.ok(m.bent("steps", data.steps, { ...m.straight(1), density: -0.5 }, all, tune).every((c) => c[1] !== 0), "the first beat is the last to go");
+  },
+  async shape() {
+    const t = await gathered({ example: PASS }), h = t.host, mira = await t.guest("Mira", undefined, { width: 320, height: 568 });
+    await takes(mira, "Bass", "Sequence"); const a = await notes(mira), before = await saved(h);
+    await mira.getByRole("button", { name: "Wherever A is" }).click(), await mira.getByRole("button", { name: "Shape" }).click();
+    await mira.getByRole("button", { name: "Mark steps" }).click(), await drag(mira, await spot(mira, 8, 6), await spot(mira, 15, 6)), await mira.getByText("Steps 9 to 16 change").waitFor();
+    await mira.getByRole("button", { name: "Pin", exact: true }).click(), await mira.mouse.click(...(await spot(mira, 8, 6))), await mira.getByRole("button", { name: "Pin", exact: true }).click(), await mira.getByText("1 pinned place stays").waitFor();
+    const box = await mira.locator(".roll .grid").boundingBox(); assert.ok(box.height > 120 && box.y > 0 && box.y + box.height < 568, "the notes are in sight on a small telephone: " + JSON.stringify(box));
+    const sent = await mira.evaluate(() => window.sent.length);
+    await mira.getByRole("slider", { name: "Notes", exact: true }).fill("0.6"), await until(async () => (await notes(mira)).length > a.length, "more of them"); const more = await notes(mira);
+    assert.deepEqual(more.filter(([at]) => at < 9), a.filter(([at]) => at < 9), "what is not marked, and what is pinned, is as it was"), await pause(700), assert.equal(await mira.evaluate(() => window.sent.length), sent, "nothing has been sent");
+    await mira.getByRole("slider", { name: "Notes", exact: true }).fill("0"), await same(() => notes(mira), a, "back with the knob");
+    await mira.getByRole("button", { name: "Pickup" }).click(), await until(async () => (await notes(mira)).some(([at]) => at === 15), "a pickup"); const pick = await notes(mira);
+    await mira.getByRole("button", { name: "Listen to A here" }).click(), await mira.getByText("Only you hear this").waitFor(), await mira.getByRole("button", { name: "Stop listening here" }).click();
+    await mira.getByRole("button", { name: "Use it" }).click(), await same(() => notes(mira), pick, "it is used"), await until(async () => await mira.getByLabel("Everything has arrived").count(), "it arrived"), await pause(300);
+    await mira.getByRole("button", { name: "Undo" }).click(), await same(() => notes(mira), a, "one step back is all of it");
+    // Another instrument has pins of its own.
+    await mira.getByRole("button", { name: "Choose something else" }).click(), await takes(mira, "Drums", "Sequence"), await mira.getByRole("button", { name: "Shape" }).click(), await mira.getByText("All of it may change.").waitFor();
+    await mira.getByRole("button", { name: "No kick" }).click(), await same(() => mira.locator('[data-cell^="0/"][aria-pressed="true"]').count(), 0, "no kick"), await mira.getByRole("button", { name: "Leave it" }).click(), await same(() => mira.locator('[data-cell^="0/"][aria-pressed="true"]').count(), 3, "and it is back"), await pause(900);
+    assert.deepEqual(bare(await saved(h)), bare(before), "and the song has nothing of it");
     await t.done();
   },
 };

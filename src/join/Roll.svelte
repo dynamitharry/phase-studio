@@ -4,7 +4,8 @@
   // done with the buttons below, one step at a time.
   import { held, laid, lasts, lifted, tones, type Change, type Tone } from "$lib/together/score";
   import type { Source } from "$lib/together/wire";
-  let { source, d, write, now, off, seen }: { source: Source; d: Record<string, any>; write: (c: Change[]) => void; /** The step that sounds, or less than zero. */ now: number; off: boolean; /** How many steps are seen at once. */ seen: number } = $props();
+  import { pinned, type Area } from "$lib/together/shape";
+  let { source, d, write, now, off, seen, marking = "", area, mark }: { /** What a finger does instead of writing. */ marking?: "" | "area" | "pin"; area?: Area; mark?: (from: number, to: number, row?: number, whole?: boolean) => void; source: Source; d: Record<string, any>; write: (c: Change[]) => void; /** The step that sounds, or less than zero. */ now: number; off: boolean; /** How many steps are seen at once. */ seen: number } = $props();
   const free = $derived(source.type === "kept"),
     long = $derived(free ? d.bars * 16 : d.length),
     /** Steps of the grid for each bar. */
@@ -41,10 +42,14 @@
     // One of several at the same time stays with the others, or leaves them.
     return at === t.at && poly ? [...away, ...laid(v, at, up, l, t.force, true)] : [...away, ...laid(v, at, up, l, t.force, v.notes[at] !== null && !held(v)[at]), ...(d.slide[t.at] && at !== t.at ? ([["slide", at, 1]] as Change[]) : [])];
   }
+  /** Where a finger began to mark. */
+  let marks = $state<{ id: number; from: number; to: number }>();
   function down(e: PointerEvent) {
-    if (off || e.button || drag) return;
+    if (off || e.button || drag || marks) return;
     e.preventDefault();
     try { grid.setPointerCapture(e.pointerId); } catch {}
+    if (marking === "pin") return mark?.(spot(e).at, spot(e).at);
+    if (marking === "area") { const at = spot(e).at; return void (marks = { id: e.pointerId, from: at, to: at }); }
     const q = spot(e), t = all.find((k) => k.up === q.up && q.at >= Math.floor(k.at) && q.at < k.at + k.long);
     if (t) {
       const end = q.x > t.at + t.long - Math.min(0.45, t.long * 0.35);
@@ -56,6 +61,7 @@
     }
   }
   function go(e: PointerEvent) {
+    if (marks?.id === e.pointerId) return void (marks = { ...marks, to: spot(e).at });
     if (!drag || e.pointerId !== drag.id) return;
     const q = spot(e);
     if (drag.is === "paint") {
@@ -72,6 +78,7 @@
     }
   }
   function up(e: PointerEvent) {
+    if (marks?.id === e.pointerId) { const m = marks; marks = undefined; if (e.type !== "pointercancel") mark?.(Math.min(m.from, m.to), Math.max(m.from, m.to) + 1); return; }
     const k = drag;
     if (!k || e.pointerId !== k.id) return;
     drag = undefined;
@@ -112,7 +119,7 @@
 <div class="roll">
   <div class="names" aria-hidden="true">{#each Array.from({ length: rows }, (_, i) => base + rows - 1 - i) as u (u)}<span class={{ root: root(u) }}>{nameOf(u)}</span>{/each}</div>
   <div bind:this={grid} class={["grid", { off }]} style:--cols={cols} style:--rows={rows} role="group" aria-label={"Notes of " + source.name} onpointerdown={down} onpointermove={go} onpointerup={up} onpointercancel={up} oncontextmenu={(e) => e.preventDefault()}>
-    {#each Array.from({ length: cols }, (_, i) => first + i) as i (i)}<i class={["col", { beat: i % (bar / 4) === 0, bar: i % bar === 0, now: Math.floor(now) === i }]} style:left={`${((i - first) / cols) * 100}%`}></i>{/each}
+    {#each Array.from({ length: cols }, (_, i) => first + i) as i (i)}<i class={["col", { beat: i % (bar / 4) === 0, bar: i % bar === 0, now: Math.floor(now) === i, aside: marks ? i < Math.min(marks.from, marks.to) || i > Math.max(marks.from, marks.to) : area && (i < area.from || i >= area.to), pinned: area && pinned(area.pins, i) }]} style:left={`${((i - first) / cols) * 100}%`}></i>{/each}
     {#each Array.from({ length: rows }, (_, i) => i) as i (i)}<i class={["line", { root: root(base + rows - 1 - i) }]} style:top={`${(i / rows) * 100}%`}></i>{/each}
     {#each drawn as t (t.at + "|" + t.up)}
       <b class={["note", { on: is(t), lit: now >= t.at && now < t.at + t.long, glides: !free && d.slide[t.at] }]} data-at={t.at} data-up={t.up} style:left={`${((t.at - first) / cols) * 100}%`} style:width={`${(t.long / cols) * 100}%`} style:top={`${((base + rows - 1 - t.up) / rows) * 100}%`} style:--force={t.force}><em></em></b>
@@ -136,4 +143,4 @@
     {#if !free}<button class={{ on: d.slide[mine.at] }} onclick={() => write([["slide", mine!.at, d.slide[mine!.at] ? 0 : 1]])}>Slide</button><button class={{ on: mine.force > 0.95 }} onclick={() => write([["force", mine!.at, mine!.force > 0.95 ? 0.7 : 1]])}>Accent</button>{/if}
     <button aria-label="Take the note away" onclick={() => { write(gone(d, mine!)); chosen = undefined; }}>✕</button>
   </div>
-{:else if !off}<p class="tip">Tap to put a note in. Drag one to move it, or its end to make it longer.</p>{/if}
+{:else if !off && !area}<p class="tip">Tap to put a note in. Drag one to move it, or its end to make it longer.</p>{/if}

@@ -1,8 +1,9 @@
 <script lang="ts">
   // Chords one after the other, and how somebody runs up and down in them.
   import { ring, type Change } from "$lib/together/score";
+  import { pinned, type Area } from "$lib/together/shape";
   import type { Source } from "$lib/together/wire";
-  let { source, d, write, now, off }: { source: Source; d: Record<string, any>; write: (c: Change[]) => void; now: number; off: boolean } = $props();
+  let { source, d, write, now, off, marking = "", area, mark }: { marking?: "" | "area" | "pin"; area?: Area; mark?: (from: number, to: number) => void; source: Source; d: Record<string, any>; write: (c: Change[]) => void; now: number; off: boolean } = $props();
   /** In the order that the song counts them in. */
   const kinds = ["Auto", "7", "Major", "Minor", "Sus 2", "Sus 4", "Dim", "Aug", "Maj 7", "Min 7", "Add 9", "Custom"],
     roman = ["I", "II", "III", "IV", "V", "VI", "VII"],
@@ -25,7 +26,7 @@
 {#snippet slide(label: string, key: string, min: number, max: number, step: number, say: (v: number) => string)}<label class="set"><span>{label}<b>{say(d[key])}</b></span><input type="range" {min} {max} {step} value={d[key]} disabled={off} onchange={(e) => write([[key, -1, +e.currentTarget.value]])} /></label>{/snippet}
 <div class="scroll">
   {#if source.type === "chords"}
-    <div class="cards" role="group" aria-label="Chords">{#each d.chords.slice(0, d.count) as c, k (k)}<button class={{ on: k === i, now: now >= starts[k] && now < starts[k] + d.duration[k] }} style:flex-grow={d.duration[k]} onclick={() => (at = k)}><b>{name(c)}</b><small>{source.says?.[k] ?? ""}</small></button>{/each}</div>
+    <div class="cards" role="group" aria-label="Chords">{#each d.chords.slice(0, d.count) as c, k (k)}<button class={{ on: k === i, pinned: area && pinned(area.pins, k), now: now >= starts[k] && now < starts[k] + d.duration[k] }} style:flex-grow={d.duration[k]} onclick={() => (marking === "pin" ? mark?.(k, k) : (at = k))}><b>{name(c)}</b><small>{source.says?.[k] ?? ""}</small></button>{/each}</div>
     <div class="tools"><button disabled={off || d.count > 31} onclick={more}>Add one like it</button><button disabled={off || d.count < 2} onclick={take}>Take it away</button></div>
     <div class="degrees" role="group" aria-label="Which chord">{#each Array.from({ length: size }, (_, k) => k) as k (k)}<button class={{ on: ((d.chords[i] % size) + size) % size === k }} disabled={off} onclick={() => set("chords", k)}>{roman[k]}</button>{/each}</div>
     <label class="set"><span>Kind</span><select disabled={off} value={d.quality[i]} onchange={(e) => set("quality", +e.currentTarget.value)}>{#each kinds as k, n (k)}<option value={n}>{k}</option>{/each}</select></label>

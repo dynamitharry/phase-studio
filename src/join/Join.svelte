@@ -12,6 +12,9 @@
   import Sound from "./Sound.svelte";
   import Front from "./Front.svelte";
   import Strip from "./Strip.svelte";
+  import Shape from "./Shape.svelte";
+  import { heard as bentIn, type Change } from "$lib/together/score";
+  import { longOf, type Area } from "$lib/together/shape";
   import { BUILT, codeIn, ended, server, serverIn, talk, type Talk } from "$lib/together/talk";
 
   const NAME = "phase-together-name";
@@ -56,6 +59,23 @@
     recs = $derived(yours?.sources.find((k) => ["steps", "kept", "drums", "pads"].includes(k.type) && !k.also.length && !k.locked)),
     left = (at: number) => (time >= 0 ? Math.max(0, at - (time + shift)) : undefined);
   const nowIn = (id: string, row = 0) => { const s = yours?.sources.find((k) => k.id === id), d = s && mine_.data(s.id); return !d || time < 0 || s.made || !mine_.heard_ ? -1 : s.type === "chords" ? (time * pace("chords", d)) % around("chords", d) : stepAt(s.type, d, time, row); };
+  /** Something in the picture that is struck on every beat, for as long as a finger is on it. */
+  let struck = $state(-1), since = -1;
+  $effect(() => { const now = lit; if (struck < 0 || now < 0 || now === since) return; since = now; say({ hit: [chosen, struck] }); });
+  // --- bending a phrase, before anybody else hears of it ----------------------------------
+  let shaping = $state(false), marking = $state<"" | "area" | "pin">(""), draft = $state.raw<Change[]>(), marked = $state.raw<[number, number]>(), pins = $state.raw<ReadonlySet<string>>(new Set());
+  const long = $derived(source && data ? longOf(source.type, data) : 16), area = $derived<Area>({ from: marked && marked[0] < long ? marked[0] : 0, to: marked && marked[0] < long ? Math.min(long, marked[1]) : Math.ceil(long), pins }),
+    seen = $derived(shaping && draft && data ? bentIn(data, draft) : data), shapes = $derived(!!source && !source.made && source.type !== "arp");
+  /** What is marked and pinned stays, for the next time in the same phrase. */
+  const unshape = () => ((shaping = false), (marking = ""), (draft = undefined));
+  // What was marked was marked in one phrase, and means nothing in another.
+  let phrase = "";
+  $effect(() => { const now = chosen + source?.id; if (now !== phrase) (phrase = now), unshape(), (marked = undefined), (pins = new Set()); });
+  function mark(from: number, to: number, row?: number, whole?: boolean) {
+    if (marking === "area") return void ((marked = [from, to]), (marking = ""));
+    const k = whole ? row + "/" : row === undefined ? String(from) : row + "/" + from, next = new Set(pins);
+    next.delete(k) || next.add(k), (pins = next);
+  }
   /** What is held down, and is said again for as long as it is. */
   const holds = new Map<string, ReturnType<typeof setInterval>>();
   let looping = $state(0);
@@ -68,7 +88,7 @@
   }
   const letGo = () => { for (const k of [...holds.keys()]) { const cut = k.search(/\d/); holding(k.slice(0, cut) as "throw", +k.slice(cut), false); } };
   /** Heard here and by nobody else. The time is taken from the clock itself, and not from what is drawn. */
-  const ear = listening({ ear: () => yours?.ear, sources: () => yours?.sources ?? [], data: (id) => mine_.data(id), place: () => (beat?.on ? beat.cycle + ((performance.now() - beat.said) / 1000) * beat.cps - shift : undefined), cps: () => beat?.cps ?? 0.5 });
+  const ear = listening({ ear: () => yours?.ear, sources: () => yours?.sources ?? [], data: (id) => (id === source?.id ? seen : mine_.data(id)), place: () => (beat?.on ? beat.cycle + ((performance.now() - beat.said) / 1000) * beat.cps - shift : undefined), cps: () => beat?.cps ?? 0.5 });
   let swapping = $state(false);
   const canHear = $derived(!!yours?.ear && !!yours.sources.some((s) => !s.made));
   function hear() { if (ear.on) return ear.stop(); if (yours?.ear?.swap && !swapping) return void (swapping = true); void ear.start(); }
@@ -132,7 +152,7 @@
   }
   function leave() {
     for (const k of [...held.keys()]) up(k);
-    letGo();
+    letGo(), (struck = -1);
     chosen = "";
     ear.stop(), (swapping = false);
     mine_.forget();
@@ -292,7 +312,7 @@
     frame = requestAnimationFrame(loop);
     const lying = matchMedia("(orientation: landscape) and (max-height: 520px)"), turned = () => (landscape = lying.matches);
     turned(), lying.addEventListener("change", turned);
-    const hide = () => { if (document.hidden) { for (const k of [...held.keys()]) up(k); enough(); ear.stop(); letGo(); } else if (line) void awake(); };
+    const hide = () => { if (document.hidden) { for (const k of [...held.keys()]) up(k); enough(); ear.stop(); letGo(); struck = -1; } else if (line) void awake(); };
     document.addEventListener("visibilitychange", hide);
     return () => { lying.removeEventListener("change", turned); cancelAnimationFrame(frame); document.removeEventListener("visibilitychange", hide); ear.stop(); talking?.close(); };
   });
@@ -338,11 +358,11 @@
         {#if source.also.length}<div class="ask"><p>{source.also.join(", ")} {source.also.length > 1 ? "play" : "plays"} the same notes. What is written here changes that as well.</p>{#if yours.may.write}<div class="tools"><button disabled={source.asked} onclick={() => say({ ask: [chosen, source!.id, "own"] })}>{source.asked ? "You have asked" : "Ask for a copy of your own"}</button><button disabled={source.asked} onclick={() => say({ ask: [chosen, source!.id, "share"] })}>Ask to write for both</button></div>{/if}</div>{/if}
         {#if source.locked}<p class="word_">It is locked in the song.</p>{/if}
         {#key source.id}
-          {#if source.type === "steps" || source.type === "kept"}<Roll {source} d={data} {off} write={(c) => mine_.write(source!.id, c)} now={nowIn(source.id)} seen={landscape ? 32 : 16} />
-          {:else if source.type === "drums" || source.type === "pads"}<Rows {source} d={data} {off} write={(c) => mine_.write(source!.id, c)} now={(r) => nowIn(source!.id, r)} seen={landscape || source.type === "drums" ? 16 : 8} />
-          {:else}<Chords {source} d={data} {off} write={(c) => mine_.write(source!.id, c)} now={nowIn(source.id)} />{/if}
+          {#if source.type === "steps" || source.type === "kept"}<Roll {source} d={seen!} {off} {marking} {mark} area={shaping ? area : undefined} write={(c) => mine_.write(source!.id, c)} now={nowIn(source.id)} seen={landscape ? 32 : 16} />
+          {:else if source.type === "drums" || source.type === "pads"}<Rows {source} d={seen!} {off} {marking} {mark} area={shaping ? area : undefined} write={(c) => mine_.write(source!.id, c)} now={(r) => nowIn(source!.id, r)} seen={landscape || source.type === "drums" ? 16 : 8} />
+          {:else}<Chords {source} d={seen!} {off} {marking} {mark} area={shaping ? area : undefined} write={(c) => mine_.write(source!.id, c)} now={nowIn(source.id)} />{/if}
         {/key}
-        {#if source.type === "steps" || source.type === "drums" || source.type === "pads"}
+        {#if !shaping && (source.type === "steps" || source.type === "drums" || source.type === "pads")}
           {const swing = $derived(source.type === "pads" ? "kit.swing" : "swing")}
           <details class="more"><summary>Length and swing</summary>
             {#if source.type === "steps"}<div class="tools"><span>Steps</span><button aria-label="Fewer steps" disabled={off || data.length <= 2} onclick={() => mine_.write(source!.id, [["length", -1, data!.length - 1]])}>−</button><b>{data.length}</b><button aria-label="More steps" disabled={off || data.length >= 64} onclick={() => mine_.write(source!.id, [["length", -1, data!.length + 1]])}>+</button><span>Octave</span><button aria-label="An octave down" disabled={off || data.register <= -3} onclick={() => mine_.write(source!.id, [["register", -1, data!.register - 1]])}>−</button><b>{data.register}</b><button aria-label="An octave up" disabled={off || data.register >= 3} onclick={() => mine_.write(source!.id, [["register", -1, data!.register + 1]])}>+</button></div>{/if}
@@ -354,16 +374,17 @@
     {/if}
     {#if part && yours && (view === "sequence" || view === "front") && yours.may.write && source && !source.made}
       <footer>
-        <Strip pen={mine_} {left} playing={time >= 0} />
+        {#if shaping && shapes && data}<Shape {source} d={data} {area} {off} bind:marking bind:draft clear={() => ((marked = undefined), (pins = new Set()))} write={(c) => mine_.write(source!.id, c)} shut={unshape} />
+        {:else}<Strip pen={mine_} {left} playing={time >= 0} />{/if}
         {#if canHear}
           <div class="tools hear"><button class={{ on: ear.on }} aria-pressed={ear.on} onclick={hear}>{ear.on ? "Stop listening here" : swapping ? "Listen with a plain sound" : `Listen to ${mine_.letter} here`}</button>
             <p role="status">{ear.why || (ear.on ? `Only you hear this. ${yours.ear!.swap ? "A plain sound stands in for its own." : yours.ear!.plain.length ? `Without ${yours.ear!.plain.join(", ")}.` : ""}` : swapping ? `${yours.ear!.swap} The notes and the time are right, and the sound is not.` : "In this telephone, and nowhere else.")}</p></div>
         {/if}
-        <div class="tools acts">
+        {#if !shaping}<div class="tools acts">
           <button aria-label="Undo" disabled={!mine_.undo} onclick={() => mine_.act("undo")}>↶</button><button aria-label="Redo" disabled={!mine_.redo} onclick={() => mine_.act("redo")}>↷</button>
-          <button disabled={off} onclick={() => mine_.act("vary")}>Vary</button>{#if !mine_.asleep || mine_.heard_}<button disabled={off || time < 0 || !!yours.fill} onclick={() => mine_.act("fill")}>{yours.fill ? "Filling" : "Fill"}</button>{/if}<button disabled={off} onclick={() => mine_.act("clear")}>Clear</button><button disabled={off || (!yours.tried && !mine_.asleep)} title="As it was before anybody wrote in it" onclick={() => mine_.act("back")}>Original</button>
+          <button disabled={off} onclick={() => mine_.act("vary")}>Vary</button>{#if shapes}<button disabled={off} onclick={() => (shaping = true)}>Shape</button>{/if}{#if !mine_.asleep || mine_.heard_}<button disabled={off || time < 0 || !!yours.fill} onclick={() => mine_.act("fill")}>{yours.fill ? "Filling" : "Fill"}</button>{/if}<button disabled={off} onclick={() => mine_.act("clear")}>Clear</button><button disabled={off || (!yours.tried && !mine_.asleep)} title="As it was before anybody wrote in it" onclick={() => mine_.act("back")}>Original</button>
           <i class={{ dot: true, on: mine_.waits > 0 }} role="status" aria-label={mine_.waits ? "On its way" : "Everything has arrived"}></i>
-        </div>
+        </div>{/if}
       </footer>
     {/if}
     {#if !part}
@@ -380,7 +401,7 @@
       {#if yours.rec}<p class="tip hot" role="status">{time < 0 ? "It records as soon as the song plays." : "What you press goes into the song, on top of what is there."}</p>{/if}
     {:else if yours && view === "sound"}
       {#if yours.scenes}<div class="tools"><select aria-label="What is shown" value={yours.scenes.on} disabled={!yours.may.sound} onchange={(e) => say({ scene: [chosen, e.currentTarget.value] })}>{#each yours.scenes.all as s (s)}<option>{s}</option>{/each}</select></div>{/if}
-      {#if yours.strikes?.length}<div class="throws" role="group" aria-label="Strikes">{#each yours.strikes as s, i (i)}<button onpointerdown={() => say({ hit: [chosen, i] })}>{s}</button>{/each}</div>{/if}
+      {#if yours.strikes?.length}<div class="throws" role="group" aria-label="Strikes">{#each yours.strikes as s, i (i)}<button title="Hold it, and it is struck on every beat" oncontextmenu={(e) => e.preventDefault()} onpointerdown={(e) => { try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch {} say({ hit: [chosen, i] }), (struck = i), (since = lit); }} onpointerup={() => (struck = -1)} onpointercancel={() => (struck = -1)}>{s}</button>{/each}</div>{/if}
       {#if yours.repeats && part.id === "effects"}{@render repeats()}{/if}
       <Sound {yours} stands={stands[part.id] ?? []} set={(i, v) => { turning.add(part.id + "/" + i); set(i, v); }} done={(i) => turning.delete(part.id + "/" + i)} curve={mine_.curve} cycle={() => Math.max(0, time)} throws={part.id === "effects"} hold={holding} />
     {:else if part.kind === "turn"}

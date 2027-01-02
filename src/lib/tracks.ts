@@ -10,13 +10,14 @@ export const colors = [
 ];
 export type Track = { id: string; name: string; color: string; orbit: number };
 export let tracks: Track[] = [];
+let nextOrbit = 1;
 function add(name: string) {
   const i = tracks.length;
   const track = {
     name,
     id: "track:" + name,
     color: colors[i] ?? `hsl(${i * 137.5} 68% 71%)`,
-    orbit: i + 1,
+    orbit: nextOrbit++,
   };
   tracks.push(track);
   return track;
@@ -24,11 +25,16 @@ function add(name: string) {
 // The REPL installs a fresh p() registration function immediately before beforeEval.
 export function discover() {
   tracks = [];
+  nextOrbit = 1;
   const register = Pattern.prototype.p;
   Pattern.prototype.p = function (label: string) {
     const name = String(label);
-    if (name.startsWith("_") || name.endsWith("_"))
+    if (name.startsWith("_") || name.endsWith("_")) {
+      // Patch solo/mute prefixes skipped labels with "_". Reserve their
+      // orbits so a surviving track never reopens a muted voice's fader.
+      nextOrbit++;
       return register.call(this, name);
+    }
     const t =
       (!name.includes("$") && tracks.find((x) => x.name === name)) ||
       add(name.includes("$") ? "Track " + (tracks.length + 1) : name);

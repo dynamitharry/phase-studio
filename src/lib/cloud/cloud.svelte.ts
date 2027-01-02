@@ -13,6 +13,7 @@ import { untrack } from "svelte";
 import { keep, holds } from "../keep.svelte";
 import { clock } from "../playback.svelte";
 import type { Project } from "../projects";
+import { isEmpty } from "../together/jam";
 import { jamOf } from "../together/jams.svelte";
 import { said } from "../songs/book";
 import { book, change, expected, saveVersion, songOf, songs, tell, binned, unputVersion } from "../songs/songs.svelte";
@@ -84,7 +85,7 @@ const put = (song: string, more: Partial<Link>) => {
 const linkOf = (project: string) => Object.values(cloud.links).find((l) => l.project === project);
 const here = () => Object.values(cloud.links).filter((l) => l.at === exchange.at && songOf(l.song) && !binned(l.song));
 /** Whether its picture can be taken away under somebody: it is open, and is being played or shared. */
-export const inUse = (song: string) => studio.current()?.id === song && (clock.status === "Playing" || hosting() || Object.keys(jamOf(song).marks).length + jamOf(song).extra.length + jamOf(song).turned.length > 0);
+export const inUse = (song: string) => studio.current()?.id === song && (clock.status === "Playing" || hosting() || !isEmpty(jamOf(song)));
 const ask = <T = any>(does: string, what?: object, hand?: Transferable[]) => vault<T>(exchange.at, does, what, hand);
 
 // --- one thing at a time ----------------------------------------------------------------------------

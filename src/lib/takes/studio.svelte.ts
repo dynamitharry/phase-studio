@@ -7,6 +7,7 @@ import { snapshot, type Project, type Scene } from "../projects";
 import type { Session } from "../session.svelte";
 import { film, filmWays, ways, type Film, type Reel, type Way } from "../shoot";
 import { capture, type Capture, type Recorded } from "./capture";
+import { plain as still } from "../songs/still.svelte";
 import { keep, MOST_TAKES, opened, type KeptTake, type Take } from "./log";
 import { replay, type Replay } from "./replay";
 import { scribe, type Scribe } from "./scribe";
@@ -78,7 +79,7 @@ export function studio(o: {
     note = "";
     seconds = 0;
     o.quiet();
-    const start = snapshot(p, music.activeScene || "Beginning"),
+    const start = snapshot(still(p), music.activeScene || "Beginning"),
       write = scribe(o.project, music, o.targets);
     try {
       const sound = await capture(() => music.sounding().flatMap((s) => s.tracks), settings.apart, finished, write.seen);

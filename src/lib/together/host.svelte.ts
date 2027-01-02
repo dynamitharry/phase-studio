@@ -14,14 +14,24 @@ import { fingers } from "../sampler/hand";
 import { padName, type Kit } from "../sampler/kit";
 import { ended, newCode, newKey, server, talk, type Talk } from "./talk";
 import { MOST, VOICE, understood, wait, type Beat, type Part, type Said, type Stage } from "./parts";
+import type { Hold } from "../song/hold.svelte";
+import { lend } from "../own.svelte";
+import { uid, MIXER } from "../patch/graph";
+import { head } from "../takes/wav";
+import { emptyKit, hit, nextFree, padOf } from "../sampler/kit";
+import { moduleOf } from "../patch/modules";
+import { caseOf } from "./front";
+import { inputs } from "../patch/graph";
+import { anyJam } from "./jams.svelte";
+import { SPOKEN, wished } from "./wire";
+import { writing, type Guest, type Means, type Turn } from "./write.svelte";
 
 const KEYS = 15,
   names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"],
   hues = [262, 20, 165, 330, 48, 205, 120, 290, 0, 190];
-type Guest = { id: string; name: string; part: string; /** Counted up by everything they press. */ busy: number };
 type Voice = { sound?: AudioBuffer; pieces: string[]; of: number };
 export type Together = ReturnType<typeof together>;
-export function together(project: () => Project, music: Session, hands: Hands, targets: () => Map<string, Target>) {
+export function together(project: () => Project, music: Session, hands: Hands, targets: () => Map<string, Target>, hold: () => Hold | undefined = () => undefined, mount: () => void = () => {}) {
   let on = $state(false),
     line = $state<"opening" | "open" | "lost">("opening"),
     code = $state(""),
@@ -35,13 +45,26 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     lately: ReturnType<typeof setInterval> | undefined;
   const pads = fingers(),
     /** What each pad and key of a part is, here. */
-    means = new Map<string, { node?: Node; /** One drum on each pad. */ drums?: Node[]; kit?: Kit; notes?: number[]; to?: Target[] }>(),
+    means = new Map<string, Means & { kit?: Kit; notes?: number[] }>(),
     voices = new Map<string, Voice>(),
     /** What is down, or waits for its step. */
     down = new Map<string, { lift: () => void; timer?: ReturnType<typeof setTimeout>; began: number }>(),
-    going = new Map<string, { t: Target; goal: number; now: number }>();
+    going = new Map<string, { t: Turn; goal: number; now: number }>();
+  let doors = $state<"open" | "ask" | "shut">("open"),
+    /** The song that the parts belong to. */
+    song = "";
+  const desk = writing({ project, music, hands, hold, mount, guests: () => guests, tell: (to, m) => talking?.send({ to, tell: m }), means, partName: (id) => named(id), reaches: (to) => targets().has(to) });
+  const named = (id: string) => (shown ? ((JSON.parse(shown) as Stage).parts.find((k) => k.id === id)?.name ?? "") : "");
+
+  const ask = (e: BeforeUnloadEvent) => { if (anyJam() && on) e.preventDefault(); };
+  if (typeof window !== "undefined") window.addEventListener("beforeunload", ask);
 
   // --- what there is to take ------------------------------------------------------------
+  const asTurn = (t: Target): Turn => {
+    const [is, id, key] = t.to.split("/"), n = is === "node" && project().patch ? find(project().patch!, id) : undefined,
+      track = t.group === "Mixer" ? music.tracks.find((k) => k.name === t.of) : undefined;
+    return { to: t.to, name: t.name, get: t.get, set: t.set, moved: t.moved, ...(n ? { node: id, key, param: moduleOf(n).params.find((a) => a.key === key) } : {}), ...(track ? { mixer: t.name === "Volume" ? "mix/" + track.id : `fx/${track.id}/${t.name}` } : {}) };
+  };
   function stage(): Stage {
     const p = project(),
       parts: Part[] = [],
@@ -56,7 +79,9 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     for (const n of hand) {
       if (parts.length >= 10 || ["dub", "chop", "drum"].includes(n.type)) continue;
       const id = "play/" + n.id,
-        part = { id, name: title(n).slice(0, 32), hue: hue() };
+        it = caseOf(patch!, n.id)?.g,
+        // A band in one box is one instrument for each who plays in it.
+        part = { id, name: (!it ? title(n) : hand.filter((k) => it.members.includes(k.id)).length > 1 ? `${it.name}: ${title(n)}` : it.name).slice(0, 32), hue: hue() };
       if (n.type === "drums") means.set(id, { node: n }), parts.push({ ...part, kind: "drums", pads: drumRows.map((r) => r[0].toUpperCase() + r.slice(1)) });
       else if (n.type === "pads") {
         const kit = n.values.kit as Kit;
@@ -68,10 +93,12 @@ export function together(project: () => Project, music: Session, hands: Hands, t
         parts.push({ ...part, kind: "notes", pads: notes.map((v) => names[((v % 12) + 12) % 12]), home: notes.flatMap((_, i) => (i % modes[patch!.key.mode].length ? [] : [i])) });
       }
     }
+    if (patch) for (const [id, m] of means) m.to = desk.knobs(patch, id, targets());
+    means.set(VOICE, {});
     parts.push({ id: VOICE, kind: "voice", name: "Your voice", hue: hue() });
     const turns = (id: string, name: string, list: Target[], called: (t: Target) => string) => {
       if (!list.length) return;
-      means.set(id, { to: list });
+      means.set(id, { to: list.map((t) => ({ ...asTurn(t), name: called(t) })) });
       parts.push({ id, kind: "turn", name, hue: hue(), knobs: list.map((t) => called(t).slice(0, 24)) });
     };
     const both = (t: Target) => (t.of === "Macro" || t.of === "Code" ? t.name : `${t.of}: ${t.name}`),
@@ -79,8 +106,9 @@ export function together(project: () => Project, music: Session, hands: Hands, t
       first = (list: Target[]) => [...list].sort((a, b) => +/cutoff|tone|bright|filter|drive|space|room/i.test(b.to + b.name) - +/cutoff|tone|bright|filter|drive|space|room/i.test(a.to + a.name));
     turns("sound", "The sound", [...made, ...first(all.filter((t) => t.group === "Music" && t.of !== "Macro"))].slice(0, 6), both);
     turns("mixer", "The mixer", all.filter((t) => t.group === "Mixer" && t.name === "Volume").slice(0, 8), (t) => t.of);
+    turns("effects", "Effects", all.filter((t) => t.group === "Mixer" && ["Delay", "Room", "Cutoff", "Drive"].includes(t.name)).slice(0, 32), both);
     turns("picture", "The picture", all.filter((t) => t.group === "Pictures").slice(0, 6), both);
-    return { title: p.name.slice(0, 60), parts };
+    return { title: p.name.slice(0, 60), parts, v: SPOKEN };
   }
   let shown = "",
     beat: (Beat & { said: number }) | undefined;
@@ -88,6 +116,11 @@ export function together(project: () => Project, music: Session, hands: Hands, t
   const stood = new Map<string, string>();
   /** Everybody hears of what has changed here, and of nothing else. */
   function look(all = false) {
+    if (song !== project().id) {
+      if (song) for (const k of [...down.keys()]) lift(k);
+      if (song) desk.moved(), going.clear();
+      song = project().id;
+    }
     if (line !== "open") return;
     const s = stage(),
       text = JSON.stringify(s);
@@ -95,15 +128,17 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     const playing = clock.status === "Playing",
       cps = repl?.scheduler?.cps || 0.5,
       cycle = playing ? cycleDue() : 0,
+      shift = playing ? desk.shift() : 0,
       due = beat && beat.cycle + ((performance.now() - beat.said) / 1000) * beat.cps;
-    if (all || !beat || beat.on !== playing || (playing && (Math.abs(beat.cps - cps) > 1e-4 || Math.abs(due! - cycle) > 0.03))) {
-      beat = { on: playing, cps, cycle, said: performance.now() };
-      talking?.send({ tell: { beat: { on: playing, cps, cycle } } });
+    if (all || !beat || beat.on !== playing || beat.shift !== shift || (playing && (Math.abs(beat.cps - cps) > 1e-4 || Math.abs(due! - cycle) > 0.03))) {
+      beat = { on: playing, cps, cycle, shift, said: performance.now() };
+      talking?.send({ tell: { beat: { on: playing, cps, cycle, shift } } });
     }
     for (const id of new Set(guests.map((g) => g.part))) {
       const now = JSON.stringify(stands(id));
       if (now && (all || stood.get(id) !== now)) stood.set(id, now), talking?.send({ tell: { stands: [id, JSON.parse(now)] } });
     }
+    desk.tellAll();
   }
   const tellWho = () => talking?.send({ tell: { who: guests.map((g) => ({ id: g.id, name: g.name, part: g.part })) } });
 
@@ -118,6 +153,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
   }
   const empty = (from: string) => { for (const k of [...down.keys()]) if (k.startsWith(from + "/")) lift(k); };
   function press(g: Guest, s: Extract<Said, { is: "down" }>) {
+    if (s.part !== g.part || !desk.can(g, desk.lot(s.part), "play")) return;
     const name = `${g.id}/${s.part}/${s.pad}`,
       id = "together/" + name + "/" + Math.random().toString(36).slice(2, 7),
       m = means.get(s.part);
@@ -141,6 +177,9 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     const ms = clock.status === "Playing" ? wait(Math.max(0, cycleDue()), repl.scheduler.cps, steps) * 1000 : 0;
     const d = { lift: () => end(), began: performance.now() + ms };
     down.set(name, d);
+    if (m?.node || m?.drums) desk.down(g, s.part, name, s.pad, m.notes?.[s.pad], s.force, ms / 1000);
+    const end_ = d.lift;
+    d.lift = () => (end_(), desk.up(s.part, name));
     ms ? setTimeout(sound, ms) : sound();
   }
   /** Somebody's own voice, as high as the pad. The first pad is the voice as it was. */
@@ -189,13 +228,65 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     } catch {}
     talking?.send({ to: g.id, tell: { voice: well } });
   }
+  /** A note on the keys of an instrument's own panel. It has the height that is written there. */
+  function note(g: Guest, part: string, id: string, high: number, force: number) {
+    const name = `${g.id}/${part}/n${id}`, m = means.get(part);
+    lift(name);
+    if (!force || !m?.node || part !== g.part || clock.status === "Paused" || !desk.can(g, desk.lot(part), "play")) return;
+    const ms = clock.status === "Playing" ? wait(Math.max(0, cycleDue()), repl.scheduler.cps, steps) * 1000 : 0,
+      mine = "together/" + name + "/" + Math.random().toString(36).slice(2, 7), drums = m.node.type === "drums",
+      sound = () => void hands.press(mine, m.node!.id, drums ? 48 : high, force, drums ? high % 5 : 0),
+      k = project().patch!.key, scale = modes[k.mode], octave = typeof m.node.values.octave === "number" ? m.node.values.octave : 3,
+      pad = drums ? high % 5 : Math.max(0, Array.from({ length: 48 }, (_, i) => i).reduce((a, i) => (Math.abs(midi(k, octave - 1, i) - high) < Math.abs(midi(k, octave - 1, a) - high) ? i : a), 0)) - scale.length;
+    down.set(name, { lift: () => (hands.lift(mine), desk.up(part, name)), began: performance.now() + ms });
+    desk.down(g, part, name, pad, high, force, ms / 1000);
+    ms ? setTimeout(sound, ms) : sound();
+  }
+  /** What somebody recorded becomes a pad: in a kit that is here, or in one of its own. */
+  async function padded(g: Guest, kit: string, from: number, to: number) {
+    const b = voices.get(g.id)?.sound, h = hold();
+    if (!b || !h || h.detached || !(to > from + 0.02) || !desk.can(g, desk.lot(VOICE), "record")) return;
+    const a = Math.floor(from * b.length), many = Math.floor((to - from) * b.length), file = new Uint8Array(44 + many * 2), view = new DataView(file.buffer), x = b.getChannelData(0), soft = Math.min(many >> 1, 200);
+    file.set(new Uint8Array(head(b.sampleRate, many, 16, 1)).subarray(0, 44));
+    for (let i = 0; i < many; i++) view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, x[a + i] * Math.min(1, i / soft, (many - 1 - i) / soft))) * 32767), true);
+    const name = await lend(g.name, "audio/wav", file.buffer), pad = padOf(name, { name: g.name.slice(0, 16), secs: +(many / b.sampleRate).toFixed(3) }), there = kit ? find(h.graph, kit) : undefined;
+    let id = there?.id ?? "";
+    if (there?.type === "pads") {
+      const i = nextFree(there.values.kit), owner = desk.lot("play/" + there.id);
+      if (i < 0 || there.values.kit.pads[i].sound || there.lock || owner.shut || (owner.owner && owner.owner !== (g.me ?? g.id))) return void talking?.send({ to: g.id, tell: { did: [0, there.id, 0, "There is no pad free for you in that one."] } });
+      const s = desk.write("play/" + there.id, there.id, (Object.entries(pad) as [string, any][]).map(([k, v]) => ["kit.pads.*." + k, i, v] as [string, number, any]), g.me);
+      if (s) desk.did("play/" + there.id, { steps: [s] });
+    } else {
+      id = uid();
+      const low = Math.max(0, ...h.graph.nodes.map((n) => n.y)) + 320, kitNow = { ...emptyKit(), pads: emptyKit().pads.map((k, i) => (i ? k : pad)), hits: [hit(0, 0)] };
+      desk.plug({ by: "play/" + id, node: { id, type: "pads", x: 0, y: low, name: g.name + "'s voice", values: { ...structuredClone(moduleOf({ type: "pads", values: {} } as any).defaults), kit: kitNow } }, cables: [{ from: id, to: MIXER, port: "in" }], cut: [] });
+    }
+    // It is in the list as soon as the patch has been read again.
+    for (let i = 0; i < 60 && !means.has("play/" + id); i++) await new Promise((ok) => setTimeout(ok, 50)), look();
+    talking?.send({ to: g.id, tell: { go: "play/" + id } });
+  }
   function heard(from: string, said: unknown) {
     const g = guests.find((k) => k.id === from),
-      s = understood(said);
-    if (!g || !s) return;
+      w = wished(said),
+      s = w ? undefined : understood(said);
+    if (!g) return;
+    if (w?.is === "hi") {
+      desk.heard(g, w);
+      // Somebody who was here a moment ago does not have to ask again.
+      if (g.waits && known.has(w.me)) g.waits = false;
+      if (!g.waits) known.add(w.me);
+      return void talking?.send({ to: g.id, tell: { wait: !!g.waits } });
+    }
+    if (g.waits) return;
+    if (w?.is === "note") return (g.busy++, note(g, w.part, w.id, w.note, w.force));
+    if (w?.is === "pad") return void padded(g, w.kit, w.from, w.to);
+    if (w) return desk.heard(g, w);
+    if (!s) return;
     if (s.is === "take") {
       empty(g.id);
-      g.part = s.part;
+      if (g.part !== s.part) desk.leave(g);
+      g.part = means.has(s.part) ? s.part : "";
+      desk.take(g);
       stood.delete(s.part);
       tellWho(), look();
     } else if (s.is === "down") press(g, s);
@@ -203,7 +294,8 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     else if (s.is === "voice") void voice(g, s);
     else {
       const t = means.get(s.part)?.to?.[s.knob];
-      if (!t) return;
+      if (!t || s.part !== g.part) return;
+      if (!desk.turns(g, t, s.to)) return void (stood.delete(s.part), look());
       g.busy++;
       const m = going.get(t.to);
       if (m) m.goal = s.to;
@@ -215,9 +307,11 @@ export function together(project: () => Project, music: Session, hands: Hands, t
   }
   function people(list: unknown) {
     if (!Array.isArray(list)) return;
-    for (const g of guests) if (!list.some((k) => k?.id === g.id)) empty(g.id), voices.delete(g.id);
+    for (const g of guests) if (!list.some((k) => k?.id === g.id)) empty(g.id), voices.delete(g.id), desk.leave(g, true);
     const fresh = list.some((k) => !guests.some((g) => g.id === k?.id));
-    guests = list.map((k) => guests.find((g) => g.id === k.id) ?? { id: String(k.id), name: String(k.name), part: "", busy: 0 });
+    guests = list.map((k) => guests.find((g) => g.id === k.id) ?? { id: String(k.id), name: String(k.name), part: "", busy: 0, ...(doors !== "open" ? { waits: true } : {}) });
+    // A door that is shut is only open to those who were in here before.
+    if (doors === "shut") for (const g of guests) if (g.waits) setTimeout(() => { if (guests.find((k) => k.id === g.id)?.waits && doors === "shut") talking?.send({ out: g.id }); }, 1500);
     tellWho();
     if (fresh) look(true);
   }
@@ -242,12 +336,15 @@ export function together(project: () => Project, music: Session, hands: Hands, t
         (targets().get(k) ?? m.t).set(m.now);
         if (m.now === m.goal) going.delete(k);
       }
+      desk.tick();
     }, 16);
-    lately = setInterval(look, 400);
+    lately = setInterval(look, 250);
     // The sound may only be woken by a press here, and this is one.
     void ctx.resume();
   }
   let again = 0;
+  /** Everybody who has been let in, by what their telephone calls itself. */
+  const known = new Set<string>();
   const KEPT = "phase-together-room",
     kept = (v?: string) => { try { return v === undefined ? sessionStorage.getItem(KEPT) : v ? sessionStorage.setItem(KEPT, v) : sessionStorage.removeItem(KEPT); } catch {} };
   function enter() {
@@ -267,6 +364,11 @@ export function together(project: () => Project, music: Session, hands: Hands, t
       },
     });
   }
+  function admit(g: Guest) {
+    g.waits = false;
+    if (g.me) known.add(g.me);
+    talking?.send({ to: g.id, tell: { wait: false } });
+  }
   function quit() {
     clearInterval(timer), clearInterval(lately);
     for (const k of [...down.keys()]) lift(k);
@@ -275,9 +377,18 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     on = false;
     again = 0;
     guests = [];
-    voices.clear(), going.clear(), stood.clear();
+    voices.clear(), going.clear(), stood.clear(), known.clear();
+    doors = "open";
+    for (const l of Object.values(desk.lots)) Object.assign(l, { owner: "", ownerName: "", rec: "", next: undefined });
   }
   return {
+    desk,
+    get doors() { return doors; },
+    set doors(v) { doors = v; if (v === "open") for (const g of guests) if (g.waits) admit(g); },
+    admit: (id: string) => { const g = guests.find((k) => k.id === id); if (g) admit(g); },
+    /** Everything that somebody holds down is let go. */
+    hush: (part: string) => { for (const k of [...down.keys()]) if (k.includes("/" + part + "/")) lift(k); },
+    turnsOf: (part: string) => means.get(part)?.to ?? [],
     get on() { return on; },
     get line() { return line; },
     get code() { return code; },
@@ -286,7 +397,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     get guests() { return guests; },
     get steps() { return steps; },
     set steps(v) { steps = v; },
-    partName: (id: string) => (shown ? ((JSON.parse(shown) as Stage).parts.find((k) => k.id === id)?.name ?? "") : ""),
+    partName: named,
     open,
     out: (id: string) => talking?.send({ out: id }),
     close() {

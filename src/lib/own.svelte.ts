@@ -7,7 +7,8 @@ import { ctx } from "./engine";
 type Kept = Record<string, { type: string; data: ArrayBuffer }>;
 const KEY = "phase-sounds",
   LIMIT = 25e6;
-export const own = $state({ names: [] as string[] });
+export const own = $state({ names: [] as string[], /** Here for now, and not kept: what a guest has recorded. */ lent: [] as string[] });
+const lent: Kept = {};
 let kept: Kept = {};
 
 async function register(name: string) {
@@ -18,6 +19,24 @@ export async function restoreOwn() {
   kept = (await get<Kept>(KEY)) ?? {};
   for (const name of Object.keys(kept)) await register(name);
   own.names = Object.keys(kept);
+}
+/** A sound that can be played, and is gone with the page. */
+export async function lend(name: string, type: string, data: ArrayBuffer): Promise<string> {
+  const plain = "own_" + (name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 28) || "guest");
+  let to = plain;
+  for (let i = 2; kept[to] || lent[to]; i++) to = plain + "_" + i;
+  lent[to] = { type, data };
+  await samples({ [to]: [URL.createObjectURL(new Blob([data], { type }))] } as any, "");
+  own.lent = Object.keys(lent);
+  return to;
+}
+/** It stays from now on. */
+export async function settleLent(name: string) {
+  const it = lent[name];
+  if (!it) return;
+  await keepSound(name, it.type, it.data);
+  delete lent[name];
+  own.lent = Object.keys(lent);
 }
 /** The file itself, for whoever takes it along. */
 export const soundFile = (name: string): { type: string; data: ArrayBuffer } | undefined => kept[name];

@@ -66,10 +66,18 @@ Review docs/together.md, src/lib/together/host.svelte.ts, parts.ts, talk.ts, Tog
 
 Every role and workflow above is in scope. Deliver one reviewable PR against main. A pad-only demo, disconnected controls or mock playhead do not satisfy the brief.
 
-- [ ] Record the full bass journey from an existing Patch with a second drummer. Show both screens, audible output, host-to-phone editing, switching variations and playback after disconnect.
-- [ ] Ship a playable example session covering all roles. Demonstrate a custom multi-page Portable and a phone recording turned into a rhythm. Test denied microphone access.
-- [ ] Verify musical event timing and actual sound across loop boundaries, tempo changes and reconnects. Compare the saved project before Jam, after Revert and after Keep plus reload. Confirm no lost routing, accidental edits to shared sources or stuck notes.
-- [ ] Test simultaneous edits, stale assignments, host locks, duplicate messages, guest removal, dropped connections, older clients and a full room. Verify only the intended guest receives editable part data.
-- [ ] Test portrait and landscape phones, desktop and iPad hosts. Run Chromium and WebKit automation and report physical iOS Safari and Android results separately. Document untested hardware honestly.
-- [ ] Extend the current room, Worker, protocol and browser tests. Report latency, message volume, host responsiveness, audio continuity and guest bundle size against the current implementation.
-- [ ] Update GUIDE.md and docs/together.md. Include a short walkthrough, screen recordings, test evidence and remaining gaps. Keep incomplete items open until verified.
+Where it stands. What is ticked is tested by `together-write-test.mjs` or `together-test.mjs`, in Chrome and in WebKit.
+
+- [x] The full bass journey from an existing Patch: the real notes, every gesture, the host's edit on the phone, recording undone as one, A to B at the boundary it was promised for, a second drummer, and playback after a phone disappears.
+- [ ] Screen recordings of both screens with sound.
+- [ ] An example session made for it. *Night Drive Home* with *Caravan* from Portables covers every role except a ready sampler, which a recorded voice becomes.
+- [x] A custom multi-page Portable, a phone recording turned into a rhythm, and denied microphone access.
+- [x] The saved project before Jam, after Revert, and after Keep plus reload. Held notes end when a phone disappears. Shared sources ask first.
+- [ ] Sound across tempo changes and seeks while something is queued. Loop boundaries are tested, these are not.
+- [x] Simultaneous edits, stale assignments, locks, messages sent twice, removal, dropped connections, older clients and a full room. Only the one who has a part receives its data.
+- [x] Portrait and landscape in the size of a phone, and a desktop host, in Chromium and WebKit.
+- [ ] Physical iPhone, iPad and Android. None of it has been tried on a real one.
+- [x] Delay, messages, evenness of the host's page and size of the guest page. See [together.md](together.md#what-it-costs).
+- [x] GUIDE.md and docs/together.md, with what is not there yet.
+- [ ] Beat repeat, and automation of the Studio mixer. Patch knobs have curves.
+- [ ] Variations mapped to song structures, and editing one occurrence in Arrange. What is written is heard wherever the pattern plays, and the phone says so.

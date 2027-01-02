@@ -14,6 +14,13 @@ export type Hold = {
   edit: (next: Patch) => void;
   /** The same without a step of its own, between `begin` and `end`. */
   show: (next: Patch) => void;
+  /** Something that somebody else has done. It is no step of one's own: undo goes past it, and what
+   *  was before keeps it. With `at` it is heard from that time of the clock on, and the patch before it until then. */
+  outside: (change: (p: Patch) => Patch, at?: number) => void;
+  /** One step that can be undone, to this patch, though nothing is changed now. */
+  settle: (before: Patch) => void;
+  /** Something strikes a picture. */
+  strike: (node: string, port: string, force?: number) => void;
   undo: () => void;
   redo: () => void;
   undoable: boolean;

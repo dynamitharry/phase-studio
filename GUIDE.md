@@ -1093,12 +1093,29 @@ A take can be a little over four minutes, and there is room for 24 in each Dub. 
 
 There is something for everybody: the drums, every instrument with notes in the key of the song, the pads of a Sampler, the sound, the mixer and the picture. With **Your voice** you hold a button, sing or say something, and play it on fifteen pads.
 
+**They can also write.** Whoever takes the bass sees the bassline that plays, and changes it with a thumb. It lands in the module in Patch where it has always been, and is heard through the same instrument, the same effects and the same channel the next time round. Then the telephone can be put down, and it goes on playing. A telephone has up to four views:
+
+* **Play** is keys and pads, and nothing of it is written down. **Record on top** and **Record instead** write it into the song, and say so for as long as they are on. All of one recording is undone with one press.
+* **Sequence** is what the part plays. In a melody, tap for a note, drag it up or sideways, and pull its end to make it longer. Drums and samplers have a row for each sound, with ghosts, chance and ratchets. Chords, arpeggios and circles have their own. Turn the telephone on its side for more steps at once.
+* **Sound** is what can be turned. **Two at once** is a field for two of them. The wave beside a knob draws a curve that goes round, or writes down how you turn it. Under **Effects**, hold a throw to send the sound into the echo, and let go to have it back.
+* **Panel** is the front of a Portable as it was drawn, with its knobs, keys, pages and steps.
+
+Below are four variations. **+B** copies what plays to B, and it can be changed while nobody hears it. **Play B next time round** says how long it is until it begins. **Vary** changes a little, **Fill** plays something more for a bar and goes back, and **Original** is as it was before anybody wrote in it.
+
+**Nothing is saved before you keep it.** What they write is heard and seen in Patch, and the song that is saved and exported stays what it was. In the panel, **On trial** lists the parts that are different. **Keep** makes one of them a part of the song, and **Revert** takes it back. What you have changed yourself in the meantime stays either way. Only the variation that plays is kept. If the page goes away first, the panel offers to put it back the next time.
+
+**You decide who does what.** One at a time writes in a part, and others can play along. Press a part under **Who may do what** to choose whether it can be played, written in, turned and recorded, to lock single knobs, to give it to somebody else or to have it yourself. **Somebody new** can come right in, wait until you say yes, or stay outside.
+
+* When several instruments play the same notes, writing in them changes all of them. The telephone says so, and asks you for a copy of its own, or for leave to write for both.
+* What is made up as it goes, by Logic, Motion or code, has no notes to change. They can play along, or ask you for four bars of it to work with. What made it up stays in the patch, and Revert connects it again.
+* A recording of a voice can be put on a pad, or become a rhythm of its own. **Keep** puts it among your own sounds.
+* A telephone that goes away lets go of what it holds. What it wrote plays on, and the part is kept for it for a minute.
 * **What they press lands on** the next sixteenth while the song plays, so it is in time although it comes over the net. Choose eighths or beats for the smallest hands, or **As they press**.
-* Two can have the same thing. A knob that one of them turns moves for the other as well.
+* Two can have the same thing, and the first of them turns and writes. The other one sees it move.
 * The cross beside a name shows somebody out. **Close the room** ends it for everybody.
 * If you load the page anew, press **Play together** again and it is the same room.
 
-A note that somebody plays is heard and can be recorded with **REC**, but it is not written into the song. [How it works, and how to put up a server](docs/together.md).
+Those who take a part are sent its notes, its knobs and its panel, and nothing else of the song. [How it works, and how to put up a server](docs/together.md).
 
 ## Glide
 

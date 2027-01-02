@@ -403,12 +403,14 @@ export function session(project: () => Project, hooks: Hooks = {}) {
   // The transport keeps running and the buttons stay awake.
   let working: Promise<boolean> | undefined;
   /** `kin` says what a track was called before, for the ones that have another name now. */
-  async function fromPatch(patch: Patch, kin: Record<string, string> = {}) {
+  async function fromPatch(patch: Patch, kin: Record<string, string> = {}, at?: number) {
     if (busy || pending || joining || working || !ready) return false;
     const known = new Map(dials.map((d) => [d.key, d.label]));
     const before = new Map(dials.map((d) => [d.label, { key: d.key, value: p.controls.values[d.key] }]));
     p.patch = patch;
     if (p.code === patch.code && active === p.code) return true;
+    // What was heard goes on until then, also when more is written in the meantime.
+    if (at !== undefined && clock.status === "Playing") until = { at, old: until && until.at > clock.cycle ? until.old : played() };
     p.code = patch.code;
     hooks.wrote?.(p.code);
     // The mixer and the effects of a track stay with it when it is called something else.
@@ -446,6 +448,8 @@ export function session(project: () => Project, hooks: Hooks = {}) {
     for (const [key, value] of now) p.controls.values[key] = value;
     return true;
   }
+  /** Until the clock is there, this is heard in the place of what has been written since. */
+  let until: { at: number; old: any } | undefined;
   async function apply(quiet = false) {
     if (busy || pending) return false;
     if (!quiet && working) await working;
@@ -470,7 +474,8 @@ export function session(project: () => Project, hooks: Hooks = {}) {
       sourcePattern=result.pattern;
       active = code;
       pattern=read(sourcePattern,move);
-      onAir(played());
+      if (until && (!quiet || clock.status !== "Playing" || clock.cycle >= until.at)) until = undefined;
+      onAir(until ? stage(until.old, played(), until.at) : played());
       routes = result.tracks;
       // A track that was tried and kept has a place of its own, and stays there.
       for (const t of routes) {

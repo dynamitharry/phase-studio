@@ -3,5 +3,6 @@
 import { mount } from "svelte";
 import "@fontsource-variable/anybody/wdth.css";
 import "@fontsource-variable/spline-sans-mono";
+import "./write.css";
 import Join from "./Join.svelte";
 mount(Join, { target: document.getElementById("join")! });

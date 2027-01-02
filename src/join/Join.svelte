@@ -378,7 +378,7 @@
         {:else}<Strip pen={mine_} {left} playing={time >= 0} />{/if}
         {#if canHear}
           <div class="tools hear"><button class={{ on: ear.on }} aria-pressed={ear.on} onclick={hear}>{ear.on ? "Stop listening here" : swapping ? "Listen with a plain sound" : `Listen to ${mine_.letter} here`}</button>
-            <p role="status">{ear.why || (ear.on ? `Only you hear this. ${yours.ear!.swap ? "A plain sound stands in for its own." : yours.ear!.plain.length ? `Without ${yours.ear!.plain.join(", ")}.` : ""}` : swapping ? `${yours.ear!.swap} The notes and the time are right, and the sound is not.` : "In this telephone, and nowhere else.")}</p></div>
+            <p class={{ idle: !ear.on && !ear.why && !swapping }} role="status">{ear.why || (ear.on ? `Only you hear this. ${yours.ear!.swap ? "A plain sound stands in for its own." : yours.ear!.plain.length ? `Without ${yours.ear!.plain.join(", ")}.` : ""}` : swapping ? `${yours.ear!.swap} The notes and the time are right, and the sound is not.` : "In this telephone, and nowhere else.")}</p></div>
         {/if}
         {#if !shaping}<div class="tools acts">
           <button aria-label="Undo" disabled={!mine_.undo} onclick={() => mine_.act("undo")}>↶</button><button aria-label="Redo" disabled={!mine_.redo} onclick={() => mine_.act("redo")}>↷</button>

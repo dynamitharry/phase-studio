@@ -194,10 +194,10 @@
 .shape .ends { position: sticky; bottom: 0; background: var(--bg); padding-top: 4px; }
 /* A small telephone: what is played stays in sight, and the words go first. */
 @media (orientation: portrait) and (max-height: 660px) {
-  .play footer .where, .play .roll ~ .tip, .play .hear p, .play .shape .tip { display: none; }
+  .play footer .where, .play .roll ~ .tip, .play .hear .idle, .play .shape .tip { display: none; }
   .play footer .tools button, .play footer .form button { min-height: 0; height: 36px; padding-block: 0; }
   .play footer .tools { padding-block: 2px; }
-  .play .hear { display: inline-flex; }
+  .play .hear:has(.idle) { display: inline-flex; }
   .roll { grid-template-rows: minmax(0, 1fr) 26px; min-height: 150px; }
   .roll + .tools button { height: 34px; min-height: 0; padding-block: 0; }
   .shape { max-height: 38dvh; }
@@ -223,3 +223,5 @@
 .play .tools.one button { min-width: 0; padding-inline: 2px; font-size: 12px; }
 /* What waits is said in full, also when it is a long name. */
 .play .slots .wide { min-width: 0; padding: 0 5px; font-size: 11px; line-height: 1.12; }
+/* What a bend is for has to be seen, however small the telephone is. */
+.play footer .shape .where { display: block; margin: 0; padding: 2px 6px; font-size: 12px; }

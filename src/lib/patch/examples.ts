@@ -1,7 +1,7 @@
 import { out, read } from "../motionlab/machine";
 import { emptyKit, hit, padOf, tidyHits } from "../sampler/kit";
 import { orbit, railway } from "../motionlab/studies";
-import { MIXER, blank, channel, connected, copy, grouped, starting, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
+import { MIXER, blank, channel, connected, copy, grouped, size, starting, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { copper, presets, slack } from "./sound/presets";
@@ -1888,7 +1888,10 @@ function passed(): Patch {
       part("keys", { x: 30, y: 240, w: 500, h: 160, play: { node: "", steps: [0], row: 0, octave: 0, cols: 2, rows: 1 } }),
     ],
   });
-  return tidy({ ...made, groups: made.groups!.map((g) => (g.name === "Porch Light" ? { ...g, look: { body: "coral", critter: "moth", case: look }, knobs: [{ node: shade, key: "cutoff" }, { node: glow, key: "fm" }, { node: porch, key: "amount" }] } : g)) });
+  const out = tidy({ ...made, groups: made.groups!.map((g) => (g.name === "Porch Light" ? { ...g, look: { body: "coral", critter: "moth", case: look }, knobs: [{ node: shade, key: "cutoff" }, { node: glow, key: "fm" }, { node: porch, key: "amount" }] } : g)) });
+  // Opened, the lamps need more room than their case does, and the picture stands below all of it.
+  const inside = out.groups!.find((g) => g.name === "Porch Light")!.members, low = Math.max(...out.nodes.filter((k) => inside.includes(k.id)).map((k) => k.y + size(out, k).h)) + 60;
+  return { ...out, nodes: out.nodes.map((k) => (k.type === "screen" ? { ...k, y: Math.max(k.y, low) } : k)) };
 }
 /** What a new, empty patch starts with: one thing that already makes a sound. */
 export function starter(): Patch {

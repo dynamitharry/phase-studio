@@ -5,13 +5,16 @@ import { copper, slack, presets } from "../patch/sound/presets";
 import { plain, type Voice } from "../patch/sound/voice";
 import { modes, type Key, type Patch } from "../patch/graph";
 import { CHORDS } from "../patch/expansion";
+import type { Phrases, Slot } from "../patch/phrases";
 import { WEIGHT, pitchOf, type Beat, type Drum, type Tune } from "./listen";
 
 /** What was made of the voice, by the names the sounds have in this browser. */
 export type Sounds = { voice?: string; choir?: { sound: string; root: number }; kit?: Partial<Record<Drum, string>> };
 /** A note of a part: bars from the beginning, bars long, step of the scale, force. */
 type Bar = [at: number, long: number, degree: number, force: number];
-export type Ask = { style: string; tune?: Tune; beat?: Beat; bpm: number; key: Key; sounds?: Sounds; /** Which of the ways to put chords to it. */ turn?: number; /** Who has the tune: the one who sang, an instrument, or both. */ lead?: Lead; /** Which instrument. The band has one of its own. */ player?: string };
+export type Ask = { style: string; tune?: Tune; beat?: Beat; bpm: number; key: Key; sounds?: Sounds; /** Which of the ways to put chords to it. */ turn?: number; /** Who has the tune: the one who sang, an instrument, or both. */ lead?: Lead; /** Which instrument. The band has one of its own. */ player?: string; /** Another melody, for the chorus. */ chorus?: { tune: Tune; voice?: string }; /** How the song goes. */ shape?: Shape; /** What the beat is played on, or whether the band drums itself. */ kit?: Kit };
+export type Kit = "mouth" | "machine" | "band";
+export type Shape = "round" | "song" | "build";
 export type Lead = "voice" | "both" | "melody";
 /** What everybody plays, for the eye. */
 export type Score = { bars: number; lead: Bar[]; chords: number[]; bass: Bar[]; drums: number[][] };
@@ -245,29 +248,105 @@ export function singers(c: NonNullable<Sounds["choir"]>, name: string, low = fal
 }
 /** Half an octave down where that is nearer, so that a bass stays a bass. */
 const deep = (chord: number) => (chord > 3 ? chord - 7 : chord);
+const leadOf = (t?: Tune): Bar[] => t?.notes.map((n) => [n.at / 16, n.long / 16, n.degree, n.force]) ?? [],
+  bassOf = (style: Style, chords: number[]) => chords.flatMap((c, bar) => style.bass.map(([at, long, up, force]): Bar => [bar + at / 16, long / 16, deep(c) + up, force])),
+  styleOf = (a: Ask) => styles.find((s) => s.name === a.style) ?? styles[0],
+  ownBeat = (a: Ask) => (a.kit === "band" ? undefined : a.beat);
 export function scoreOf(a: Ask): Score {
-  const style = styles.find((s) => s.name === a.style) ?? styles[0],
+  const style = styleOf(a),
     chords = harmony(a.tune, a.key, a.turn),
-    drums = a.beat ? [a.beat.rows.kick, a.beat.rows.snare, none, a.beat.rows.hat, none] : (style.drums ?? [none, none, none, none, none]);
+    beat = ownBeat(a);
   return {
     bars: chords.length,
-    lead: a.tune?.notes.map((n) => [n.at / 16, n.long / 16, n.degree, n.force]) ?? [],
+    lead: leadOf(a.tune),
     chords,
-    bass: chords.flatMap((c, bar) => style.bass.map(([at, long, up, force]): Bar => [bar + at / 16, long / 16, deep(c) + up, force])),
-    drums,
+    bass: bassOf(style, chords),
+    drums: beat ? [beat.rows.kick, beat.rows.snare, none, beat.rows.hat, none] : (style.drums ?? [none, none, none, none, none]),
   };
 }
-/** One begins alone, and the others come in. A long song is sung once on the way, so that everybody begins it together. */
-const sections = (bars: number) => [
-  { name: "Alone", length: 4 },
-  { name: "Together", length: 4 },
-  ...(bars > 8 ? [{ name: "With drums", length: bars - 8 }] : []),
-  { name: "Everybody", length: Math.max(8, bars) },
+/** The other ways the drums go in a song: only what carries it, and what leads up to something. */
+export function drumsFor(how: "light" | "rise", full: number[][]): number[][] {
+  if (!full.some((r) => r.some(Boolean))) return full;
+  if (how === "rise") return [none, Array.from({ length: 16 }, (_, i) => (i % 2 && i < 12 ? 0 : +(0.3 + i * 0.045).toFixed(2))), none, full[3].map((f) => +(f * 0.6).toFixed(2)), none];
+  const light = [full[0], none, none, full[3].map((f, i) => (i % 2 ? 0 : +(f * 0.7).toFixed(2))), none];
+  return light.some((r) => r.some(Boolean)) ? light : full;
+}
+
+// --- how the song goes ---------------------------------------------------------------
+/** One part of the song, and who is in it. */
+export type Part = {
+  name: string;
+  length: number;
+  lead: boolean;
+  /** 0 is nobody but the one who sings, 1 the band, and 2 everybody there is. */
+  crowd: 0 | 1 | 2;
+  bass: boolean;
+  drums: "" | "light" | "rise" | "full";
+  /** It has the other melody, if there is one. */
+  chorus?: boolean;
+  /** Other chords under the same tune, or the way home. */
+  chords?: "lift" | "home";
+};
+export const shapes: { name: Shape; title: string; blurb: string }[] = [
+  { name: "round", title: "Round", blurb: "Everybody comes in, and then it goes round" },
+  { name: "song", title: "Song", blurb: "Intro, verse, lift, chorus and an end" },
+  { name: "build", title: "Slow build", blurb: "One more at a time, and then only you" },
 ];
+/** Whatever goes round is counted from the very beginning, so every part begins where the longest melody does. */
+export function formOf(a: Ask): Part[] {
+  const own = !!ownBeat(a),
+    bars = Math.max(4, a.tune?.bars ?? 4, a.chorus?.tune.bars ?? 0),
+    part = Math.max(bars, 8),
+    p = (name: string, length: number, crowd: 0 | 1 | 2, drums: Part["drums"], more: Partial<Part> = {}): Part => ({ name, length, lead: !!a.tune, crowd, bass: crowd > 0, drums, ...more });
+  if (!a.tune) return [p("Everybody", 8, 2, "full")];
+  if (a.shape === "song" && bars > 8) return [p("Verse", bars, 1, own ? "full" : "light"), p("Chorus", bars, 2, "full", { chorus: true }), p("Break", bars, 0, ""), p("Last chorus", bars, 2, "full", { chorus: true })];
+  if (a.shape === "song")
+    return [
+      p("Intro", bars, 1, own ? "full" : "", { lead: false, bass: false }),
+      p("Verse", part, 1, "light"),
+      p("Lift", bars, 1, "rise", { bass: false, chords: "lift" }),
+      p("Chorus", part, 2, "full", { chorus: true }),
+      p("Verse 2", part, 1, "full"),
+      p("Chorus 2", part, 2, "full", { chorus: true }),
+      p("Break", bars, 0, ""),
+      p("Last chorus", part, 2, "full", { chorus: true }),
+      p("End", bars, 1, "", { bass: false, chords: "home" }),
+    ];
+  if (a.shape === "build")
+    return [p("You", bars, 0, ""), p("Chords", bars, 1, "", { bass: false }), p("Bass", bars, 1, ""), p("A pulse", bars, 1, "light"), p("Everybody", part, 2, "full", { chorus: true }), p("Only you", bars, 0, "")];
+  // A beat that somebody made with their mouth is there from the first bar. It is theirs, and they want to hear it.
+  const drums = own ? "full" : "",
+    long = a.tune.bars,
+    // A long song is sung once on the way, so that everybody begins it together.
+    before = [p("Alone", 4, 0, drums), p("Together", 4, 1, drums), ...(long > 8 ? [p("With drums", long - 8, 2, "full")] : [])],
+    gone = before.reduce((n, s) => n + s.length, 0);
+  let all = Math.max(8, long);
+  while (a.chorus && (gone + all) % bars) all += 4;
+  return [...before, p("Everybody", all, 2, "full"), ...(a.chorus ? [p("Chorus", part, 2, "full", { chorus: true })] : [])];
+}
+const chordsFor = (how: "lift" | "home", a: Ask) => (how === "lift" ? harmony(a.tune, a.key, (a.turn ?? 0) + 1) : harmony(a.tune, a.key, a.turn).map((c, i, l) => (i === l.length - 1 ? 0 : c)));
+/** What is played in one part of the song. */
+export function scoreIn(a: Ask, p?: Part): Score {
+  const whole = scoreOf(p?.chorus && a.chorus ? { ...a, tune: a.chorus.tune } : a),
+    chords = p?.chords ? chordsFor(p.chords, a) : whole.chords;
+  return { ...whole, chords, bass: bassOf(styleOf(a), chords), drums: p?.drums === "light" || p?.drums === "rise" ? drumsFor(p.drums, whole.drums) : whole.drums };
+}
 export function band(a: Ask): Patch {
-  const style = styles.find((s) => s.name === a.style) ?? styles[0],
+  const style = styleOf(a),
     score = scoreOf(a),
+    form = formOf(a),
+    beat = ownBeat(a),
     { tune, sounds = {} } = a,
+    /** The parts where this is not so. */
+    not = (is: (p: Part) => boolean) => form.flatMap((p, i) => (is(p) ? [] : [i])),
+    /** Who rests before the others have come says it as in a round: not when one is alone, or not before everybody. */
+    absent = (rests: number[] = []) => not((p) => p.crowd >= (rests.includes(1) ? 2 : rests.includes(0) ? 1 : 0)),
+    /** Something else in some of the parts. The first of them is what stands in the module. */
+    varied = (ways: [Slot, (p: Part) => boolean, () => Record<string, any>][]): { phrases?: Phrases } => {
+      const used = ways.filter(([, is]) => form.some(is));
+      return used.length ? { phrases: { is: Object.fromEntries(used.map(([s, , v]) => [s, v()])), of: form.map((p) => used.find(([, is]) => is(p))?.[0] ?? "") } } : {};
+    },
+    other = (p: Part) => !!(p.chorus && a.chorus),
     // Where the lead sits best, whoever sang it.
     mid = tune ? [...tune.notes].sort((x, y) => x.degree - y.degree)[tune.notes.length >> 1].degree : 0,
     lead = Math.max(3, Math.min(6, 4 - Math.round((mid - 4) / 7))),
@@ -275,13 +354,19 @@ export function band(a: Ask): Patch {
     plays = style.play({ lead, key: a.key }),
     nodes: Parameters<typeof build>[1] = {},
     channels: Parameters<typeof build>[4] = {};
-  if (tune) nodes.tune = ["kept", { bars: tune.bars, grid: "1/16", steps: "scale", notes: score.lead }, "Your tune"];
-  const lie = voiced(score.chords, a.key),
-    all = (l: number[]) => [...l, ...Array(CHORDS).fill(0)].slice(0, CHORDS);
-  nodes.chords = ["chords", { chords: all(lie.chords), inversion: all(lie.inversion), count: score.chords.length, voices: 4, bars: 1 }, "Chords"];
-  nodes.low = ["kept", { bars: score.bars, grid: "1/16", steps: "scale", notes: score.bass }, "Bass line"];
-  const kit: Record<string, string> = a.beat && sounds.kit ? { ...(sounds.kit.kick ? { sample0: sounds.kit.kick } : {}), ...(sounds.kit.snare ? { sample1: sounds.kit.snare } : {}), ...(sounds.kit.hat ? { sample3: sounds.kit.hat } : {}) } : {};
-  if (drums) nodes.drums = ["drums", { rows: score.drums, swing: a.beat ? 0 : (style.swing ?? 0), level: 0.8, ...kit }, a.beat ? "Your beat" : "Drums"];
+  if (tune) nodes.tune = ["kept", { bars: tune.bars, grid: "1/16", steps: "scale", notes: score.lead }, "Your tune", varied([["B", other, () => ({ bars: a.chorus!.tune.bars, notes: leadOf(a.chorus!.tune) })]])];
+  const all = (l: number[]) => [...l, ...Array(CHORDS).fill(0)].slice(0, CHORDS),
+    hands = (s: Score) => { const lie = voiced(s.chords, a.key); return { chords: all(lie.chords), inversion: all(lie.inversion), count: s.chords.length }; },
+    feet = (s: Score) => ({ bars: s.bars, notes: s.bass }),
+    ways = (made: (s: Score) => Record<string, any>) => varied(([["B", other], ["C", (p) => p.chords === "lift"], ["D", (p) => p.chords === "home"]] as [Slot, (p: Part) => boolean][]).map(([slot, is]) => [slot, is, () => made(scoreIn(a, form.find(is)))]));
+  nodes.chords = ["chords", { ...hands(score), voices: 4, bars: 1 }, "Chords", ways(hands)];
+  nodes.low = ["kept", { grid: "1/16", steps: "scale", ...feet(score) }, "Bass line", ways(feet)];
+  const kit: Record<string, string> = beat && a.kit !== "machine" && sounds.kit ? { ...(sounds.kit.kick ? { sample0: sounds.kit.kick } : {}), ...(sounds.kit.snare ? { sample1: sounds.kit.snare } : {}), ...(sounds.kit.hat ? { sample3: sounds.kit.hat } : {}) } : {};
+  if (drums) nodes.drums = ["drums", { rows: score.drums, swing: beat ? 0 : (style.swing ?? 0), level: 0.8, ...kit }, beat ? "Your beat" : "Drums", {
+    ...varied([["B", (p) => p.drums === "light", () => ({ rows: drumsFor("light", score.drums) })], ["C", (p) => p.drums === "rise", () => ({ rows: drumsFor("rise", score.drums) })]]),
+    // What leads up to something begins far away.
+    ...(form.some((p) => p.drums === "rise") ? { turns: { level: form.map((p): [number, number] => (p.drums === "rise" ? [-0.5, 0] : [0, 0])) } } : {}),
+  }];
   Object.assign(nodes, plays.nodes);
   const mine = style.name === styles[0].name,
     who = a.lead ?? "both",
@@ -301,9 +386,11 @@ export function band(a: Ask): Patch {
   const cables = plays.cables.filter((c) => (tune && (mine || who !== "voice" || !sings) || !c.startsWith("tune")) && ((drums && !kit.sample0) || !c.startsWith("drums")));
   if (crowd && !mine) cables.push("chords > people > church > mixer");
   if (drums) cables.push("drums > mixer");
-  for (const [name, [level, rests]] of Object.entries(plays.ends)) channels[name] = { level, rests: rests ?? [] };
-  if (crowd && !mine) channels.church = { level: 0.55, rests: [0, 1] };
-  if (drums) channels.drums = { level: 0.85, rests: a.tune ? [0, 1] : [] };
+  for (const [name, [level, rests]] of Object.entries(plays.ends)) channels[name] = { level, rests: absent(rests) };
+  if (crowd && !mine) channels.church = { level: 0.55, rests: absent([0, 1]) };
+  if (drums) channels.drums = { level: 0.85, rests: not((p) => !!p.drums) };
+  const low = plays.cables.find((c) => c.startsWith("low"))!.split(" > ").at(-2)!;
+  if (channels[low]) channels[low].rests = [...new Set([...(channels[low].rests ?? []), ...not((p) => p.bass)])].sort((x, y) => x - y);
   const way = plays.cables.find((c) => c.startsWith("tune"))!.split(" > "),
     end = way.at(-2)!,
     player = players.find((p) => p.name === a.player)?.synth;
@@ -323,11 +410,18 @@ export function band(a: Ask): Patch {
     nodes.you = ["own", { sound: sounds.voice, bars: tune!.bars, level: who === "voice" ? 0.8 : 0.6 }, "Your voice"];
     nodes.air = ["space", { size: 4, amount: 0.2 }];
     cables.push("you > air > mixer");
-    channels.air = { level: 0.9 };
-  } else if (tune) {
-    // Nobody sings, so the lead begins by itself.
-    channels[end] = { ...channels[end], rests: [] };
+    // In the chorus they sing something else, if they have sung it.
+    const again = a.chorus?.voice;
+    channels.air = { level: 0.9, rests: not((p) => p.lead && !(again && p.chorus)) };
+    if (again && form.some((p) => p.chorus)) {
+      nodes.you2 = ["own", { sound: again, bars: a.chorus!.tune.bars, level: who === "voice" ? 0.8 : 0.6 }, "Your chorus"];
+      nodes.air2 = ["space", { size: 4, amount: 0.2 }];
+      cables.push("you2 > air2 > mixer");
+      channels.air2 = { level: 0.9, rests: not((p) => !!p.chorus) };
+    }
   }
+  // Where nobody sings the lead begins by itself. Where there is no melody, it rests too.
+  if (tune) channels[end] = { ...channels[end], rests: not((p) => p.lead && (!sings || !absent(plays.ends[end]?.[1]).includes(form.indexOf(p)))) };
   nodes.picture = ["screen", { scene: style.look }];
   if (drums) cables.push("drums > picture.flash");
   else if (tune) cables.push("tune > picture.flash");
@@ -335,5 +429,5 @@ export function band(a: Ask): Patch {
   const wired = new Set(cables.flatMap((c) => c.split(" > ").map((s) => s.split(/[.:]/)[0])));
   for (const name of Object.keys(nodes)) if (name !== "picture" && !wired.has(name)) delete nodes[name];
   for (const name of Object.keys(channels)) if (!nodes[name]) delete channels[name];
-  return build([a.key.root, a.key.mode], nodes, cables, tune ? sections(tune.bars) : [{ name: "Everybody", length: 8 }], channels);
+  return build([a.key.root, a.key.mode], nodes, cables, form.map(({ name, length }) => ({ name, length })), channels);
 }

@@ -14,6 +14,8 @@ export type Sung = { at: number; long: number; key: number; loud: number };
 /** One note on the grid, in sixteenths from the beginning of the loop. */
 export type Placed = { at: number; long: number; degree: number; force: number; /** The note it was. */ of: number };
 export type Tune = {
+  /** Where its one is in the recording, in seconds. */
+  from?: number;
   bpm: number;
   key: Key;
   bars: number;
@@ -27,24 +29,21 @@ export type Tune = {
 export const keyOf = (hz: number) => 69 + 12 * Math.log2(hz / 440);
 
 // --- how high -----------------------------------------------------------------
-/** The sound with fewer numbers a second, and nothing left in it that they cannot hold. */
-export function thinner(x: Float32Array, rate: number): { x: Float32Array; rate: number } {
-  const step = Math.max(1, Math.round(rate / 12000));
-  if (step === 1) return { x, rate };
-  const half = step * 4,
+/** What makes the sound thinner: how many numbers become one, and how much each around it weighs. */
+function sieve(rate: number) {
+  const step = Math.max(1, Math.round(rate / 12000)),
+    half = step === 1 ? 0 : step * 4,
     taps = Float32Array.from({ length: half * 2 + 1 }, (_, i) => {
       const t = (i - half) / step;
       return (t ? Math.sin(Math.PI * t * 0.9) / (Math.PI * t * 0.9) : 1) * (0.5 + 0.5 * Math.cos((Math.PI * (i - half)) / (half + 1)));
     }),
-    sum = taps.reduce((a, b) => a + b, 0),
-    out = new Float32Array(Math.floor(x.length / step));
-  for (let i = 0; i < out.length; i++) {
-    let v = 0;
-    const from = i * step - half;
-    for (let j = 0; j < taps.length; j++) v += (x[from + j] ?? 0) * taps[j];
-    out[i] = v / sum;
-  }
-  return { x: out, rate: rate / step };
+    sum = taps.reduce((a, b) => a + b, 0);
+  return { step, half, at: (x: Float32Array, i: number) => { let v = 0; for (let j = 0, from = i - half; j < taps.length; j++) v += (x[from + j] ?? 0) * taps[j]; return v / sum; } };
+}
+/** The sound with fewer numbers a second, and nothing left in it that they cannot hold. */
+export function thinner(x: Float32Array, rate: number): { x: Float32Array; rate: number } {
+  const s = sieve(rate);
+  return s.step === 1 ? { x, rate } : { x: Float32Array.from({ length: Math.floor(x.length / s.step) }, (_, i) => s.at(x, i * s.step)), rate: rate / s.step };
 }
 type Guess = { key: number; cost: number };
 const WIDE = 0.034;
@@ -81,52 +80,129 @@ function loudAt(x: Float32Array, from: number, many: number) {
   for (let i = Math.max(0, from); i < from + many && i < x.length; i++) s += x[i] * x[i];
   return Math.sqrt(s / many);
 }
-/** The pitch of the very latest sound, for the line that is drawn while somebody sings. */
-export function now(x: Float32Array, rate: number): { key?: number; loud: number } {
-  const t = thinner(x, rate),
-    loud = loudAt(t.x, 0, t.x.length),
-    best = loud > 0.004 ? guesses(t.x, 0, t.rate)[0] : undefined;
-  return { loud, ...(best && best.cost < 0.42 ? { key: best.key } : {}) };
-}
 const middle = (list: number[], u = 0.5) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * u))] ?? 0;
+/** One who listens on. What is heard is added as it comes, and the line can be asked for at any time. It is the same
+ *  line, and so the same notes, as when all of it is given at once. */
+export function follower(rate: number) {
+  const s = sieve(rate),
+    r = rate / s.step,
+    hop = r * HOP,
+    span = Math.round(WIDE * r),
+    ahead = span + Math.ceil(r / LOW) + 2,
+    loud: number[] = [],
+    found: (Guess[] | undefined)[] = [];
+  let raw = new Float32Array(0),
+    /** How many have been let go at the beginning of `raw`. */
+    gone = 0,
+    x = new Float32Array(1 << 15),
+    many = 0;
+  const thin = (to: number) => {
+      if (to > x.length) {
+        const more = new Float32Array(Math.max(to, x.length * 2));
+        more.set(x), (x = more);
+      }
+      for (; many < to; many++) x[many] = s.at(raw, many * s.step - gone);
+    },
+    look = (to: number) => {
+      const all = x.subarray(0, many);
+      for (let i = loud.length; i < to; i++) {
+        loud.push(loudAt(all, Math.round(i * hop) - (span >> 2), span));
+        found.push(loud[i] < 0.0015 ? undefined : guesses(all, Math.round(i * hop), r));
+      }
+    };
+  return {
+    add(piece: Float32Array) {
+      const keep = Math.max(0, Math.min(raw.length, many * s.step - s.half - gone)),
+        next = new Float32Array(raw.length - keep + piece.length);
+      next.set(raw.subarray(keep)), next.set(piece, raw.length - keep);
+      (raw = next), (gone += keep);
+      thin(Math.max(many, Math.floor((gone + raw.length - s.half - 1) / s.step)));
+      look(Math.max(loud.length, Math.floor((many - ahead) / hop)));
+    },
+    /** Nothing more comes. */
+    end() {
+      thin(Math.max(many, Math.floor((gone + raw.length) / s.step)));
+      look(Math.floor(many / hop));
+    },
+    /** How many looks there are so far. */
+    get many() { return loud.length; },
+    /** How loud it has been where it was loud, as it came. */
+    get top() { return middle(loud, 0.95); },
+    /** The likeliest way through all the guesses, from one look and on. Silence is one of them. */
+    looks(since = 0): Look[] {
+      const top = middle(loud, 0.95),
+        gate = Math.max(0.0015, Math.min(top * 0.25, Math.max(top * 0.035, middle(loud, 0.08) * 2.2))),
+        SILENT = 0.5,
+        TURN = 0.12;
+      type Step = Guess & { back: number; total: number };
+      const steps: Step[][] = [];
+      let before: Step[] = [{ key: NaN, cost: 0, back: -1, total: 0 }];
+      for (let i = since; i < loud.length; i++) {
+        const quiet = loud[i] < gate,
+          list: Guess[] = [{ key: NaN, cost: quiet ? 0 : SILENT }, ...(quiet ? [] : (found[i] ?? []))];
+        const here = list.map((g) => {
+          let back = 0,
+            total = Infinity;
+          before.forEach((b, k) => {
+            const was = isNaN(b.key),
+              is = isNaN(g.key),
+              t = b.total + (was && is ? 0 : was || is ? TURN : Math.min(0.9, 0.11 * Math.abs(b.key - g.key)));
+            if (t < total) ((total = t), (back = k));
+          });
+          return { ...g, back, total: total + g.cost };
+        });
+        steps.push((before = here));
+      }
+      const out: Look[] = [];
+      let k = before.reduce((m, s, i) => (s.total < before[m].total ? i : m), 0);
+      for (let i = steps.length - 1; i >= 0; i--) {
+        const s = steps[i][k];
+        out[i] = { at: (since + i) * HOP, loud: Math.min(1, loud[since + i] / (top || 1)), ...(isNaN(s.key) ? {} : { key: s.key }) };
+        k = s.back;
+      }
+      return out;
+    },
+  };
+}
 /** The whole line, with the jumps to another octave that nobody sang taken out of it. */
 export function follow(sound: Float32Array, rate: number): Look[] {
-  const { x, rate: r } = thinner(sound, rate),
-    step = r * HOP,
-    many = Math.floor(x.length / step),
-    span = Math.round(WIDE * r),
-    loud = Array.from({ length: many }, (_, i) => loudAt(x, Math.round(i * step) - (span >> 2), span));
-  const top = middle(loud, 0.95),
-    gate = Math.max(0.0015, Math.min(top * 0.25, Math.max(top * 0.035, middle(loud, 0.08) * 2.2)));
-  // The likeliest way through all the guesses. Silence is one of them.
-  const SILENT = 0.5,
-    TURN = 0.12;
-  type Step = Guess & { back: number; total: number };
-  const steps: Step[][] = [];
-  let before: Step[] = [{ key: NaN, cost: 0, back: -1, total: 0 }];
-  for (let i = 0; i < many; i++) {
-    const list: Guess[] = [{ key: NaN, cost: loud[i] < gate ? 0 : SILENT }, ...(loud[i] < gate ? [] : guesses(x, Math.round(i * step), r))];
-    const here = list.map((g) => {
-      let back = 0,
-        total = Infinity;
-      before.forEach((b, k) => {
-        const was = isNaN(b.key),
-          is = isNaN(g.key),
-          t = b.total + (was && is ? 0 : was || is ? TURN : Math.min(0.9, 0.11 * Math.abs(b.key - g.key)));
-        if (t < total) ((total = t), (back = k));
-      });
-      return { ...g, back, total: total + g.cost };
-    });
-    steps.push((before = here));
-  }
-  const out: Look[] = [];
-  let k = before.reduce((m, s, i) => (s.total < before[m].total ? i : m), 0);
-  for (let i = many - 1; i >= 0; i--) {
-    const s = steps[i][k];
-    out[i] = { at: i * HOP, loud: Math.min(1, loud[i] / (top || 1)), ...(isNaN(s.key) ? {} : { key: s.key }) };
-    k = s.back;
-  }
-  return out;
+  const f = follower(rate);
+  f.add(sound), f.end();
+  return f.looks();
+}
+/** What is known while somebody still sings: the line so far, and the notes in it. Nothing that has been sung is
+ *  taken away again, and the newest note grows for as long as it is held. */
+export function hearer(rate: number) {
+  const f = follower(rate);
+  let line: Look[] = [],
+    notes: Sung[] = [],
+    off = 0,
+    from = 0;
+  return {
+    add: f.add,
+    get line() { return line; },
+    get notes() { return notes; },
+    /** How far from a piano the voice is, as far as is known. */
+    get off() { return off; },
+    get top() { return f.top; },
+    /** Look again at what is new. */
+    hear() {
+      const fresh = f.looks(from);
+      line = [...line.slice(0, from), ...fresh];
+      off = astray(line);
+      notes = [...notes.filter((n) => n.at < from * HOP - 1e-6), ...notesIn(fresh, off)];
+      // What lies behind a silence of a quarter of a second is settled, and is not asked for again.
+      let quiet = 0;
+      for (let i = fresh.length - 1; i > 0; i--) {
+        if (fresh[i].key !== undefined) { quiet = 0; continue; }
+        if (++quiet >= 25 && fresh.length - i > 60) { from += i + 12; break; }
+      }
+      // Whoever never breathes is not listened to from the beginning each time.
+      if (fresh.length > 1200 && notes.length > 2) from = Math.round(notes.at(-2)!.at / HOP);
+    },
+    /** The tone right now, if there is one. */
+    get now() { const l = line.at(-1); return l?.key === undefined ? undefined : l.key; },
+  };
 }
 
 // --- which notes ---------------------------------------------------------------
@@ -356,13 +432,25 @@ export function arrangeTune(sung: Sung[], off: number, known: { bpm?: number; ke
     // A short breath before the next note is not a rest.
     notes.push({ at, long: next - at - long === 1 && long > 1 ? long + 1 : long, degree: degreeOf(key, n.key), force: +Math.max(0.45, Math.min(1, 0.4 + n.loud * 0.6)).toFixed(2), of: i });
   });
-  return { bpm: time.bpm, key, bars, off, notes, sung, more: last >= MOST * 16 };
+  return { bpm: time.bpm, key, bars, off, notes, sung, more: last >= MOST * 16, ...(sung.length ? { from: sung[0].at - shift * step } : {}) };
 }
 export function tuneOf(sound: Float32Array, rate: number, known: { bpm?: number; key?: Key } = {}): { looks: Look[]; tune?: Tune } {
   const looks = follow(sound, rate),
     off = astray(looks),
     sung = notesIn(looks, off);
   return { looks, ...(sung.length >= 3 ? { tune: arrangeTune(sung, off, known) } : {}) };
+}
+
+/** A second melody for the same song, as a chorus is to a verse. It is put in the key of the first, as near to where it
+ *  was sung as it can be, and is as long as fits with the first when both go round. */
+export function besides(t: Tune, first: Tune): Tune {
+  const inside = (turn: number) => t.sung.reduce((s, n) => s + n.long * (Math.abs(pitchOf(first.key, degreeOf(first.key, n.key + turn)) - n.key - turn) < 0.5 ? 1 : 0), 0) / (t.sung.reduce((s, n) => s + n.long, 0) || 1);
+  let turn = 0;
+  for (const k of [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]) if (inside(k) - Math.abs(k) * 0.015 > inside(turn) - Math.abs(turn) * 0.015 + 0.08) turn = k;
+  const sung = t.sung.map((n) => ({ ...n, key: n.key + turn })),
+    own = arrangeTune(sung, t.off - turn, { bpm: first.bpm, key: first.key }),
+    bars = [1, 2, 4, 8, 12, 16, 24, MOST].find((b) => b >= own.bars && (b % first.bars === 0 || first.bars % b === 0)) ?? first.bars;
+  return { ...own, bars, notes: own.notes.filter((n) => n.at < bars * 16).map((n) => ({ ...n, long: Math.min(n.long, bars * 16 - n.at) })), more: own.more || own.bars > bars };
 }
 
 // --- a beat made with the mouth ----------------------------------------------------------
@@ -421,23 +509,53 @@ export function hitsIn(sound: Float32Array, rate: number): Hit[] {
   }
   return out;
 }
+/** Somebody who sings and beats in the same breath. Strokes are what is struck where nobody sings. Nothing comes back
+ *  unless it is clearly a beat, for everybody who sings also breathes and says "t". */
+export function apart(all: Sung[], hits: Hit[]): { sung: Sung[]; hits: Hit[] } | undefined {
+  const held = all.filter((n) => n.long >= 0.2),
+    free = hits.filter((h) => h.loud > 0.12 && !held.some((n) => h.at > n.at - 0.12 && h.at < n.at + n.long + 0.02)),
+    // A kick out of a mouth has a tone too, and so it was taken for a short note.
+    struck = (n: Sung) => n.long < 0.2 && free.some((h) => Math.abs(h.at - n.at) < 0.06),
+    sung = all.filter((n) => !struck(n)),
+    bare = free.filter((h) => !all.some((n) => h.at > n.at - 0.06 && h.at < n.at + n.long && !struck(n)));
+  const kinds = new Set(bare.map((h) => h.drum));
+  if (sung.length < 3 || bare.length < 4 || kinds.size < 2 || !kinds.has("kick") || !kinds.has("snare")) return;
+  return { sung, hits: bare };
+}
+/** A recording without some of the strokes in it. */
+export function without(sound: Float32Array, rate: number, hits: Hit[]): Float32Array {
+  const out = sound.slice(),
+    edge = Math.round(0.006 * rate);
+  for (const h of hits) {
+    const a = Math.round((h.at - 0.012) * rate),
+      b = Math.round((h.at + Math.min(0.3, h.long + 0.06)) * rate);
+    for (let i = Math.max(0, a); i < b && i < out.length; i++) out[i] *= Math.max(0, 1 - Math.min(i - a, b - i) / edge);
+  }
+  return out;
+}
 /** The strokes as a bar or two on a grid. What comes back in most of the bars is the beat. */
 export function beatOf(sound: Float32Array, rate: number, bpm?: number): Beat | undefined {
-  const hits = hitsIn(sound, rate);
+  return beatFrom(hitsIn(sound, rate), bpm);
+}
+/** `from` is where a bar begins, when a tune in the same recording has already said so. */
+export function beatFrom(hits: Hit[], bpm?: number, from?: number): Beat | undefined {
   if (hits.length < 3) return;
   const weight = hits.map((h) => (h.drum === "kick" ? 1 : h.drum === "snare" ? 0.9 : 0.5) * h.loud),
-    time = timeOf(hits.map((h) => h.at), weight, bpm);
+    step = 15 / (bpm || 100),
+    time = from === undefined ? timeOf(hits.map((h) => h.at), weight, bpm) : { bpm: bpm!, places: hits.map((h) => Math.round((h.at - from) / step)) };
+  // What was struck before the tune began belongs to the bars before it.
+  const early = Math.ceil(Math.max(0, -Math.min(...time.places)) / 16) * 16;
   // The one is where the kick is, and the snare is rarely there.
   let shift = 0,
     most = -Infinity;
-  for (let s = 0; s < 16; s += 2) {
+  for (let s = 0; s < 16 && from === undefined; s += 2) {
     const score = hits.reduce((n, h, i) => {
       const p = (time.places[i] + s) % 16;
       return n + (h.drum === "kick" ? (p === 0 ? 1.2 : p === 8 ? 0.5 : 0) : h.drum === "snare" ? (p === 4 || p === 12 ? 1 : p === 0 ? -0.8 : 0) : 0) * h.loud;
     }, 0) / hits.length + (s === 0 ? 0.12 : 0);
     if (score > most + 1e-9) ((most = score), (shift = s));
   }
-  const placed = hits.map((h, i) => ({ ...h, place: time.places[i] + shift })),
+  const placed = hits.map((h, i) => ({ ...h, place: time.places[i] + shift + early })),
     last = placed.at(-1)!.place,
     bars = Math.max(1, Math.min(8, Math.round((last + 2) / 16))),
     rows = Object.fromEntries(DRUMS.map((d) => [d, Array(16).fill(0)])) as Beat["rows"];
@@ -445,7 +563,8 @@ export function beatOf(sound: Float32Array, rate: number, bpm?: number): Beat | 
     for (let p = 0; p < 16; p++) {
       const mine = new Map<number, number>();
       for (const h of placed) if (h.drum === d && h.place % 16 === p) mine.set(Math.floor(h.place / 16), h.loud);
-      if (mine.size * 2 >= bars && mine.size) rows[d][p] = +Math.max(0.3, Math.min(1, [...mine.values()].reduce((a, b) => a + b, 0) / mine.size)).toFixed(2);
+      // In a recording where somebody also sings there are bars without a stroke, and twice is enough.
+      if (mine.size && (mine.size * 2 >= bars || (from !== undefined && mine.size > 1))) rows[d][p] = +Math.max(0.3, Math.min(1, [...mine.values()].reduce((a, b) => a + b, 0) / mine.size)).toFixed(2);
     }
   return { bpm: time.bpm, bars, rows, hits: placed };
 }

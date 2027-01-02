@@ -59,6 +59,7 @@ const machine = {
   "official-test/worlds": late,
   "official-test/compositions": late,
   "official-test/offline": late,
+  "form-test/chain": "it paints fourteen forms one after another, and without a graphics card six minutes are not enough",
 };
 /** What a test speaks of when it looks at pictures that a graphics card paints. With --software
  *  these get a painter that works without one, one at a time since it takes the whole computer.

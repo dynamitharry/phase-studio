@@ -10,12 +10,11 @@ name: Check Phase Studio
 # - What leaves a real sound card, and how long that takes. There is none here.
 # - Speed on a real graphics card, and pictures that only one maker of cards gets wrong.
 # - The heaviest parts of World and Shader Lab, which cannot be painted fast enough without a
-#   graphics card. They are listed at the top of checks.mjs, each with its reason. The job
-#   "mac" tries them. Run them with --group=machine on a real computer before a release.
-# - Safari. The job "mac" runs the same tests in WebKit.
+#   graphics card. They are listed at the top of checks.mjs, each with its reason. Run them with --group=machine on a real computer before a release.
+# - Safari. Run the tests with --group=webkit on a Mac.
 # - A real tablet, with fingers on it.
-# The job "mac" only tells and does not stop anything, since nobody has seen yet whether the
-# tests are steady on the Macs that GitHub lends out.
+# The job "mac" runs only when somebody starts it by hand. Chromium gets no graphics card on the
+# Macs that GitHub lends out, and the 350 tests in WebKit are not done within its hour.
 on:
   push:
     branches: [main]
@@ -137,7 +136,8 @@ jobs:
       - run: node checks.mjs --gather=reports
 
   mac:
-    name: mac (tells, does not stop)
+    name: mac (by hand)
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: macos-latest
     timeout-minutes: 60

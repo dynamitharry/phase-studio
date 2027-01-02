@@ -19,6 +19,9 @@ writeFileSync(
 );
 const files = {};
 function collect(path, name = path) {
+  // Demo films live in the repository. They are not build inputs and would
+  // push the downloadable source archive over the Workers asset limit.
+  if (name.startsWith("docs/") && name.endsWith(".mp4")) return;
   if (statSync(path).isDirectory()) {
     for (const f of readdirSync(path))
       if (f !== "node_modules" && f !== "dist")
@@ -83,6 +86,41 @@ for (const f of [
   "checks-test.mjs",
   ".github",
   "first-test.mjs",
+  "arrange-test.mjs",
+  "cloud-test.mjs",
+  "details-test.mjs",
+  "dub-model-test.mjs",
+  "dub-test.mjs",
+  "flip-model-test.mjs",
+  "flip-test.mjs",
+  "form-model-test.mjs",
+  "form-test.mjs",
+  "handoff-test.mjs",
+  "hum-model-test.mjs",
+  "hum-sound.mjs",
+  "hum-test.mjs",
+  "inspector-model-test.mjs",
+  "motionlab-parts.mjs",
+  "motionlab-test.mjs",
+  "motionlab-ui-test.mjs",
+  "patch-inspector-test.mjs",
+  "phone-test.mjs",
+  "portable-model-test.mjs",
+  "portable-studio-test.mjs",
+  "sampler-model-test.mjs",
+  "sampler-test.mjs",
+  "shared-room-test.mjs",
+  "shared-world-test.mjs",
+  "shelves-test.mjs",
+  "songs-model-test.mjs",
+  "songs-seed.mjs",
+  "songs-test.mjs",
+  "start-test.mjs",
+  "swap-model-test.mjs",
+  "swap-test.mjs",
+  "timeline-test.mjs",
+  "together-stage-test.mjs",
+  "together-write-test.mjs",
   "static/favicon.svg",
   "static/shaders",
 ])

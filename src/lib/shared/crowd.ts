@@ -2,7 +2,7 @@
 // ones on this screen, say what hands do. Here it becomes numbers that settle, and events that
 // stand at a time nobody has heard yet, for the patch to read. Nothing in here is ever saved.
 import { Fraction, Hap, Pattern, TimeSpan, signal } from "@strudel/web";
-import { layerOf, lay, sounds } from "../motionlab/runtime";
+import { layerOf, lay, sounds, whenBegun } from "../motionlab/runtime";
 import { part as newPart, type Machine, type Part } from "../motionlab/machine";
 import { roomOf } from "../motionlab/eye";
 import { bentBy, exitsIn, gathered, grids, inPlane, palette, type Exit, type Role, type Sense } from "./role";
@@ -65,6 +65,9 @@ export function crowd(now: () => number = () => performance.now()) {
   /** The first moment in the song that nobody has heard, where nothing else knows. */
   let clock: { next: () => number; cps: () => number; on: () => boolean } = { next: () => 0, cps: () => 0.5, on: () => false };
   const caps = { density: 1, volume: 1 };
+  /** How the values have moved lately, sixteen to the bar, for whoever wants to keep it. */
+  const past = new Map<string, Map<number, number>>();
+  let stepped = -1, busyAt = now();
   const tell = () => { version++; told.forEach((f) => f()); };
   const at = (r: { heard: number }) => { const next = clock.next(); return Math.abs(next - r.heard) < 1 ? Math.max(next, r.heard) : clock.on() ? next : Math.max(0, r.heard); };
   /** Somebody asks for these from the song itself, so until here it has been heard. */
@@ -148,6 +151,7 @@ export function crowd(now: () => number = () => performance.now()) {
     if (!p || !r || !s || !p.here || p.paused || r.paused) return;
     const h = hand(p, s), t = now(), dt = Math.max(0.008, (t - h.at) / 1000), x = clamp(m.x), y = clamp(m.y);
     p.seen = t;
+    if (Math.hypot(x - h.x, y - h.y) > 0.02) busyAt = t;
     if (h.used && h.held && m.held) { const fast = Math.hypot(x - h.x, y - h.y) / dt; h.speed += (clamp(fast / 3) - h.speed) * Math.min(1, dt * 12); } else h.speed = 0;
     const was = heights(s, s.kind === "slider" ? h.x : h.y), is = heights(s, s.kind === "slider" ? x : y);
     if (!h.used) r.changed = t;
@@ -155,14 +159,14 @@ export function crowd(now: () => number = () => performance.now()) {
     // A finger that slides over notes plays them on the way.
     if ((s.kind === "pad" || s.kind === "slider") && m.held && (!h.held || was !== is)) happens(p, s, "note", 0.45 + 0.5 * (s.kind === "pad" ? Math.max(x, h.speed) : 0.6), is);
     // Two events may have gone missing on the way. What is held says so itself.
-    if (m.held !== h.held && s.kind !== "tilt") { h.held = m.held; if (m.held) h.down = t; }
+    if (m.held !== h.held && s.kind !== "tilt") { h.held = m.held; if (m.held) h.down = t; else h.piece = undefined; happens(p, s, m.held ? "down" : "up", h.force || 0.7); }
     if (s.kind === "tilt") h.held = true;
   }
   /** Something that happens once. The answer is what became of it, for the telephone. */
   function act(id: string, a: Act): { ok: boolean; says: string } {
     const p = players.get(id), r = p && roles.get(p.role), s = r?.role.senses.find((k) => k.id === a.sense), no = (says: string) => { if (p && r) trace(p, r, s, a.do, [a.x ?? 0.5, a.y ?? 0.5], "", at(r), [], says); return { ok: false, says }; };
     if (!p || !r || (!s && a.do !== "undo")) return { ok: false, says: "Nobody is listening" };
-    p.seen = now();
+    p.seen = busyAt = now();
     if (!p.here) return no("You are not in this role any more");
     if (p.paused || r.paused) return no("Paused by the host");
     if (a.do === "undo") { const last = pieces.findLast((k) => k.by === id); if (!last) return no("Nothing of yours is left"); remove((k) => k === last); trace(p, r, undefined, "undo", [0.5, 0.5], "", at(r), [last.machine]); return { ok: true, says: "Taken away" }; }
@@ -290,6 +294,7 @@ export function crowd(now: () => number = () => performance.now()) {
       if (open !== g.open) { g.open = open; put(g, { t: Math.ceil(at(g) * 7680 + 0.5) / 7680, exit: open ? "go" : "end", force: 0.9 * caps.volume }); }
       for (const [k, goal] of [["far", m.far], ["agree", m.agree], ["area", m.area], ["here", m.here], ["open", +open]] as [string, number][]) { const o = towards(g, k, goal, k === "open" ? 0 : g.values.calm, dt); if (Math.abs(o.v - o.told) > 0.004 || Number.isNaN(o.told)) (o.told = o.v), stirred.add(g.id); }
     }
+    remember();
     if (clock.on()) { const c = clock.next(), old = pieces.filter((k) => k.life && (c > k.born + k.life || c < k.born - 1)); if (old.length) remove((k) => old.includes(k), false); }
     // Ten times a second is as often as anything that is only looked at has to be asked again.
     if (t - asked > 90 && (stirred.size || waiting || (clock.on() && players.size))) (asked = t), (waiting = false), stirring.forEach((f) => f());
@@ -301,6 +306,18 @@ export function crowd(now: () => number = () => performance.now()) {
     if (!piece || h.grown >= 14 || beats < h.grown + 1) return;
     h.grown++;
     sounds(piece.machine)?.touch({ do: "grow", of: piece.id, value: 1, by: p.id }, clock.next());
+  }
+  function remember() {
+    if (!clock.on()) return;
+    const k = Math.floor(clock.next() * 16);
+    if (k === stepped) return;
+    if (k < stepped) past.clear();
+    stepped = k;
+    for (const r of roles.values()) for (const e of exitsIn(r.role)) if (e.kind === "mod" && e.id !== "all") {
+      const key = r.id + "." + e.id, list = past.get(key) ?? past.set(key, new Map()).get(key)!;
+      list.set(k, valueOf(r.id, e.id));
+      if (list.size > 320) list.delete(list.keys().next().value!);
+    }
   }
   const valueOf = (id: string, exit: string): number => {
     const g = meetings.get(id);
@@ -320,17 +337,27 @@ export function crowd(now: () => number = () => performance.now()) {
     whenStirred: (f: () => void) => (stirring.add(f), () => void stirring.delete(f)),
     time: (c: typeof clock) => void (clock = c),
     get version() { return version; }, get traces() { return traces; }, get pieces() { return pieces; }, get roles() { return roles; }, get meetings() { return meetings; }, get players() { return players; }, get machines() { return machines; }, get rooms() { return rooms; }, caps,
+    /** A value in these bars, sixteen to each, or nothing if it stood still. */
+    moved(id: string, exit: string, from: number, bars: number): number[] | undefined {
+      const list = past.get(id + "." + exit), out: number[] = [];
+      if (!list) return;
+      for (let k = from * 16; k < (from + bars) * 16; k++) out.push(list.get(k) ?? out.at(-1) ?? list.values().next().value ?? 0);
+      return Math.max(...out) - Math.min(...out) > 0.03 ? out : undefined;
+    },
+    /** Seconds since anybody did anything. */
+    idle: () => (now() - busyAt) / 1000,
     inRole, room: (id: string) => rooms.get(id),
     say: (id: string, what: { paused?: boolean; muted?: boolean }) => { const p = players.get(id) ?? roles.get(id); if (p) { if (what.paused && "hands" in p) letGo(p as Player); Object.assign(p, what); tell(); } },
     change: (c: Partial<typeof caps>) => { Object.assign(caps, c); if (pieces.length > ROOM.pieces * caps.density) remove((k) => pieces.indexOf(k) < pieces.length - Math.round(ROOM.pieces * caps.density)); tell(); },
     events(id: string, exits: string[], a: number, b: number, live: boolean): Happening[] { const r = listOf(id); if (!r) return []; if (live) hear(r, b); return r.list.filter((e) => exits.includes(e.exit) && e.t >= a - 1e-9 && e.t < b - 1e-9); },
     /** The music stands still, or has jumped. Nothing that was on its way is left. */
-    still() { for (const r of [...roles.values(), ...meetings.values()]) (r.list = []), (r.heard = 0); for (const k of pieces) k.born = 0; },
+    still() { for (const r of [...roles.values(), ...meetings.values()]) (r.list = []), (r.heard = 0); past.clear(); for (const k of pieces) k.born = 0; },
   };
 }
 export type Crowd = ReturnType<typeof crowd>;
 /** There is one stage, whoever looks at it. */
 export const people = crowd();
+whenBegun(people.still);
 
 /** A role in Strudel code. It needs Phase, and somebody with a telephone. */
 export function phaseWho(id: string) {

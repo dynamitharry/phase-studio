@@ -25,7 +25,7 @@ import { turnedTo, dialAt, valueOf } from "../portable/portable";
 import { inPhrase, phrasable, picked, readIn, sameAt, wearing } from "../patch/phrases";
 import { SLOTS, rights, type To, type Front, type Right, type Slot, type Source, type Wish, type Yours } from "./wire";
 
-export type Guest = { id: string; name: string; part: string; /** Counted up by everything they press. */ busy: number; /** What their page understands. */ v?: number; me?: string; /** They stand at the door. */ waits?: boolean };
+export type Guest = { id: string; name: string; part: string; /** Counted up by everything they press. */ busy: number; /** What their page understands. */ v?: number; me?: string; /** They stand at the door. */ waits?: boolean; /** What they are in a world that several play. */ role?: string };
 /** Something that a part can turn. */
 export type Turn = { to: string; name: string; get: () => number | undefined; set: (u: number) => void; moved?: string; node?: string; key?: string; param?: Param; /** In the mixer of the studio. */ mixer?: string };
 export type Means = { node?: Node; drums?: Node[]; to?: Turn[] };

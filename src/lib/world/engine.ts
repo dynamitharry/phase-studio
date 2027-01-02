@@ -734,7 +734,7 @@ export function worlds(gl: GL, tools: Tools) {
       else if (t.type === "vortex") f(1, { way: unit(moved(m, v.axis, 0)) });
       else if (t.type === "wind") f(2, { way: unit(v.way), strength: v.strength * (1 + v.gusts * (Math.sin(s.clock * 1.7) * 0.6 + Math.sin(s.clock * 4.3 + 1) * 0.4)) });
       else if (t.type === "swirl") f(3, { detail: v.detail, phase: s.sums.get(t.id + ".speed") ?? 0 });
-      else if (t.type === "gravity") f(2, { way: [0, -1, 0] }), (falls = 0), (heft = true);
+      else if (t.type === "gravity") f(2, { way: v.across || v.away ? unit([v.across ?? 0, -1, -(v.away ?? 0)]) : [0, -1, 0] }), (falls = 0), (heft = true);
     }
     if (!heft) falls = 9.8;
 

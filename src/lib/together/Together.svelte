@@ -7,15 +7,17 @@
   import type { Dot, Item } from "./review";
   import { rights, rightNames } from "./wire";
   import { askSure } from "../question.svelte";
+  import { link } from "../panel/link";
   import { qr, qrPath } from "./qr";
   import { BUILT, server, serverIn, settle } from "./talk";
   let { room, close }: { room: Together; close: () => void } = $props();
+  const shares = $derived(room.worlds);
   let address = $state(""),
     wrong = $state(""),
     copied = $state(false),
     known = $state(server());
-  const link = $derived(`${location.origin}${base}/join/#${room.code}${room.at === BUILT ? "" : "&at=" + encodeURIComponent(room.at)}`),
-    square = $derived.by(() => { try { return qr(link); } catch { return; } }),
+  const href = $derived(`${location.origin}${base}/join/#${room.code}${room.at === BUILT ? "" : "&at=" + encodeURIComponent(room.at)}`),
+    square = $derived.by(() => { try { return qr(href); } catch { return; } }),
     /** Nobody else can open an address that means this very computer. */
     alone = $derived(["localhost", "127.0.0.1"].includes(location.hostname));
   function use(e: Event) {
@@ -51,7 +53,7 @@
   const along = (list: number[]) => list.map((v, i) => `${(i / Math.max(1, list.length - 1)) * 100},${22 - v * 20}`).join(" ");
   const revert = async (t: { id: string; name: string }) => { if (await askSure(`Take back ${t.name}?`, "Everything that guests changed in it goes away. What you and the others have done stays.", "Take it back")) desk.revert(t.id); };
   async function copy() {
-    try { await navigator.clipboard.writeText(link); copied = true; setTimeout(() => (copied = false), 2000); } catch {}
+    try { await navigator.clipboard.writeText(href); copied = true; setTimeout(() => (copied = false), 2000); } catch {}
   }
 </script>
 
@@ -68,6 +70,16 @@
       </li>
     {/each}
   </ul>
+{/snippet}
+{#snippet world()}
+  <h3>Shared World</h3>
+  {#if shares}
+    <small>This song has {shares === 1 ? "one role" : shares + " roles"} that others can take on their telephones. What they do moves one world, and the world plays.</small>
+    <button class="plain" onclick={() => { room.on || !known || room.open(); link.world?.(); close(); }}>Open the stage</button>
+  {:else}
+    <small>A world that several play at once. One tilts what everything falls towards, others draw, plant and launch. It is an ordinary project, and you can change all of it.</small>
+    <div class="two"><button onclick={() => link.begin?.("Gravity Garden")}>Gravity Garden</button><button onclick={() => link.begin?.("Constellations")}>Constellations</button></div>
+  {/if}
 {/snippet}
 {#snippet trials()}
   {#if desk.trials.length}
@@ -96,6 +108,7 @@
     <p>Others take an instrument, a knob or the picture on their telephones, and everything is heard here. They need no account and nothing to install.</p>
     {#if known}
       <button class="go" onclick={room.open}>Open a room</button>
+      {@render world()}
       <small>A server carries what is pressed, at {new URL(known).host}. It is told the name of the song and of its parts. Those who take a part see its notes and its knobs, and can write in it. Nothing else of the song leaves this computer.</small>
       {#if known !== BUILT}<button class="plain" onclick={() => (settle(""), (known = server()))}>Use another server</button>{/if}
     {:else}
@@ -108,10 +121,11 @@
     {@render trials()}
   {:else}
     {#if room.line !== "open"}<p class="why" role="status">{room.line === "opening" ? "Opening the room…" : "The net went away. Trying again…"}</p>{/if}
-    {#if square}<svg class="square" viewBox={`-3 -3 ${square.length + 6} ${square.length + 6}`} role="img" aria-label={"Square code for " + link} shape-rendering="crispEdges"><rect x="-3" y="-3" width="100%" height="100%" fill="#fff" /><path d={qrPath(square)} fill="#000" /></svg>{/if}
+    {#if square}<svg class="square" viewBox={`-3 -3 ${square.length + 6} ${square.length + 6}`} role="img" aria-label={"Square code for " + href} shape-rendering="crispEdges"><rect x="-3" y="-3" width="100%" height="100%" fill="#fff" /><path d={qrPath(square)} fill="#000" /></svg>{/if}
     <p class="code" aria-label="The code">{room.code.slice(0, 3)} {room.code.slice(3)}</p>
     <button class="plain" onclick={copy}><Copy />{copied ? "It is copied" : "Copy the link"}</button>
     {#if alone}<small>This Phase runs on your own computer, and a telephone cannot open that address. Open Phase where others can reach it.</small>{/if}
+    {@render world()}
     <h3>{room.guests.length ? (room.guests.length === 1 ? "One is here" : room.guests.length + " are here") : "Nobody is here yet"}</h3>
     <ul>
       {#each room.guests as g (g.id)}

@@ -782,6 +782,12 @@
   link.keep = (kind, data, name, shot) => keepFrom(kind as Made, data, name, shot);
   link.pieces = () => stock.items.filter((i) => i.kind === "mechanism" && !i.notes.hidden).map((i) => ({ id: i.id, name: i.name, piece: dataOf(i.key) }));
   link.send = (keys) => (sending = keys);
+  link.play = () => toggle();
+  link.ask = () => (inviting = true);
+  link.room = () => (band.on ? { link: band.link, code: band.code } : undefined);
+  /** The stage belongs to the patch, which may not have been seen yet. */
+  link.world = () => { patchOpen = true; const go = (n = 0) => (link.stage ? link.stage() : n < 100 && setTimeout(go, 60, n + 1)); go(); };
+  link.begin = async (name) => { const [{ examples }, { patched }] = await Promise.all([import("$lib/patch/examples"), import("$lib/projects")]), e = examples.find((k) => k.name === name); if (e) add(patched(e.name, e.bpm, e.make(), e.finish)), show("Patch"), (inviting = false); };
   /** Modules on their way into the library, and who waits to hear what they are called there. */
   let packing = $state.raw<{ patch: any; ids: string[]; name: string; done: (name?: string) => void }>();
   link.pack = (patch, ids, name) => new Promise((done) => (packing = { patch, ids, name, done: (to) => ((packing = undefined), done(to)) }));

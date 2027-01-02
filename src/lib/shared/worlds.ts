@@ -50,7 +50,7 @@ export function gravityGarden(): Machine {
   b.put("string", "path", {}, { gate: "yes" }, "String", { points: [-1, 0, 1, 0], off: true });
   b.put("tunnel", "path", {}, { gate: "yes", end: "fall" }, "Tunnel", { points: [-1, 0, 1, 0], off: true });
   b.put("seed", "plant", { most: 24, reach: 0.55, fork: 0.34, bend: 24, room: 0.3, lean: 0.25 }, {}, "Seed", { off: true });
-  b.when("rung", "Something goes through a ring", { on: "cross", of: "ring" }, [play("rings", { pitch: { ...read("y", "it", [-5, 5], [0, 12]), add: 0 } as Num, force: read("speed", "it", [1, 10], [0.35, 0.95]) })], 0.06);
+  b.when("rung", "Something goes through a ring", { on: "cross", of: "ring" }, [play("rings", { pitch: { ...read("y", "it", [-5, 5], [0, 12]), then: [{ op: "+", by: { read: "kept", of: "it" } }] } as Num, force: read("speed", "it", [1, 10], [0.35, 0.95]) })], 0.06);
   b.when("low", "A whale goes through one", { on: "cross", of: "ring", by: "#whale" }, [play("strings", { pitch: read("y", "it", [-5, 5], [-7, 2]), force: 0.8 })], 0.12);
   b.when("sung", "Something crosses a drawn string", { on: "cross", of: "string" }, [play("strings", { pitch: read("y", "it", [-5, 5], [0, 12]), force: read("speed", "it", [1, 10], [0.35, 1]) })], 0.06);
   b.when("slip", "Something comes to a tunnel", { on: "cross", of: "tunnel" }, [{ do: "attach", to: "it", key: "tunnel" }, play("leaves", { pitch: read("y", "it", [-5, 5], [0, 9]), force: 0.5 })], 0.25);

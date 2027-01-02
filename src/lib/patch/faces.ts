@@ -16,6 +16,7 @@ import { find as thingIn, type World } from "./world/world";
 import { cycleOf, envelope as shaped, lets, settledAt, type Voice } from "./sound/voice";
 import { stateOf, type Decision, type Rules } from "./logic/rules";
 import { motionlab } from "../motionlab/face";
+import { role, gathering } from "../shared/faces";
 import { directions, arpRows, arpValues, asCustom, type ArpContext } from "./arp";
 export type Pen = {
   id: string;
@@ -2103,7 +2104,7 @@ const cue: Face = {
 };
 export const faces: Record<string, Face> = {
   ...machines,
-  tone, rules: rulesFace, motionlab, kept, while: between(false, 50), velocity: between(true), cue,
+  tone, rules: rulesFace, motionlab, role, gathering, kept, while: between(false, 50), velocity: between(true), cue,
   euclid, drums, steps, chords, wander, scale, arp, canon, chance, twist, speed,
   landings, motion, voice, master, listen, synth, sampler, drum, pick, trigger: pick, own, chop, pads: padsFace, dub: dubFace, filter, delay, space, drive, stereo, pump, chorus, phaser, tremolo, bend, lfo, macro, screen, code,
   ...Object.fromEntries(Object.keys(looks).map((type) => [type, painting(type)])),

@@ -316,6 +316,9 @@ export const current = (id: string): Playing | undefined => front.get(id) ?? [..
 export const sounds = (id: string): Playing | undefined => (sounding ? front.get(id) : undefined);
 /** Pause this machine while the song goes on, or let it go on. */
 export const hold = (id: string) => sounds(id)?.hold();
+const begun = new Set<() => void>();
+/** Somebody else who has to begin again when the machines do. */
+export const whenBegun = (f: () => void) => (begun.add(f), () => void begun.delete(f));
 /** The music has stopped, or jumped. The machines begin again as they were made. */
 export function restart(still = true) {
   sounding = !still;
@@ -324,6 +327,7 @@ export function restart(still = true) {
   all.clear();
   front.clear();
   ids.forEach(tell);
+  begun.forEach((f) => f());
 }
 /** A knob was turned that this machine reads. */
 export function unsure(id: string) {

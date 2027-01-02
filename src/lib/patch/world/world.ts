@@ -270,7 +270,7 @@ export const kinds: Kind[] = [
   force("vortex", "Vortex", "Carries everything around an axis", [at(), vec("axis", "axis", [0, 1, 0], 1), num("strength", "strength", 4, -20, 20, 0.1), num("reach", "reach", 2, 0.1, 10, 0.05), group, rides]),
   force("wind", "Wind", "Blows the same way everywhere, in gusts if you like", [vec("way", "towards", [1, 0, 0], 1), num("strength", "strength", 2, 0, 20, 0.1), num("gusts", "gusts", 0.3, 0, 1)]),
   force("swirl", "Turbulence", "Restless air that curls everything it carries", [num("strength", "strength", 1, 0, 10, 0.05), num("detail", "detail", 1.2, 0.1, 6, 0.05), num("speed", "speed", 0.4, 0, 4, 0.05, { rate: true })]),
-  force("gravity", "Gravity", "Down. Below zero everything rises.", [num("strength", "strength", 9.8, -20, 20, 0.1)]),
+  force("gravity", "Gravity", "Down. Below zero everything rises.", [num("strength", "strength", 9.8, -20, 20, 0.1), num("across", "leans across", 0, -1, 1, 0.01), num("away", "leans away", 0, -1, 1, 0.01)]),
   {
     type: "burst", title: "Shockwave", family: "Strikes", blurb: "Every strike sends one wave outwards through everything", hue: "#ff5d8f", strikes: "strike",
     fields: [at(), num("force", "force", 5, -20, 20, 0.1), num("speed", "speed", 7, 0.5, 20, 0.1), num("reach", "reach", 2.5, 0.2, 10, 0.05), num("wide", "thickness", 0.25, 0.05, 1.5), group, rides],

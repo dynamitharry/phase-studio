@@ -12,7 +12,8 @@ import { drumRows } from "../patch/modules";
 import { awake } from "../sampler/cut";
 import { fingers } from "../sampler/hand";
 import { padName, type Kit } from "../sampler/kit";
-import { ended, newCode, newKey, server, talk, type Talk } from "./talk";
+import { base } from "$app/paths";
+import { BUILT, ended, newCode, newKey, server, talk, type Talk } from "./talk";
 import { MOST, VOICE, understood, wait, type Beat, type Part, type Said, type Stage } from "./parts";
 import type { Hold } from "../song/hold.svelte";
 import { lend } from "../own.svelte";
@@ -24,6 +25,8 @@ import { caseOf } from "./front";
 import { inputs } from "../patch/graph";
 import { anyJam } from "./jams.svelte";
 import { ALIVE, SPOKEN, wished, type Wish } from "./wire";
+import { roleDesk } from "../shared/room";
+import { cycleNow } from "../playback.svelte";
 import { writing, type Guest, type Means, type Turn } from "./write.svelte";
 
 const KEYS = 15,
@@ -54,6 +57,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     /** The song that the parts belong to. */
     song = "";
   const desk = writing({ project, music, hands, hold, mount, guests: () => guests, tell: (to, m) => talking?.send({ to, tell: m }), means, partName: (id) => named(id), reaches: (to) => !!targets().get(to)?.key?.() });
+  const world = roleDesk((to, m) => talking?.send({ to, tell: m }), () => guests, () => ({ cycle: cycleNow(), on: clock.status !== "Stopped" }));
   const named = (id: string) => (shown ? ((JSON.parse(shown) as Stage).parts.find((k) => k.id === id)?.name ?? "") : "");
 
   const ask = (e: BeforeUnloadEvent) => { if (anyJam() && on) e.preventDefault(); };
@@ -108,8 +112,11 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     turns("mixer", "The mixer", all.filter((t) => t.group === "Mixer" && t.name === "Volume").slice(0, 8), (t) => t.of);
     turns("effects", "Effects", all.filter((t) => t.group === "Mixer" && ["Delay", "Room", "Cutoff", "Drive"].includes(t.name)).slice(0, 32), both);
     turns("picture", "The picture", all.filter((t) => t.group === "Pictures").slice(0, 6), both);
-    return { title: p.name.slice(0, 60), parts, v: SPOKEN };
+    const roles = world.cards();
+    return { title: p.name.slice(0, 60), parts, v: SPOKEN, ...(roles.length ? { roles } : {}) };
   }
+  /** Which role everybody was last said to have. */
+  const worn = new Map<string, string | undefined>();
   let rows = $state.raw<{ id: string; name: string }[]>([]);
   let shown = "",
     beat: (Beat & { said: number }) | undefined;
@@ -143,7 +150,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     }
     desk.tellAll();
   }
-  const tellWho = () => talking?.send({ tell: { who: guests.map((g) => ({ id: g.id, name: g.name, part: g.part })) } });
+  const tellWho = () => talking?.send({ tell: { who: guests.map((g) => ({ id: g.id, name: g.name, part: g.role ?? g.part })) } });
 
   // --- what they do ---------------------------------------------------------------------
   function lift(name: string) {
@@ -318,6 +325,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
       return void talking?.send({ to: g.id, tell: { wait: !!g.waits } });
     }
     if (g.waits) return;
+    if (world.heard(g, said)) { if (g.role && g.part) empty(g.id), desk.leave(g), (g.part = ""); if (g.role !== worn.get(g.id)) worn.set(g.id, g.role), tellWho(); return; }
     if (w?.is === "note") return (g.busy++, note(g, w.part, w.id, w.note, w.force));
     if (w?.is === "hold") return holds(g, w);
     if (w?.is === "pad") return void padded(g, w.kit, w.from, w.to);
@@ -325,6 +333,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     if (!s) return;
     if (s.is === "take") {
       empty(g.id);
+      if (g.role) world.stand(g), worn.delete(g.id);
       if (g.part !== s.part) desk.leave(g);
       g.part = means.has(s.part) ? s.part : "";
       desk.take(g);
@@ -351,7 +360,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
   }
   function people(list: unknown) {
     if (!Array.isArray(list)) return;
-    for (const g of guests) if (!list.some((k) => k?.id === g.id)) empty(g.id), voices.delete(g.id), desk.leave(g, true);
+    for (const g of guests) if (!list.some((k) => k?.id === g.id)) empty(g.id), voices.delete(g.id), world.gone(g), desk.leave(g, true);
     const fresh = list.some((k) => !guests.some((g) => g.id === k?.id));
     guests = list.map((k) => guests.find((g) => g.id === k.id) ?? { id: String(k.id), name: String(k.name), part: "", busy: 0, ...(doors !== "open" ? { waits: true } : {}) });
     // A door that is shut is only open to those who were in here before.
@@ -382,6 +391,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
       }
       desk.tick();
       if (held.size) watch();
+      world.look();
     }, 16);
     lately = setInterval(look, 250);
     // The sound may only be woken by a press here, and this is one.
@@ -419,6 +429,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     for (const k of [...held.keys()]) drop(k);
     for (const [k, m] of going) (targets().get(k) ?? m.t).set(m.goal);
     desk.rest();
+    world.rest(), worn.clear();
     for (const k of [...down.keys()]) lift(k);
     talking?.close();
     talking = undefined;
@@ -438,6 +449,9 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     hush: (part: string) => { for (const k of [...down.keys()]) if (k.includes("/" + part + "/")) lift(k); for (const k of [...held.keys()]) if (k.includes("/" + part + "/")) drop(k); },
     turnsOf: (part: string) => means.get(part)?.to ?? [],
     get on() { return on; },
+    /** How many roles the song has for those who come. */
+    get worlds() { return project().patch?.nodes.filter((n) => n.type === "role" && !n.off).length ?? 0; },
+    get link() { return `${location.origin}${base}/join/#${code}${at === BUILT ? "" : "&at=" + encodeURIComponent(at)}`; },
     get line() { return line; },
     get code() { return code; },
     get at() { return at; },
@@ -453,7 +467,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     out(id: string) {
       const g = guests.find((k) => k.id === id);
       if (g?.me) known.delete(g.me);
-      if (g) empty(g.id), desk.leave(g);
+      if (g) empty(g.id), desk.leave(g), world.gone(g);
       talking?.send({ out: id });
     },
     close() {

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { askName, askSure } from "../question.svelte";
-  import { onMount, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { Blocks, ArrowLeft,
     Zap, Boxes, Braces, ChartGantt, Copy, CopyPlus, Dices, ExternalLink, Image, ImageOff, Download, Lock, LockOpen, Maximize, PackageOpen, FlaskConical, Grid3x3, MicVocal, AudioWaveform, Split, Orbit, Pencil, Plus, Power,
     Redo2, Save, Shuffle, Scissors, SquareDashedMousePointer, FoldVertical, UnfoldVertical, Trash2, Undo2, WandSparkles, ChevronsDownUp, SlidersVertical, Ungroup, X, FolderOpen, KeyboardMusic, Info, Pause, Pin, Play, Search, Group as Frame, Map as MapIcon, History, Focus, PanelRight, StickyNote,
-    ArrowLeftRight,
+    ArrowLeftRight, Users, Presentation,
   } from "lucide-svelte";
   import type { Part, Position } from "$lib/arrangement";
   import { beginning, position } from "$lib/arrangement";
@@ -24,7 +24,7 @@
   import {
     FOOT, HEAD, MIXER, ROW, STRIP, accepts, blank, channel, clone, connected, copy, find, forShow, heard, inputs, kindOf,
     modes, painted, pictured, pinned, placeIn, reformed, roots, turnable, turned, turnsOf, same, size, socket, tidy, title, uid,
-    box, card, closed, crossings, edge, flowing, framed, under, unframed, type Area, grouped, instruments, kept, knob, leaves, opened, outlet, outside, pieces, place, placed, refitted, reshaped, starting, shell, shifted, through,
+    box, card, closed, crossings, edge, flowing, framed, under, unframed, branched, exitKind, type Area, grouped, instruments, kept, knob, leaves, opened, outlet, outside, pieces, place, placed, refitted, reshaped, starting, shell, shifted, through,
     type Cable, type Group, type Knob, type Node, type Patch, type Piece, type Values, gives, exitsOf, kindAt, rowNames, sourcesIn } from "./graph";
   import { compile, groupsOf, type Compiled } from "./compile";
   import { drumRows, moduleOf, modules, wants, type Kind, type Module, type Param } from "./modules";
@@ -51,6 +51,11 @@
   import { fromSynth } from "./sound/voice";
   import type { Note, Rules } from "./logic/rules";
   import { heardOf, voiced } from "../motionlab/band";
+  import { people } from "../shared/crowd";
+  import { castOf, castKey } from "../shared/cast";
+  import { answering } from "../shared/show";
+  import { showing } from "../shared/room";
+  import { MOST } from "../motionlab/machine";
   import { hold as holdMotion, sounds as motionHeard, whenChanged as whenMotion } from "../motionlab/runtime";
   import type { Kept } from "../motionlab/capture";
   import type { Out } from "../motionlab/machine";
@@ -816,7 +821,7 @@
     document.documentElement.style.setProperty("--shelf", `min(${Math.max(150, bench.tall)}px, 60vh)`);
     return () => void document.documentElement.style.removeProperty("--shelf");
   });
-  const labs = ["vShader", "vWorld", "tone", "pads", "dub", "rules", "motionlab"];
+  const labs = ["vShader", "vWorld", "tone", "pads", "dub", "rules", "motionlab", "role"];
   /** How many steps there were when the lab was opened. What was done from inside it can be undone there, also what it did to others. */
   let entered = $state(0);
   function openLab(id: string) {
@@ -1359,7 +1364,7 @@
     };
     return back
       ? g.nodes
-          .flatMap((n): Cable[] => n.type === "motionlab" ? exitsOf(n).map((o) => ({ from: n.id, to: node, port, rows: [o.id] })) : [{ from: n.id, to: node, port }, ...(n.type === "drums" && !n.fold && !shell(g, n.id) ? drumRows.map((r) => ({ from: n.id, to: node, port, rows: [r] })) : [])])
+          .flatMap((n): Cable[] => branched(n.type) ? exitsOf(n).map((o) => ({ from: n.id, to: node, port, rows: [o.id] })) : [{ from: n.id, to: node, port }, ...(n.type === "drums" && !n.fold && !shell(g, n.id) ? drumRows.map((r) => ({ from: n.id, to: node, port, rows: [r] })) : [])])
           .filter((c) => c.from !== MIXER && plain(c.from, "out") && connected(g, c))
       : g.nodes.flatMap((n) => ports(n).map((k): Cable => ({ ...more, ...drumOf(port), from: node, to: n.id, port: k }))).filter((c) => plain(c.to, c.port) && connected(g, c));
   }
@@ -1384,7 +1389,7 @@
             g = { ...graph, cables: graph.cables.filter((c) => c !== lost) };
             graph = g;
             node = lost.from;
-            side = find(graph, lost.from)?.type === "motionlab" ? leaves(lost)[0] : "out";
+            side = branched(find(graph, lost.from)?.type) ? leaves(lost)[0] : "out";
             back = false;
           }
           pull = { node, port: side, back, x: q.x, y: q.y, fits: options(g, node, side, back, lost && { rows: lost.rows, how: lost.how, depth: lost.depth, fall: lost.fall, rise: lost.rise, least: lost.least, off: lost.off }), lost };
@@ -2071,7 +2076,7 @@
   /** The events that a cable into a picture carries. A whole kit would strike
    *  all the time, so its kick speaks for it, unless some drums are chosen. */
   function hits(c: Cable, cycle: number, whole = false): Ev[] {
-    if (c.rows?.length && find(act, c.from)?.type === "motionlab") return sourcesIn(act, c).flatMap((id) => live.around(id, cycle));
+    if (c.rows?.length && branched(find(act, c.from)?.type)) return sourcesIn(act, c).flatMap((id) => live.around(id, cycle));
     if (c.rows?.length) return c.rows.flatMap((r) => live.around(c.from + "." + r, cycle).map((e) => ({ ...e, v: { s: r, velocity: Number(e.v?.velocity ?? 1) } })));
     const list = live.around(c.from, cycle),
       n = find(act, c.from);
@@ -2395,6 +2400,50 @@
     if (clock.status === "Stopped" || !find(act, taking.id)) untrack(() => stopTaking(false));
     else if (clock.cycle >= taking.from + taking.bars + 0.02) untrack(() => stopTaking(true));
   });
+  // --- a world that several play ----------------------------------------------------------------
+  let staged = $state(false);
+  let castOn: readonly unknown[] = [];
+  $effect(() => {
+    if (sub || headless) return;
+    const key = castKey(graph).flat();
+    if (key.length === castOn.length && key.every((k, i) => k === castOn[i])) return;
+    castOn = key;
+    untrack(() => people.cast(castOf(graph)));
+  });
+  const songNow = () => ({ cycle: cycleNow(), on: clock.status !== "Stopped" });
+  if (!sub) people.time({ next: () => Math.max(0, repl.scheduler.lastEnd ?? 0), cps: () => repl.scheduler.cps || 0.5, on: () => clock.status === "Playing" });
+  const replies = answering((node, row) => live.around(row ? node + "." + row : node, cycleNow()));
+  $effect(() => {
+    if (sub || !graph.nodes.some((n) => n.type === "role")) return;
+    showing((id) => { const a = people.roles.get(id)?.role.shows; return a ? (people.meetings.has(a.node) || people.roles.has(a.node) ? people.value(a.node, a.row ?? "") : (live.value(a.row ? a.node + "." + a.row : a.node, cycleNow()) ?? 0)) : 0; });
+    const t = setInterval(() => clock.status === "Playing" && replies(cycleNow()), 45);
+    return () => clearInterval(t);
+  });
+  /** Where each way out of a player leads, in words. */
+  const leadsTo = (n: Node) => { const to: Record<string, string[]> = {}; for (const c of graph.cables) if (c.from === n.id) for (const r of c.rows ?? []) { const k = find(graph, c.to)!; (to[r] ??= []).push(`${title(k)}, ${nameOf(k, c.port)}`); } return to; };
+  /** What in the patch can answer a player. */
+  const answers = $derived(graph.nodes.flatMap((k) => k.type === "role" ? [] : branched(k.type) ? exitsOf(k).map((o) => ({ node: k.id, row: o.id, name: `${title(k)}: ${o.name}`, value: exitKind(k, o.id) === "mod" })) : ["notes", "rhythm"].includes(String(kindAt(graph, k.id, "out"))) ? [{ node: k.id, name: title(k), value: false }] : []));
+  /** A hand's movement becomes a drawn wave, as long as it was. */
+  function keepMoves(role: string, name: string, _from: number, bars: number, points: number[]) {
+    const n = find(graph, role);
+    if (!n) return;
+    const k = { ...fresh("lfo", { x: n.x, y: n.y + size(graph, n).h + 40 }), name: name.slice(0, 40) };
+    k.values = { ...k.values, shape: "draw", bars, phase: 0, low: 0, high: 1, points: points.map((v) => Math.round(v * 1000) / 1000) };
+    const taken = (y: number) => graph.nodes.some((q) => q.x < k.x + 300 && q.x + size(graph, q).w > k.x && q.y < y + 130 && q.y + size(graph, q).h > y);
+    for (let i = 0; i < 40 && taken(k.y); i++) k.y += 56;
+    edit({ ...graph, nodes: [...graph.nodes, k] });
+  }
+  /** What people made lies in the machine from now on, and is saved with the song. It does not say who made it. */
+  function keepWorld(id: string) {
+    const n = find(graph, id), made = people.kept(id);
+    if (!n || !made.length) return 0;
+    const m = n.values.machine, parts = made.slice(0, Math.max(0, MOST.parts - m.parts.length)).map((k) => ({ ...k, off: undefined }));
+    edit(reshaped(graph, id, { ...m, parts: [...m.parts, ...parts] }));
+    people.revert();
+    return parts.length;
+  }
+  if (!sub) link.stage = (on = true) => { staged = on; };
+  if (!sub) onDestroy(() => (link.stage = undefined));
   /** Machines of Motion Lab that stand still while the song goes on. It is asked a moment later, since it can be told in the middle of a question. */
   let stills = $state.raw<Record<string, boolean>>({});
   $effect(() => whenMotion((id) => queueMicrotask(() => { const is = !!motionHeard(id)?.paused; if (is !== !!stills[id]) stills = { ...stills, [id]: is }; })));
@@ -3081,7 +3130,7 @@
   function paint(now: number) {
     if (!stage || !p.patch) return;
     const playing = clock.status === "Playing";
-    if (cased || (inLab && (inLab.type === "tone" || inLab.type === "pads" || inLab.type === "dub" || inLab.type === "rules" || inLab.type === "motionlab"))) return void (yours.faces = []);
+    if (cased || (inLab && (inLab.type === "tone" || inLab.type === "pads" || inLab.type === "dub" || inLab.type === "rules" || inLab.type === "motionlab" || inLab.type === "role"))) return void (yours.faces = []);
     if (inLab) {
       // The patch rests underneath, and only the shader and what feeds it are painted.
       yours.faces = [lab];
@@ -3375,13 +3424,13 @@
     open(patched(made.name, made.bpm, made.patch));
   }
   /** What an example is most about, so that there is less to look through. */
-  const sorts = ["Music", "Sound Lab", "Logic Lab", "Pictures", "Shader Lab", "World", "Motion Lab"];
+  const sorts = ["Shared World", "Music", "Sound Lab", "Logic Lab", "Pictures", "Shader Lab", "World", "Motion Lab"];
   let sort = $state("All");
   const sorted = $derived(
     !p.patch || gallery
       ? examples.map((e) => {
           const types = e.make().nodes.map((n) => n.type);
-          return types.includes("motionlab") ? "Motion Lab" : types.includes("vWorld") ? "World" : types.includes("vShader") ? "Shader Lab" : types.some((t) => painters[t]) ? "Pictures" : types.includes("rules") ? "Logic Lab" : types.includes("tone") ? "Sound Lab" : "Music";
+          return types.includes("role") ? "Shared World" : types.includes("motionlab") ? "Motion Lab" : types.includes("vWorld") ? "World" : types.includes("vShader") ? "Shader Lab" : types.some((t) => painters[t]) ? "Pictures" : types.includes("rules") ? "Logic Lab" : types.includes("tone") ? "Sound Lab" : "Music";
         })
       : [],
   );
@@ -3862,7 +3911,7 @@
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))} ondblclick={(e) => labs.includes(n.type) && !(e.target as Element).closest(".choice") && openLab(n.id)}>
                   <canvas {@attach face(n.id)}></canvas>
-                  {#if n.type === "screen" || n.type === "own" || n.type === "chop" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion", "tone", "pads", "dub", "rules", "motionlab", "while", "cue"].includes(n.type)}
+                  {#if n.type === "screen" || n.type === "own" || n.type === "chop" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion", "tone", "pads", "dub", "rules", "motionlab", "role", "while", "cue"].includes(n.type)}
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
                       {#if n.type === "vLetters"}
@@ -3884,6 +3933,9 @@
                         {#if clock.status === "Playing" && !n.off}
                           <button class="open-lab" aria-pressed={!!stills[n.id]} title={stills[n.id] ? "Go on, at the same place in the bar" : "Pause only this machine. The song goes on"} onclick={() => holdMotion(n.id)}>{#if stills[n.id]}<Play />Go on{:else}<Pause />Pause{/if}</button>
                         {/if}
+                      {:else if n.type === "role"}
+                        <button class="open-lab" onclick={() => openLab(n.id)}><Users />Open Role</button>
+                        <button class="open-lab" title="The world as everybody sees it, and what the one who leads can do" onclick={() => (staged = true)}><Presentation />Stage</button>
                       {:else if n.type === "rules"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><Split />Open Lab</button>
                         <select aria-label="Which drum it listens to" title="Which drum it listens to, when a drum machine is patched in" value={n.values.drum} onchange={(e) => (begin(), values(n.id, { drum: e.currentTarget.value }), end())}>
@@ -4021,7 +4073,7 @@
                   </button>
                 {/each}
               {/each}
-              {#if n.type === "motionlab" && !n.fold}
+              {#if branched(n.type) && !n.fold}
                 {#each exitsOf(n) as o (o.id)}
                   {const r = $derived(socket(graph, n, "out." + o.id))}
                   {const k = $derived(kindAt(graph, n.id, "out." + o.id))}
@@ -4220,6 +4272,7 @@
               {#if chosen.length === 1 && chosen[0].type === "synth"}<button title="Turn it into an instrument of your own that sounds the same, and shape it" onclick={() => openSynth(chosen[0])}><AudioWaveform />Sound Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "rules"}<button title="See and change what it decides" onclick={() => openLab(chosen[0].id)}><Split />Open Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "motionlab"}<button title="See inside, draw in it and change its rules" onclick={() => openLab(chosen[0].id)}><Orbit />Open Lab</button>{/if}
+              {#if chosen.length === 1 && chosen[0].type === "role"}<button title="What a player sees, does and hears back" onclick={() => openLab(chosen[0].id)}><Users />Open Role</button>{/if}
               {#if grip && !played?.look && carries(graph, chosen.map((n) => n.id))}
                 <button title="Put it in a case with keys and knobs, to play and to keep" onclick={() => create()}><KeyboardMusic />Portable</button>
               {/if}
@@ -4573,6 +4626,29 @@
             keepAll={() => { const it = machineOf(n); void link.keep?.(it.kind, copy(it.data), it.name); }}
           />
         {/key}
+      {:else if inLab?.type === "role" && editors.here.role}
+        {const n = $derived(inLab), RoleLab = editors.here.role}
+        {#key n.id}
+          <RoleLab
+            id={n.id}
+            role={n.values.role}
+            set={(next) => show(reshaped(graph, n.id, next))}
+            {begin}
+            {end}
+            undo={() => (undoes(past) || past.length > entered) && back("past")}
+            redo={() => future.length > 0 && past.length >= entered && back("future")}
+            undoable={undoes(past) || past.length > entered}
+            redoable={undoes(future) || (future.length > 0 && past.length >= entered)}
+            close={closeLab}
+            targets={leadsTo(n)}
+            worlds={graph.cables.filter((c) => c.from === n.id && c.port === "people").flatMap((c) => { const k = find(graph, c.to); return k?.type === "motionlab" ? [{ id: k.id, machine: k.values.machine }] : []; })}
+            {answers}
+            time={songNow}
+            playing={clock.status === "Playing"}
+            play={() => link.play?.()}
+            connect={(exit) => { closeLab(); picked = [n.id]; fit(true, [n.id, ...graph.cables.filter((c) => c.from === n.id && c.rows?.includes(exit)).map((c) => c.to)]); }}
+          />
+        {/key}
       {:else if inLab?.type === "vShader" && editors.here.vShader}
         {const n = $derived(inLab), LabView = editors.here.vShader}
         {#key n.id}
@@ -4644,6 +4720,24 @@
       </div>
     {/if}
   </section>
+{/if}
+{#if staged && !sub && p.patch}
+  {#await import("$lib/shared/Stage.svelte") then { default: Stage }}
+    <Stage
+      name={p.name}
+      time={songNow}
+      playing={clock.status === "Playing"}
+      play={() => link.play?.()}
+      close={() => (staged = false)}
+      keepBars={(id, o, from, bars, notes) => { const n = find(graph, id); if (n) keepPassage(n, o, from, bars, notes); }}
+      {keepMoves}
+      {keepWorld}
+      openLab={(id) => { staged = false; onPatch?.(); openLab(id); }}
+      openRole={(id) => { staged = false; onPatch?.(); openLab(id); }}
+      invite={link.room?.()}
+      ask={() => link.ask?.()}
+    />
+  {/await}
 {/if}
 
 <style>

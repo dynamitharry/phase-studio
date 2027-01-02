@@ -1052,7 +1052,7 @@ footer a:last-child {
     padding: 0 9px;
   }
 }
-@media (max-width: 1000px) {
+@media (max-width: 1020px) {
   .master input[type="range"] {
     width: 60px;
   }

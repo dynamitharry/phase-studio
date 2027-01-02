@@ -109,6 +109,8 @@ for (const f of [
   "portable-studio-test.mjs",
   "sampler-model-test.mjs",
   "sampler-test.mjs",
+  "shared-host-test.mjs",
+  "shared-lead-test.mjs",
   "shared-room-test.mjs",
   "shared-world-test.mjs",
   "shelves-test.mjs",

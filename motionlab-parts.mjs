@@ -32,7 +32,7 @@ const alone = { name: "alone", setup(b) {
 } };
 export const parts = await load(await bundle(core + `
   export * as song from "$lib/song/model";
-  export * as runtime from "$lib/motionlab/runtime"; export * as roles from "$lib/shared/role"; export * as crowds from "$lib/shared/crowd"; export * as gatherings from "$lib/shared/gathering"; export * as worlds from "$lib/shared/worlds"; export * as module from "$lib/motionlab/module";
+  export * as runtime from "$lib/motionlab/runtime"; export * as roles from "$lib/shared/role"; export * as crowds from "$lib/shared/crowd"; export * as gatherings from "$lib/shared/gathering"; export * as conducts from "$lib/shared/conduct"; export * as paces from "$lib/shared/pace"; export * as gestures2 from "$lib/shared/gesture"; export * as casts from "$lib/shared/cast"; export * as worlds from "$lib/shared/worlds"; export * as module from "$lib/motionlab/module";
   export { compile } from "$lib/patch/compile"; export * as G from "$lib/patch/graph"; export * as W from "$lib/patch/wiring"; export { build as patch, examples } from "$lib/patch/examples"; export * as kinds from "$lib/stock/kinds"; export * as portables from "$lib/portable/portable"; export * as band from "$lib/motionlab/band"; export { fresh } from "$lib/patch/wiring"; export * as pack from "$lib/stock/package"; export { chrome } from "$lib/patch/world/starts"; export { triggers } from "$lib/patch/world/world"; export { liquid } from "$lib/patch/lab/starts";`,
   { alias: { $lib: here("./src/lib") }, plugins: [alone] }));
 const params = Object.fromEntries("postgain orbit lpf lpq clip release duckorbit velocity pan gain".split(" ").filter((k) => !C[k]).map((k) => [k, C.registerControl(k)]));

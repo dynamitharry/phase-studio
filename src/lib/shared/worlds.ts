@@ -7,6 +7,7 @@ import { gravity as keys } from "../patch/world/starts";
 import type { World } from "../patch/world/world";
 import type { Patch } from "../patch/graph";
 import { firstRole, sense, type Role, type Sense } from "./role";
+import { steer, type Steer } from "./conduct";
 
 function bench(name: string, about: string, seed: number) {
   const m: Machine = { ...blankMachine(), name, about, seed, outs: [] };
@@ -21,6 +22,9 @@ function bench(name: string, about: string, seed: number) {
 /** A control with a name of its own, so that cables and telephones find it again. */
 const control = (id: string, kind: Sense["kind"], name: string, more: Partial<Sense> = {}): Sense => ({ ...sense(kind), id, name, ...more });
 const role = (more: Partial<Role>) => ({ role: firstRole(more) });
+const conduct = (...steers: Partial<Steer>[]) => ({ conduct: { version: 1, steers: steers.map(steer) } });
+/** How often something may sound, by a knob. */
+const often = (m: Machine, knob: string, rules: string[], range?: [number, number]) => { for (const r of m.rules) if (rules.includes(r.id)) r.if.push({ is: "chance", p: range ? read("value", knob, range, [0, 1]) : read("value", knob) }); };
 
 /** Bodies that drift, and rings that sing when something goes through them. */
 export function gravityGarden(): Machine {
@@ -32,11 +36,15 @@ export function gravityGarden(): Machine {
   b.knob("across", "Pull across", -1, 1, 0);
   b.knob("up", "Pull up", -1, 1, 0);
   b.knob("echo", "Ring height", 0, 12, 0);
+  b.knob("pull", "How strong gravity is", 0, 2, 1);
+  b.knob("often", "How often it rings", 0, 1, 1);
+  b.knob("swell", "How far it has grown", 0, 1, 0.3);
+  const pulled = { then: [{ op: "*" as const, by: read("value", "pull") }] };
   const wide = 9.6, tall = 5.4;
   b.put("edge", "path", {}, { wall: "yes", gate: "" }, "Edge", { points: [-wide, -tall, wide, -tall, wide, tall, -wide, tall, -wide, -tall] });
-  b.put("pullx", "field", { strength: read("value", "across", [-1, 1], [-26, 26]) }, { form: "flow" }, "Gravity across");
-  b.put("pully", "field", { strength: read("value", "up", [-1, 1], [-26, 26]), turn: 90 }, { form: "flow" }, "Gravity up");
-  b.put("heart", "field", { x: 0, y: 0, strength: 5, reach: 7 }, { form: "swirl" }, "Slow swirl");
+  b.put("pullx", "field", { strength: read("value", "across", [-1, 1], [-26, 26], pulled) }, { form: "flow" }, "Gravity across");
+  b.put("pully", "field", { strength: read("value", "up", [-1, 1], [-26, 26], pulled), turn: 90 }, { form: "flow" }, "Gravity up");
+  b.put("heart", "field", { x: 0, y: 0, strength: read("value", "swell", [0, 1], [2, 12]), reach: 7 }, { form: "swirl" }, "Slow swirl");
   b.put("air", "field", { strength: 0.35 }, { form: "drag" }, "Air");
   // What goes off in any of these goes by the same rule. They are made from the first.
   const rings: [string, number, number, number][] = [["ring", -6.2, -2.7, 1.15], ["ring2", -3, 2.6, 0.95], ["ring3", 1.1, -1.5, 1.3], ["ring4", 4.1, 3, 0.85], ["ring5", 7, -0.4, 1]];
@@ -55,9 +63,12 @@ export function gravityGarden(): Machine {
   b.when("rung", "Something goes through a ring", { on: "cross", of: "ring" }, [play("rings", { pitch: { ...read("y", "it", [-5, 5], [0, 7]), then: [{ op: "+", by: { read: "kept", of: "it" } }] } as Num, force: read("speed", "it", [1, 10], [0.35, 0.95]) })], 0.06);
   b.when("low", "A whale goes through one", { on: "cross", of: "ring", by: "#whale" }, [play("strings", { pitch: read("y", "it", [-5, 5], [-7, 2]), force: 0.8 })], 0.12);
   b.when("sung", "Something crosses a drawn string", { on: "cross", of: "string" }, [play("strings", { pitch: read("y", "it", [-5, 5], [0, 12]), force: read("speed", "it", [1, 10], [0.35, 1]) })], 0.06);
+  b.when("bounce", "Something hits a drawn wall", { on: "hit", of: "wall" }, [play("strings", { pitch: read("y", "it", [-5, 5], [0, 9]), force: read("speed", "it", [1, 10], [0.45, 0.95]) })], 0.06);
+  b.when("answer", "Later on, the rings answer each other", { on: "cross", of: "ring" }, [play("leaves", { pitch: read("y", "it", [-5, 5], [4, 14]), force: 0.45, after: 0.125 })], 0.12);
   b.when("slip", "Something comes to a tunnel", { on: "cross", of: "tunnel" }, [{ do: "attach", to: "it", key: "tunnel" }, play("leaves", { pitch: read("y", "it", [-5, 5], [0, 9]), force: 0.5 })], 0.25);
   b.when("leaf", "Something touches a branch", { on: "hit", of: "seed" }, [play("leaves", { pitch: read("y", "it", [-5, 5], [0, 12]), force: read("speed", "it", [1, 10], [0.3, 0.8]) })], 0.08);
   b.when("boom", "A wave reaches a star", { on: "pushed", by: "" }, [play("waves", { force: 0.7 })], 0.25);
+  often(b.m, "often", ["rung", "answer", "leaf"]), often(b.m, "swell", ["answer"], [0.35, 1]);
   return b.m;
 }
 /** Points of light that stay where they are put, and a hand that reads them as it turns. */
@@ -99,11 +110,19 @@ export const garden = (build: Build): Patch => answered(build(
     pulse: ["role", role({ name: "Pulse", says: "Touch where the wave begins", colour: "#ff5d8f", mark: "wave", seats: 3, senses: [control("map", "map", "Wave", { does: "push", force: 16, rest: 0.6, grid: "16", says: "Hold for a stronger wave" })] })],
     atmosphere: ["role", role({ name: "Atmosphere", says: "Two fingers: move and spread them", colour: "#a88cff", mark: "diamond", seats: 2, empty: "home", settle: 1.6, senses: [control("air", "duo", "Air", { smooth: 0.25, says: "Up is brighter, apart is wider" })] })],
     life: ["role", role({ name: "Life", says: "Choose one and flick it", colour: "#2fe0b5", mark: "star", seats: 4, senses: [control("map", "map", "Launch", { does: "launch", into: ["comet", "moth", "whale"], most: 4, rest: 0.3, says: "Flick to send it out" })] })],
+    lead: ["conduct", conduct(
+      { id: "gravity", name: "Gravity", says: "Players choose which way things fall. This is how hard", home: 0.5, smooth: 0.25 },
+      { id: "density", name: "Density", says: "How often the rings and leaves sound. What people draw always does", low: 0.1, home: 1, smooth: 0.3 },
+      { id: "growth", name: "Growth", says: "From a still garden to one that whirls and answers itself", home: 0.3, smooth: 1.5 },
+      { id: "strength", name: "Intensity", says: "How strongly everything that people do is played", low: 0.15, home: 0.7, smooth: 0.3, reach: "strength" },
+      { id: "tempo", name: "Tempo", says: "Slower or faster, and back to the song's own", low: 0.15, high: 0.85, smooth: 0.5, reach: "tempo" },
+    ), "Conduct"],
     world: ["motionlab", { machine: gravityGarden() }, "Gravity Garden"],
     bells: ["synth", { wave: "sine", fm: 1.6, attack: 0.004, decay: 0.6, sustain: 0.1, release: 0.9, level: 0.38 }, "Rings"],
     pluck: ["tone", { voice: copper(), octave: 4, m_1: 0.25, m_2: 0.3, level: 0.34 }, "Leaves"],
     strings: ["synth", { wave: "triangle", attack: 0.02, decay: 0.4, sustain: 0.35, release: 0.8, level: 0.34 }, "Strings"],
     thump: ["drum", { voice: "kick", level: 0.4 }, "Waves"],
+    touch: ["drum", { voice: "rim", level: 0.16 }, "Touch"],
     chords: ["chords", { chords: [0, 0, 3, 4, 0, 0, 0, 0], count: 4, voices: 3, bars: 4 }, "Ground"],
     pad: ["tone", { voice: slack(), octave: 2, m_1: 0.15, m_2: 0.5, level: 0.13 }, "Ground tone"],
     tone: ["filter", { cutoff: 2400, bite: 3 }, "Colour"],
@@ -115,6 +134,8 @@ export const garden = (build: Build): Patch => answered(build(
   [
     "gravity:all > world.people", "architect:all > world.people", "gardener:all > world.people", "pulse:all > world.people", "life:all > world.people",
     "gravity:tilt_x > world.across", "gravity:tilt_y > world.up",
+    "lead:gravity > world.pull", "lead:density > world.often", "lead:growth > world.swell",
+    "architect:map_down > touch.rhythm", "gardener:map_down > touch.rhythm", "pulse:map_down > touch.rhythm", "life:map_down > touch.rhythm", "touch > mixer",
     "world:rings > bells > tone > hall > mixer", "world:leaves > pluck > hall", "world:strings > strings > hall", "world:waves > thump.rhythm", "thump > mixer",
     "chords > pad > hall", "atmosphere:air_y > tone.cutoff", "atmosphere:air_wide > hall.amount", "atmosphere:air_turn > fog.melting", "word > fog", "fog > screen.image",
   ],
@@ -127,6 +148,11 @@ export const stars = (build: Build): Patch => answered(build(
     keeper: ["role", role({ name: "Timekeeper", says: "Turn the sky", colour: "#ff8fb3", mark: "circle", seats: 1, empty: "stay", senses: [control("pace", "slider", "Pace", { smooth: 0.6, says: "Left is slow, right is fast" })] })],
     pair: ["role", role({ name: "Pair", says: "Find each other's finger, and hold still", colour: "#a88cff", mark: "diamond", seats: 2, senses: [control("pad", "pad", "Finger", { smooth: 0.05, says: "Come close, then hold still" })] })],
     near: ["gathering", { when: "still", many: 2, long: 0.6, calm: 0.3 }, "Together"],
+    lead: ["conduct", conduct(
+      { id: "night", name: "Space", says: "From close by to far out in the night", home: 0.5, smooth: 0.8 },
+      { id: "strength", name: "Intensity", says: "How strongly everything that people do is played", low: 0.15, home: 0.7, smooth: 0.3, reach: "strength" },
+      { id: "tempo", name: "Tempo", says: "Slower or faster, and back to the song's own", low: 0.15, high: 0.85, smooth: 0.5, reach: "tempo" },
+    ), "Conduct"],
     world: ["motionlab", { machine: constellations() }, "Constellations"],
     stars: ["tone", { voice: copper(), octave: 4, m_1: 0.1, m_2: 0.5, level: 0.42 }, "Stars"],
     lines: ["synth", { wave: "triangle", attack: 0.003, decay: 0.3, sustain: 0.1, release: 0.5, level: 0.36 }, "Lines"],
@@ -138,7 +164,7 @@ export const stars = (build: Build): Patch => answered(build(
     hall: ["space", { size: 9, amount: 0.5 }, "Night"],
   },
   [
-    "makers:all > world.people", "drawer:all > world.people", "pair:all > near.people", "keeper:pace_x > world.pace", "makers:gone_down > bell.rhythm", "bell > mixer",
+    "makers:all > world.people", "drawer:all > world.people", "pair:all > near.people", "keeper:pace_x > world.pace", "lead:night > hall.amount", "makers:gone_down > bell.rhythm", "bell > mixer",
     "world:stars > stars > tone > hall > mixer", "world:lines > lines > hall", "world:turned > wood.rhythm", "wood > mixer",
     "chords > pad > hall", "near:open > pad.level", "near:far > tone.cutoff",
   ],

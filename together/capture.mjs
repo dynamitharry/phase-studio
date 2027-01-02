@@ -56,7 +56,7 @@ async function play() {
   const finger = async (p, name, list, slow = 90) => { const b = await p.locator(`.surface [aria-label^="${name}"]`).first().boundingBox(), at = ([x, y]) => [b.x + b.width * x, b.y + b.height * (1 - y)]; await p.mouse.move(...at(list[0])), await p.mouse.down(); for (const k of list.slice(1)) await p.mouse.move(...at(k), { steps: 6 }), await pause(slow); await p.mouse.up(); };
   const back = async (p, role) => { await p.getByRole("button", { name: "Choose something else" }).click(), await p.locator(".part.role", { has: p.locator("b", { hasText: new RegExp("^" + role + "$") }) }).click(), await p.locator(".holds .surface").waitFor(); };
   await host.getByRole("button", { name: "Open the stage" }).click(), await stage.locator("canvas").waitFor(), (guests = [ada, bo, cy]), (films = await start(guests));
-  await pause(500), await press("Play"), await pause(3500);
+  await pause(500), await press("Start"), await pause(3500);
   await finger(cy, "Launch", [[0.2, 0.5], [0.6, 0.62]]), await pause(2200);
   await ada.getByRole("button", { name: "String" }).click(), await finger(ada, "Stage", [[0.45, 0.08], [0.47, 0.3], [0.52, 0.6], [0.55, 0.92]]), await pause(3200);
   await finger(bo, "Gravity", [[0.5, 0.5], [0.75, 0.5], [0.95, 0.55], [0.95, 0.3], [0.6, 0.1], [0.2, 0.2], [0.1, 0.5], [0.3, 0.8]], 420), await pause(600);
@@ -64,8 +64,8 @@ async function play() {
   await back(bo, "Pulse"), await finger(bo, "Wave", [[0.5, 0.5], [0.5, 0.52]], 700), await pause(2600);
   await back(cy, "Atmosphere"), await finger(cy, "Air", [[0.5, 0.3], [0.6, 0.6], [0.5, 0.95], [0.3, 0.7]], 700), await pause(600);
   // Why did it ring? And then four bars of it become notes in the patch.
-  await press("Explain"), await pause(2600), await press("Freeze"), await pause(3000), await press("Go on"), await pause(1200);
-  await press("Keep four bars"), await pause(2200), await press("Keep what they made"), await pause(2200), await press("Hide controls"), await finger(bo, "Wave", [[0.3, 0.6], [0.3, 0.62]], 700), await pause(4200);
+  await stage.locator(".bar button", { hasText: "Room" }).click(), await press("Explain"), await pause(2600), await press("Freeze"), await pause(3000), await press("Go on"), await pause(1200);
+  await press("Keep four bars"), await pause(2200), await press("Keep what they made"), await pause(2200), await press("Stage"), await finger(bo, "Wave", [[0.3, 0.6], [0.3, 0.62]], 700), await pause(4200);
 }
 await (world ? play() : write());
 const sound = await host.evaluate(() => new Promise((ok) => { window.tape.onstop = async () => { const b = new Uint8Array(await new Blob(window.bits).arrayBuffer()); let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); ok([window.began, btoa(s)]); }; window.tape.stop(); }));

@@ -1,10 +1,11 @@
 // What a Shared World costs with one telephone, with three and with a full room, and how long it is
 // from a finger to what it does. Every telephone holds something and moves it all the time.
-// node together/measure-world.mjs [1,3,16] [--slow] [--late=150] [--sound]
+// node together/measure-world.mjs [1,3,16] [--slow] [--late=150] [--sound] [--host]
+// --host: the one who leads plays as well, with two hands on the stage.
 // --sound: only how long it is from a finger to a sound. --slow: telephones with a processor six times slower. --late: the line takes this many ms more.
 import { chromium } from "playwright";
 import { finish, by, gathered, pause } from "./people.mjs";
-const arg = (n) => process.argv.find((a) => a.startsWith("--" + n + "="))?.split("=")[1], slow = process.argv.includes("--slow"), late = +(arg("late") ?? 0);
+const arg = (n) => process.argv.find((a) => a.startsWith("--" + n + "="))?.split("=")[1], slow = process.argv.includes("--slow"), late = +(arg("late") ?? 0), leads = process.argv.includes("--host");
 const sizes = (process.argv.slice(2).find((a) => !a.startsWith("--")) ?? "1,3,16").split(",").map(Number), SECONDS = 10;
 const at = (list, q) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * q))], ms = (list) => (list.length ? [0.5, 0.95, 1].map((q) => at(list, q)?.toFixed(0)).join(" / ") : "none");
 by(chromium);
@@ -39,7 +40,7 @@ for (const n of sizes) {
     await p.evaluate((l) => (window.late = l), late);
     await p.locator(".part.role", { has: p.locator("b", { hasText: new RegExp("^" + parts[i] + "$") }) }).click(), await p.locator(".holds .surface").waitFor();
   }));
-  await h.getByRole("button", { name: "Open the stage" }).click(), await h.locator(".worldstage").getByRole("button", { name: "Play", exact: true }).click(), await pause(1500);
+  await h.getByRole("button", { name: "Open the stage" }).click(), await h.locator(".worldstage").getByRole("button", { name: "Start", exact: true }).click(), await pause(1500);
   // From the finger to the light in the control itself, and to the answer from the one with the song.
   const own = [], answer = [], first = people[0], box = await first.locator(".surface .control, .surface svg.stage").first().boundingBox();
   await first.evaluate(() => {
@@ -54,11 +55,19 @@ for (const n of sizes) {
   for (const p of [h, ...people]) await p.evaluate(() => Object.keys(window.over).forEach((k) => (window.over[k] = 0)));
   // All of them at once: each draws circles, and lets go now and then.
   const end = Date.now() + SECONDS * 1000;
+  const both = leads && h.evaluate(async (ms) => {
+    // One hand draws walls, and the other leads something else, as fast as a tablet tells of it.
+    const el = document.querySelector("svg.world"), b = el.getBoundingClientRect(), free = [...document.querySelectorAll(".worldstage .tool:not(.no) .take")].slice(0, 2), end = performance.now() + ms; window.felt = [];
+    const at = (id, what, x, y) => { const t = performance.now(); el.dispatchEvent(new PointerEvent("pointer" + what, { bubbles: true, cancelable: true, pointerId: id, pointerType: "touch", clientX: b.x + b.width * x, clientY: b.y + b.height * y, pressure: 0.5 })); window.felt.push(performance.now() - t); };
+    for (let k = 0; performance.now() < end; k++) { for (const [i, tool] of free.entries()) { if (k % 60 === 0) { const q = { bubbles: true, pointerId: 1, button: 0 }; tool.setPointerCapture = () => {}; tool.dispatchEvent(new PointerEvent("pointerdown", q)), tool.dispatchEvent(new PointerEvent("pointerup", q)), at(21 + i, "down", 0.3 + i * 0.4, 0.5); } at(21 + i, "move", 0.3 + i * 0.4 + 0.15 * Math.sin(k / 9), 0.5 + 0.2 * Math.cos(k / 9)); if (k % 60 === 50) at(21 + i, "up", 0.3 + i * 0.4, 0.5); } await new Promise(requestAnimationFrame); }
+    return window.felt;
+  }, SECONDS * 1000);
   await Promise.all(people.map(async (p, i) => { const b = await p.locator(".surface .control, .surface svg.stage").last().boundingBox(); for (let k = 0; Date.now() < end; k++) { await p.mouse.move(b.x + b.width * (0.5 + 0.3 * Math.sin(k * 0.5 + i)), b.y + b.height * (0.5 + 0.3 * Math.cos(k * 0.5 + i))); if (k % 24 === 0) await p.mouse.down(); if (k % 24 === 20) await p.mouse.up(); await pause(30); } await p.mouse.up(); }));
-  const { frames, long, over, sounds } = await h.evaluate(() => ({ frames: window.frames.slice(1), long: window.long, over: window.over, sounds: window.sounds.length })), phone = await people.at(-1).evaluate(() => window.over), made = await h.locator(".worldstage .low output").first().textContent();
+  const { frames, long, over, sounds } = await h.evaluate(() => ({ frames: window.frames.slice(1), long: window.long, over: window.over, sounds: window.sounds.length })), phone = await people.at(-1).evaluate(() => window.over), felt = (await both) || [];
+  await h.locator(".worldstage .bar button", { hasText: "Room" }).click(); const made = await h.locator(".worldstage .low output").first().textContent();
   rows[n + (n > 1 ? " telephones" : " telephone")] = {
     "finger to its own light, ms": ms(own), "finger to the host's answer, ms": ms(answer), "frames of the host, ms": [0.5, 0.95, 1].map((q) => at(frames, q).toFixed(1)).join(" / "), "long tasks, ms per s": (long / SECONDS).toFixed(0),
-    "host sends, a second": `${(over.sent / SECONDS).toFixed(0)} · ${(over.out / SECONDS / 1024).toFixed(1)} kB`, "host is sent, a second": `${(over.came / SECONDS).toFixed(0)} · ${(over.in / SECONDS / 1024).toFixed(1)} kB`, "a telephone sends, a second": `${(phone.sent / SECONDS).toFixed(0)} · ${(phone.out / SECONDS / 1024).toFixed(2)} kB`, "sounds begun": sounds, "in the world": made,
+    "host sends, a second": `${(over.sent / SECONDS).toFixed(0)} · ${(over.out / SECONDS / 1024).toFixed(1)} kB`, "host is sent, a second": `${(over.came / SECONDS).toFixed(0)} · ${(over.in / SECONDS / 1024).toFixed(1)} kB`, "a telephone sends, a second": `${(phone.sent / SECONDS).toFixed(0)} · ${(phone.out / SECONDS / 1024).toFixed(2)} kB`, "sounds begun": sounds, ...(leads ? { "a touch of the host is taken care of in, ms": [0.5, 0.95, 1].map((q) => at(felt, q).toFixed(1)).join(" / ") } : {}), "in the world": made,
   };
   await t.done();
 }

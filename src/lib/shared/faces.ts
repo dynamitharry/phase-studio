@@ -2,6 +2,7 @@
 import type { Face, Pen } from "../patch/faces";
 import { people } from "./crowd";
 import { shapes } from "./card";
+import type { Conduct } from "./conduct";
 import { MOST_SEATS, type Role } from "./role";
 
 const paths = new Map<string, Path2D>();
@@ -40,5 +41,19 @@ export const gathering: Face = {
     });
     p.c.fillStyle = open ? p.accent : p.line, p.c.fillRect(14, 98, w, 22);
     p.c.fillStyle = open ? "#0b0c12" : p.ink, p.c.fillText(open ? "It is open" : "Waiting", 22, 113);
+  },
+};
+/** Each control of the one who leads, where it is now, and a line where its home is. */
+export const conduct: Face = {
+  draw(p) {
+    const w = p.w - 120;
+    p.c.font = "11px sans-serif";
+    (p.v.conduct as Conduct).steers.forEach((s, i) => {
+      const y = 20 + i * 34, v = people.led.get(p.id + "." + s.id)?.v ?? s.home;
+      p.c.fillStyle = p.dim, p.c.fillText(s.name, 14, y, w);
+      p.c.fillStyle = p.line, p.c.fillRect(14, y + 5, w, 5);
+      p.c.fillStyle = p.accent, p.c.fillRect(14, y + 5, w * v, 5);
+      p.c.fillStyle = p.ink, p.c.fillRect(13 + w * s.home, y + 3, 2, 9);
+    });
   },
 };

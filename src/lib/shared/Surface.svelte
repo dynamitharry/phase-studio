@@ -52,8 +52,8 @@
   $effect(() => { if (paused) letGo(); });
   $effect(() => {
     const hide = () => { if (document.hidden) letGo(); }, turn = () => { letGo(); zero = undefined; };
-    document.addEventListener("visibilitychange", hide), window.addEventListener("orientationchange", turn), window.addEventListener("blur", hide);
-    return () => { document.removeEventListener("visibilitychange", hide), window.removeEventListener("orientationchange", turn), window.removeEventListener("blur", hide); clearTimeout(sending), clearTimeout(since), clearTimeout(gone); stop(); };
+    document.addEventListener("visibilitychange", hide), window.addEventListener("orientationchange", turn), window.addEventListener("blur", letGo);
+    return () => { document.removeEventListener("visibilitychange", hide), window.removeEventListener("orientationchange", turn), window.removeEventListener("blur", letGo); clearTimeout(sending), clearTimeout(since), clearTimeout(gone); stop(); };
   });
 
   // --- fingers ------------------------------------------------------------------------------------
@@ -66,11 +66,14 @@
     const b = el.getBoundingClientRect();
     return [clamp((e.clientX - b.left) / b.width), clamp(1 - (e.clientY - b.top) / b.height)];
   }
+  /** When the second finger comes or goes the hand stays where it was, and goes on from there. */
+  let off: [number, number] = [0, 0];
+  function steady(c: Control) { const two = [...fingers.values()].filter((f) => f.c.id === c.id), h = hands[c.id], n = two.length || 1; off = [h.x - two.reduce((a, f) => a + f.x, 0) / n, h.y - two.reduce((a, f) => a + f.y, 0) / n]; }
   function both(c: Control) {
     const two = [...fingers.values()].filter((f) => f.c.id === c.id), h = (hands[c.id] ??= { ...hand(c) });
-    if (two.length < 2) { if (two[0]) (h.x = two[0].x), (h.y = two[0].y); return; }
+    if (two.length < 2) { if (two[0]) (h.x = clamp(two[0].x + off[0])), (h.y = clamp(two[0].y + off[1])); return; }
     const [a, b] = two, dx = b.x - a.x, dy = b.y - a.y;
-    (h.x = (a.x + b.x) / 2), (h.y = (a.y + b.y) / 2), (h.wide = clamp(Math.hypot(dx, dy) / 1.1)), (h.turn = clamp(0.5 + (Math.atan2(dy, dx) > Math.PI / 2 ? Math.atan2(dy, dx) - Math.PI : Math.atan2(dy, dx) < -Math.PI / 2 ? Math.atan2(dy, dx) + Math.PI : Math.atan2(dy, dx)) / Math.PI));
+    (h.x = clamp((a.x + b.x) / 2 + off[0])), (h.y = clamp((a.y + b.y) / 2 + off[1])), (h.wide = clamp(Math.hypot(dx, dy) / 1.1)), (h.turn = clamp(0.5 + (Math.atan2(dy, dx) > Math.PI / 2 ? Math.atan2(dy, dx) - Math.PI : Math.atan2(dy, dx) < -Math.PI / 2 ? Math.atan2(dy, dx) + Math.PI : Math.atan2(dy, dx)) / Math.PI));
   }
   function down(e: PointerEvent, c: Control) {
     if (e.button || paused) return;
@@ -80,7 +83,7 @@
     if (!first && c.kind !== "duo") return;
     fingers.set(e.pointerId, { c, x, y, began: performance.now(), trail: [[x, y, performance.now()]] });
     (h.used = true), (h.held = true), (h.force = c.kind === "button" ? 0.4 + 0.6 * y : 0.5 + 0.5 * (e.pressure && e.pointerType !== "mouse" ? e.pressure : 0.6));
-    if (c.kind === "duo") both(c); else (h.x = x), (h.y = y);
+    if (c.kind === "duo") (first ? (off = [0, 0]) : steady(c)), both(c); else (h.x = x), (h.y = y);
     navigator.vibrate?.(8);
     if (c.kind === "map") {
       if (c.does === "draw") stroke = [x, y];
@@ -110,7 +113,7 @@
     if (!f) return;
     fingers.delete(e.pointerId);
     const h = hands[c.id];
-    if (c.kind === "duo" && [...fingers.values()].some((k) => k.c.id === c.id)) return void (both(c), tell(c));
+    if (c.kind === "duo" && [...fingers.values()].some((k) => k.c.id === c.id)) return void (steady(c), tell(c));
     const rect = (e.currentTarget as Element).getBoundingClientRect(), ratio = rect.width / rect.height, now = performance.now(), from = f.trail.find((k) => now - k[2] < 110) ?? f.trail.at(-1)!, dt = Math.max(0.016, (now - from[2]) / 1000);
     h.held = false;
     if (c.home) (h.x = c.mid[0]), (h.y = c.mid[1]);

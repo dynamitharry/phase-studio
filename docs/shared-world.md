@@ -31,11 +31,13 @@ A role has up to eight controls: a touch pad, tilt, two fingers, a button, a sli
 | **Atmosphere** | Two fingers: tone, room, light and fog |
 | **Life** | Launches a comet, a moth or a whale |
 
-Whoever has nobody to play with can press **By itself** on any role, and it plays by itself until somebody takes it, or **Play it here** to have that telephone on the stage.
+Whoever has nobody to play with can press **By itself** on any role, and it plays by itself until somebody takes it, or **Play it here** to take it in their own hand on the stage.
 
 ## The one who leads
 
-The stage is always as wide as sixteen to nine, with black beside it where the screen is another shape, and a finger on a telephone that stands up is at the same place as on one that lies down. **Hide controls** leaves the world alone on the wall. Q is the square to point a camera at, F is Freeze and H is the controls.
+They play too, with their fingers on the world. [Play from the stage](play-from-the-stage.md) is about that, and about the three views: Stage, Play and Conduct. What follows is under **Room**.
+
+The stage is always as wide as sixteen to nine, with black beside it where the screen is another shape, and a finger on a telephone that stands up is at the same place as on one that lies down. **Stage** leaves the world alone on the wall. Q is the square to point a camera at, F is Freeze and H is Stage.
 
 - **Freeze** stops everything and lists the last notes with what was crossed and who was behind it.
 - **Undo**, **Put back** and **Begin again** are for what people have made, and never touch your own machine.
@@ -104,8 +106,11 @@ No net and no loudspeaker is in any of these.
 | `src/lib/shared/room.ts` | The same over the line: what a telephone is sent, and what it may say |
 | `src/lib/shared/Surface.svelte` · `show.ts` · `card.ts` | The telephone, real or pretended, and what is drawn on it |
 | `src/lib/shared/RoleLab.svelte` · `Stage.svelte` | Where a role is made, and where the world is shown and led |
+| `src/lib/shared/Play.svelte` · `hands.svelte.ts` · `gesture.ts` | The world as an instrument: what is seen, which roles are in whose hands, and what fingers mean |
+| `src/lib/shared/Conduct.svelte` · `ConductLab.svelte` · `conduct.ts` · `pace.ts` | The controls for the whole performance, where they are made, and the tempo that is not saved |
 | `src/lib/shared/worlds.ts` | The five worlds |
 | `shared-world-test.mjs` · `shared-room-test.mjs` | Without a browser · with several pages in Chromium and WebKit |
+| `shared-lead-test.mjs` · `shared-host-test.mjs` | The one who leads: without a browser · in Chromium and WebKit |
 | `together/measure-world.mjs` · `capture.mjs --world` | What it costs · the film |
 
 The song asks for what people do through `phaseWho`. What they put into a machine lies in a layer on top of it (`lay` in `motionlab/runtime.ts`) and is not in the song before it is kept.

@@ -1,11 +1,12 @@
 // Playing together as a performance: heard before it is sent, held for a moment, drawn for a fader, and looked through afterwards.
-// node together-stage-test.mjs [ear] [listen] [hold] [curves] [bend] [shape] [--webkit]
+// node together-stage-test.mjs [ear] [listen] [hold] [curves] [bend] [shape] [items] [review] [lent] [knob] [--webkit]
 import assert from "node:assert/strict";
 import * as C from "@strudel/core";
 import * as M from "@strudel/mini";
 import * as T from "@strudel/tonal";
 import { transpiler } from "@strudel/transpiler";
 import { chromium, webkit } from "playwright";
+import { hum } from "./hum-sound.mjs";
 import { bare, bundle, by, drag, failures, finish, gathered, node, notes, pause, play, same, saved, sayYes, spot, takes, until, whole } from "./together/people.mjs";
 const wk = process.argv.includes("--webkit"), only = process.argv.slice(2).filter((a) => !a.startsWith("--")), PASS = "Pass It On";
 /** What the song plays, out of its own code. */
@@ -190,6 +191,83 @@ const parts = {
     await mira.getByRole("button", { name: "Choose something else" }).click(), await takes(mira, "Drums", "Sequence"), await mira.getByRole("button", { name: "Shape" }).click(), await mira.getByText("All of it may change.").waitFor();
     await mira.getByRole("button", { name: "No kick" }).click(), await same(() => mira.locator('[data-cell^="0/"][aria-pressed="true"]').count(), 0, "no kick"), await mira.getByRole("button", { name: "Leave it" }).click(), await same(() => mira.locator('[data-cell^="0/"][aria-pressed="true"]').count(), 3, "and it is back"), await pause(900);
     assert.deepEqual(bare(await saved(h)), bare(before), "and the song has nothing of it");
+    await t.done();
+  },
+  async items() {
+    // What is on trial, told one thing at a time. Each can go alone, and all of them together are everything.
+    const m = await bundle('export * from "./src/lib/together/review"; export * from "./src/lib/together/jam"; export {build} from "./src/lib/patch/examples"; export {picked} from "./src/lib/patch/phrases";');
+    const p0 = m.build(["C", "minor"], { b: ["steps", { length: 8, bars: 1, notes: [0, null, 2, null, 4, null, null, null] }], f: ["filter", { cutoff: 800 }] }, [], [{ name: "Verse", length: 4 }, { name: "Chorus", length: 4 }, { name: "Verse", length: 4 }]), [b, f] = ["steps", "filter"].map((t) => p0.nodes.find((n) => n.type === t));
+    let p = p0, j = m.nothing(); const put = (id, list, near) => { const n = p.nodes.find((k) => k.id === id); (j = m.marked(j, n, "bass", list, near)), (p = m.wrote(p, id, list)); };
+    put(b.id, [["notes", 1, 3]]), put(b.id, [["@C", -1, m.picked("steps", b.values)], ["@of", 1, "C"]]), put(b.id, [["@C/notes", 7, 5], ["@C/notes", 0, null]]), put(f.id, [["cutoff", -1, 1200]], 24);
+    const extra = { by: "bass", node: { id: "new1", type: "pads", x: 0, y: 0, values: { kit: { pads: [{ sound: "own_guest" }], hits: [], bars: 1 } } }, cables: [{ from: "new1", to: "mixer", port: "in" }], cut: [] }; (j = { ...j, extra: [extra] }), (p = m.plugged(p, extra)); j = { ...j, turned: [{ by: "bass", to: "mix/track:Bass", base: 0.8, now: 0.5 }, { by: "drums", to: "mix/track:Drums", base: 0.8, now: 0.5 }] };
+    const all = m.itemsOf(p, j, "bass"), by = (id) => all.find((k) => k.id.startsWith(id));
+    assert.deepEqual(all.map((k) => k.id.split(" ")[0]), ["phrase", "slot", "new", "knob", "turned"]), assert.deepEqual([by("phrase").now, by("phrase").where], ["1 new", ["Verse"]]), assert.deepEqual([by("slot").name, by("slot").where], ["Variation C", ["Chorus"]]);
+    assert.ok(by("slot").after.length === 3 && by("slot").before.length >= 3), assert.deepEqual([by("turned").was, by("turned").now], ["80", "50"]), assert.deepEqual(by("new").sounds, ["own_guest"]), assert.match(by("knob").was + by("knob").now, /800.*1/);
+    const plain = (x) => JSON.parse(JSON.stringify(x));
+    for (const k of all) { const rest = m.beyond(j, k.jam), left = m.clean(p, k.jam); assert.deepEqual(plain(m.clean(left, rest)), plain(m.clean(p, j)), k.id + " first, and then the rest"), assert.deepEqual(plain(m.resumed(left, k.jam)).nodes.map((n) => n.values), plain(p).nodes.map((n) => n.values), k.id + " comes back"), assert.equal(m.itemsOf(left, rest, "bass").length, all.length - 1); }
+    // The one with the song has written in the meantime, and it stays.
+    const gone = m.clean(p, by("phrase").jam), mine = m.wrote(gone, b.id, [["notes", 1, 6]]); assert.equal(m.resumed(mine, by("phrase").jam).nodes.find((n) => n.id === b.id).values.notes[1], 6);
+    // Variation C is never kept in a section without its notes.
+    const kept = m.clean(p, m.beyond(j, by("slot").jam)).nodes.find((n) => n.id === b.id); assert.equal(kept.phrases.of[1], "C"), assert.equal(kept.phrases.is.C.notes[7], 5), assert.equal(kept.values.notes[1], null);
+    // Two times of it: what is new wins, and nothing is lost.
+    const two = m.joined({ marks: { a: [{ by: "x", key: "k", at: 1, base: 0, now: 1 }] }, extra: [], turned: [] }, { marks: { a: [{ by: "x", key: "k", at: 1, base: 0, now: 2 }, { by: "x", key: "k", at: 2, base: 0, now: 3 }] }, extra: [], turned: [] }); assert.deepEqual(two.marks.a.map((k) => k.now), [1, 3]);
+  },
+  async review() {
+    const t = await gathered({ example: PASS }), h = t.host, mira = await t.guest("Mira"), before = await saved(h), side = t.side, button = (name) => side.getByRole("button", { name, exact: true });
+    await takes(mira, "Bass", "Sequence"), await mira.getByRole("button", { name: "Wherever A is" }).click(); const a = await notes(mira);
+    await drag(mira, await spot(mira, 1, 5)), await until(async () => (await notes(mira)).length === a.length + 1, "one more note"); const b = await notes(mira);
+    await mira.getByRole("tab", { name: "Sound" }).click(); const knob = mira.getByRole("slider").first(), stood = await knob.getAttribute("aria-valuenow"); await knob.focus(); for (let i = 0; i < 6; i++) await mira.keyboard.press(+stood > 50 ? "ArrowDown" : "ArrowUp"); const turned = await until(async () => { const v = await knob.getAttribute("aria-valuenow"); return v !== stood && v; }, "a knob is turned");
+    await mira.getByRole("tab", { name: "Sequence" }).click();
+    await button("What is different in Bass").click(); const rows = side.locator(".review > li"); await until(async () => (await rows.count()) === 2, "two things are different"), await rows.first().getByText("1 new").waitFor(), assert.ok((await rows.first().locator("rect").count()) > a.length);
+    // As it was, and back again. Nothing is decided by listening, and the saved song is the same all the time.
+    await rows.first().getByRole("button", { name: /^Hear it without/ }).click(), await same(() => notes(mira), a, "as it was"), await pause(900), assert.deepEqual(bare(await saved(h)), bare(before));
+    await rows.first().getByRole("button", { name: /^Hear it without/ }).click(), await same(() => notes(mira), b, "and as it is");
+    // Mira writes while it is away: hers comes back first, and the new one is added to it.
+    await button("Hear Bass as it was").click(), await same(() => notes(mira), a, "all of it as it was"), await drag(mira, await spot(mira, 15, 7)), await until(async () => (await notes(mira)).length === b.length + 1, "both of hers"), assert.equal(await button("Hear Bass as it was").getAttribute("aria-pressed"), "false");
+    const c = await notes(mira);
+    // The knob is taken back and the phrase stays. Then the phrase is kept alone.
+    await rows.nth(1).getByRole("button", { name: /^Revert only/ }).click(), await sayYes(h, "Take it back"), await until(async () => (await rows.count()) === 1, "one thing is left"), await same(() => notes(mira), c, "the phrase is as Mira has it");
+    await mira.getByRole("tab", { name: "Sound" }).click(), await until(async () => (await mira.getByRole("slider").first().getAttribute("aria-valuenow")) === stood, "the knob is where it was"), void turned;
+    await rows.first().getByRole("button", { name: /^Keep only/ }).click(), await until(async () => !(await side.locator(".trial").count()), "nothing is left to decide"), await pause(900);
+    const now = await saved(h); assert.equal(node(now, "steps").values.notes.filter((v) => v !== null).length, node(before, "steps").values.notes.filter((v) => v !== null).length + 2), assert.deepEqual(now.nodes.filter((n) => n.type !== "steps").map((n) => n.values), before.nodes.filter((n) => n.type !== "steps").map((n) => n.values), "and nothing else");
+    // The page goes away with something on trial, and Mira writes before anybody has decided. Both can be had.
+    await mira.getByRole("tab", { name: "Sequence" }).click(), await drag(mira, await spot(mira, 1, 9)), await side.locator(".trial").waitFor(), await pause(500); const lost = await notes(mira);
+    h.on("dialog", (d) => d.accept()), await h.reload(), await h.locator('[data-module="mixer"]').waitFor({ state: "attached" }), await h.getByTitle("Play together").click(), await h.getByText("From the last time").waitFor(), await h.getByRole("button", { name: "Open a room" }).click();
+    await until(async () => (await notes(mira)).length === lost.length - +(lost.length > c.length) && !(await mira.getByText("away for a moment").count()), "Mira is back"), await drag(mira, await spot(mira, 3, 10)), await side.locator(".trial").waitFor(), await h.getByText("From the last time").waitFor();
+    await side.getByRole("button", { name: "Put it back" }).click(), await until(async () => { const all = await notes(mira); return all.some(([at, up]) => at === 1 && up === 9) && all.some(([at, up]) => at === 3 && up === 10); }, "what was left, and what is new"), assert.equal(await h.getByText("From the last time").count(), 0);
+    await button("Revert Bass").click(), await sayYes(h, "Take it back"), await pause(900), assert.deepEqual(bare(await saved(h)), bare(now));
+    await t.done();
+  },
+  async lent() {
+    // A recording is here after the page has been away, and a pad is never kept without the sound it needs.
+    const t = await gathered({ example: PASS }), h = t.host, otto = await t.guest("Otto", hum([[60, 24]], { bpm: 120 }));
+    await takes(otto, "Your voice"); const q = await otto.locator(".mic").boundingBox();
+    await otto.mouse.move(q.x + 50, q.y + 30), await otto.mouse.down(), await otto.getByText("I am listening").waitFor(), await pause(1200), await otto.mouse.up(), await otto.getByText("Hold to sing something else").waitFor(), await otto.getByRole("button", { name: "Make a rhythm of it" }).click(), await t.side.locator(".trial").waitFor(), await pause(600);
+    const store = (key) => h.evaluate((key) => new Promise((ok) => { const r = indexedDB.open("keyval-store"); r.onsuccess = () => { const q = r.result.transaction("keyval").objectStore("keyval").get(key); q.onsuccess = () => (ok(Object.keys(q.result ?? {})), r.result.close()); }; }), key);
+    const [name] = await store("phase-sounds-lent"); assert.ok(name), assert.ok(!(await store("phase-sounds")).includes(name), "it is not among the sounds of the one with the song");
+    h.on("dialog", (d) => d.accept()); const back = async () => { await h.reload(), await h.locator('[data-module="mixer"]').waitFor({ state: "attached" }), await h.getByTitle("Play together").click(), await h.getByText("From the last time").waitFor(); };
+    await back(), await h.getByRole("button", { name: "Put it back" }).click(), await h.locator(".trial").waitFor(), await h.getByRole("button", { name: /^What is different/ }).click(), await h.locator(".review").getByText("1 new recording").waitFor(), await pause(600);
+    // The recording is lost. It is said, and it cannot be kept.
+    await h.evaluate(() => new Promise((ok) => { const r = indexedDB.open("keyval-store"); r.onsuccess = () => { const w = r.result.transaction("keyval", "readwrite"), s = w.objectStore("keyval"), q = s.get("phase-sounds-lent"); q.onsuccess = () => { window.name = ""; s.put(q.result, "test-aside"), s.delete("phase-sounds-lent"); }; w.oncomplete = () => (ok(), r.result.close()); }; }));
+    await back(), await h.getByText("could not be saved on this computer").waitFor(), await h.getByRole("button", { name: "Put it back" }).click(), await h.locator(".trial").waitFor();
+    const keep = async () => { await t.side.getByRole("button", { name: /^Keep / }).first().click(), await sayYes(h, "Keep"); }; await keep(), await h.getByText("A recording that it needs is gone").waitFor(), await pause(700), assert.ok(!JSON.stringify((await saved(h)).nodes).includes(name), "nothing silent has been kept");
+    // It is found again, and kept with the song.
+    await h.evaluate(() => new Promise((ok) => { const r = indexedDB.open("keyval-store"); r.onsuccess = () => { const w = r.result.transaction("keyval", "readwrite"), s = w.objectStore("keyval"), q = s.get("test-aside"); q.onsuccess = () => s.put(q.result, "phase-sounds-lent"); w.oncomplete = () => (ok(), r.result.close()); }; }));
+    await back(), await h.getByRole("button", { name: "Put it back" }).click(), await h.locator(".trial").waitFor(), await keep(), await until(async () => JSON.stringify((await saved(h)).nodes).includes(name), "it is kept"), assert.ok((await store("phase-sounds")).includes(name), "with the recording"), assert.deepEqual(await store("phase-sounds-lent"), []);
+    await t.done();
+  },
+  async knob() {
+    // A knob of a module that the one with the song has on no panel. It is heard all the same, and is on trial like a note.
+    const t = await gathered({ example: PASS }), h = t.host, mira = await t.guest("Mira"), before = await saved(h); await takes(mira, "Bass", "Sound");
+    const knob = mira.getByRole("slider").first(), stood = +(await knob.getAttribute("aria-valuenow")), code = () => whole(h).then((p) => p.code), was = await code();
+    for (const say of ["stopped", "playing"]) {
+      if (say === "playing") await play(h);
+      await knob.focus(); for (let i = 0; i < 6; i++) await mira.keyboard.press("ArrowUp");
+      await until(async () => +(await knob.getAttribute("aria-valuenow")) > stood + 5, say + ": it is turned"), await t.side.getByText("1 thing is different").waitFor(); const at = await knob.getAttribute("aria-valuenow"); await pause(900), assert.equal(await knob.getAttribute("aria-valuenow"), at, say + ": and stays there"), assert.deepEqual(bare(await saved(h)), bare(before)), assert.equal(await code(), was);
+      if (say === "stopped") await t.side.getByRole("button", { name: "Revert Bass" }).click(), await sayYes(h, "Take it back"), await until(async () => +(await knob.getAttribute("aria-valuenow")) === stood, "it is back on the telephone as well");
+    }
+    await t.side.getByRole("button", { name: "Keep Bass" }).click(), await sayYes(h, "Keep"), await until(async () => (await code()) !== was, "it is in what is heard");
+    assert.equal((await saved(h)).nodes.filter((n) => JSON.stringify(n.values) !== JSON.stringify(before.nodes.find((k) => k.id === n.id).values)).length, 1, "and one module is different");
     await t.done();
   },
 };

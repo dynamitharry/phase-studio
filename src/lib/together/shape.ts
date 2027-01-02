@@ -64,6 +64,11 @@ function opened(type: string, n: Data): { all: Event[]; rows: number[]; free: (a
     return { all, rows: [...new Set(all.map((e) => e.row))], free: (at, row) => !Object.keys(hits()).some((k) => +k.split("|")[1] === row && Math.abs(+k.split("|")[0] - at) < 0.5), take: (e) => void delete hits()[e.key ?? `${e.at}|${e.row}|${e.ups[0] ?? 0}`], put: (e) => void (hits()[`${+e.at.toFixed(4)}|${e.row}|${e.ups[0] ?? 0}`] = [e.force, e.long]) };
   }
 }
+/** What begins in a phrase, and where, for a picture of it. Sounds of a kit stand above each other. */
+export function beginnings(type: string, d: Data): { long: number; list: { at: number; long: number; up: number }[] } | undefined {
+  const o = opened(type, structuredClone(d));
+  return o && { long: Math.max(1, longOf(type, d)), list: o.all.flatMap((e) => (type === "drums" || type === "pads" || !e.ups.length ? [{ at: e.at, long: e.long, up: -e.row }] : e.ups.map((up) => ({ at: e.at, long: e.long, up })))) };
+}
 export const pinned = (pins: ReadonlySet<string>, at: number, row = 0) => pins.has(String(Math.round(at))) || pins.has(`${row}/${Math.round(at)}`) || pins.has(`${row}/`);
 
 /** What has to be written for the phrase to be bent like this. */

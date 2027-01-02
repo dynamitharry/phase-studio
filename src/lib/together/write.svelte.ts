@@ -15,7 +15,8 @@ import { cinematic } from "../cinema";
 import { modes as pictures } from "../visuals";
 import { allowed, around, between, heard as after, held, laid, lasts, lifted, pace, read, same, stepAt, told, written, type Change, type Value } from "./score";
 import { sameCurve, type Curve } from "../curves";
-import { again, clean, count, curveIn, drew, placeIn, withCurve, marked, partsIn, plugged, unplugged, without, wrote, type Extra } from "./jam";
+import { again, clean, count, curveIn, drew, placeIn, joined, resumed, withCurve, marked, partsIn, plugged, unplugged, without, wrote, type Extra, type Jam } from "./jam";
+import { beyond, itemsOf, ofPart, soundsOf, type Item } from "./review";
 import { forgetLeft, jamOf, left, setJam } from "./jams.svelte";
 import { drives, earOf, instead, mover, open, silent, sourceFor, sourcesOf, wayOut } from "./source";
 import { emptied, filled, longest, varied } from "./vary";
@@ -55,7 +56,7 @@ export type Lot = {
   rec: "" | "over" | "instead";
   asks: Ask[];
 };
-type Around = { project: () => Project; music: Session; hands: Hands; hold: () => Hold | undefined; mount: () => void; guests: () => Guest[]; tell: (to: string, m: unknown) => void; means: Map<string, Means>; partName: (id: string) => string; /** Whether a hand can turn it while it plays. */ reaches: (to: string) => boolean };
+type Around = { project: () => Project; music: Session; hands: Hands; hold: () => Hold | undefined; mount: () => void; guests: () => Guest[]; tell: (to: string, m: unknown) => void; means: Map<string, Means>; partName: (id: string) => string; /** Whether the code has a slider for it, so that a hand can turn it while it plays. */ reaches: (to: string) => boolean };
 /** Seconds before a change has to be there, so that it can be written and heard in time. */
 const AHEAD = 0.45,
   /** And how long somebody may be gone before their part is free. */
@@ -68,6 +69,8 @@ const AHEAD = 0.45,
 export type Writing = ReturnType<typeof writing>;
 export function writing(o: Around) {
   let lots = $state<Record<string, Lot>>({}),
+    /** The one with the song listens to how it was. What is on trial comes back after it. */
+    aside = $state.raw<{ part: string; id?: string; jam: Jam }>(),
     asks = $state.raw<Ask[]>([]),
     many = 0;
   const jam = () => jamOf(o.project().id),
@@ -277,6 +280,7 @@ export function writing(o: Around) {
   // --- writing ---------------------------------------------------------------------------
   /** As it stands in the patch, whatever it is. */
   function raw(part: string, source: string, changes: Change[], by = "", at?: number): Step | undefined {
+    unhear();
     const h = o.hold(), n = graph() && find(graph()!, source);
     if (!h || !n || !changes.length) return;
     const before = changes.map(([k, a]): Change => [k, a, readIn(n, k, a) as Value]);
@@ -297,6 +301,7 @@ export function writing(o: Around) {
   }
   /** Write in a variation, wherever it is. */
   function write(part: string, source: string, changes: Change[], by = "", at?: number, slot = lot(part).on): Step | undefined {
+    unhear();
     const p = graph(), n = p && find(p, source);
     if (!n || !changes.length) return;
     // A fill is gone in a moment, and nobody wants to go back to it.
@@ -351,12 +356,14 @@ export function writing(o: Around) {
   }
   /** A fader or an effect of the mixer follows a curve, or stands still again. */
   function draws(part: string, to: string, now?: Curve) {
+    unhear();
     const pr = o.project(), was = curveIn(pr.controls, to), plain = (c?: Curve) => c && { points: [...c.points], bars: c.bars };
     setJam(pr.id, drew(jam(), part, to, plain(was), plain(now)));
     const next = withCurve($state.snapshot(pr.controls) as Project["controls"], to, plain(now));
     next.curves ? (pr.controls.curves = next.curves) : delete pr.controls.curves;
   }
   function plug(e: Extra, at?: number) {
+    unhear();
     const h = o.hold();
     if (!h) return;
     setJam(o.project().id, { ...jam(), extra: [...jam().extra, e] });
@@ -556,6 +563,8 @@ export function writing(o: Around) {
       return;
     }
     if (!("part" in s) || s.part !== g.part) return;
+    // Whoever writes does it in what is on trial, and not in how it was.
+    if (["do", "act", "rec", "ask", "curve", "scene"].includes(s.is) || (s.is === "slot" && s.how !== "show")) unhear();
     const l = lot(s.part), p = graph();
     if (p) letters(l, p);
     // The same thing once more, after a while without a net.
@@ -728,7 +737,9 @@ export function writing(o: Around) {
   const reachable = (t: Turn) => o.reaches(t.to);
   /** Somebody turns a knob. Says whether they may, and remembers where it stood. */
   const turnedAt = new Map<string, number>();
-  function turns(g: Guest, t: Turn, to: number): boolean {
+  /** "put" is when it has been written in the patch, since the code has no slider for it: there is nothing more to do. */
+  function turns(g: Guest, t: Turn, to: number): boolean | "put" {
+    unhear();
     const l = lot(g.part), sure = performance.now() - (turnedAt.get(t.to) ?? -1e9) < 2000;
     // Those with an older page have no name of their own, and can only play along.
     if (l.shut || !l.may.sound || l.locked.includes(t.to) || t.moved || (t.mixer && curveIn(o.project().controls, t.mixer)) || (l.owner && l.owner !== (g.me ?? g.id))) return false;
@@ -736,8 +747,8 @@ export function writing(o: Around) {
     const id = o.project().id, j = jam(), p = graph(), n = p && t.node ? find(p, t.node) : undefined;
     if (n && t.key && p && (t.param?.options || !reachable(t))) {
       const g_ = caseOf(p, n.id)?.g, d = g_ && dialAt(p, g_, t.to);
-      if (d) write(g.part, n.id, [[t.key, -1, valueOf(d, to)]], g.me);
-      return false;
+      if (d) return write(g.part, n.id, [[t.key, -1, valueOf(d, to)]], g.me) ? "put" : false;
+      return !!t.param && !t.param.options && !!write(g.part, n.id, [[t.key, -1, +placed(t.param, to).toFixed(5)]], g.me) && "put";
     }
     if (n && t.key) {
       const a = t.param, now = a ? +placed(a, to).toFixed(5) : to;
@@ -751,17 +762,53 @@ export function writing(o: Around) {
   }
 
   // --- the one who has the song ---------------------------------------------------------------
-  function giveBack(part: string) {
-    const h = o.hold(), j = jam(), id = o.project().id, pr = o.project();
-    for (const t of j.turned) if (t.by === part) {
-      const cut = t.to.lastIndexOf("/");
-      if (t.to.startsWith("mix/")) { const m = pr.mix[t.to.slice(4)]; if (m && t.base !== undefined) m.volume = Math.round(t.base * 100); }
-      else { const f = (pr.controls.fx[t.to.slice(3, cut)] ??= {}) as Record<string, number>; t.base === undefined ? delete f[t.to.slice(cut + 1)] : (f[t.to.slice(cut + 1)] = t.base); }
+  /** What is outside the patch: faders, effects and the curves they follow. What somebody has turned since stays where it is. */
+  function faders(one: Jam, back: boolean) {
+    const pr = o.project(), near = (a = 0, b = 0) => Math.abs(a - b) < 0.006;
+    for (const t of one.turned) {
+      const [track, key] = placeIn(t.to), [from, to] = back ? [t.now, t.base] : [t.base, t.now];
+      if (t.to.startsWith("mix/")) { const m = pr.mix[track]; if (m && to !== undefined && (from === undefined || near(m.volume / 100, from))) m.volume = Math.round(to * 100); }
+      else { const f = (pr.controls.fx[track] ??= {}) as Record<string, number>; if (near(f[key], from)) to === undefined ? delete f[key] : (f[key] = to); }
     }
-    for (const t of j.drawn ?? []) if (t.by === part && sameCurve(curveIn(pr.controls, t.to), t.now)) { const next = withCurve($state.snapshot(pr.controls) as Project["controls"], t.to, t.base); next.curves ? (pr.controls.curves = next.curves) : delete pr.controls.curves; }
-    if (h && !h.detached) h.outside((p) => clean(p, j, part));
-    setJam(id, without(j, part));
-    forget(part);
+    for (const t of one.drawn ?? []) if (sameCurve(curveIn(pr.controls, t.to), back ? t.now : t.base)) { const next = withCurve($state.snapshot(pr.controls) as Project["controls"], t.to, back ? t.base : t.now); next.curves ? (pr.controls.curves = next.curves) : delete pr.controls.curves; }
+  }
+  const items = (part: string): Item[] => itemsOf(o.hold()?.graph ?? o.project().patch, jam(), part, (to) => o.means.get(part)?.to?.find((t) => t.mixer === to)?.name),
+    /** All that a part has on trial, or one thing of it. */
+    these = (part: string, id?: string): Jam | undefined => (id === undefined ? ofPart(jam(), part) : items(part).find((k) => k.id === id)?.jam);
+  /** Listen to it as it was. Nothing is decided by that, and it ends by itself as soon as anybody writes. */
+  function hear(part: string, id?: string) {
+    const again_ = aside?.part === part && aside.id === id;
+    unhear();
+    const h = o.hold();
+    if (again_ || !h || h.detached) return;
+    unfillAll(part);
+    const one = these(part, id);
+    if (!one) return;
+    faders(one, true), h.outside((p) => clean(p, one));
+    aside = { part, id, jam: one };
+    tellAll();
+  }
+  function unhear() {
+    const was = aside;
+    if (!was) return;
+    aside = undefined;
+    faders(was.jam, false);
+    const h = o.hold();
+    if (h && !h.detached) h.outside((p) => resumed(p, was.jam));
+    tellAll();
+  }
+  function giveBack(part: string, id?: string) {
+    unhear();
+    const h = o.hold(), one = these(part, id);
+    if (!one) return;
+    if (h && !h.detached) {
+      // A variation that no section has any more can still be looked at by the one who made it.
+      if (id !== undefined) for (const [source, l] of Object.entries(one.marks)) for (const m of l) { const s = m.key[1] as Slot, n = m.key[0] === "@" && m.key.length === 2 && !m.base ? find(h.graph, source) : undefined, d = n && inside(n, s); if (d) slots.set(part, { ...slots.get(part), [s]: { ...slots.get(part)?.[s], [source]: d } }); }
+      h.outside((p) => clean(p, one));
+    }
+    faders(one, true);
+    setJam(o.project().id, beyond(jam(), one));
+    id === undefined ? forget(part) : fresh(part);
   }
   /** What could be taken back, what waits and what is recorded: all of it is about something that is over. */
   function forget(part: string) {
@@ -771,15 +818,26 @@ export function writing(o: Around) {
     if (l) Object.assign(l, { next: undefined, fill: undefined, once: undefined, rec: "", on: "A", slots: ["A"], read: false });
     asks = asks.filter((a) => a.part !== part);
   }
-  async function keep(part: string) {
-    const h = o.hold();
+  const here = (sound: string) => own.names.includes(sound) || own.lent.includes(sound);
+  /** It is the song's from now on. Says why, when it cannot be: then nothing has been kept. */
+  async function keep(part: string, id?: string): Promise<string | undefined> {
+    unhear();
+    // A fill that is heard just now is not what they keep.
+    unfillAll(part);
+    const h = o.hold(), one = these(part, id), song = o.project().id;
+    if (!one) return;
+    if (soundsOf(one).some((s) => !here(s))) return "A recording that it needs is gone, and without it a pad would be silent. It can be recorded once more, or taken back.";
     if (h && !h.detached) {
-      for (const e of h.graph.nodes) if (e.type === "pads") for (const k of e.values.kit.pads) if (own.lent.includes(k.sound)) await settleLent(k.sound);
-      // A fill that is heard just now is not what they keep.
-      unfillAll(part);
-      h.settle(clean(h.graph, jam(), part));
+      const without_ = clean(h.graph, beyond(jam(), one)), needed = new Set([...soundsOf(one), ...without_.nodes.flatMap((e) => (e.type === "pads" ? e.values.kit.pads.map((k: any) => k.sound as string) : []))]);
+      try { for (const s of needed) if (own.lent.includes(s)) await settleLent(s); } catch (e) { return (e instanceof Error ? e.message : "The recording could not be kept") + ". Nothing has been kept, and it is still on trial."; }
+      if (o.project().id !== song) return;
     }
-    setJam(o.project().id, without(jam(), part));
+    // While the recordings were put away somebody may have written more.
+    unhear();
+    const now = these(part, id);
+    if (!now) return;
+    if (h && !h.detached) h.settle(clean(h.graph, now));
+    setJam(song, beyond(jam(), now));
     fresh(part);
     tellAll();
   }
@@ -813,7 +871,11 @@ export function writing(o: Around) {
     get lots() { return lots; },
     get asks() { return asks; },
     lot, heard, tick, tellAll, turns, can, owns, knobs, down, up, plug, write, did, answer, keep,
-    revert: (part: string) => (giveBack(part), tellAll()),
+    revert: (part: string, id?: string) => (giveBack(part, id), tellAll()),
+    items, hear, unhear,
+    get aside() { return aside; },
+    /** Recordings of what was left from the last time that are not here any more. */
+    get lost() { const j = left(o.project().id); return j ? soundsOf(j).filter((s) => !here(s)).length : 0; },
     /** The sections, and which variation each of them has in this part. Nothing where there is no phrase to have. */
     sectionsOf(part: string): Slot[] { const p = graph(); if (!p || !lots[part] || p.sections.length < 2 || !phrased(p, part).length) return []; return p.sections.map((_, i) => letter(p, part, i)); },
     /** The one with the song gives a section a variation, or a copy of its own to work in. What is not about a trial needs no trial. */
@@ -830,7 +892,7 @@ export function writing(o: Around) {
     },
     /** The parts there are, so that the one with the song can arrange those that nobody has taken. */
     know(ids: string[]) { const p = graph(); if (p && p.sections.length > 1) for (const id of ids) letters(lot(id), p); },
-    twice(i: number) { const h = o.hold(), p = graph(); if (h && p && p.sections.length < 16) h.edit(doubled(p, i)); tellAll(); },
+    twice(i: number) { unhear(); const h = o.hold(), p = graph(); if (h && p && p.sections.length < 16) h.edit(doubled(p, i)); tellAll(); },
     get form() { return graph()?.sections ?? []; },
     /** What is on trial in this song, by part. */
     get trials() {
@@ -842,16 +904,17 @@ export function writing(o: Around) {
       const id = o.project().id, j = part ? jam() : left(id);
       if (!j || !o.hold()) return;
       if (!part) {
-        setJam(id, j);
+        unhear(), forgetLeft(id), setJam(id, joined(jam(), j));
         // The song was saved without them, so the faders and their curves are put there as well.
-        const pr = o.project();
-        for (const t of j.turned) { const [track, key] = placeIn(t.to); if (key !== "Volume") ((pr.controls.fx[track] ??= {}) as Record<string, number>)[key] = t.now; else if (pr.mix[track]) pr.mix[track].volume = Math.round(t.now * 100); }
-        for (const t of j.drawn ?? []) { const next = withCurve($state.snapshot(pr.controls) as Project["controls"], t.to, t.now); next.curves ? (pr.controls.curves = next.curves) : delete pr.controls.curves; }
+        faders(j, false);
+        o.hold()!.outside((p) => resumed(p, j));
+        return tellAll();
       }
+      faders(ofPart(j, part), false);
       o.hold()!.outside((p) => again(p, j, part));
       tellAll();
     },
-    get left() { void jam(); return partsIn(jam()).length ? undefined : left(o.project().id); },
+    get left() { void jam(); return left(o.project().id); },
     forgetLeft: () => forgetLeft(o.project().id),
     take(g: Guest) {
       if (!g.part) return;
@@ -887,7 +950,7 @@ export function writing(o: Around) {
     /** The room is closed. What was only for a moment ends, and what waited does not begin. */
     rest() { for (const part of [...fills.keys()]) unfill(part); plans.clear(); for (const [part, t] of [...taking]) taking.delete(part), did(part, t.deed); gone.clear(), (went = undefined); },
     /** Another song is open. Nothing that waited is for this one. */
-    moved() { for (const id of Object.keys(lots)) forget(id); lots = {}; known.clear(), sent.clear(); },
+    moved() { aside = undefined; for (const id of Object.keys(lots)) forget(id); lots = {}; known.clear(), sent.clear(); },
     nodesOf, kits, shift,
   };
 }

@@ -4,6 +4,7 @@
   import { Copy, DoorClosed, Minus, X } from "lucide-svelte";
   import type { Together } from "./host.svelte";
   import { grids } from "./parts";
+  import type { Dot, Item } from "./review";
   import { rights, rightNames } from "./wire";
   import { askSure } from "../question.svelte";
   import { qr, qrPath } from "./qr";
@@ -37,8 +38,17 @@
   async function keep(list: { id: string; name: string }[]) {
     const names = list.map((t) => t.name).join(", ");
     if (!(await askSure(`Keep what they did with ${names}?`, "It becomes a part of this song, and is saved with it. Recordings that it needs are kept among your own sounds. What plays everywhere is kept, and what sections have of their own. Variations that no section has are not. What was written in the patch can be undone there afterwards.", "Keep", false))) return;
-    for (const t of list) await desk.keep(t.id);
+    for (const t of list) { const why = await desk.keep(t.id); if (why) return void (trouble = `${t.name}: ${why}`); }
   }
+  /** Why something could not be kept. */
+  let trouble = $state(""), shown = $state("");
+  async function one(t: { id: string; name: string }, k: Item, yes: boolean) {
+    trouble = "";
+    if (yes) { const why = await desk.keep(t.id, k.id); if (why) trouble = `${k.name}: ${why}`; }
+    else if (await askSure(`Take back ${k.name}?`, "Only this goes away. The rest of what they did stays on trial, and so does what you have changed yourself.", "Take it back")) desk.revert(t.id, k.id);
+  }
+  const forgetIt = async () => { if (await askSure("Forget what guests did the last time?", "It cannot be put back after that. The song is as you left it.", "Forget it")) desk.forgetLeft(); };
+  const along = (list: number[]) => list.map((v, i) => `${(i / Math.max(1, list.length - 1)) * 100},${22 - v * 20}`).join(" ");
   const revert = async (t: { id: string; name: string }) => { if (await askSure(`Take back ${t.name}?`, "Everything that guests changed in it goes away. What you and the others have done stays.", "Take it back")) desk.revert(t.id); };
   async function copy() {
     try { await navigator.clipboard.writeText(link); copied = true; setTimeout(() => (copied = false), 2000); } catch {}
@@ -46,21 +56,37 @@
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && !document.querySelector("dialog[open]") && close()} />
+{#snippet picture(says: string, dots?: Dot[], line?: number[])}<figure><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">{#if line}<polyline points={along(line)} />{/if}{#each dots ?? [] as [at, up, long], i (i)}<rect x={at * 100} y={19 - up * 17} width={Math.max(1.2, long * 100 - 0.6)} height="4" />{/each}</svg><figcaption>{says}</figcaption></figure>{/snippet}
+{#snippet review(t: { id: string; name: string })}
+  <ul class="review" aria-label={"What is different in " + t.name}>
+    {#each desk.items(t.id) as k (k.id)}{const aside = $derived(desk.aside?.part === t.id && desk.aside.id === k.id)}
+      <li>
+        <p><b>{k.name}</b><small>{k.was !== undefined ? `${k.was} → ${k.now}` : k.now}{k.where.length ? " · " + k.where.join(", ") : ""}</small></p>
+        {#if k.before || k.after || k.lineBefore || k.lineAfter}<div class="two">{@render picture("Before", k.before, k.lineBefore)}{@render picture("After", k.after, k.lineAfter)}</div>{/if}
+        {#if k.here || aside}<div class="two"><button class={{ on: aside }} aria-pressed={aside} aria-label={`Hear it without ${k.name}`} onclick={() => desk.hear(t.id, k.id)}>As it was</button><button aria-label={`Keep only ${k.name}`} onclick={() => one(t, k, true)}>Keep</button><button aria-label={`Revert only ${k.name}`} onclick={() => one(t, k, false)}>Revert</button></div>
+        {:else}<small>{desk.aside ? "It is away while you listen." : "You have changed it since, or something else plays."}</small>{/if}
+      </li>
+    {/each}
+  </ul>
+{/snippet}
 {#snippet trials()}
   {#if desk.trials.length}
     <h3>On trial</h3>
     <small>It is heard and seen in Patch. It is not saved in the song before you keep it.</small>
+    {#if trouble}<p class="why" role="alert">{trouble}</p>{/if}
     <ul>
       {#each desk.trials as t (t.id)}
-        <li class="trial"><span><b>{t.name}</b><small>{t.here ? (t.here === 1 ? "1 thing is different" : t.here + " things are different") : "Something else has taken its place"}</small></span>
-          {#if t.here}<button onclick={() => keep([t])} aria-label={"Keep " + t.name}>Keep</button><button onclick={() => revert(t)} aria-label={"Revert " + t.name}>Revert</button>{:else}<button onclick={() => desk.again(t.id)}>Put back</button><button onclick={() => desk.revert(t.id)}>Forget</button>{/if}</li>
+        <li class="trial"><span><b>{t.name}</b><small>{desk.aside?.part === t.id ? "You hear it as it was" : t.here ? (t.here === 1 ? "1 thing is different" : t.here + " things are different") : "Something else has taken its place"}</small></span>
+          {#if t.here || desk.aside?.part === t.id}<button onclick={() => keep([t])} aria-label={"Keep " + t.name}>Keep</button><button onclick={() => revert(t)} aria-label={"Revert " + t.name}>Revert</button>{:else}<button onclick={() => desk.again(t.id)}>Put back</button><button onclick={() => desk.revert(t.id)}>Forget</button>{/if}</li>
+        {#if t.here || desk.aside?.part === t.id}<li class="look"><div class="two"><button aria-expanded={shown === t.id} aria-label={`What is different in ${t.name}`} onclick={() => (shown = shown === t.id ? "" : t.id)}>{shown === t.id ? "Show less" : "One by one"}</button><button class={{ on: desk.aside?.part === t.id && !desk.aside.id }} aria-pressed={desk.aside?.part === t.id && !desk.aside.id} aria-label={`Hear ${t.name} as it was`} onclick={() => desk.hear(t.id)}>As it was</button></div>{#if shown === t.id}{@render review(t)}{/if}</li>{/if}
       {/each}
     </ul>
     {#if desk.trials.length > 1}<button class="plain" onclick={() => keep(desk.trials.filter((t) => t.here))}>Keep all of it</button>{/if}
-  {:else if desk.left}
+  {/if}
+  {#if desk.left}
     <h3>From the last time</h3>
-    <small>Guests had changed this song when the page went away, and nobody had kept it.</small>
-    <div class="two"><button onclick={() => desk.again()}>Put it back</button><button onclick={() => desk.forgetLeft()}>Forget it</button></div>
+    <small>Guests had changed this song when the page went away, and nobody had kept it. The song itself is as you left it.{desk.lost ? ` ${desk.lost === 1 ? "A recording" : desk.lost + " recordings"} could not be saved on this computer, and the pads that need ${desk.lost === 1 ? "it" : "them"} are silent.` : ""}</small>
+    <div class="two"><button onclick={() => desk.again()}>Put it back</button><button onclick={forgetIt}>Forget it</button></div>
   {/if}
 {/snippet}
 <aside class="together" aria-label="Play together">
@@ -157,6 +183,18 @@
   li .yes, .trial button { width: auto !important; padding: 0 9px !important; border: 1px solid var(--edge); }
   .two { display: flex; gap: 8px; }
   .two button { flex: 1; height: 34px; justify-content: center; border: 1px solid var(--edge); }
+  .two button.on { color: var(--on); background: var(--accent); }
+  li.look, .review li { flex-direction: column; align-items: stretch; gap: 8px; padding: 0 0 10px; border-top: 0; }
+  li.look .two button, .review .two button { width: auto; height: 32px; padding: 0 6px; }
+  .review { gap: 10px; }
+  .review li { padding: 10px 0 0; border-top: 1px solid var(--line); }
+  .review p { display: flex; flex-direction: column; line-height: 1.35; }
+  .review b, .review small { white-space: normal; }
+  figure { flex: 1; min-width: 0; margin: 0; }
+  figure svg { display: block; width: 100%; height: 34px; background: var(--lift); }
+  figure rect { fill: var(--accent); }
+  figure polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  figcaption { font-size: 11px; color: var(--sub); }
   .asks { padding: 10px; display: flex; flex-direction: column; gap: 8px; border: 2px solid var(--accent); }
   li.lot { flex-direction: column; align-items: stretch; gap: 8px; padding: 4px 0; }
   li.lot > button { width: 100%; height: auto; min-height: 36px; justify-content: center; border: 1px solid var(--edge); }

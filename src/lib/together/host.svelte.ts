@@ -53,7 +53,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
   let doors = $state<"open" | "ask" | "shut">("open"),
     /** The song that the parts belong to. */
     song = "";
-  const desk = writing({ project, music, hands, hold, mount, guests: () => guests, tell: (to, m) => talking?.send({ to, tell: m }), means, partName: (id) => named(id), reaches: (to) => targets().has(to) });
+  const desk = writing({ project, music, hands, hold, mount, guests: () => guests, tell: (to, m) => talking?.send({ to, tell: m }), means, partName: (id) => named(id), reaches: (to) => !!targets().get(to)?.key?.() });
   const named = (id: string) => (shown ? ((JSON.parse(shown) as Stage).parts.find((k) => k.id === id)?.name ?? "") : "");
 
   const ask = (e: BeforeUnloadEvent) => { if (anyJam() && on) e.preventDefault(); };
@@ -159,7 +159,8 @@ export function together(project: () => Project, music: Session, hands: Hands, t
   const held = new Map<string, { seen: number; cps?: number; from?: number; end: () => void }>();
   function drop(name: string) { const h = held.get(name); held.delete(name), h?.end(); }
   function turned(g: Guest, t: Turn, to: number): boolean {
-    if (!desk.turns(g, t, to)) return false;
+    const may = desk.turns(g, t, to);
+    if (may !== true) return !!may;
     const m = going.get(t.to);
     if (m) m.goal = to;
     else going.set(t.to, { t, goal: to, now: t.get() ?? 0 });
@@ -336,10 +337,12 @@ export function together(project: () => Project, music: Session, hands: Hands, t
       const t = means.get(s.part)?.to?.[s.knob];
       if (!t || s.part !== g.part) return;
       if (s.name && s.name !== t.name.slice(0, 32)) return void stood.delete(s.part);
-      if (!desk.turns(g, t, s.to)) return void (stood.delete(s.part), look());
+      const may = desk.turns(g, t, s.to);
+      if (!may) return void (stood.delete(s.part), look());
       g.busy++;
       const m = going.get(t.to);
-      if (m) m.goal = s.to;
+      if (may === "put") going.delete(t.to);
+      else if (m) m.goal = s.to;
       else going.set(t.to, { t, goal: s.to, now: t.get() ?? s.to });
       stood.set(s.part, JSON.stringify(stands(s.part)));
       // Whoever else has this part sees it move.

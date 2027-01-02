@@ -336,7 +336,7 @@ const parts = {
     await h.getByRole("button", { name: "Open a room" }).click(), await until(async () => (await t.side.locator(".code").textContent().catch(() => "")).replace(" ", "") === t.code, "the room again");
     await until(async () => (await notes(mira)).length === 4 && !(await mira.getByText("away for a moment").count()), "Mira is back"), await drag(mira, await spot(mira, 2, 2), await spot(mira, 2, 11)), await h.locator(".trial").waitFor(), await pause(700);
     assert.deepEqual(await h.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("phase-together-jam"))).length), 2);
-    await h.reload(), await h.locator('[data-module="mixer"]').waitFor({ state: "attached" }), await h.getByTitle("Play together").click(), await h.getByRole("button", { name: "Forget it" }).click(), await until(async () => !(await h.getByText("From the last time").count()), "it is forgotten");
+    await h.reload(), await h.locator('[data-module="mixer"]').waitFor({ state: "attached" }), await h.getByTitle("Play together").click(), await h.getByRole("button", { name: "Forget it" }).click(), await sayYes(h, "Forget it"), await until(async () => !(await h.getByText("From the last time").count()), "it is forgotten");
     assert.deepEqual(await h.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("phase-together-jam")))), ["another"]), assert.deepEqual(bare(await saved(h)), bare(want));
     await t.done();
   },

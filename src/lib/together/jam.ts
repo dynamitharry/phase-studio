@@ -93,6 +93,20 @@ export function again(p: Patch, j: Jam, by?: string): Patch {
   for (const [id, l] of Object.entries(j.marks)) next = wrote(next, id, l.filter((m) => by === undefined || m.by === by).map((m): Change => [m.key, m.at, m.now]));
   return next;
 }
+/** Both of them. Where they say something about the same place, the first is right. */
+export function joined(j: Jam, old: Jam): Jam {
+  const marks = { ...j.marks }, extra = [...j.extra, ...old.extra.filter((e) => !j.extra.some((k) => k.node.id === e.node.id))], turned = [...j.turned, ...old.turned.filter((t) => !j.turned.some((k) => k.to === t.to))], drawn = [...(j.drawn ?? []), ...(old.drawn ?? []).filter((t) => !j.drawn?.some((k) => k.to === t.to))];
+  for (const [id, l] of Object.entries(old.marks)) marks[id] = [...(marks[id] ?? []), ...l.filter((m) => !marks[id]?.some((k) => k.key === m.key && k.at === m.at))];
+  return { marks, extra, turned, ...(drawn.length ? { drawn } : {}) };
+}
+/** What was away for a moment comes back, except where somebody has written in the meantime. */
+export function resumed(p: Patch, j: Jam): Patch {
+  const marks = Object.fromEntries(Object.entries(j.marks).map(([id, l]) => {
+    const n = p.nodes.find((k) => k.id === id);
+    return [id, n ? l.filter((m) => (m.key[0] === "@" && m.key.length > 3 && !n.phrases?.is[m.key[1] as "A"]) || stands(n, { ...m, now: m.base })) : []];
+  }));
+  return again(p, { ...j, marks });
+}
 /** The track and the thing that a place in the mixer is called by. */
 export const placeIn = (to: string): [track: string, key: string] => { const cut = to.lastIndexOf("/"); return to.startsWith("fx/") ? [to.slice(3, cut), to.slice(cut + 1)] : [to.slice(4), "Volume"]; };
 type Drawing = { curves?: Record<string, Partial<Record<string, Curve>>> };

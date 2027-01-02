@@ -3,7 +3,9 @@ import { repl } from "./engine";
 import { tracks, settings } from "./tracks";
 import { events } from "./events";
 import type { Project } from "./projects";
-export async function evaluate(p: Project, offset = 0) {
+import { unpaced } from "./shared/pace";
+export const evaluate = (p: Project, offset = 0) => unpaced(() => read(p, offset));
+async function read(p: Project, offset: number) {
   const old = repl.scheduler.pattern,
     cps = repl.scheduler.cps;
   try {

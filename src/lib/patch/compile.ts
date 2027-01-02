@@ -261,7 +261,7 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
   const sweep = (id: string, probe: boolean, rows?: string[]): Sweep | undefined => {
     const n = node(id);
     if (n.off) return;
-    if (n.type === "role" || n.type === "gathering") { const row = rows?.[0]; return row && exitKind(n, row) === "mod" && row !== "all" ? (low, high, log) => `phaseWho('${id}').value('${row}').${log ? "rangex" : "range"}(${num(low)}, ${num(high)})` : undefined; }
+    if (n.type === "role" || n.type === "gathering" || n.type === "conduct") { const row = rows?.[0]; return row && exitKind(n, row) === "mod" && row !== "all" ? (low, high, log) => `phaseWho('${id}').value('${row}').${log ? "rangex" : "range"}(${num(low)}, ${num(high)})` : undefined; }
     if (n.type === "motionlab") {
       const o = outAt(n.values.machine, rows?.[0]);
       return o?.kind === "level" ? (low, high, log) => `${machine(id, probe)}.level('${o.id}').${log ? "rangex" : "range"}(${num(low)}, ${num(high)})` : undefined;
@@ -551,7 +551,7 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
   });
   for (const n of p.nodes) {
     if (n.type === MIXER || n.type === "master") continue;
-    if (n.type === "role" || n.type === "gathering") {
+    if (n.type === "role" || n.type === "gathering" || n.type === "conduct") {
       if (n.off) continue;
       for (const o of exitsOf(n)) {
         if (o.id === "all") continue;

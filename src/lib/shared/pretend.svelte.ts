@@ -6,12 +6,13 @@ import { shownOf } from "./room";
 import type { Scene, Sky } from "./card";
 
 let turn = 0;
-export function pretended(role: () => string, time: () => { cycle: number; on: boolean }) {
-  const id = "sim" + ++turn;
+/** `as` is somebody who is known, and has this seat as one of several: whoever leads, with both hands. */
+export function pretended(role: () => string, time: () => { cycle: number; on: boolean }, as?: { id: string; person: string; name: string }) {
+  const id = as?.id ?? "sim" + ++turn;
   let seat = $state(0), colour = $state("#ffffff"), paused = $state(false), muted = $state(false), full = $state(false), ack = $state.raw<{ n: number; ok: boolean; says: string }>(), lit = $state.raw<{ at: number; force: number; says: string }>(), scene = $state.raw<Scene>(), sky = $state.raw<Sky>(), shown = $state<number>();
   let n = 0, seen = -1, then = 0;
   function know() { const p = people.players.get(id), r = people.roles.get(role()); seat = p?.here ? p.seat : 0; colour = p?.colour ?? "#ffffff"; paused = !!(p?.paused || r?.paused); muted = !!(p?.muted || r?.muted); }
-  const join = () => { full = !people.join(id, role(), "Pretended", true); know(); };
+  const join = () => { full = !people.join(id, role(), as?.name ?? "Pretended", true, as?.person); know(); };
   const shut = [people.whenTold(know), people.whenLit((who, what) => { if (who === id) lit = { at: performance.now(), ...what }; })];
   join();
   return {
@@ -31,7 +32,7 @@ export function pretended(role: () => string, time: () => { cycle: number; on: b
       sky = skyOf(world, cycle, on);
     },
     leave: () => (people.leave(id, true), know()),
-    close: () => (shut.forEach((f) => f()), people.leave(id, true)),
+    close: () => (shut.forEach((f) => f()), people.leave(id, !as)),
     get seat() { return seat; }, get colour() { return colour; }, get paused() { return paused; }, get muted() { return muted; }, get full() { return full; }, get ack() { return ack; }, get lit() { return lit; }, get scene() { return scene; }, get sky() { return sky; }, get shown() { return shown; },
   };
 }

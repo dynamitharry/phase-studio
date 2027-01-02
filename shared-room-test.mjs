@@ -23,7 +23,9 @@ async function finger(p, name, list, { up = true, hold = 0 } = {}) {
   if (up) await p.mouse.up();
 }
 const stage = (h) => h.locator(".worldstage");
-async function staged(h, play = true) { await h.getByRole("button", { name: "Open the stage" }).click(); await stage(h).locator("canvas").waitFor(); if (play) { await stage(h).getByRole("button", { name: "Play", exact: true }).click(); await pause(700); } }
+async function staged(h, play = true) { await h.getByRole("button", { name: "Open the stage" }).click(); await stage(h).locator("canvas").waitFor(); if (play) { await stage(h).getByRole("button", { name: "Start", exact: true }).click(); await pause(700); } await room(h); }
+/** Who is here and what is kept lies under Room, so that it is not in the way of whoever plays. */
+const room = async (h) => { if (!(await stage(h).locator(".desk").count())) await stage(h).locator(".bar button", { hasText: "Room" }).click(); };
 const press = (h, name) => stage(h).getByRole("button", { name, exact: true }).click();
 const made = async (h) => +(await stage(h).locator(".low output").first().textContent()).split(" ")[0];
 /** What the one with the song sees of a value, in Role Lab. */
@@ -132,7 +134,7 @@ const parts = {
   async kept() {
     const t = await gathered({ example: "Gravity Garden" }), h = t.host, a = await t.guest("Xanthippe");
     await staged(h), await be(a, "Architect"), await a.getByRole("button", { name: "String" }).click(), await finger(a, "Stage", [[0.5, 0.1], [0.5, 0.9]]), await heard(a, "Drawn");
-    await press(h, "Play it here").catch(async () => stage(h).locator(".crew li", { hasText: "Gravity" }).first().getByRole("button", { name: "Play it here" }).click());
+    await (async () => stage(h).locator(".crew li", { hasText: "Gravity" }).first().getByRole("button", { name: "Play it here" }).click())(), await stage(h).locator(".tool.on b", { hasText: "Gravity" }).waitFor(), await room(h);
     await until(async () => parseInt((await h.locator(".transport").textContent()).match(/Cycle\s*(\d+)/)?.[1] ?? "0") >= 6, "five bars have gone", 20000);
     await press(h, "Keep four bars"), await stage(h).locator(".says", { hasText: /Kept \d+ notes/ }).waitFor();
     assert.ok(+(await stage(h).locator(".says").textContent()).match(/Kept (\d+)/)[1] > 3, "notes of their own");
@@ -141,7 +143,7 @@ const parts = {
     await until(async () => (await song()).patch.nodes.find((n) => n.type === "motionlab").values.machine.parts.some((k) => k.like === "string" && !k.off), "it is saved in the machine");
     const s = await song(), text = JSON.stringify(s);
     assert.ok(s.patch.nodes.some((n) => n.type === "kept"), "the notes lie in the patch");
-    assert.ok(!text.includes("Xanthippe") && !text.includes(t.code) && !/"by":/.test(JSON.stringify(s.patch.nodes.find((n) => n.type === "motionlab").values.machine.parts)), "and nothing says who made them");
+    assert.ok(!text.includes("Xanthippe") && !text.includes(t.code) && !/"by":"/.test(JSON.stringify(s.patch.nodes.find((n) => n.type === "motionlab").values.machine.parts)), "and nothing says who made them");
     // Another line, and everything as it was.
     await finger(a, "Stage", [[0.2, 0.2], [0.3, 0.8]]), await heard(a, "Drawn"), await until(async () => (await made(h)) === 1, "one more");
     await press(h, "Begin again"), await h.getByRole("dialog").getByRole("button", { name: "Take it away" }).click(), await until(async () => (await made(h)) === 0, "it is gone");
@@ -176,7 +178,7 @@ const parts = {
     await press(h, "Motion Lab");
     const cycle = async () => +(await h.locator(".transport").textContent()).match(/Cycle\s*(\d+)/)[1], was = await cycle();
     await h.locator("aside nav button", { hasText: "Sound" }).click(); await pause(300), await shot(h, "drawn-lab"); const octave = h.getByLabel("octave as a number").first(); await octave.fill("2"), await octave.press("Enter");
-    await h.getByRole("button", { name: "Patch" }).last().click(), await mod(h, "role").getByRole("button", { name: "Stage" }).click(), await press(h, "Explain"), await pause(2500);
+    await h.getByRole("button", { name: "Patch" }).last().click(), await mod(h, "role").getByRole("button", { name: "Stage" }).click(), await room(h), await press(h, "Explain"), await pause(2500);
     await until(async () => { const k = await pitches(); return k.length > 1 && Math.max(...k) < Math.min(...before) + 1; }, "two octaves down, from " + before, 15000);
     assert.ok((await cycle()) > was, "and the song went on"), assert.equal(await made(h), 1, "with the same line"), await t.done();
   },

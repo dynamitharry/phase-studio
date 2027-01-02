@@ -16,6 +16,7 @@ import { dubCode, emptyDub, type Dub } from "../dub/dub";
 import { geared, starter as firstMachine, wound } from "../motionlab/module";
 import { firstRole, seated } from "../shared/role";
 import { gatheringStarts, moments } from "../shared/gathering";
+import { firstConduct, type Conduct } from "../shared/conduct";
 import type { Key, Values } from "./graph";
 
 export type Kind = "rhythm" | "notes" | "mod" | "sound" | "image";
@@ -889,6 +890,20 @@ const list: Module[] = [
     defaults: gatheringStarts,
   },
   {
+    type: "conduct",
+    title: "Conduct",
+    group: "People",
+    blurb: "A few large controls for the one who leads, with a safe range and a way home",
+    hint: "Connect each control to what it should change. They are played under Conduct on the stage.",
+    w: 264,
+    h: 148,
+    inputs: [],
+    out: "same",
+    produces: () => "mod",
+    params: [],
+    defaults: { conduct: firstConduct() },
+  },
+  {
     type: "kept",
     title: "Kept phrase",
     group: "Melody",
@@ -1723,7 +1738,10 @@ const list: Module[] = [
 for(const m of list) if(additions[m.type])m.defaults=normalize(m.type,m.defaults)
 export const modules: Record<string, Module> = Object.fromEntries(list.map((m) => [m.type, m]));
 /** What a module is. A shader decides for itself which knobs it has. */
-export const moduleOf = (n: { type: string; values?: Values }): Module => (n.type === "vShader" && n.values?.lab ? shaped(modules.vShader, n.values.lab) : n.type === "vWorld" && n.values?.world ? settled(modules.vWorld, n.values.world) : n.type === "tone" && n.values?.voice ? strungUp(modules.tone, n.values.voice) : n.type === "rules" && n.values?.rules ? ruled(modules.rules, n.values.rules) : n.type === "motionlab" && n.values?.machine ? geared(modules.motionlab, n.values.machine) : n.type === "role" && n.values?.role ? seated(modules.role, n.values.role) : modules[n.type]);
+export const moduleOf = (n: { type: string; values?: Values }): Module => (n.type === "vShader" && n.values?.lab ? shaped(modules.vShader, n.values.lab) : n.type === "vWorld" && n.values?.world ? settled(modules.vWorld, n.values.world) : n.type === "tone" && n.values?.voice ? strungUp(modules.tone, n.values.voice) : n.type === "rules" && n.values?.rules ? ruled(modules.rules, n.values.rules) : n.type === "motionlab" && n.values?.machine ? geared(modules.motionlab, n.values.machine) : n.type === "role" && n.values?.role ? seated(modules.role, n.values.role) : n.type === "conduct" && n.values?.conduct ? led(modules.conduct, n.values.conduct) : modules[n.type]);
+const ledAs = new Map<number, Module>();
+/** As tall as it has controls. */
+function led(base: Module, c: Conduct): Module { const h = Math.max(base.h, 34 * c.steers.length + 8); let m = ledAs.get(h); if (!m) ledAs.set(h, (m = { ...base, h })); return m; }
 export const groups = ["Rhythm", "Melody", "Instruments", "Time", "Effects", "Movement", "People", "3D forms", "Pictures", "Picture effects", "Picture", "Custom"];
 /** The basics come first in each group, and the more particular modules after them. */
 export const catalog = [...list.filter((m) => m.type !== "mixer" && !extra.includes(m)), ...extra];

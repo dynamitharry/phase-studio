@@ -53,6 +53,8 @@
   import { heardOf, voiced } from "../motionlab/band";
   import { people } from "../shared/crowd";
   import { castOf, castKey } from "../shared/cast";
+  import { keepPace } from "../shared/pace";
+  import type { Steer } from "../shared/conduct";
   import { answering } from "../shared/show";
   import { showing } from "../shared/room";
   import { MOST } from "../motionlab/machine";
@@ -822,7 +824,7 @@
     document.documentElement.style.setProperty("--shelf", `min(${Math.max(150, bench.tall)}px, 60vh)`);
     return () => void document.documentElement.style.removeProperty("--shelf");
   });
-  const labs = ["vShader", "vWorld", "tone", "pads", "dub", "rules", "motionlab", "role"];
+  const labs = ["vShader", "vWorld", "tone", "pads", "dub", "rules", "motionlab", "role", "conduct"];
   /** How many steps there were when the lab was opened. What was done from inside it can be undone there, also what it did to others. */
   let entered = $state(0);
   function openLab(id: string) {
@@ -2424,6 +2426,8 @@
     }
     return true;
   });
+  // Whoever leads may bend the tempo while it plays. The song keeps the one it was written in.
+  if (!sub && !headless) { const t = setInterval(() => { if (clock.status === "Playing") keepPace(p.bpm, repl.scheduler, (v) => repl.setCps(v)); }, 60); onDestroy(() => clearInterval(t)); }
   const replies = answering((node, row) => live.around(row ? node + "." + row : node, cycleNow()));
   $effect(() => {
     if (sub || !graph.nodes.some((n) => n.type === "role")) return;
@@ -2453,6 +2457,18 @@
     edit(reshaped(graph, id, { ...m, parts: [...m.parts, ...parts] }));
     people.revert();
     return parts.length;
+  }
+  /** Where the one who leads has put the controls becomes where they begin. */
+  function keepConduct() {
+    let next = graph, n = 0;
+    for (const k of graph.nodes) if (k.type === "conduct" && !k.off) {
+      const moved = [...people.led.values()].filter((l) => l.node === k.id && l.moved);
+      if (!moved.length) continue;
+      n += moved.length;
+      next = reshaped(next, k.id, { ...k.values.conduct, steers: k.values.conduct.steers.map((s: Steer) => { const l = moved.find((m) => m.steer.id === s.id); return l ? { ...s, home: Math.round(l.to * 1000) / 1000 } : s; }) });
+    }
+    if (n) edit(next);
+    return n;
   }
   if (!sub) link.stage = (on = true) => { staged = on; };
   if (!sub) onDestroy(() => (link.stage = undefined));
@@ -3142,7 +3158,7 @@
   function paint(now: number) {
     if (!stage || !p.patch) return;
     const playing = clock.status === "Playing";
-    if (cased || (inLab && (inLab.type === "tone" || inLab.type === "pads" || inLab.type === "dub" || inLab.type === "rules" || inLab.type === "motionlab" || inLab.type === "role"))) return void (yours.faces = []);
+    if (cased || (inLab && (inLab.type === "tone" || inLab.type === "pads" || inLab.type === "dub" || inLab.type === "rules" || inLab.type === "motionlab" || inLab.type === "role" || inLab.type === "conduct"))) return void (yours.faces = []);
     if (inLab) {
       // The patch rests underneath, and only the shader and what feeds it are painted.
       yours.faces = [lab];
@@ -3442,7 +3458,7 @@
     !p.patch || gallery
       ? examples.map((e) => {
           const types = e.make().nodes.map((n) => n.type);
-          return types.includes("role") ? "Shared World" : types.includes("motionlab") ? "Motion Lab" : types.includes("vWorld") ? "World" : types.includes("vShader") ? "Shader Lab" : types.some((t) => painters[t]) ? "Pictures" : types.includes("rules") ? "Logic Lab" : types.includes("tone") ? "Sound Lab" : "Music";
+          return types.includes("role") || types.includes("conduct") ? "Shared World" : types.includes("motionlab") ? "Motion Lab" : types.includes("vWorld") ? "World" : types.includes("vShader") ? "Shader Lab" : types.some((t) => painters[t]) ? "Pictures" : types.includes("rules") ? "Logic Lab" : types.includes("tone") ? "Sound Lab" : "Music";
         })
       : [],
   );
@@ -3923,7 +3939,7 @@
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="face" style:height={m.h + "px"} title={m.hint} onpointerdown={(e) => (n.type === "code" ? undefined : touch(e, n))} ondblclick={(e) => labs.includes(n.type) && !(e.target as Element).closest(".choice") && openLab(n.id)}>
                   <canvas {@attach face(n.id)}></canvas>
-                  {#if n.type === "screen" || n.type === "own" || n.type === "chop" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion", "tone", "pads", "dub", "rules", "motionlab", "role", "while", "cue"].includes(n.type)}
+                  {#if n.type === "screen" || n.type === "own" || n.type === "chop" || ["vLetters", "vPhoto", "vScene", "vCamera", "vShader", "vWorld", "landings", "motion", "tone", "pads", "dub", "rules", "motionlab", "role", "conduct", "while", "cue"].includes(n.type)}
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div class="choice" onpointerdown={(e) => e.stopPropagation()}>
                       {#if n.type === "vLetters"}
@@ -3948,6 +3964,9 @@
                       {:else if n.type === "role"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><Users />Open Role</button>
                         <button class="open-lab" title="The world as everybody sees it, and what the one who leads can do" onclick={() => (staged = true)}><Presentation />Stage</button>
+                      {:else if n.type === "conduct"}
+                        <button class="open-lab" title="Choose what there is to conduct with" onclick={() => openLab(n.id)}><SlidersVertical />Controls</button>
+                        <button class="open-lab" title="The world, and everything that plays it" onclick={() => (staged = true)}><Presentation />Stage</button>
                       {:else if n.type === "rules"}
                         <button class="open-lab" onclick={() => openLab(n.id)}><Split />Open Lab</button>
                         <select aria-label="Which drum it listens to" title="Which drum it listens to, when a drum machine is patched in" value={n.values.drum} onchange={(e) => (begin(), values(n.id, { drum: e.currentTarget.value }), end())}>
@@ -4284,6 +4303,7 @@
               {#if chosen.length === 1 && chosen[0].type === "synth"}<button title="Turn it into an instrument of your own that sounds the same, and shape it" onclick={() => openSynth(chosen[0])}><AudioWaveform />Sound Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "rules"}<button title="See and change what it decides" onclick={() => openLab(chosen[0].id)}><Split />Open Lab</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "motionlab"}<button title="See inside, draw in it and change its rules" onclick={() => openLab(chosen[0].id)}><Orbit />Open Lab</button>{/if}
+              {#if chosen.length === 1 && chosen[0].type === "conduct"}<button title="Choose what there is to conduct with" onclick={() => openLab(chosen[0].id)}><SlidersVertical />Controls</button>{/if}
               {#if chosen.length === 1 && chosen[0].type === "role"}<button title="What a player sees, does and hears back" onclick={() => openLab(chosen[0].id)}><Users />Open Role</button>{/if}
               {#if grip && !played?.look && carries(graph, chosen.map((n) => n.id))}
                 <button title="Put it in a case with keys and knobs, to play and to keep" onclick={() => create()}><KeyboardMusic />Portable</button>
@@ -4661,6 +4681,23 @@
             connect={(exit) => { closeLab(); picked = [n.id]; fit(true, [n.id, ...graph.cables.filter((c) => c.from === n.id && c.rows?.includes(exit)).map((c) => c.to)]); }}
           />
         {/key}
+      {:else if inLab?.type === "conduct" && editors.here.conduct}
+        {const n = $derived(inLab), ConductLab = editors.here.conduct}
+        {#key n.id}
+          <ConductLab
+            conduct={n.values.conduct}
+            set={(next) => show(reshaped(graph, n.id, next))}
+            {begin}
+            {end}
+            undo={() => (undoes(past) || past.length > entered) && back("past")}
+            redo={() => future.length > 0 && past.length >= entered && back("future")}
+            undoable={undoes(past) || past.length > entered}
+            redoable={undoes(future) || (future.length > 0 && past.length >= entered)}
+            close={closeLab}
+            targets={leadsTo(n)}
+            connect={(exit) => { closeLab(); picked = [n.id]; fit(true, [n.id, ...graph.cables.filter((c) => c.from === n.id && c.rows?.includes(exit)).map((c) => c.to)]); }}
+          />
+        {/key}
       {:else if inLab?.type === "vShader" && editors.here.vShader}
         {const n = $derived(inLab), LabView = editors.here.vShader}
         {#key n.id}
@@ -4744,6 +4781,9 @@
       keepBars={(id, o, from, bars, notes) => { const n = find(graph, id); if (n) keepPassage(n, o, from, bars, notes); }}
       {keepMoves}
       {keepWorld}
+      bpm={p.bpm}
+      keepConduct={graph.nodes.some((n) => n.type === "conduct" && !n.off) ? keepConduct : undefined}
+      openConduct={() => { staged = false; onPatch?.(); const n = graph.nodes.find((k) => k.type === "conduct"); if (n) openLab(n.id); else tell("Add a Conduct module from People, and connect its controls to what they should change."); }}
       openLab={(id) => { staged = false; onPatch?.(); openLab(id); }}
       openRole={(id) => { staged = false; onPatch?.(); openLab(id); }}
       pictured={!!painted(graph)}

@@ -8,6 +8,7 @@ import { roomOf } from "../motionlab/eye";
 import { bentBy, exitsIn, gathered, grids, inPlane, palette, type Exit, type Role, type Sense } from "./role";
 import { measured, type Measured, type Point } from "./gathering";
 import type { Values } from "../patch/graph";
+import type { Conduct, Steer } from "./conduct";
 
 /** Milliseconds without a word before somebody's finger is taken to be gone. */
 export const SILENT = 2500;
@@ -17,17 +18,19 @@ export type Move = { sense: string; x: number; y: number; held: boolean; force?:
 export const acts = ["down", "up", "shake", "draw", "plant", "launch", "push", "undo"] as const;
 export type Act = { sense: string; do: (typeof acts)[number]; x?: number; y?: number; force?: number; points?: number[]; vx?: number; vy?: number; life?: number; kept?: number; /** Which of those that can be chosen. */ pick?: number };
 type Hand = { x: number; y: number; wide: number; turn: number; held: boolean; force: number; at: number; speed: number; /** It has been touched at all. */ used: boolean; down: number; grown: number; piece?: string };
-export type Player = { id: string; role: string; seat: number; name: string; colour: string; here: boolean; seen: number; paused: boolean; muted: boolean; pretend: boolean; hands: Map<string, Hand>; last: Map<string, number>; busy: number };
+export type Player = { id: string; /** Who it is. Somebody who leads can have several roles at once, and is one person all the same. */ person: string; role: string; seat: number; name: string; colour: string; here: boolean; seen: number; paused: boolean; muted: boolean; pretend: boolean; hands: Map<string, Hand>; last: Map<string, number>; busy: number };
 export type Happening = { /** It has sounded already, and the song leaves it alone. It is here for what is kept. */ early?: true; t: number; long?: number; step?: number; force: number; exit: string; by?: string };
 /** What somebody did, in words. */
 const did: Record<(typeof acts)[number], string> = { down: "touched", up: "let go", shake: "shook it", draw: "drew", plant: "planted", launch: "sent something off", push: "sent a wave", undo: "took back the last" };
 /** One thing somebody did, all the way: when it came, when it is heard and what it became. */
 export type Trace = { n: number; at: number; seat: number; role: string; by: string; what: string; where: [number, number]; value: string; stamp: number; to: string[]; refused?: string };
 type Output = { raw: number; v: number; told: number };
-type Live = { id: string; role: Role; title: string; machines: string[]; outs: Map<string, Output>; list: Happening[]; heard: number; changed: number; many: number; muted: boolean; paused: boolean };
+type Live = { id: string; role: Role; title: string; machines: string[]; used?: string[]; outs: Map<string, Output>; list: Happening[]; heard: number; changed: number; many: number; muted: boolean; paused: boolean };
 type Meeting = { id: string; values: Values; from: string[]; outs: Map<string, number>; list: Happening[]; heard: number; since: number; open: boolean; seen: Measured };
 export type Piece = { id: string; machine: string; part: Part; by: string; role: string; sense: string; born: number; life: number; colour: string };
-export type Cast = { roles: { id: string; title: string; role: Role; machines: string[] }[]; gatherings: { id: string; values: Values; from: string[] }[]; machines: { id: string; machine: Machine }[] };
+export type Cast = { roles: { id: string; title: string; role: Role; machines: string[]; /** The ways out that a cable leaves from. */ used?: string[] }[]; gatherings: { id: string; values: Values; from: string[] }[]; machines: { id: string; machine: Machine }[]; /** What the one who leads can move. */ conducts?: { id: string; conduct: Conduct; /** Those that lead somewhere. */ used: string[]; /** And which roles move the same. */ among?: Record<string, string[]> }[] };
+/** One control of the one who leads, as it is right now. `to` is where the hand put it, and `v` is on its way there. */
+export type Led = { node: string; steer: Steer; to: number; v: number; moved: boolean; used: boolean; among: string[] };
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 /** The wall that the world is thrown on. */
@@ -67,6 +70,10 @@ export function crowd(now: () => number = () => performance.now()) {
   /** The first moment in the song that nobody has heard, where nothing else knows. */
   let clock: { next: () => number; cps: () => number; on: () => boolean } = { next: () => 0, cps: () => 0.5, on: () => false };
   const caps = { density: 1, volume: 1 };
+  const led = new Map<string, Led>();
+  const ledKey = (node: string, id: string) => node + "." + id;
+  /** How hard people are played: what is set for the room, and what the one who leads makes of it. */
+  const strong = () => { let v = caps.volume; for (const l of led.values()) if (l.steer.reach === "strength") v *= l.v / Math.max(0.05, l.steer.home); return clamp(v, 0, 1.5); };
   /** How the values have moved lately, sixteen to the bar, for whoever wants to keep it. */
   const past = new Map<string, Map<number, number>>();
   let stepped = -1, busyAt = now();
@@ -84,25 +91,34 @@ export function crowd(now: () => number = () => performance.now()) {
     for (const k of [...roles.keys()]) if (!c.roles.some((r) => r.id === k)) { for (const p of players.values()) if (p.role === k) leave(p.id, true); roles.delete(k); }
     for (const r of c.roles) {
       const old = roles.get(r.id);
-      if (old) { const same = old.role === r.role; (old.role = r.role), (old.title = r.title), (old.machines = r.machines); if (!same) for (const k of [...old.outs.keys()]) if (!exitsIn(r.role).some((e) => e.id === k)) old.outs.delete(k); }
+      if (old) { const same = old.role === r.role; (old.role = r.role), (old.title = r.title), (old.machines = r.machines), (old.used = r.used); if (!same) for (const k of [...old.outs.keys()]) if (!exitsIn(r.role).some((e) => e.id === k)) old.outs.delete(k); }
       else roles.set(r.id, { ...r, outs: new Map(), list: [], heard: 0, changed: 0, many: 0, muted: false, paused: false });
       // Fewer seats than there are people: the last who came has to stand up.
       for (const p of inRole(r.id)) if (p.seat > r.role.seats) leave(p.id, true);
     }
     for (const k of [...meetings.keys()]) if (!c.gatherings.some((g) => g.id === k)) meetings.delete(k);
     for (const g of c.gatherings) { const old = meetings.get(g.id); if (old) (old.values = g.values), (old.from = g.from); else meetings.set(g.id, { ...g, outs: new Map(), list: [], heard: 0, since: 0, open: false, seen: { far: 0, agree: 0, area: 0, here: 0, fits: false } }); }
+    const steers = new Set<string>();
+    for (const c_ of c.conducts ?? []) for (const s of c_.conduct.steers) {
+      const k = ledKey(c_.id, s.id), old = led.get(k), used = !!s.reach || c_.used.includes(s.id), among = c_.among?.[s.id] ?? [];
+      steers.add(k);
+      // A new range or a new home is felt at once, and a hand that has moved it keeps its place.
+      if (old) { (old.steer = s), (old.used = used), (old.among = among), (old.to = old.moved ? clamp(old.to, s.low, s.high) : s.home); }
+      else led.set(k, { node: c_.id, steer: s, to: s.home, v: s.home, moved: false, used, among });
+    }
+    for (const k of [...led.keys()]) if (!steers.has(k)) led.delete(k);
     machines.clear();
     for (const m of c.machines) machines.set(m.id, m.machine), rooms.set(m.id, stageRoom(m.machine));
     // What was made from something that is not there any more has nothing to look like.
     drop((k) => !machines.has(k.machine) || !machines.get(k.machine)!.parts.some((q) => q.id === k.part.like));
     // It costs nothing where nobody can play.
-    if (roles.size && !timer && typeof window !== "undefined") timer = setInterval(tick, 16);
-    else if (!roles.size && timer) timer = void clearInterval(timer) as undefined;
+    if ((roles.size || led.size) && !timer && typeof window !== "undefined") timer = setInterval(tick, 16);
+    else if (!roles.size && !led.size && timer) timer = void clearInterval(timer) as undefined;
     tell();
   }
 
   // --- who is here ------------------------------------------------------------------------
-  function join(id: string, role: string, name = "", pretend = false): Player | undefined {
+  function join(id: string, role: string, name = "", pretend = false, person = id): Player | undefined {
     const r = roles.get(role), old = players.get(id);
     if (!r) return;
     if (old?.role === role && old.here) return (old.seen = now()), old;
@@ -115,7 +131,9 @@ export function crowd(now: () => number = () => performance.now()) {
     if (old && old.role !== role) leave(id, true, true);
     const used = new Set([...players.values()].filter((p) => p.here).map((p) => p.colour)),
       colour = old?.colour && !used.has(old.colour) ? old.colour : !used.has(r.role.colour) ? r.role.colour : (palette.find((c) => !used.has(c)) ?? palette[(seat + 2) % palette.length]),
-      p: Player = { id, role, seat, name, colour, here: true, seen: now(), paused: false, muted: false, pretend, hands: new Map(), last: new Map(), busy: 0 };
+      // Going out and coming in again is no way round what the host said.
+      same = old?.role === role,
+      p: Player = { id, person, role, seat, name, colour, here: true, seen: now(), paused: !!same && old!.paused, muted: !!same && old!.muted, pretend, hands: new Map(), last: new Map(), busy: 0 };
     players.set(id, p);
     r.changed = now();
     tell();
@@ -148,7 +166,7 @@ export function crowd(now: () => number = () => performance.now()) {
     const t = stamp(r, s), ids = names(r, s, key, p.seat);
     if (r.list.filter((e) => e.t > t - 1 && e.by === p.id).length >= ROOM.perBar * caps.density) return;
     for (const exit of ids) {
-      const e: Happening = { t, exit, force: clamp(force * caps.volume), by: p.id, ...(step === undefined ? {} : { step, long: 0.125 }) };
+      const e: Happening = { t, exit, force: clamp(force * strong()), by: p.id, ...(step === undefined ? {} : { step, long: 0.125 }) };
       // Straight into an instrument, and in no grid: then nobody waits for the song to come and fetch it.
       if (!s.grid && clock.on() && sooner?.(r.id, e)) e.early = true;
       put(r, e);
@@ -295,14 +313,17 @@ export function crowd(now: () => number = () => performance.now()) {
       }
     }
     for (const g of meetings.values()) {
-      const points: Point[] = [], there = new Set<string>();
-      for (const id of g.from) { const r = roles.get(id); if (r && !r.paused) for (const p of inRole(id)) { there.add(p.id); if (p.paused || p.muted) continue; const s = r.role.senses.find((k) => k.kind !== "button"), h = s && p.hands.get(s.id); if (h?.used && (s!.kind !== "map" || h.held)) { const [x, y] = s!.kind === "map" ? inPlane(s!.plane, h.x, h.y) : [h.x, h.y]; points.push({ x, y, held: h.held, speed: h.speed }); } } }
-      const m = (g.seen = measured(g.values, points, there.size));
+      const hands = new Map<string, Point & { at: number }>(), there = new Set<string>();
+      for (const id of g.from) { const r = roles.get(id); if (r && !r.paused) for (const p of inRole(id)) { there.add(p.person); if (p.paused || p.muted) continue; const s = r.role.senses.find((k) => k.kind !== "button"), h = s && p.hands.get(s.id); if (h?.used && (s!.kind !== "map" || h.held)) { const [x, y] = s!.kind === "map" ? inPlane(s!.plane, h.x, h.y) : [h.x, h.y]; const had = hands.get(p.person);
+        // Two hands of one person are still one person: the one that touches, or the one that moved last.
+        if (!had || +h.held > +had.held || (h.held === had.held && h.at > had.at)) hands.set(p.person, { x, y, held: h.held, speed: h.speed, at: h.at }); } } }
+      const m = (g.seen = measured(g.values, [...hands.values()], there.size));
       if (!m.fits) g.since = t;
       const open = m.fits && t - g.since >= g.values.long * 1000;
-      if (open !== g.open) { g.open = open; put(g, { t: Math.ceil(at(g) * 7680 + 0.5) / 7680, exit: open ? "go" : "end", force: 0.9 * caps.volume }); }
+      if (open !== g.open) { g.open = open; put(g, { t: Math.ceil(at(g) * 7680 + 0.5) / 7680, exit: open ? "go" : "end", force: clamp(0.9 * strong()) }); }
       for (const [k, goal] of [["far", m.far], ["agree", m.agree], ["area", m.area], ["here", m.here], ["open", +open]] as [string, number][]) { const o = towards(g, k, goal, k === "open" ? 0 : g.values.calm, dt); if (Math.abs(o.v - o.told) > 0.004 || Number.isNaN(o.told)) (o.told = o.v), stirred.add(g.id); }
     }
+    for (const l of led.values()) if (l.v !== l.to) { l.v = l.steer.smooth < 0.005 || Math.abs(l.to - l.v) < 5e-4 ? l.to : l.v + (l.to - l.v) * (1 - Math.exp(-dt / l.steer.smooth)); stirred.add(l.node); }
     remember();
     if (clock.on()) { const c = clock.next(), old = pieces.filter((k) => k.life && (c > k.born + k.life || c < k.born - 1)); if (old.length) remove((k) => old.includes(k), false); }
     // Ten times a second is as often as anything that is only looked at has to be asked again.
@@ -329,6 +350,8 @@ export function crowd(now: () => number = () => performance.now()) {
     }
   }
   const valueOf = (id: string, exit: string): number => {
+    const l = led.get(ledKey(id, exit));
+    if (l) return l.v;
     const g = meetings.get(id);
     if (g) return clamp((g.outs.get(exit) as any)?.v ?? 0);
     const r = roles.get(id), e = r && exitsIn(r.role).find((k) => k.id === exit), s = e && r.role.senses.find((k) => k.id === e.sense);
@@ -355,6 +378,11 @@ export function crowd(now: () => number = () => performance.now()) {
       for (let k = from * 16; k < (from + bars) * 16; k++) out.push(list.get(k) ?? out.at(-1) ?? list.values().next().value ?? 0);
       return Math.max(...out) - Math.min(...out) > 0.03 ? out : undefined;
     },
+    get led() { return led; },
+    /** The one who leads moves a control. It never leaves the range that it was given. */
+    lead(node: string, id: string, v: number) { const l = led.get(ledKey(node, id)); if (!l || !Number.isFinite(v)) return; (l.to = clamp(v, l.steer.low, l.steer.high)), (l.moved = Math.abs(l.to - l.steer.home) > 1e-4), (busyAt = now()); },
+    /** Back to where it began, as softly as it follows a hand. What people have made stays. */
+    homeward(node?: string, id?: string) { for (const l of led.values()) if ((!node || l.node === node) && (!id || l.steer.id === id)) (l.to = l.steer.home), (l.moved = false); },
     /** Seconds since anybody did anything. */
     idle: () => (now() - busyAt) / 1000,
     inRole, room: (id: string) => rooms.get(id),

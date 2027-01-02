@@ -84,7 +84,7 @@
   import Kept from "$lib/Kept.svelte";
   import Moved from "$lib/Moved.svelte";
   import Paths, { type Path } from "$lib/Paths.svelte";
-  import { asks, exchange, linked, settle, wish } from "$lib/exchange/client.svelte";
+  import { addressIn, asks, exchange, linked, settle, wish } from "$lib/exchange/client.svelte";
   import { keepFrom, keepRecorded } from "$lib/stock/keep";
   import { lostInCode, type Way } from "$lib/stock/place";
   import type { Kind, Made } from "$lib/stock/kinds";
@@ -793,8 +793,26 @@
     wanted = key;
     library = true;
   }
+  /** The part that goes on with songs on other devices. It is fetched by those who have turned it on, and nobody else. */
+  async function clouded(on = false) {
+    try { if (!on && !localStorage.getItem("phase-cloud")) return; } catch { return; }
+    await (await import("$lib/cloud/cloud.svelte")).begin({ hosting: () => band.on }, on);
+  }
+  /** From one's own page on the Exchange. It turns on the buttons here, and sends nothing. */
+  async function toCloud(at: string | null) {
+    history.replaceState(history.state, "", location.pathname + location.search);
+    if (intro) enter("Stay");
+    const there = addressIn(at ?? "") ?? exchange.at, host = there && new URL(there).host;
+    if (!there || !(await askSure("Turn on your cloud in this browser?", `Your projects get a button for keeping a sealed copy at ${host} and going on with it on another device. Nothing is sent until you choose a project.`, "Turn it on", false))) return;
+    if (there !== exchange.at) settle(there);
+    try { localStorage.setItem("phase-cloud", "1"); } catch {}
+    await clouded(true);
+    songs.tell("Your cloud is on. Choose a project, and press Sync this project.");
+    collect();
+  }
   /** A link to something on the Exchange. It is shown, and nothing more. */
   async function follow() {
+    if (/^#cloud(&at=[\w%.:-]*)?$/.test(location.hash)) return void toCloud(new URLSearchParams(location.hash.slice(7)).get("at"));
     const to = asks(location.hash);
     if (!to) return;
     const { id } = to;
@@ -811,6 +829,7 @@
   }
   $effect(() => void (ready && untrack(() => {
     try { if (localStorage.getItem("phase-home") === "Desk" && !linked(location.hash) && !intro) show("Desk"); } catch {}
+    void clouded().catch(() => {});
     follow();
   })));
   /** Something from the library goes where it was sent. Answers with why it could not. */

@@ -3,6 +3,8 @@
   import { onMount } from "svelte";
   import { Archive, ArchiveRestore, ArrowLeft, Copy, CornerUpLeft, Download, FilePlus2, HardDriveDownload, ImagePlus, Pencil, Pin, Play, Plus, Save, Trash2, X } from "lucide-svelte";
   import { askName, askSure } from "../question.svelte";
+  import { cloud } from "../cloud/cloud.svelte";
+  import Synced from "../cloud/Synced.svelte";
   import Glyph from "../stock/Glyph.svelte";
   import { drawn } from "../stock/seek";
   import { duplicate, folder, rename, say, stock } from "../stock/stock.svelte";
@@ -123,6 +125,8 @@
       {#each colours as c, i}<button class="dot" aria-label={"Colour " + (i + 1)} aria-pressed={r.said.colour === c} onclick={() => tried(() => mark([r.id], { colour: c }))}><i style:background={c}></i></button>{/each}
       <button onclick={cover}><ImagePlus />{r.shot ? "Another cover" : "Choose a cover"}</button>{#if r.shot}<button onclick={() => tried(() => say(key, { shot: undefined }))}>No cover</button>{/if}</div></div>
   {/if}
+
+  {#if cloud.on && !r.said.trashed}<Synced song={r.id} name={r.name} {back} />{/if}
 
   <section>
     <div class="line"><h3>Versions</h3><span class="grow"></span>{#if !r.said.trashed}<button class="bordered" onclick={() => doors.sheet({ is: "version", song: r.id })}><Save />Save version</button>{/if}</div>

@@ -188,6 +188,8 @@ export const restoreStock = () =>
 
 // --- one thing ------------------------------------------------------------------------
 export const itemOf = (key: string) => stock.items.find((i) => i.key === key);
+/** The same for somebody who is about to do something with it. A project that was made a moment ago is not in the list yet. */
+const surely = (key: string): Item => itemOf(key) ?? (refresh(), itemOf(key)) ?? (() => { throw Error("It is not here any more."); })();
 export const visible = () => stock.items.filter((i) => !i.notes.hidden);
 /** A copy of what it is. Files have only their bytes. */
 export function dataOf(key: string): any {
@@ -279,7 +281,7 @@ export async function unsay(keys: string[]) {
   refresh();
 }
 export async function rename(key: string, name: string): Promise<string> {
-  const i = itemOf(key)!,
+  const i = surely(key),
     said = name.trim().slice(0, i.kind === "portable" ? 40 : 60);
   if (!said || said === i.name) return key;
   if (isFile(i.kind)) return await say(key, { title: said }), key;
@@ -304,7 +306,7 @@ export async function rename(key: string, name: string): Promise<string> {
   return to;
 }
 export async function duplicate(key: string): Promise<string> {
-  const i = itemOf(key)!,
+  const i = surely(key),
     { uid: _u, shared: _s, ...said } = $state.snapshot(i.notes) as Notes;
   if (isFile(i.kind)) {
     // The same bytes always have one name, so a copy of a file is the file.
@@ -353,7 +355,7 @@ export async function relink(key: string, names: Record<string, string>) {
   const kind = key.split("/")[0] as Made,
     data = rewired(dataOf(key), names);
   if (kind === "project") studio.swap(data.id, data);
-  else await put(kind, idIn(kind, data), data, shotOf(itemOf(key)!));
+  else await put(kind, idIn(kind, data), data, shotOf(surely(key)));
   refresh();
 }
 

@@ -99,6 +99,22 @@ try {
   console.log("invalid", await page.getByRole("alert").innerText());
   assert.equal(await page.locator(".lane").count(), 2);
   await click("Stop");
+  // Patch solo prefixes the other labels with _. Their held voices must
+  // disappear, while the selected voice keeps sounding without a retrigger.
+  const held = 'longnote: note("a3").s("sine").slow(8).gain(0.5)';
+  const silent = 'other: note("c5*4").s("sine").gain(0)';
+  for (const [first, second, quiet] of [[held, silent, true], [silent, held, false]]) {
+    await edit(first + "\n" + second);
+    await click("Play");
+    await wait(900);
+    assert.ok(parseFloat(await level()) > -50);
+    await edit("_" + first + "\n" + second);
+    await wait(350);
+    assert.equal(await page.locator(".lane").count(), 1);
+    if (quiet) assert.equal(await level(), "−∞ dB");
+    else assert.ok(parseFloat(await level()) > -50);
+    await click("Stop");
+  }
   await edit('Line: note("c4 d4").s("sine")');
   await wait(500);
   await page.reload();

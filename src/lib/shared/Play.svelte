@@ -10,16 +10,15 @@
   import { LIVES, TUNES, charged, thrown, touches, type Grip, type Tool } from "./gesture";
   import type { Hands, Way } from "./hands.svelte";
   import Surface from "./Surface.svelte";
-  let { hands, box, left, playing, ready, wake, tell, names }: {
+  let { hands, box, left, playing, ready, wake, tell, names, rail = $bindable(0) }: {
     hands: Hands; /** Where the picture is, in the place that this fills. */ box: [x: number, y: number, w: number, h: number]; /** The controls are to the left, and the right hand is on the world. */ left: boolean; playing: boolean;
-    /** The world is moving, so that something can be sent into it. */ ready: () => boolean; /** The first touch also begins the song. It answers whether it did. */ wake: () => boolean; tell: (text: string) => void; names: boolean;
+    /** The world is moving, so that something can be sent into it. */ ready: () => boolean; /** The first touch also begins the song. It answers whether it did. */ wake: () => boolean; tell: (text: string) => void; names: boolean; /** How much of the height the tools take. */ rail?: number;
   } = $props();
   type Mark = { n: number; x: number; y: number; at: number; colour: string; mark: keyof typeof shapes; says: string; no?: boolean };
   /** A tablet lets a page sound when a finger is lifted, and not when it lands. */
   let waking = false;
-  let pad: SVGSVGElement, grips = $state.raw<(Grip & { at: [number, number]; charge: number; aim?: [number, number]; colour: string })[]>([]), marks = $state.raw<Mark[]>([]), cursor = $state<[number, number]>([0.5, 0.5]), keyed = $state(false), touched = $state(false), begun = $state(false), n = 0;
-  /** What somebody has done once needs no telling again. */
-  const knows = new Set<string>();
+  let pad: SVGSVGElement, grips = $state.raw<(Grip & { at: [number, number]; charge: number; aim?: [number, number]; colour: string })[]>([]), marks = $state.raw<Mark[]>([]), cursor = $state<[number, number]>([0.5, 0.5]), keyed = $state(false), n = 0;
+  const knows = $derived(hands.knows), touched = $derived(knows.has(hands.tool)), begun = $derived(knows.size > 0);
   const now = $derived(hands.way(hands.now)), does = $derived(now ? hint(now) : "");
   /** A hand's tiny sentence, from what the control does and never from what it is called. */
   function hint(w: Way): string {
@@ -66,7 +65,7 @@
     try { pad.setPointerCapture(e.pointerId); } catch {}
     // The tool that is held has been used now. What the other hand was doing before is not that.
     if (hands.held) used = true;
-    knows.add(w.key), (touched = begun = true), fingers.down(e.pointerId, w, x, y, performance.now(), e.pressure && e.pointerType !== "mouse" ? e.pressure : 0.6);
+    knows.add(w.key), fingers.down(e.pointerId, w, x, y, performance.now(), e.pressure && e.pointerType !== "mouse" ? e.pressure : 0.6);
   }
   const slide = (e: PointerEvent) => { for (const k of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) fingers.move(e.pointerId, ...place(k), performance.now()); };
   const up = (e: PointerEvent, cut = false) => { if (waking && !cut) { waking = false; if (!playing && !wake()) tell("The song stands still. Press Start to hear it."); } fingers.up(e.pointerId, performance.now(), cut); hands.spare(busy); };
@@ -81,7 +80,7 @@
       const no = shut(w);
       if (no) return tell(no);
       if (!playing) wake();
-      if (hands.seat(w.role)) knows.add(w.key), (keyed = touched = begun = true), fingers.down(-1, w, ...cursor, t, 0.6);
+      if (hands.seat(w.role)) knows.add(w.key), (keyed = true), fingers.down(-1, w, ...cursor, t, 0.6);
     }
   }
   function keyUp(e: KeyboardEvent) { if (e.key === " " || e.key === "Enter") { e.preventDefault(), fingers.up(-1, performance.now()); hands.spare(busy); } }
@@ -90,7 +89,7 @@
   let pressed = 0, used = false;
   function grab(e: PointerEvent, w: Way) { if (e.button) return; (e.currentTarget as Element).setPointerCapture(e.pointerId); (pressed = performance.now()), (used = false), hands.hold(w.key); }
   /** A tap chooses it. Held, it is only for what the other hand does meanwhile. */
-  function drop(w: Way, cut = false) { if (hands.held !== w.key) return; const long = performance.now() - pressed > 350; hands.hold(""); if (!cut && !(used || long)) hands.choose(w.key), (touched = knows.has(w.key)); hands.spare(busy); }
+  function drop(w: Way, cut = false) { if (hands.held !== w.key) return; const long = performance.now() - pressed > 350; hands.hold(""); if (!cut && !(used || long)) hands.choose(w.key); hands.spare(busy); }
   /** One control on a little telephone of its own. */
   const alone = new Map<string, { of: Card; card: Card }>();
   function single(w: Way): Card {
@@ -156,17 +155,17 @@
   </div>
 {/if}
 
-<div class={["rail", { left }]} role="toolbar" aria-label="What your hand does">
+<div class={["rail", { left }]} bind:offsetHeight={rail} role="toolbar" aria-label="What your hand does">
   {#each hands.ways as w (w.key)}{const no = $derived(shut(w))}
     <div class={["tool", { on: hands.now === w.key, mine: w.mine, no: !!no }]} style:--c={colour(w.role)}>
-      <button class="take" aria-pressed={hands.tool === w.key} aria-label={`${w.name}: ${no || hint(w)}`} title={no || w.card.says + ". Hold it to use it once with the other hand"} onpointerdown={(e) => grab(e, w)} onpointerup={() => drop(w)} onpointercancel={() => drop(w, true)} onclick={(e) => { if (!e.detail) hands.choose(w.key), (touched = knows.has(w.key)), hands.spare(busy); }} oncontextmenu={(e) => e.preventDefault()}>
+      <button class="take" aria-pressed={hands.tool === w.key} aria-label={`${w.name}: ${no || hint(w)}`} title={no || w.card.says + ". Hold it to use it once with the other hand"} onpointerdown={(e) => grab(e, w)} onpointerup={() => drop(w)} onpointercancel={() => drop(w, true)} onclick={(e) => { if (!e.detail) hands.choose(w.key), hands.spare(busy); }} oncontextmenu={(e) => e.preventDefault()}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d={shapes[w.card.mark]} /></svg><b>{w.name}</b><small>{w.paused ? "paused" : w.muted ? "muted" : !w.leads ? "not connected" : !w.mine && w.free < 1 ? "full" : w.control.does ? { draw: "draw", plant: "plant", launch: "launch", push: "wave", touch: "touch" }[w.control.does] : w.control.kind === "duo" ? "two fingers" : w.control.kind}</small></button>
       <button class="pin" aria-pressed={hands.pins.includes(w.key)} aria-label={`${w.name} beside the world`} title="Beside the world, for the other hand" onclick={() => { const no = hands.pin(w.key); if (no) tell(no); hands.spare(busy); }}>{#if hands.pins.includes(w.key)}<PinOff />{:else}<Pin />{/if}</button>
     </div>
   {:else}<p>There is no Player in this patch yet. Add one in Patch, and connect “everything” to a Motion Lab.</p>{/each}
   {#if now}
     {const c = $derived(now.control)}{const k = $derived(hands.choice(now.key))}
-    {#if (c.picks?.length ?? 0) > 1 || c.does === "launch"}<div class="picks" role="group" aria-label={`What ${now.name} makes`} style:--c={colour(now.role)}>
+    {#if (c.picks?.length ?? 0) > 1 || c.does === "launch"}<div class="picks what" role="group" aria-label={`What ${now.name} makes`} style:--c={colour(now.role)}>
       {#if (c.picks?.length ?? 0) > 1}{#each c.picks ?? [] as q, i (q.id)}<button aria-pressed={k.pick === i} onclick={() => (k.pick = i)}>{q.name}</button>{/each}{/if}
       {#if c.does === "launch"}<button onclick={() => (k.life = (k.life + 1) % LIVES.length)} aria-label={`Stays ${["a short while", "a while", "long"][k.life]}`}>{["Short", "Longer", "Long"][k.life]}</button><button onclick={() => (k.tune = (k.tune + 1) % TUNES.length)}>Tone {k.tune + 1}</button>{/if}
     </div>{/if}
@@ -198,7 +197,7 @@
   .first i { display: block; width: 22px; height: 22px; background: none; margin-top: 14px; border: 3px solid var(--c); border-radius: 50%; animation: drag 2.2s ease-in-out infinite; }
   .first i:is(.push, .plant, .button) { animation-name: swell; }
   .tool:not(.on):not(.mine) .pin { display: none; }
-  .rail { position: absolute; left: 0; right: 0; bottom: 0; height: var(--rail); display: flex; align-items: center; gap: 6px; padding: 0 12px; overflow-x: auto; background: #12141d; touch-action: pan-x; }
+  .rail { position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; min-height: calc(66px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 6px; padding: 0 12px env(safe-area-inset-bottom); overflow-x: auto; background: #12141d; touch-action: pan-x; }
   .rail.left { flex-direction: row-reverse; }
   .tool { display: flex; flex-shrink: 0; background: #1d2030; border-bottom: 3px solid transparent; }
   .tool.mine { border-color: var(--c); }
@@ -215,6 +214,7 @@
   .picks { display: flex; flex-shrink: 0; gap: 2px; margin-left: 6px; background: #1d2030; }
   .picks button[aria-pressed="true"] { background: var(--c); color: #0b0c12; }
   .sets { margin-left: auto; }
+  .sets:not(:has(button)) { display: none; }
   .bare { padding: 0; width: 34px; justify-content: center; }
   .rail :global(svg.lucide), .pins :global(svg.lucide) { width: 16px; height: 16px; flex-shrink: 0; }
   .pins { position: absolute; right: 12px; bottom: calc(var(--rail) + 12px); width: min(260px, 38vw); display: flex; flex-direction: column; gap: 8px; max-height: calc(100% - var(--rail) - 24px); overflow: hidden; }
@@ -223,6 +223,20 @@
   .pins header { display: flex; align-items: center; justify-content: space-between; padding-left: 12px; color: var(--c); }
   .pins header button { width: 44px; padding: 0; justify-content: center; color: #eef0fa; }
   .one { position: relative; }
+  /* Held upright there is room below the picture, so nothing lies outside where nobody looks for it. */
+  @media (max-width: 900px) and (orientation: portrait) {
+    .rail { flex-wrap: wrap; overflow: visible; padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+    .what { position: absolute; right: 12px; bottom: calc(100% + 8px); max-width: calc(100% - 24px); overflow-x: auto; }
+    .left .what { right: auto; left: 12px; }
+    .pins { bottom: calc(var(--rail) + 62px); max-height: calc(100% - var(--rail) - 74px); }
+  }
+  @media (max-width: 700px) and (orientation: portrait) {
+    .tool { flex: 1 1 calc(33.3% - 4px); min-width: 0; }
+    .take { flex: 1; min-width: 0; padding: 0 8px; column-gap: 7px; grid-template-columns: 20px minmax(0, 1fr); font-size: 12px; }
+    .take :is(b, small) { overflow: hidden; text-overflow: ellipsis; }
+    .take svg { width: 20px; }
+    .pin:not([aria-pressed="true"]) { display: none !important; }
+  }
   @keyframes rise { 0% { opacity: 0; scale: 1.5; } 12% { opacity: 1; scale: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
   @keyframes drag { 0% { transform: translateX(-60px); opacity: 0; } 20% { opacity: 1; } 80% { transform: translateX(60px); opacity: 1; } 100% { transform: translateX(60px); opacity: 0; } }
   @keyframes swell { 0% { transform: scale(0.5); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(2.2); opacity: 0; } }

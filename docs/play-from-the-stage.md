@@ -6,7 +6,7 @@ Whoever leads a Shared World plays in it. The large world is the instrument: a f
 
 ## Two minutes, from nothing
 
-1. Open **Gravity Garden** in Patch. Press **Play together**, and under **Shared World** press **Open the stage**. You are in **Play**, with Architect in your hand. No room is needed, and nobody else. *(0:00)*
+1. Open **Gravity Garden** in Patch. Press **Play together**, and then **Open the stage**, the large button. You are in **Play**, with Architect in your hand. No room is needed, and nobody else. *(0:00)*
 2. Drag across the world. The first touch starts the music, and the wall is there when you let go. *(0:15)*
 3. Touch **Pulse** at the bottom, then hold the world and let go. The circle shows how strong the wave becomes. *(0:30)*
 4. Choose **Gravity** and press the pin beside it. It lies beside the world now, for the other hand. Draw with one and lean everything with the other. *(0:45)*
@@ -52,13 +52,19 @@ Changing view changes what your hands do, and nothing else: the song, the world,
 | Q · F | The square to point a camera at · Freeze |
 | Esc | Closes Room, leaves Stage, and then the stage |
 
-A mouse is one finger. A tool tells in a line what it does until it has been used once.
+A mouse is one finger. A tool tells in a line what it does until it has been used once, and does not tell it again when you have been in another view.
+
+On a telephone that stands up the tools lie three across, with what a tool can draw above them, and Undo, Room and the way out are always within reach. There is no room beside the world there, so the pins are for a telephone that lies down and for anything larger.
 
 ## When nothing happens, it says why
 
 - The song stands still: the first touch starts it. When the browser does not allow that, **Start** does.
 - A role is full: it says so and names another. Nobody is put out of their place.
 - A role is paused or muted, or its control leads nowhere: it says which, and where to change it.
+
+## Alone, it is still heard
+
+Every touch has a sound of its own, also before the world has answered: a small drum in Gravity Garden, Constellations and Drawn Gates, and a note in Fingertips. In Constellations a star and a drifter play their own note where they are put, and the height of it is how far it is from home. Filters that are opened by how near two people are never shut altogether, so one person by themself is heard too.
 
 ## The one who leads is one person
 
@@ -122,7 +128,7 @@ Nothing new is sent and nothing has to be deployed. What the one who leads does 
 | | |
 |---|---|
 | `shared-lead-test.mjs` | Without a browser: fingers in every order, the same person in two roles, ranges, home, tempo, an older song |
-| `shared-host-test.mjs` | Chromium and WebKit: the first sound without anybody else, two hands with two telephones, the three views while it plays, a full role and a paused guest who comes back, Undo and Keep, Constellations, a patch with names of its own that is saved and opened again, and everything that takes a finger away |
+| `shared-host-test.mjs` | Chromium and WebKit: the first sound without anybody else, two hands with two telephones, the three views while it plays, a full role and a paused guest who comes back, Undo and Keep, Constellations, a patch with names of its own that is saved and opened again, everything that takes a finger away, one person alone who is heard within two seconds in each of the other worlds (`alone`), and a telephone and a tablet that stand up where nothing is out of reach (`small`) |
 | `shared-room-test.mjs` · `shared-world-test.mjs` | What was there before |
 
 The fingers in these are pointer events of the kind that a tablet sends, in a window as large as an iPad that lies down. They are not fingers.

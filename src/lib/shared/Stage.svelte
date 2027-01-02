@@ -36,7 +36,7 @@
   /** Nothing that goes on is told of it: the song, the world and everybody in it are as they were. */
   function go(to: typeof view) { playing_?.letGo(); if (view === "play" && to !== "play") hands.stand(); view = to; if (to === "stage") room = false; peek(); }
   let canvas: HTMLCanvasElement, holder = $state<HTMLElement>(), stage = $state(""), worlds = $state.raw<{ id: string; name: string }[]>([]), roles = $state.raw<{ id: string; card: Card; here: { id: string; seat: number; colour: string; name: string; paused: boolean; muted: boolean; pretend: boolean }[]; paused: boolean; muted: boolean; alone: boolean }[]>([]);
-  let view = $state<"stage" | "play" | "conduct">("play"), room = $state(false), /** On the stage the controls come when somebody asks, and go by themselves. */ shown = $state(true), code = $state(true), names = $state(true), teaching = $state(false), joining = $state(false), says = $state(""), frozen = $state(false), left = $state(saved(SIDE) === "left"), box = $state<[number, number, number, number]>([0, 0, 0, 0]), playing_ = $state<Play_>(), density = $state(people.caps.density), volume = $state(people.caps.volume), made = $state(0), idle = $state(+(saved(IDLE) ?? 0)), heard = $state.raw<{ at: string; what: string; who?: string; colour?: string }[]>([]), traces = $state.raw(people.traces), full = $state(false);
+  let view = $state<"stage" | "play" | "conduct">("play"), room = $state(false), /** On the stage the controls come when somebody asks, and go by themselves. */ shown = $state(true), code = $state(true), names = $state(true), teaching = $state(false), joining = $state(false), says = $state(""), frozen = $state(false), left = $state(saved(SIDE) === "left"), box = $state<[number, number, number, number]>([0, 0, 0, 0]), playing_ = $state<Play_>(), density = $state(people.caps.density), volume = $state(people.caps.volume), made = $state(0), idle = $state(+(saved(IDLE) ?? 0)), heard = $state.raw<{ at: string; what: string; who?: string; colour?: string }[]>([]), traces = $state.raw(people.traces), full = $state(false), rail = $state(0);
   /** The browser may have shut its memory. Then it is as it was from the start. */
   function saved(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
   const calm = matchMedia("(prefers-reduced-motion: reduce)"), square = $derived.by(() => { try { return invite && qr(invite.link); } catch { return; } });
@@ -114,19 +114,19 @@
 </script>
 
 <svelte:window onkeydowncapture={key} />
-<section class={["worldstage", "in-" + view]} aria-label={"Shared World: " + name}>
+<section class={["worldstage", "in-" + view]} style:--rail={view === "play" && rail ? rail + "px" : undefined} aria-label={"Shared World: " + name}>
   {#if view !== "stage" || shown}
     <div class="bar">
-      <button class="run" onclick={() => { begun = true; play(); }}>{#if playing}<Pause />Pause{:else}<Play />Start{/if}</button>
+      <button class="run" onclick={() => { begun = true; play(); }}>{#if playing}<Pause /><span>Pause</span>{:else}<Play /><span>Start</span>{/if}</button>
       <div class="views" role="group" aria-label="How to be with it">
         <button aria-pressed={view === "stage"} onclick={() => go("stage")} title="Only the world, for a wall (H)"><Eye />Stage</button><button aria-pressed={view === "play"} onclick={() => go("play")} title="Your fingers in the world"><Hand />Play</button><button aria-pressed={view === "conduct"} onclick={() => go("conduct")} title="The whole performance (C)"><SlidersVertical />Conduct</button>
       </div>
       {#if view === "stage"}<button aria-pressed={names} onclick={() => ((names = !names), peek())}>Names</button><button aria-pressed={teaching} onclick={() => ((teaching = !teaching), peek())}>Explain</button>{/if}
       <span class="gap"></span>
-      {#if view === "play"}<button onclick={() => { const k = people.undo(); tell(k ? "Taken away." : "Nobody has made anything yet."); }} disabled={!made} title="Take away the last thing that was made"><Undo2 />Undo</button><button onclick={() => { left = !left; try { localStorage.setItem(SIDE, left ? "left" : "right"); } catch {} }} title="Which hand has the controls beside the world">Controls {left ? "left" : "right"}</button>{/if}
+      {#if view === "play"}<button onclick={() => { const k = people.undo(); tell(k ? "Taken away." : "Nobody has made anything yet."); }} disabled={!made} title="Take away the last thing that was made"><Undo2 />Undo</button><button class="side" onclick={() => { left = !left; try { localStorage.setItem(SIDE, left ? "left" : "right"); } catch {} }} title="Which hand has the controls beside the world">Controls {left ? "left" : "right"}</button>{/if}
       {#if invite}<button aria-pressed={view === "stage" ? code : joining} onclick={() => { if (view !== "stage") joining = !joining; else code = !code; peek(); }} title="The square code (Q)"><QrCode />{view !== "stage" ? invite.code.slice(0, 3) + " " + invite.code.slice(3) : "Code"}</button>{:else}<button class="go" onclick={() => ask()}><QrCode />Invite</button>{/if}
       <button aria-pressed={room} onclick={() => ((room = !room), playing_?.letGo(), peek())} title="Who is here, what is kept, and how much there is room for (R)"><Users />Room{#if roles.some((r) => r.here.length)}<small>{roles.reduce((n, r) => n + r.here.filter((p) => !hands.isMine(p.id)).length, 0)}</small>{/if}</button>
-      <button aria-pressed={full} aria-label="Full screen" title="Full screen" onclick={whole}><Maximize /></button><button aria-label="Leave the stage" onclick={close}><X /></button>
+      <button aria-pressed={full} aria-label="Full screen" title="Full screen" onclick={whole}><Maximize /></button><button class="leave" aria-label="Leave the stage" onclick={close}><X /></button>
     </div>
   {/if}
   <div class="area">
@@ -138,7 +138,7 @@
     {#if says}<p class="says" role="status">{says}</p>{/if}
     {#if frozen}<div class="frozen"><b>It stands still. The song goes on.</b><ol>{#each heard as n, i (i)}<li><span>{n.at}</span>{n.what}{#if n.who}<b style:color={n.colour}>{n.who}</b>{/if}</li>{:else}<li>Nothing had played just before.</li>{/each}</ol><button onclick={() => openLab(stage)}><Orbit />See why in Motion Lab</button></div>{/if}
   </div>
-  {#if view === "play"}<Play_ bind:this={playing_} {hands} {box} {left} {playing} {names} {tell} {wake} ready={() => !!sounds(stage)} />
+  {#if view === "play"}<Play_ bind:this={playing_} bind:rail {hands} {box} {left} {playing} {names} {tell} {wake} ready={() => !!sounds(stage)} />
   {:else if view === "stage"}<button class="ask" aria-label="Show the controls" onclick={() => (shown ? (shown = false) : peek())}></button>{/if}
   {#if joining && view !== "stage" && invite && square}<div class="code join"><svg viewBox={`-3 -3 ${square.length + 6} ${square.length + 6}`} role="img" aria-label={"Square code for " + invite.link} shape-rendering="crispEdges"><rect x="-3" y="-3" width="100%" height="100%" fill="#fff" /><path d={qrPath(square)} fill="#000" /></svg><b>{invite.code.slice(0, 3)} {invite.code.slice(3)}</b><span>Point a camera here and choose who to be</span><button onclick={() => (joining = false)}>Put it away</button></div>{/if}
   {#if room}
@@ -185,7 +185,7 @@
   .area { position: relative; flex: 1; min-height: 0; overflow: hidden; }
   .picture { position: absolute; inset: 0 0 var(--rail); overflow: hidden; }
   .picture > :not(.frozen) { pointer-events: none; }
-  .bar { display: flex; align-items: center; gap: 6px; padding: calc(6px + env(safe-area-inset-top)) 12px 6px; background: #12141d; overflow-x: auto; flex-shrink: 0; }
+  .bar { height: auto; display: flex; align-items: center; gap: 6px; padding: calc(6px + env(safe-area-inset-top)) 12px 6px; background: #12141d; overflow-x: auto; flex-shrink: 0; }
   .bar button { min-height: 44px; padding: 0 12px; flex-shrink: 0; border-color: transparent; }
   .in-stage .bar { position: absolute; inset: 0 0 auto; z-index: 3; background: #12141de6; }
   .views { display: flex; margin-left: 6px; }
@@ -232,5 +232,16 @@
   .seat button { width: 30px; height: 30px; padding: 0; justify-content: center; }
   small { color: #b9bccd; }
   .worldstage :global(svg.lucide-icon), .worldstage :global(svg.lucide) { width: 15px; height: 15px; flex-shrink: 0; }
-  @media (max-width: 700px) { .desk { max-height: 56vh; } .code { width: 104px; } }
+  @media (max-width: 860px) { .views :global(svg), .side { display: none; } }
+  @media (max-width: 700px) { .run { min-width: 44px; } .run span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .bar .views button { padding: 0 12px; } }
+  /* Two rows when it is held upright: what you are doing and the way out, and then the rest. */
+  @media (max-width: 700px) and (orientation: portrait) {
+    .bar { flex-wrap: wrap; overflow: visible; }
+    .bar > * { order: 3; }
+    .bar > :is(.run, .views) { order: 0; }
+    .bar .leave { order: 1; margin-left: auto; }
+    .bar .gap { order: 2; flex: 1 0 100%; height: 0; margin-bottom: -6px; }
+  }
+  @media (max-width: 900px) and (orientation: portrait) { .in-play .signs { bottom: auto; top: 14px; } }
+  @media (max-width: 700px) { .desk { max-height: 56vh; } .tools .gap { display: none; } .title { margin-right: 2px; } .desk .tools button { padding: 0 8px; } .code { width: 104px; } }
 </style>

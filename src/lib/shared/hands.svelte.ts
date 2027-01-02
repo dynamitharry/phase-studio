@@ -1,5 +1,6 @@
 // The hands of the one who leads. They can have several roles at once: one on the world, and more
 // beside it for the other hand. In the room they are one person, and take no seat before it is used.
+import { SvelteSet } from "svelte/reactivity";
 import { people } from "./crowd";
 import { cards } from "./show";
 import { pretended, type Pretended } from "./pretend.svelte";
@@ -16,6 +17,8 @@ export function handsOf(time: () => { cycle: number; on: boolean }) {
   const seats = new Map<string, Pretended>();
   let ways = $state.raw<Way[]>([]), tool = $state(""), held = $state(""), pins = $state.raw<string[]>([]), sets = $state.raw<Set_[]>([]), have = $state.raw<string[]>([]);
   const choices = $state<Record<string, Choice>>({});
+  /** What has been done once needs no telling again, also after another view. */
+  const knows = new SvelteSet<string>();
   const where = () => [...people.roles.keys()].sort().join(",");
   const way = (key: string) => ways.find((w) => w.key === key);
   const choice = (key: string): Choice => choices[key] ?? { pick: 0, life: 1, tune: 0 };
@@ -49,7 +52,7 @@ export function handsOf(time: () => { cycle: number; on: boolean }) {
   }
   function release(role: string) { seats.get(role)?.close(); seats.delete(role); }
   return {
-    know, way, choice, release, spare,
+    know, way, choice, release, spare, knows,
     /** The seat that is had already, and nothing is taken by asking. */
     had: (role: string) => (have.includes(role) ? seats.get(role) : undefined),
     /** The seat in this role, taken now if there is one. */

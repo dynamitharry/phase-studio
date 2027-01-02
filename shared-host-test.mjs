@@ -1,6 +1,6 @@
 // Play from the stage, in real browsers: somebody who leads with their own fingers, two with telephones,
 // and the three views while it all goes on. docs/play-from-the-stage.md
-// node shared-host-test.mjs [first] [scene] [views] [full] [stars] [kept] [custom] [conduct] [cut] [--webkit]
+// node shared-host-test.mjs [first] [scene] [views] [full] [stars] [kept] [custom] [conduct] [cut] [alone] [small] [--webkit]
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium, webkit } from "playwright";
@@ -27,6 +27,24 @@ const signs = (h) => stage(h).locator(".signs li").allTextContents().then((l) =>
 const beat = (h) => h.evaluate(() => window.told.length);
 
 const parts = {
+  async alone() {
+    // Somebody by themselves in each of the small worlds: what they touch is heard before they have let go of the thought.
+    for (const example of ["Fingertips", "Drawn Gates", "Constellations"]) {
+      const t = await gathered({ example }), h = t.host; await open(h); const began = Date.now(); let top = -200;
+      const played = fingers(h, [...stroke(11, [0.3, 0.6], [0.4, 0.5]), [11, "down", 0.6, 0.4, 500], [11, "up", 0.6, 0.4]]);
+      await until(async () => (top = Math.max(top, await t.level())) > -50, example + " is heard", 2000).catch((e) => { throw Error(`${e.message}, ${top} dB`); }); console.log(`   ${example}: ${Date.now() - began} ms`); await played; await t.done();
+    }
+  },
+  async small() {
+    // The one who leads has only a telephone. Everything is within reach, and what has been done once is not told again.
+    const t = await gathered({ example: "Gravity Garden" }), h = t.host; await h.setViewportSize({ width: 390, height: 780 }), await open(h);
+    const outside = () => stage(h).locator(".bar button, .rail button, .what button").evaluateAll((all) => all.filter((e) => e.offsetWidth).map((e) => [e.getAttribute("aria-label") || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1 || r.height < 43).map(([n, r]) => `${n} ${Math.round(r.left)}-${Math.round(r.right)} ${Math.round(r.top)}-${Math.round(r.bottom)}`));
+    assert.deepEqual(await outside(), [], "nothing lies outside"); await shot(h, "small");
+    const hint = () => stage(h).locator(".first").count(); assert.equal(await hint(), 1); await fingers(h, stroke(11, [0.4, 0.2], [0.5, 0.8])), await until(() => made(h), "a wall"), assert.equal(await hint(), 0);
+    await view(h, "Conduct"), await view(h, "Play"), await pause(200), assert.equal(await hint(), 0, "it has been done once, also after another view"); await choose(h, "Pulse"), await until(async () => (await hint()) === 1, "a new tool tells what it does");
+    for (const [w, tall] of [[820, 1180], [390, 780]]) await h.setViewportSize({ width: w, height: tall }), await pause(200), assert.deepEqual(await outside(), [], w + " wide");
+    await press(h, "Undo"), await until(async () => !(await made(h)), "Undo is there to be pressed"); await stage(h).locator(".bar button", { hasText: "Room" }).click(), await stage(h).getByRole("button", { name: "Close Room" }).click(), await press(h, "Leave the stage"), await stage(h).waitFor({ state: "detached" }); await t.done();
+  },
   async first() {
     // Nobody else is here, and nobody has read anything: one touch, and there is music.
     const t = await gathered({ example: "Gravity Garden" }), h = t.host; await open(h);

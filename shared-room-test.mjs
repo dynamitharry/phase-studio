@@ -183,6 +183,7 @@ const parts = {
     assert.ok((await cycle()) > was, "and the song went on"), assert.equal(await made(h), 1, "with the same line"), await t.done();
   },
   async tilts() {
+    // It needs pictures: what falls in the World is what is heard.
     const t = await gathered({ example: "Two Tilts" }), h = t.host, [a, b] = await Promise.all([t.guest("Ada"), t.guest("Bo")]);
     await h.locator('.play[title="Play"]').click(), await be(a, "Gravity"), await be(b, "Gravity");
     await until(async () => (await t.loudest(400)) > -50, "what lands is heard", 20000);

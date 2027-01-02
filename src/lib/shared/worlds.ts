@@ -90,6 +90,9 @@ export function constellations(): Machine {
   b.when("turns", "The hand moves on", { on: "tick", of: "step" }, [{ do: "add", to: "hand", key: "turn", value: read("value", "pace", [0, 1], [-4, -41]), glide: 0.0625 }]);
   b.when("read", "The hand passes a star", { on: "cross", of: "hand", by: "#star" }, [play("stars", { pitch: read("distance", "it", [0, 9], [12, 0]), force: 0.75 })], 0.04);
   b.when("read2", "The hand passes a drifter", { on: "cross", of: "hand", by: "#drifter" }, [play("stars", { pitch: read("distance", "it", [0, 9], [16, 4]), force: 0.5 })], 0.04);
+  // It is heard when it is put there, and not first when the hand comes by.
+  b.when("put", "A star is put out", { on: "born", of: "star" }, [play("stars", { pitch: read("distance", "it", [0, 9], [12, 0], { to: "home" }), force: 0.6 })], 0.04);
+  b.when("put2", "A drifter is put out", { on: "born", of: "drifter" }, [play("stars", { pitch: read("distance", "it", [0, 9], [16, 4], { to: "home" }), force: 0.45 })], 0.04);
   b.when("trip", "Something crosses a drawn line", { on: "cross", of: "line" }, [play("lines", { pitch: read("y", "it", [-5, 5], [0, 12]), force: read("speed", "it", [1, 9], [0.4, 0.9]) })], 0.06);
   b.when("knock", "A bar has gone", { on: "tick", of: "lap" }, [play("turned", { force: 0.35 })]);
   return b.m;
@@ -140,7 +143,9 @@ export const garden = (build: Build): Patch => answered(build(
     "chords > pad > hall", "atmosphere:air_y > tone.cutoff", "atmosphere:air_wide > hall.amount", "atmosphere:air_turn > fog.melting", "word > fog", "fog > screen.image",
   ],
 ), { Gravity: [["Gravity Garden", "rings"]], Architect: [["Gravity Garden", "strings"]], Gardener: [["Gravity Garden", "leaves"]], Pulse: [["Gravity Garden", "waves"]], Atmosphere: [["Gravity Garden", "rings"]], Life: [["Gravity Garden", "rings"]] });
-export const stars = (build: Build): Patch => answered(build(
+/** Somebody alone is as near as can be, and is still to be heard: the filter never shuts altogether. */
+function ajar(p: Patch): Patch { for (const c of p.cables) if (c.port === "cutoff") c.least = 0.42; return p; }
+export const stars = (build: Build): Patch => answered(ajar(build(
   ["A", "minor"],
   {
     makers: ["role", role({ name: "Stargazer", says: "Put out stars", colour: "#6fe3ff", mark: "star", seats: 6, senses: [control("map", "map", "Sky", { does: "launch", into: ["star", "drifter"], most: 8, rest: 0.15, says: "Tap to put one there, flick to let it drift" }), control("gone", "button", "Ring", { says: "Strike the bell" })] })],
@@ -158,17 +163,18 @@ export const stars = (build: Build): Patch => answered(build(
     lines: ["synth", { wave: "triangle", attack: 0.003, decay: 0.3, sustain: 0.1, release: 0.5, level: 0.36 }, "Lines"],
     wood: ["drum", { voice: "rim", level: 0.3 }, "Once round"],
     bell: ["drum", { voice: "bell", level: 0.3 }, "Bell"],
+    touch: ["drum", { voice: "rim", level: 0.16 }, "Touch"],
     chords: ["chords", { chords: [0, 5, 3, 4, 0, 0, 0, 0], count: 4, voices: 4, bars: 4 }, "Chords"],
     pad: ["tone", { voice: slack(), octave: 3, m_1: 0.2, m_2: 0.6, level: 0.3 }, "When they hold still"],
     tone: ["filter", { cutoff: 1800, bite: 4 }, "Distance"],
     hall: ["space", { size: 9, amount: 0.5 }, "Night"],
   },
   [
-    "makers:all > world.people", "drawer:all > world.people", "pair:all > near.people", "keeper:pace_x > world.pace", "lead:night > hall.amount", "makers:gone_down > bell.rhythm", "bell > mixer",
+    "makers:all > world.people", "drawer:all > world.people", "pair:all > near.people", "keeper:pace_x > world.pace", "lead:night > hall.amount", "makers:gone_down > bell.rhythm", "bell > mixer", "drawer:map_down > touch.rhythm", "touch > mixer",
     "world:stars > stars > tone > hall > mixer", "world:lines > lines > hall", "world:turned > wood.rhythm", "wood > mixer",
     "chords > pad > hall", "near:open > pad.level", "near:far > tone.cutoff",
   ],
-), { Stargazer: [["Constellations", "stars"]], Liner: [["Constellations", "lines"]], Timekeeper: [["Constellations", "turned"]], Pair: [["Together", "go"]] });
+)), { Stargazer: [["Constellations", "stars"]], Liner: [["Constellations", "lines"]], Timekeeper: [["Constellations", "turned"]], Pair: [["Together", "go"]] });
 
 // --- three small ones, to take apart ----------------------------------------------------------
 /** Gravity Keys, with two more knobs: which way everything falls. */
@@ -188,7 +194,7 @@ export const tilts = (build: Build): Patch => answered(build(
   },
   ["lean:tilt_x > world.across", "lean:tilt_y > world.away", "world > falls.world", "falls > bell > hall > mixer", "world > screen.image"],
 ), { Gravity: [["What lands", ""]] });
-export const fingertips = (build: Build): Patch => answered(build(
+export const fingertips = (build: Build): Patch => answered(ajar(build(
   ["F", "major"],
   {
     pair: ["role", role({ name: "Fingertip", says: "Find each other, and hold still", colour: "#a88cff", mark: "diamond", seats: 4, senses: [control("pad", "pad", "Finger", { smooth: 0.05, says: "Far apart is bright. Hold still for a chord" })] })],
@@ -199,12 +205,13 @@ export const fingertips = (build: Build): Patch => answered(build(
     chords: ["chords", { chords: [0, 3, 4, 0, 0, 0, 0, 0], count: 4, voices: 4, bars: 4 }, "Chords"],
     pad: ["tone", { voice: slack(), octave: 3, m_1: 0.2, m_2: 0.5, level: 0 }, "While they hold still"],
     bell: ["drum", { voice: "bell", level: 0.3 }, "When it opens"],
+    touch: ["synth", { wave: "triangle", attack: 0.004, decay: 0.35, sustain: 0.1, release: 0.6, level: 0.34 }, "Each touch"],
     word: ["vLetters", { text: "together", size: 1, rows: 1, speed: 0, tone: 0.6, pulse: 0 }, "Word"],
     fog: ["vShader", { lab: liquid(), melting: 0.1 }, "Glass"],
     screen: ["screen"],
   },
-  ["pair:all > near.people", "bass > saw > tone > mixer", "near:far > tone.cutoff", "chords > pad > mixer", "near:open > pad.level", "near:go > bell.rhythm", "bell > mixer", "word > fog", "near:open > fog.melting", "fog > screen.image"],
-), { Fingertip: [["Two of them", "go"]] });
+  ["pair:all > near.people", "bass > saw > tone > mixer", "near:far > tone.cutoff", "chords > pad > mixer", "near:open > pad.level", "near:go > bell.rhythm", "bell > mixer", "pair:pad_note > touch > mixer", "word > fog", "near:open > fog.melting", "fog > screen.image"],
+)), { Fingertip: [["Two of them", "go"]] });
 /** Three that bounce, and nothing that rings before somebody draws it. */
 export function gates(): Machine {
   const b = bench("Drawn Gates", "Draw a line with a telephone. What crosses it plays: how fast is how strong, and how high up is how high. Open the rule and change it while it plays.", 3), wide = 9.6, tall = 5.4;
@@ -221,7 +228,8 @@ export const drawn = (build: Build): Patch => answered(build(
     hand: ["role", role({ name: "Drawer", says: "Draw where it should ring", colour: "#ffb02e", mark: "square", seats: 6, senses: [control("map", "map", "Stage", { does: "draw", into: ["gate"], most: 3, says: "Draw a line" })] })],
     world: ["motionlab", { machine: gates() }, "Drawn Gates"],
     pluck: ["tone", { voice: copper(), octave: 4, m_1: 0.3, m_2: 0.3, level: 0.5 }, "Pluck"],
+    touch: ["drum", { voice: "rim", level: 0.16 }, "Touch"],
     hall: ["space", { size: 6, amount: 0.3 }, "Room"],
   },
-  ["hand:all > world.people", "world:notes > pluck > hall > mixer"],
+  ["hand:all > world.people", "hand:map_down > touch.rhythm", "touch > mixer", "world:notes > pluck > hall > mixer"],
 ), { Drawer: [["Drawn Gates", "notes"]] });

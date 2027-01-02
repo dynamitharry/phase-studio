@@ -219,3 +219,7 @@
   .play footer .aside { padding: 4px 8px; font-size: 12px; }
   .shape { max-height: none; }
 }
+/* The chosen note has ten things to do with it, in one row. */
+.play .tools.one button { min-width: 0; padding-inline: 2px; font-size: 12px; }
+/* What waits is said in full, also when it is a long name. */
+.play .slots .wide { min-width: 0; padding: 0 5px; font-size: 11px; line-height: 1.12; }

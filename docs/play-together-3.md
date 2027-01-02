@@ -111,3 +111,36 @@ the assertion or assume the phone code caused it.
   remaining gaps and any protocol implications. Open one reviewable PR
   against main. No placeholder controls or silent substitutions. If any
   requirement remains, mark the delivery partial.
+
+## Where it stands
+
+What is ticked is tested by `together-test.mjs`, `together-write-test.mjs` or
+`together-stage-test.mjs`, in Chrome and in WebKit on a computer. The delivery
+is **partial**, for the two things at the end that are not ticked.
+
+- [x] The findings of the review: what is copied, recordings in variations that
+  do not play, bounds, history and late answers.
+- [x] Variations for sections, for one of them or for every one with the same
+  name, once or from now on, and sections that are doubled. They are in the
+  patch, so they are compiled, saved, exported and arranged like the rest.
+- [x] Listening alone, beat repeat, throws that always end, and curves for the
+  faders and effects of the mixer.
+- [x] Marking, pinning, and density, height, time, melody and chance each by
+  itself. Moves for bass, chords, drums, samplers and melodies. Portables are
+  played on their own panel, and pictures are struck for as long as they are
+  held.
+- [x] What is different, one thing at a time, with sections, recordings and
+  curves. Listen without it, keep it or take it back alone. Versions, exports,
+  autosave, reload and another song.
+- [x] Another tempo, a pause, seeking both ways and Stop while something waits.
+  Late and repeated messages, an edit for a part that somebody has left, a
+  telephone that falls asleep, and a full room.
+- [x] The page of version 2 in a room of this version and the other way round.
+  Tried by hand with both builds. The suites send what an old page would send.
+- [x] The cost beside version 2, a song made for it (*Pass It On*), a
+  walkthrough and a film of both screens with the sound of the song. See
+  [together.md](together.md#what-it-costs).
+- [x] `form-test/grow`, in a commit of its own.
+- [ ] **A real iPhone, iPad and Android.** None was at hand. Everything here is
+  from desktop browsers in the size of a telephone, standing and lying down.
+- [ ] **A real net.** Delays are measured on one computer.

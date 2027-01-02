@@ -1,5 +1,5 @@
 // Playing together as a performance: heard before it is sent, held for a moment, drawn for a fader, and looked through afterwards.
-// node together-stage-test.mjs [ear] [listen] [hold] [curves] [bend] [shape] [items] [review] [lent] [knob] [--webkit]
+// node together-stage-test.mjs [ear] [listen] [hold] [curves] [bend] [shape] [items] [review] [lent] [knob] [times] [stale] [full] [--webkit]
 import assert from "node:assert/strict";
 import * as C from "@strudel/core";
 import * as M from "@strudel/mini";
@@ -7,7 +7,7 @@ import * as T from "@strudel/tonal";
 import { transpiler } from "@strudel/transpiler";
 import { chromium, webkit } from "playwright";
 import { hum } from "./hum-sound.mjs";
-import { bare, bundle, by, drag, failures, finish, gathered, node, notes, pause, play, same, saved, sayYes, spot, takes, until, whole } from "./together/people.mjs";
+import { bare, bundle, by, drag, failures, finish, gathered, node, notes, pause, play, same, saved, sayYes, spot, takes, until, url, whole } from "./together/people.mjs";
 const wk = process.argv.includes("--webkit"), only = process.argv.slice(2).filter((a) => !a.startsWith("--")), PASS = "Pass It On";
 /** What the song plays, out of its own code. */
 function played(code, from, to) {
@@ -268,6 +268,51 @@ const parts = {
     }
     await t.side.getByRole("button", { name: "Keep Bass" }).click(), await sayYes(h, "Keep"), await until(async () => (await code()) !== was, "it is in what is heard");
     assert.equal((await saved(h)).nodes.filter((n) => JSON.stringify(n.values) !== JSON.stringify(before.nodes.find((k) => k.id === n.id).values)).length, 1, "and one module is different");
+    await t.done();
+  },
+  async times() {
+    // What waits for the chorus finds it, whatever happens to the song on the way there.
+    const t = await gathered({ example: PASS }), h = t.host, mira = await t.guest("Mira"); await takes(mira, "Bass");
+    const strip = mira.getByRole("group", { name: "Sections" }), letters = async () => (await strip.locator("small").allTextContents()).join(""), waits = mira.getByText(/B in Chorus 1, once, in [\d.]+ (bars|beats)/), any = mira.getByText(/B in Chorus \d, once, in [\d.]+ (bars|beats)/);
+    await h.getByRole("button", { name: "Put away" }).click(), await h.locator(".tools").getByRole("button", { name: "Arrange", exact: true }).click(), await h.locator(".arranger").waitFor(), await pause(300);
+    const x = async (bar) => { const q = await h.locator(".ar-tick").evaluateAll((l) => l.map((e) => [+e.textContent, e.getBoundingClientRect().left])), r = await h.locator(".arranger [data-ruler]").boundingBox(); await h.mouse.click(q[0][1] + ((bar - q[0][0]) * (q[1][1] - q[0][1])) / (q[1][0] - q[0][0]) + 2, r.y + r.height / 2); };
+    await mira.getByRole("button", { name: "Copy A to B" }).click(), await mira.getByText("This is B").waitFor(), await mira.getByRole("button", { name: "Clear" }).click(), await drag(mira, await spot(mira, 0, 12)), await same(() => notes(mira), [[0, 12, 1]], "with one note");
+    await play(h), await mira.getByRole("button", { name: "Next Verse only" }).waitFor();
+    const queue = async () => { await strip.getByRole("button").nth(1).click(), await mira.getByRole("button", { name: "Look at B" }).click(), await mira.getByRole("button", { name: "Next Chorus only" }).click(), await any.waitFor(); };
+    await queue(), await waits.waitFor();
+    // Another tempo, and a pause: it goes on waiting, and comes in the chorus and not before.
+    await h.getByLabel("BPM", { exact: true }).first().fill("150"), await h.getByLabel("BPM", { exact: true }).first().press("Enter"), await pause(400), assert.equal(await letters(), "AAAA"), await waits.waitFor();
+    await h.locator('.play[title="Pause"]').click(), await pause(1500), assert.equal(await letters(), "AAAA", "nothing begins while it is paused"), await play(h);
+    await until(async () => (await letters()) === "ABAA", "B has the chorus", 14000), await until(() => strip.getByRole("button").nth(1).evaluate((e) => e.classList.contains("plays")), "and it is the chorus that plays", 1200), assert.equal(await letters(), "ABAA");
+    // Back to the first bar in the middle of it: the chorus is over, and has its own again.
+    await x(1), await until(async () => (await letters()) === "AAAA", "gone with the chorus", 3000);
+    // Past the chorus while it waits: it is for the next time round. Then close before it: it is soon.
+    await queue(); const far = async () => parseFloat((await waits.textContent()).match(/in ([\d.]+) (bars|beats)/)?.[1]) / ((await waits.textContent()).includes("beats") ? 4 : 1);
+    await x(10), await until(async () => (await far()) > 6, "a long way round"), assert.equal(await letters(), "AAAA"), await x(4), await until(async () => (await letters()) === "ABAA", "and then it is there", 6000), await until(async () => (await letters()) === "AAAA", "once", 14000);
+    // Stopped, nothing that waited is heard, and nothing is left behind.
+    await queue(), await h.getByTitle(/^Stop/).first().click(), await until(async () => !(await any.count()), "stopped is stopped"), assert.equal(await letters(), "AAAA"), await pause(900), assert.equal(node(await saved(h), "steps").phrases, undefined);
+    await t.done();
+  },
+  async stale() {
+    // What was sent for one part is never done in another, however late it comes, and not twice.
+    const t = await gathered({ example: PASS }), h = t.host, mira = await t.guest("Mira"), before = await saved(h); await takes(mira, "Bass", "Sequence"); const a = await notes(mira);
+    await mira.evaluate(() => { const s = WebSocket.prototype.send; window.queue = []; WebSocket.prototype.send = function (m) { const t = JSON.parse(m).say; return t && (t.do || t.slot || t.act) ? void window.queue.push([this, m]) : s.call(this, m); }; window.free = () => { WebSocket.prototype.send = s; for (const [w, m] of window.queue) s.call(w, m), s.call(w, m); return window.queue.length; }; });
+    await mira.getByRole("button", { name: "Wherever A is" }).click(), await drag(mira, await spot(mira, 1, 5)), await until(async () => (await notes(mira)).length === a.length + 1, "it is seen at once"), await mira.getByLabel("On its way").waitFor();
+    await mira.getByRole("button", { name: "Choose something else" }).click(), await takes(mira, "Drums", "Sequence"), await until(async () => (await mira.locator('[data-cell][aria-pressed="true"]').count()) > 3, "the drums are here");
+    assert.ok((await mira.evaluate(() => window.free())) > 0), await pause(900), assert.equal(await t.side.locator(".trial").count(), 0, "nothing was written"), assert.deepEqual(bare(await saved(h)), bare(before));
+    // What is not allowed is told, and is what it was on the telephone as well.
+    await mira.getByRole("button", { name: "Wherever A is" }).click(); const cell = mira.locator('[data-cell="2/0"]'); await cell.click(), await t.side.locator(".trial").waitFor(), await until(async () => await mira.getByLabel("Everything has arrived").count(), "applied");
+    await t.done();
+  },
+  async full() {
+    // As many as there is room for, each with a name, and one more who is told that there is none. Those who write go on writing.
+    const t = await gathered({ example: PASS }), h = t.host, mira = await t.guest("Mira"), otto = await t.guest("Otto"); await takes(mira, "Bass", "Sequence"), await takes(otto, "Drums", "Sequence");
+    await mira.evaluate(async ([at, code]) => { window.crowd = []; for (let i = 0; i < 14; i++) await new Promise((ok) => { const w = new WebSocket(at.replace("http", "ws") + "/room/" + code); w.onopen = () => (w.send(JSON.stringify({ hello: { name: "Nr " + i } })), ok()); w.onerror = ok; window.crowd.push(w); }); }, [t.at, t.code]);
+    await t.side.getByText("16 are here").waitFor();
+    const more = await t.page({ width: 390, height: 780 }); await more.goto(url.replace(/\/$/, "") + "/join/#" + t.code), await more.getByLabel("What are you called?").fill("Late"), await more.getByRole("button", { name: "Come in" }).click(), await more.getByText(/full/i).first().waitFor();
+    await play(h), await mira.getByRole("button", { name: "Wherever A is" }).click(); const a = await notes(mira);
+    const began = Date.now(); for (let i = 0; i < 10; i++) { await mira.mouse.click(...(await spot(mira, 1, 9 + (i % 3)))), await otto.locator(`[data-cell="2/${i}"]`).click(); } await until(async () => await mira.getByLabel("Everything has arrived").count(), "everything has arrived", 4000), assert.ok(Date.now() - began < 20000);
+    await until(async () => (await notes(mira)).length >= a.length, "and is there"), assert.ok((await t.loudest(1500)) > -45, "and the song goes on");
     await t.done();
   },
 };

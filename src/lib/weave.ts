@@ -126,7 +126,7 @@ const copying = `${head}uniform sampler2D src; uniform vec2 res; out vec4 o; voi
 const small = `${head}uniform sampler2D src; uniform vec2 at,res,crop; out vec4 o;
 void main(){ vec2 u=((gl_FragCoord.xy-at)/res-.5)*crop+.5; vec3 c=max(texture(src,u).rgb-.0015,0.); c=(c*(6.2*c+.5))/(c*(6.2*c+1.7)+.06); o=vec4(c,1); }`;
 
-type Heard = { kick: number; loud: number; mid: number; bass: number; air: number; heave: number };
+type Heard = { kick: number; loud: number; mid: number; bass: number; air: number; heave: number; /** Seconds since it was painted last, all of them. */ gone?: number };
 type State = { /** How far a form has turned in front of its own small camera. */ turned?: number; texts?: Wanted["texts"]; view?: { e: Entry; from: Wanted }; time?: number; seen?: number; sums?: Map<string, number>; live?: Entry; from?: Wanted; fine?: number; calm?: number; phase: number; hit: number; env: number; sheet?: WebGLTexture; ratio: number; shown?: string | ImageBitmap | HTMLVideoElement; at?: number };
 
 /** Everything before a module, in the order it has to be painted. */
@@ -537,8 +537,8 @@ export function weaver(gl: GL, tools: Tools, canvas: HTMLCanvasElement) {
       else {
         s.env = Math.max(s.env, strike);
         t.strike = 0;
-        s.env *= Math.exp(-dt * 5.5);
-        s.hit += (s.env - s.hit) * (dt ? 1 - Math.exp(-dt * 45) : 0);
+        s.env *= Math.exp(-(ear.gone ?? dt) * 5.5);
+        s.hit += (s.env - s.hit) * (dt ? 1 - Math.exp(-(ear.gone ?? dt) * 45) : 0);
       }
       dress(t, s);
       if (look?.form) {

@@ -1,5 +1,5 @@
 // Writing in the song from a telephone: what can be said, what is on trial, and then the whole way with a browser.
-// node together-write-test.mjs [model] [bass] [slots] [trial] [sides] [doors] [roles] [voice] [panel] [onset] [--webkit]
+// node together-write-test.mjs [model] [bass] [slots] [copies] [fills] [history] [shown] [trial] [sides] [doors] [roles] [voice] [panel] [onset] [--webkit]
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { hum } from "./hum-sound.mjs";
@@ -34,6 +34,10 @@ const inPatch = (h) => h.locator('aside[aria-label="Instrument details"] button.
 const editor = async (h, type) => { await h.locator(`[data-module="${type}"] .detail`).first().evaluate((e) => e.click()), await h.getByLabel("Instrument details").waitFor(); };
 const play = async (h) => { await h.locator('.play[title="Play"]').click(), await h.locator('.play[title="Pause"]').waitFor(); };
 const sayYes = async (h, name) => { await h.getByRole("dialog").getByRole("button", { name, exact: true }).click(); };
+
+/** The line of a telephone, to say something that its page would not. */
+const spoken = async (p) => (m) => p.evaluate((m) => window.say(m), m);
+const chosenIn = (p) => p.evaluate(() => window.taken);
 
 by(chromium, webkit, wk);
 const parts = {
@@ -147,6 +151,90 @@ const parts = {
     // A fill for a bar, and then it is as it was.
     await mira.getByRole("button", { name: "Fill" }).click(), await mira.getByRole("button", { name: "Filling" }).waitFor();
     await mira.getByRole("button", { name: "Fill", exact: true }).waitFor({ timeout: 9000 }), await same(() => inPatch(h), b.map(([x, y]) => [x, y]), "the fill is over");
+    await t.done();
+  },
+  async copies() {
+    // What is looked at is what is copied, also when something else plays.
+    const t = await gathered({ example: SONG }), h = t.host, mira = await t.guest("Mira");
+    await takes(mira, "Bass"), await editor(h, "steps");
+    const a = await notes(mira), flat = a.map(([x, y]) => [x, y]);
+    await mira.getByRole("button", { name: "Copy A to B" }).click(), await mira.getByText("This is B").waitFor();
+    await drag(mira, await spot(mira, 1, 5), await spot(mira, 1, 9));
+    const b = [[0, 0, 1], [1, 9, 1], [2, 2, 1], [3, 6, 1]];
+    await same(() => notes(mira), b, "B is another one");
+    await mira.getByRole("button", { name: "Copy B to C" }).click(), await mira.getByText("This is C").waitFor();
+    await same(() => notes(mira), b, "C is what B is"), await same(() => inPatch(h), flat, "and A plays all the while");
+    await drag(mira, await spot(mira, 2, 2), await spot(mira, 2, 11)), await same(() => notes(mira), [[0, 0, 1], [1, 9, 1], [2, 11, 1], [3, 6, 1]], "C is changed");
+    await mira.getByRole("button", { name: "Look at B" }).click(), await mira.getByText("This is B").waitFor(), await same(() => notes(mira), b, "and B is not");
+    await mira.getByRole("button", { name: "Back to A" }).click(), await same(() => notes(mira), a, "nor A"), await same(() => inPatch(h), flat, "nothing was switched");
+    // By hand on the line: an older page means the one that plays, and nothing is written over.
+    const say = await spoken(mira), part = await chosenIn(mira);
+    await say({ slot: [part, "B", "copy"] }), await mira.getByText("There is something in B already").waitFor(), await mira.getByRole("button", { name: "Look at B" }).click(), await same(() => notes(mira), b, "B is as it was");
+    await mira.getByRole("button", { name: "Back to A" }).click(), await say({ slot: [part, "D", "copy"] }), await mira.getByText("This is D").waitFor(), await same(() => notes(mira), a, "an older page copies what plays");
+    await t.done();
+  },
+  async fills() {
+    // A bar that is different ends after a bar, whatever happens meanwhile.
+    const t = await gathered({ example: SONG }), h = t.host, mira = await t.guest("Mira"), otto = await t.guest("Otto"), before = await saved(h);
+    await takes(mira, "Bass"), await editor(h, "steps");
+    const a = (await inPatch(h)), filled = async () => JSON.stringify(await inPatch(h)) !== JSON.stringify(a);
+    const fill = async (p = mira) => { await p.getByRole("button", { name: "Fill", exact: true }).click(), await until(filled, "the fill is heard", 9000); },
+      over = (what) => same(() => inPatch(h), a, what);
+    await play(h);
+    // It is given to somebody else in the middle of it.
+    await fill(), await t.side.locator(".lot .name", { hasText: "Bass" }).click(), await takes(otto, "Bass"), await t.side.getByLabel("Who has Bass").selectOption({ label: "Otto" });
+    await otto.getByRole("button", { name: "Vary" }).waitFor(), await over("it ends though the part is somebody else's");
+    // It is locked, and the song is stopped.
+    await fill(otto), await t.side.locator(".lot .may label").nth(1).locator("input").uncheck(), await over("it ends though nobody may write"), await t.side.locator(".lot .may label").nth(1).locator("input").check();
+    await fill(otto), await h.locator('.play[title="Pause"]').click(), await pause(900), await play(h), await over("it ends after a pause");
+    await fill(otto), await h.getByTitle("Stop", { exact: true }).first().click(), await over("it ends when the song stops"), await play(h);
+    // Another variation begins when it ends. What is kept of A has no fill in it.
+    await otto.getByRole("button", { name: "Copy A to B" }).click(), await otto.getByText("This is B").waitFor(), await drag(otto, await spot(otto, 1, 5), await spot(otto, 1, 9)), await otto.getByRole("button", { name: "Back to A" }).click();
+    await fill(otto), await (await spoken(otto))({ slot: [await chosenIn(otto), "B", "now"] });
+    const b = a.map(([x, y]) => [x, x === 1 ? 9 : y]);
+    await same(() => inPatch(h), b, "B is what plays, and nothing of the fill is in it"), await otto.getByRole("button", { name: "Look at A" }).click(), await same(async () => (await notes(otto)).map(([x, y]) => [x, y]), a, "nor in A"), await otto.getByRole("button", { name: "Back to B" }).click(), await pause(2800), await same(() => inPatch(h), b, "nor later");
+    // Kept in the middle of a fill, and the room is closed in the middle of another.
+    const want = JSON.parse(JSON.stringify(before)); node(want, "steps").values.notes[1] = 9;
+    await otto.getByRole("button", { name: "Fill", exact: true }).click(), await until(async () => JSON.stringify(await inPatch(h)) !== JSON.stringify(b), "a fill again", 9000);
+    await t.side.getByRole("button", { name: "Keep Bass" }).click(), await sayYes(h, "Keep"), await same(() => inPatch(h), b, "what is kept is the phrase"), await pause(900), assert.deepEqual(bare(await saved(h)), bare(want));
+    assert.equal(await t.side.locator(".trial").count(), 0, "and nothing is left to decide");
+    await otto.getByRole("button", { name: "Fill", exact: true }).click(), await until(async () => JSON.stringify(await inPatch(h)) !== JSON.stringify(b), "and again", 9000), await t.side.getByRole("button", { name: "Close the room" }).click(), await same(() => inPatch(h), b, "it ends with the room");
+    h.on("dialog", (d) => d.accept()), await pause(900), await h.reload(), await h.locator('[data-module="mixer"]').waitFor({ state: "attached" }), assert.deepEqual(bare(await saved(h)), bare(want), "the same after a reload");
+    await t.done();
+  },
+  async history() {
+    const t = await gathered({ example: SONG }), h = t.host, mira = await t.guest("Mira");
+    await takes(mira, "Bass"), await editor(h, "steps");
+    const undo = mira.getByRole("button", { name: "Undo" }), redo = mira.getByRole("button", { name: "Redo" }), a = await notes(mira);
+    await mira.getByRole("button", { name: "Copy A to B" }).click(), await mira.getByText("This is B").waitFor();
+    await drag(mira, await spot(mira, 1, 5), await spot(mira, 1, 9)), await until(() => undo.isEnabled(), "there is something to take back"), await undo.click(), await until(() => redo.isEnabled(), "and to do again");
+    await mira.getByRole("button", { name: "Clear" }).click(), await same(() => notes(mira), [], "B is empty"), await until(() => redo.isDisabled(), "what was taken back before is gone"), await undo.click(), await same(() => notes(mira), a, "one step back");
+    assert.ok(await undo.isDisabled());
+    // Nothing that changed nothing, and no more than sixty.
+    await mira.getByRole("button", { name: "Original" }).click(), await pause(400), assert.ok(await undo.isDisabled(), "it was the original already");
+    const say = await spoken(mira), part = await chosenIn(mira), id = node(await saved(h), "steps").id;
+    for (let i = 0; i < 70; i++) await say({ do: [part, id, 1, [["force", 0, 0.2 + (i % 2) * 0.5]], "B"] }), await pause(20);
+    await pause(400);
+    let many = 0;
+    while (await undo.isEnabled()) { await undo.click(), many++, await until(async () => await mira.locator('[role="status"][aria-label="Everything has arrived"]').count(), "it has arrived"); assert.ok(many < 80); }
+    assert.equal(many, 60);
+    // What has been locked in the patch since is not written in by an undo.
+    await mira.getByRole("button", { name: "Back to A" }).click(), await drag(mira, await spot(mira, 1, 5), await spot(mira, 1, 8)), await same(async () => (await inPatch(h))[1], [1, 8], "a change");
+    await h.keyboard.press("Escape"), await h.locator('[data-module="steps"] .title').first().click(), await h.getByTitle("Lock against mutation").first().click(), await mira.getByText("It is locked in the song").waitFor();
+    await undo.click(), await mira.getByText("What that would change is locked now").waitFor(), await same(async () => (await notes(mira))[1], [1, 8, 1], "it stays");
+    await t.done();
+  },
+  async shown() {
+    const t = await gathered({ example: SONG }), mira = await t.guest("Mira");
+    await takes(mira, "Bass"), await t.side.getByLabel("Somebody new").selectOption("ask");
+    // A short while without a net is nothing. To be shown out is something else.
+    await mira.evaluate(() => { window.again = true; }), await mira.reload(), await mira.getByRole("button", { name: "Come in" }).click(), await mira.getByText("What do you want to play?").waitFor(), await pause(500), assert.equal(await mira.getByText("You are at the door").count(), 0, "somebody who was here comes right in");
+    await takes(mira, "Bass"), await until(async () => (await notes(mira)).length === 4, "and has the part");
+    await t.side.getByRole("button", { name: "Show Mira out" }).click(), await mira.getByRole("button", { name: "Come in" }).waitFor();
+    await t.side.getByText("Nobody is here yet").waitFor();
+    await mira.getByRole("button", { name: "Come in" }).click(), await mira.getByText("You are at the door").waitFor(), await takes(mira, "Bass"), await pause(500), assert.equal(await mira.locator(".roll").count(), 0, "and is told nothing");
+    await t.side.getByLabel("Somebody new").selectOption("shut"), await t.side.getByRole("button", { name: "Show Mira out" }).click(), await mira.getByRole("button", { name: "Come in" }).waitFor();
+    await mira.getByRole("button", { name: "Come in" }).click(), await pause(2600), assert.equal(await mira.locator(".roll").count(), 0), await mira.getByRole("button", { name: "Come in" }).waitFor();
     await t.done();
   },
   async trial() {

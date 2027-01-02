@@ -63,7 +63,7 @@ export type FrontPart = { id: string; type: string; page: string; x: number; y: 
 export type Wish =
   | { is: "hi"; v: number; me: string }
   | { is: "do"; n: number; part: string; source: string; rev: number; list: unknown[]; /** A variation that does not play now. */ slot?: Slot }
-  | { is: "slot"; n: number; part: string; slot: Slot; how: "go" | "copy" | "now" | "show" }
+  | { is: "slot"; n: number; part: string; slot: Slot; how: "go" | "copy" | "now" | "show"; /** What is copied. Without it, the one that plays. */ from?: Slot }
   | { is: "act"; n: number; part: string; how: "undo" | "redo" | "vary" | "fill" | "clear" | "back"; much: number; source: string; slot?: Slot }
   | { is: "rec"; part: string; how: "" | "over" | "instead"; source: string }
   | { is: "ask"; part: string; source: string; how: "share" | "own" | "catch" }
@@ -84,7 +84,7 @@ export function wished(m: any): Wish | undefined {
   const all = (o: Record<string, unknown>) => (Object.values(o).some((v) => v === undefined) ? undefined : (o as any));
   if (m.hi && typeof m.hi === "object") return all({ is: "hi", v: count(m.hi.v), me: typeof m.hi.me === "string" && /^[a-z0-9]{16,40}$/.test(m.hi.me) ? m.hi.me : undefined });
   if (Array.isArray(m.do)) { const [n, part, source, rev, list, slot] = m.do; return all({ ...(slot ? { slot: one(slot, SLOTS) } : {}), is: "do", n: count(n), part: word(part), source: word(source), rev: num(rev, 0, 1e9), list: Array.isArray(list) && list.length <= MANY ? list : undefined }); }
-  if (Array.isArray(m.slot)) { const [n, part, slot, how] = m.slot; return all({ is: "slot", n: count(n), part: word(part), slot: one(slot, SLOTS), how: one(how, ["go", "copy", "now", "show"]) }); }
+  if (Array.isArray(m.slot)) { const [n, part, slot, how, from] = m.slot; return all({ ...(from ? { from: one(from, SLOTS) } : {}), is: "slot", n: count(n), part: word(part), slot: one(slot, SLOTS), how: one(how, ["go", "copy", "now", "show"]) }); }
   if (Array.isArray(m.act)) { const [n, part, how, source, much, slot] = m.act; return all({ ...(slot ? { slot: one(slot, SLOTS) } : {}), is: "act", n: count(n), part: word(part), how: one(how, ["undo", "redo", "vary", "fill", "clear", "back"]), source: word(source ?? ""), much: num(much ?? 0.3, 0.05, 1) }); }
   if (Array.isArray(m.rec)) { const [part, how, source] = m.rec; return all({ is: "rec", part: word(part), how: one(how, ["", "over", "instead"]), source: word(source ?? "") }); }
   if (Array.isArray(m.ask)) { const [part, source, how] = m.ask; return all({ is: "ask", part: word(part), source: word(source), how: one(how, ["share", "own", "catch"]) }); }

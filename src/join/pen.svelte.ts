@@ -48,7 +48,7 @@ export function pen(say: (m: unknown) => void, hint: (text: string) => void, cho
       say(m);
     },
     act: (how: string, much?: number) => act("act", [how, "", much ?? 0.3, ...(aside ? [aside.slot] : [])]),
-    slot(to: Slot, how: "go" | "copy" | "now" | "show") { act("slot", [to, how]); },
+    slot(to: Slot, how: "go" | "copy" | "now" | "show") { act("slot", [to, how, ...(how === "copy" ? [aside?.slot ?? yours?.on] : [])]); },
     curve: (knob: number, points: number[] | null, bars: number) => act("curve", [knob, points, bars]),
     /** Back to the one that plays. */
     awake: () => (aside = undefined),

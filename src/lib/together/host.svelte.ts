@@ -371,6 +371,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
   }
   function quit() {
     clearInterval(timer), clearInterval(lately);
+    desk.rest();
     for (const k of [...down.keys()]) lift(k);
     talking?.close();
     talking = undefined;
@@ -399,7 +400,13 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     set steps(v) { steps = v; },
     partName: named,
     open,
-    out: (id: string) => talking?.send({ out: id }),
+    /** Shown out. Their telephone is a stranger from now on, and has to ask at a door that is not open. */
+    out(id: string) {
+      const g = guests.find((k) => k.id === id);
+      if (g?.me) known.delete(g.me);
+      if (g) empty(g.id), desk.leave(g);
+      talking?.send({ out: id });
+    },
     close() {
       talking?.send({ over: true });
       kept("");

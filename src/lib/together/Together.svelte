@@ -89,10 +89,11 @@
         <li>
           {#key g.busy}<i class={{ hit: g.busy }}></i>{/key}<span><b>{g.name}</b><small>{g.waits ? "Is at the door" : room.partName(g.part) || "Is choosing"}</small></span>
           {#if g.waits}<button class="yes" onclick={() => room.admit(g.id)}>Let in</button>{/if}
-          <button aria-label={`Show ${g.name} out`} title="Show out" onclick={() => room.out(g.id)}><X /></button>
+          <button aria-label={`Show ${g.name} out`} title="Show out. They lose their part, and come in again only if the door is open or you say yes" onclick={() => room.out(g.id)}><X /></button>
         </li>
       {/each}
     </ul>
+    {#if room.guests.length}<small>{room.doors === "open" ? "Whoever is shown out can come in again with the same code. Let new ones wait below if you want to decide." : "Whoever is shown out has to ask again, like somebody new. Nobody is shut out for good: for that, close the room and open another."}</small>{/if}
     {#each desk.asks as a (a.id)}<div class="asks" role="alert"><p><b>{a.name}</b> {a.says}</p><div class="two"><button onclick={() => desk.answer(a, true)}>Yes</button><button onclick={() => desk.answer(a, false)}>No</button></div></div>{/each}
     {@render trials()}
     {#if had.length}

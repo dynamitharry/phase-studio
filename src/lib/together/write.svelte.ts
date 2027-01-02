@@ -13,7 +13,7 @@ import { moduleOf, type Param } from "../patch/modules";
 import { height, run } from "../patch/live";
 import { cinematic } from "../cinema";
 import { modes as pictures } from "../visuals";
-import { allowed, around, between, heard as after, held, laid, lasts, lifted, pace, read, same, stepAt, told, type Change, type Field } from "./score";
+import { allowed, around, between, heard as after, held, laid, lasts, lifted, pace, read, same, stepAt, told, type Change, type Value } from "./score";
 import { again, clean, count, marked, partsIn, plugged, unplugged, without, wrote, type Extra } from "./jam";
 import { forgetLeft, jamOf, left, setJam } from "./jams.svelte";
 import { drives, instead, mover, open, silent, sourceFor, sourcesOf, wayOut } from "./source";
@@ -29,7 +29,9 @@ export type Means = { node?: Node; drums?: Node[]; to?: Turn[] };
 type Step = { source: string; before: Change[]; after: Change[] };
 /** One thing that somebody did, and can take back. */
 type Deed = { steps: Step[]; extra?: Extra };
-type Plan = { at: number; do: () => void; slot?: Slot; done?: boolean };
+type Plan = { at: number; do: () => void; slot?: Slot; done?: boolean; /** When it is instead, after the song has gone somewhere else. */ anew: () => number };
+/** A bar that is different for a moment. Once it has begun it has to end, whatever else happens to the part. */
+type Brief = { at: number; end: number; begun: boolean; do: () => Step[]; steps: Step[] };
 export type Ask = { id: number; guest: string; name: string; part: string; source: string; how: "share" | "own" | "catch"; says: string };
 export type Lot = {
   id: string; name: string;
@@ -51,7 +53,10 @@ type Around = { project: () => Project; music: Session; hands: Hands; hold: () =
 /** Seconds before a change has to be there, so that it can be written and heard in time. */
 const AHEAD = 0.45,
   /** And how long somebody may be gone before their part is free. */
-  AWAY = 60e3;
+  AWAY = 60e3,
+  /** How much can be taken back in each variation. */
+  DEEDS = 60,
+  alike = (a: unknown, b: unknown) => same(a, b) || (a == null && b == null);
 export type Writing = ReturnType<typeof writing>;
 export function writing(o: Around) {
   let lots = $state<Record<string, Lot>>({}),
@@ -62,6 +67,7 @@ export function writing(o: Around) {
     slots = new Map<string, Partial<Record<Slot, Record<string, Record<string, any>>>>>(),
     done = new Map<string, Deed[]>(), undone = new Map<string, Deed[]>(),
     plans = new Map<string, Plan[]>(),
+    fills = new Map<string, Brief>(),
     /** What was told of each source the last time, and when each value in it was changed and by whom. */
     known = new Map<string, { values: unknown; data: Record<string, any>; rev: number; since: Map<string, [number, string]> }>(),
     sent = new Map<string, { text: string; revs: Map<string, number> }>(),
@@ -189,19 +195,35 @@ export function writing(o: Around) {
   function write(part: string, source: string, changes: Change[], by = "", at?: number): Step | undefined {
     const h = o.hold(), n = graph() && find(graph()!, source);
     if (!h || !n || !changes.length) return;
-    const before = changes.map(([k, a]): Change => [k, a, read(n.type, n.values, k, a)]);
+    // A fill is gone in a moment, and nobody wants to go back to it.
+    const before = changes.map(([k, a]): Change => [k, a, beneath(part, source, k, a, read(n.type, n.values, k, a))]);
     setJam(o.project().id, marked(jam(), n, part, changes));
     look(n);
     h.outside((p) => wrote(p, source, changes), at);
     look(find(h.graph, source)!, by);
     return { source, before, after: changes };
   }
-  function did(part: string, deed: Deed) {
-    if (!deed.steps.some((s) => s.after.length) && !deed.extra) return;
-    const l = deeds(done, part);
+  /** One more thing that can be taken back, in the variation it was done in. What changed nothing is none. */
+  function did(part: string, deed: Deed, slot = lot(part).on) {
+    if (!deed.extra && !deed.steps.some((s) => s.after.some((c, i) => !alike(c[2], s.before[i]?.[2])))) return;
+    const l = deeds(done, part, slot);
     l.push(deed);
-    if (l.length > 60) l.shift();
-    deeds(undone, part).length = 0;
+    if (l.length > DEEDS) l.shift();
+    deeds(undone, part, slot).length = 0;
+  }
+  /** What stands under a fill, where the fill is still what is there. */
+  function beneath(part: string, source: string, key: string, at: number | string, now: Value): Value {
+    const f = fills.get(part);
+    if (f?.begun) for (const s of f.steps) if (s.source === source) { const i = s.after.findIndex((c) => c[0] === key && c[1] === at); if (i >= 0 && alike(s.after[i][2], now)) return s.before[i][2]; }
+    return now;
+  }
+  /** A fill that has begun goes back, and one that has not never begins. */
+  function unfill(part: string, at?: number) {
+    const f = fills.get(part);
+    if (!f) return;
+    fills.delete(part);
+    lot(part).fill = undefined;
+    if (f.begun) back(part, { steps: f.steps }, false, at);
   }
   /** Only what nobody has changed since goes back. */
   function back(part: string, deed: Deed, redo = false, at?: number) {
@@ -247,32 +269,50 @@ export function writing(o: Around) {
   function plan(part: string, one: Plan) {
     plans.set(part, [...list(plans, part).filter((k) => k.at !== one.at), one].sort((a, b) => a.at - b.at));
   }
-  const phrase = (p: Patch, part: string) => Object.fromEntries(sources(p, part).filter((k) => open.includes(k.n.type)).map((k) => [k.n.id, look(k.n).data]));
+  const phrase = (p: Patch, part: string) => Object.fromEntries(sources(p, part).filter((k) => open.includes(k.n.type)).map((k) => [k.n.id, settled(part, k.n.id, look(k.n).data)]));
+  /** The phrase as it is without the fill that is heard just now. */
+  const settled = (part: string, id: string, d: Record<string, any>) => { const f = fills.get(part); return f?.begun ? after(d, f.steps.filter((s) => s.source === id).flatMap((s) => s.after.map(([a, i]): Change => [a, i, beneath(part, id, a, i, there(d, [a, i, null])[2]) ?? null]))) : d; };
   function change(part: string, slot: Slot, at?: number) {
     const p = graph(), l = lot(part), mine = slots.get(part) ?? {};
     if (!p || l.on === slot) return;
     mine[l.on] = phrase(p, part);
+    unfill(part, at);
     slots.set(part, mine);
     const to = mine[slot], deed: Deed = { steps: [] };
-    for (const { n } of sources(p, part)) if (to?.[n.id] && !shared(l, p, n) && !n.lock) { const s = write(part, n.id, between(look(n).data, to[n.id]), "", at); if (s) deed.steps.push(s); }
+    for (const { n } of sources(graph()!, part)) if (to?.[n.id] && !shared(l, p, n) && !n.lock) { const s = write(part, n.id, between(look(n).data, to[n.id]), "", at); if (s) deed.steps.push(s); }
     l.on = slot;
   }
+  let went: { c: number; shift: number } | undefined;
   /** Called all the time: what is due is done a little before it is heard. */
   function tick() {
-    const c = playing() ? cycleDue() : undefined;
+    const c = playing() ? cycleDue() : undefined,
+      // While it is paused everything waits. When it has stopped there is nothing to wait for.
+      over = clock.status === "Stopped",
+      s = c === undefined ? 0 : shift(),
+      // The clock has begun again, or the song goes on from another place.
+      moved = c !== undefined && !!went && (c < went.c - 0.5 || Math.abs(s - went.shift) > 0.02);
+    if (c !== undefined) went = { c, shift: s }; else if (over) went = undefined;
+    const due = (at: number) => over || (c !== undefined && c >= at - AHEAD * cps());
+    for (const [part, f] of [...fills]) {
+      // A bar that is no longer where the song is has nothing to fill.
+      if ((moved && f.begun) || (over && !f.begun)) { unfill(part), tellAll(); continue; }
+      if (moved) (f.at = turnOf(part, 1)), (f.end = lot(part).fill = f.at + 1);
+      if (!f.begun && due(f.at)) (f.begun = true), (f.steps = f.do());
+      if (f.begun && due(f.end)) unfill(part, over ? undefined : f.end), tellAll();
+    }
     for (const [part, all] of plans) {
-      for (const k of all) if (!k.done && (c === undefined || c >= k.at - AHEAD * cps())) (k.done = true), k.do();
-      const leftOver = all.filter((k) => !(k.done && (c === undefined || c >= k.at)));
+      const l = lot(part);
+      if (moved) for (const k of all) if (!k.done) { k.at = k.anew(); if (k.slot && l.next) l.next = { ...l.next, at: k.at }; }
+      for (const k of all) if (!k.done && due(k.at)) (k.done = true), k.do();
+      const leftOver = all.filter((k) => !(k.done && (over || (c !== undefined && c >= k.at))));
       if (leftOver.length !== all.length) {
         plans.set(part, leftOver);
-        const l = lot(part);
         if (l.next && !leftOver.some((k) => k.slot)) l.next = undefined;
-        if (l.fill && !leftOver.length) l.fill = undefined;
         tellAll();
       }
     }
     if (c === undefined) return;
-    for (const [part, t] of taking) if (t.how === "instead") wipe(part, t, c - shift());
+    for (const [part, t] of taking) if (t.how === "instead") wipe(part, t, c - s);
   }
 
   // --- recording ---------------------------------------------------------------------------
@@ -354,6 +394,9 @@ export function writing(o: Around) {
 
   // --- what they wish ----------------------------------------------------------------------
   const writable = (g: Guest, l: Lot, p: Patch, n: Node) => can(g, l, "write") && open.includes(n.type) && !n.lock && !shared(l, p, n) && sources(p, l.id).some((k) => k.n.id === n.id);
+  const SHUT = "What that would change is locked now, or belongs to somebody else.",
+    /** Whether everything that it touched is still open to them. A curve or a picture is no phrase, and is asked for in another way. */
+    mayGo = (g: Guest, l: Lot, p: Patch | undefined, d: Deed) => d.steps.every((s) => { const n = p && find(p, s.source); return !n || (open.includes(n.type) ? writable(g, l, p!, n) : can(g, l, "sound") && !n.lock); });
   /** A variation that does not play is only looked after here, and nothing of it is in the patch. */
   const show = (g: Guest, part: string, slot: Slot) => o.tell(g.id, { slot: [slot, slots.get(part)?.[slot] ?? {}, deeds(done, part, slot).length, deeds(undone, part, slot).length] });
   const there = (d: Record<string, any>, [k, a]: Change): Change => [k, a, a === -1 ? d[k] : (d[k]?.[a] ?? null)];
@@ -389,7 +432,7 @@ export function writing(o: Around) {
         const fit = s.list.map((c) => allowed(n.type, c));
         if (fit.some((c) => !c)) return no("That does not fit here.", s.source);
         const step = aside(s.part, s.slot, n.id, fit as Change[]);
-        if (step) deeds(done, s.part, s.slot).push({ steps: [step] }), (deeds(undone, s.part, s.slot).length = 0);
+        if (step) did(s.part, { steps: [step] }, s.slot);
         o.tell(g.id, { did: [s.n, n.id, 0] });
         return show(g, s.part, s.slot);
       }
@@ -413,29 +456,35 @@ export function writing(o: Around) {
       if (s.slot && s.slot !== l.on) {
         const { slot } = s, mine = slots.get(s.part)?.[slot];
         if (s.how === "undo" || s.how === "redo") {
-          const from = deeds(s.how === "undo" ? done : undone, s.part, slot), to = deeds(s.how === "undo" ? undone : done, s.part, slot), d = from.pop();
+          const from = deeds(s.how === "undo" ? done : undone, s.part, slot), to = deeds(s.how === "undo" ? undone : done, s.part, slot), d = from.at(-1);
+          if (d && !mayGo(g, l, p, d)) return no(SHUT);
+          from.pop();
           if (d) { for (const k of s.how === "undo" ? [...d.steps].reverse() : d.steps) aside(s.part, slot, k.source, s.how === "undo" ? k.before : k.after); to.push(d); }
         } else if (p && mine && s.how !== "fill") {
           const deed: Deed = { steps: [] };
           for (const { n } of sources(p, s.part)) if (mine[n.id] && writable(g, l, p, n) && (!s.source || s.source === n.id)) { const k = aside(s.part, slot, n.id, s.how === "vary" ? varied(n.type, mine[n.id], s.much) : s.how === "clear" ? emptied(n.type, mine[n.id]) : between(mine[n.id], told(n.type, (find(clean(p, jam(), s.part), n.id) ?? n).values))); if (k) deed.steps.push(k); }
-          deeds(done, s.part, slot).push(deed);
+          did(s.part, deed, slot);
         }
         o.tell(g.id, { did: [s.n, "", 0] });
         return show(g, s.part, slot);
       }
       if (s.how === "undo" || s.how === "redo") {
-        const from = deeds(s.how === "undo" ? done : undone, s.part), to = deeds(s.how === "undo" ? undone : done, s.part), d = from.pop();
+        const from = deeds(s.how === "undo" ? done : undone, s.part), to = deeds(s.how === "undo" ? undone : done, s.part), d = from.at(-1);
+        if (d && !mayGo(g, l, p, d)) return no(SHUT);
+        from.pop();
         if (d) back(s.part, d, s.how === "redo"), to.push(d);
       } else if (p) {
         const all = sources(p, s.part).filter((k) => writable(g, l, p, k.n) && (!s.source || k.n.id === s.source));
         if (!all.length) return no(why(g, l, p, sources(p, s.part)[0]?.n));
         if (s.how === "fill") {
-          if (list(plans, s.part).length) return no("Something waits to begin already.");
-          const at = playing() ? turnOf(s.part, 1) : 0, deed: Deed = { steps: [] };
+          if (fills.has(s.part)) return no("One fill at a time.");
           if (!playing()) return no("A fill is for when the song plays.");
+          const at = turnOf(s.part, 1);
           l.fill = at + 1;
-          plan(s.part, { at, do: () => { const p = graph(); if (p) for (const k of all) { const n = find(p, k.n.id), w = n && write(s.part, n.id, filled(n.type, look(n).data), "", at); if (w) deed.steps.push(w); } } });
-          plan(s.part, { at: at + 1, do: () => back(s.part, deed, false, at + 1) });
+          fills.set(s.part, { at, end: at + 1, begun: false, steps: [], do: () => {
+            const from = fills.get(s.part)?.at;
+            return all.flatMap((k) => { const p = graph(), n = p && find(p, k.n.id), w = n && !n.lock && !shared(l, p!, n) ? write(s.part, n.id, filled(n.type, look(n).data), "", from) : undefined; return w ? [w] : []; });
+          } });
         } else {
           const deed: Deed = { steps: [] };
           for (const { n } of all) {
@@ -452,7 +501,12 @@ export function writing(o: Around) {
       if (!p || !can(g, l, "write")) return no(why(g, l, p));
       if (s.how === "show") show(g, s.part, s.slot);
       else if (s.how === "copy") {
-        slots.set(s.part, { ...slots.get(s.part), [s.slot]: phrase(p, s.part) });
+        // Which one is copied is said by the telephone. Older ones mean the one that plays.
+        const from = s.from ?? l.on, it = from === l.on ? phrase(p, s.part) : slots.get(s.part)?.[from];
+        if (!it || !l.slots.includes(from)) return no(`${from} is not there any more.`);
+        if (l.slots.includes(s.slot)) return show(g, s.part, s.slot), no(`There is something in ${s.slot} already.`);
+        slots.set(s.part, { ...slots.get(s.part), [s.slot]: { ...it } });
+        deeds(done, s.part, s.slot).length = deeds(undone, s.part, s.slot).length = 0;
         if (!l.slots.includes(s.slot)) l.slots = SLOTS.filter((k) => k === s.slot || l.slots.includes(k));
         show(g, s.part, s.slot);
       } else if (!l.slots.includes(s.slot)) return no("There is nothing there yet.");
@@ -464,7 +518,8 @@ export function writing(o: Around) {
         else {
           const at = turnOf(s.part);
           l.next = { slot: s.slot, at };
-          plan(s.part, { at, slot: s.slot, do: () => change(s.part, s.slot, at) });
+          const one: Plan = { at, slot: s.slot, anew: () => turnOf(s.part), do: () => change(s.part, s.slot, playing() ? one.at : undefined) };
+          plan(s.part, one);
         }
       }
       o.tell(g.id, { did: [s.n, "", 0] });
@@ -537,19 +592,21 @@ export function writing(o: Around) {
   }
   /** What could be taken back, what waits and what is recorded: all of it is about something that is over. */
   function forget(part: string) {
-    fresh(part), plans.delete(part), taking.delete(part);
+    fresh(part), plans.delete(part), taking.delete(part), fills.delete(part);
     slots.delete(part);
     const l = lots[part];
     if (l) Object.assign(l, { next: undefined, fill: undefined, rec: "", on: "A", slots: ["A"] });
     asks = asks.filter((a) => a.part !== part);
   }
   async function keep(part: string) {
-    const h = o.hold(), j = jam();
+    const h = o.hold();
     if (h && !h.detached) {
       for (const e of h.graph.nodes) if (e.type === "pads") for (const k of e.values.kit.pads) if (own.lent.includes(k.sound)) await settleLent(k.sound);
+      // A fill that is heard just now is not what they keep.
+      unfill(part);
       h.settle(clean(h.graph, jam(), part));
     }
-    setJam(o.project().id, without(j === jam() ? j : jam(), part));
+    setJam(o.project().id, without(jam(), part));
     fresh(part);
     tellAll();
   }
@@ -621,13 +678,16 @@ export function writing(o: Around) {
       const l = lot(part), was = o.guests().find((g) => (g.me ?? g.id) === l.owner);
       if (was && l.rec) record(was, part, "", "");
       plans.delete(part);
-      Object.assign(l, { owner: to ? (to.me ?? to.id) : "", ownerName: to?.name ?? "", shut: !to, next: undefined, fill: undefined, rec: "" });
+      if (!fills.get(part)?.begun) unfill(part);
+      Object.assign(l, { owner: to ? (to.me ?? to.id) : "", ownerName: to?.name ?? "", shut: !to, next: undefined, rec: "" });
       if (to) o.tell(to.id, { go: part });
       tellAll();
     },
     openAgain: (part: string) => { const l = lot(part); l.shut = false; for (const g of o.guests()) if (g.part === part && !l.owner) (l.owner = g.me ?? g.id), (l.ownerName = g.name); tellAll(); },
-    allow(part: string, what: Right, yes: boolean) { const l = lot(part); l.may[what] = yes; if (!yes && (what === "record" || what === "write") && l.rec) { const g = o.guests().find((k) => k.me === l.owner); if (g) record(g, part, "", ""); } if (!yes && what === "write") plans.delete(part), (l.next = l.fill = undefined); tellAll(); },
+    allow(part: string, what: Right, yes: boolean) { const l = lot(part); l.may[what] = yes; if (!yes && (what === "record" || what === "write") && l.rec) { const g = o.guests().find((k) => k.me === l.owner); if (g) record(g, part, "", ""); } if (!yes && what === "write") { plans.delete(part), (l.next = undefined); if (!fills.get(part)?.begun) unfill(part); } tellAll(); },
     lockKnob(part: string, to: string, yes: boolean) { const l = lot(part); l.locked = yes ? [...l.locked, to] : l.locked.filter((k) => k !== to); tellAll(); },
+    /** The room is closed. What was only for a moment ends, and what waited does not begin. */
+    rest() { for (const part of [...fills.keys()]) unfill(part); plans.clear(); for (const [part, t] of [...taking]) taking.delete(part), did(part, t.deed); gone.clear(), (went = undefined); },
     /** Another song is open. Nothing that waited is for this one. */
     moved() { for (const id of Object.keys(lots)) forget(id); lots = {}; known.clear(), sent.clear(); },
     nodesOf, kits, shift,

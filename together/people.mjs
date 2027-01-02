@@ -19,6 +19,21 @@ export async function gathered({ example = "Undertow" } = {}) {
     p.setDefaultTimeout(15000), p.on("pageerror", (e) => failures.push(e.message));
     if (sound) await standIn(p, sound);
     await p.addInitScript((at) => { localStorage.setItem("phase-met", "1"); localStorage.setItem("phase-together", at); }, at);
+    // What goes over the line, and the line itself. The page counts what it asks for, and a test may ask in between.
+    await p.addInitScript(() => {
+      window.lines = [], (window.sent = []), (window.count = 0);
+      const s = WebSocket.prototype.send, on = Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage");
+      WebSocket.prototype.send = function (m) {
+        if (!window.lines.includes(this)) window.lines.push(this);
+        const t = JSON.parse(m), list = t.say && ["do", "slot", "act", "curve"].map((k) => t.say[k]).find(Array.isArray);
+        if (list) (list[0] *= 1000), (window.count = list[0]), (m = JSON.stringify(t));
+        if (t.say?.take) window.taken = t.say.take;
+        return window.sent.push(m.length), s.call(this, m);
+      };
+      Object.defineProperty(WebSocket.prototype, "onmessage", { ...on, set(f) { on.set.call(this, (e) => { const t = JSON.parse(e.data), k = t.tell?.did; if (k?.[0]) k[0] = k[0] % 1000 ? 0 : k[0] / 1000; f.call(this, k ? { data: JSON.stringify(t) } : e); }); } });
+      /** Something that the page itself would not say. */
+      window.say = (m) => { const key = Object.keys(m)[0]; if (Array.isArray(m[key]) && ["do", "slot", "act", "curve"].includes(key)) m[key] = [++window.count, ...m[key]]; s.call(window.lines.at(-1), JSON.stringify({ say: m })); };
+    });
     return p;
   };
   const host = await page({ width: 1440, height: 900 });

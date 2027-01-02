@@ -2,7 +2,7 @@
   // The part of the library that is only about projects. The same things, folders, tags and
   // stars as in the rest of it, seen by whoever wants to go on with a song.
   import { onMount, tick } from "svelte";
-  import { Archive, ArrowLeft, Bookmark, Folder, FolderPlus, HardDriveDownload, Import, LayoutGrid, List, ListMusic, ListPlus, Pencil, Pin, Play, Plus, Search, Tag, Trash2, X } from "lucide-svelte";
+  import { Archive, ArrowLeft, Bookmark, Cloud, Folder, FolderPlus, HardDriveDownload, Import, LayoutGrid, List, ListMusic, ListPlus, Pencil, Pin, Play, Plus, Search, Tag, Trash2, X } from "lucide-svelte";
   import type { Project } from "../projects";
   import { askName, askSure } from "../question.svelte";
   import Glyph from "../stock/Glyph.svelte";
@@ -16,6 +16,7 @@
   import { look, place } from "./place.svelte";
   import SetPage from "./SetPage.svelte";
   import SongPage from "./SongPage.svelte";
+  import { cloud, standing, visit as visitCloud } from "../cloud/cloud.svelte";
   import { archive, asNew, book, change, doors, dropVersions, lossOf, mark, openSong, purge, rows, tell, trash, tried, untrash, versionData } from "./songs.svelte";
   let { p, start, playing, quiet, create, close, send, arrive }: {
     p: Project; /** A view to begin in: song:, set:, find: or saved: and what it is. */ start: string;
@@ -53,6 +54,7 @@
   const grouped = $derived(!place.filter.query && ["edited", "created", "opened"].includes(place.filter.order));
   const when = (r: Row) => (place.filter.order === "opened" ? (r.said.opened ?? 0) : place.filter.order === "created" ? (r.said.created ?? 0) : lastOf(r));
   const about = (r: Row) => [dated(r) || (r.example ? "Example" : ""), r.folder].filter(Boolean).join(" · ");
+  const inCloud = { only: "", synced: "in the cloud", waiting: "waiting to be sent", sending: "being sent", fetching: "being fetched", offline: "not connected", update: "a newer one is ready", conflict: "changed in two places", deleted: "deleted in the cloud", wrong: "not syncing" };
   const facts = (r: Row) => [r.facts.patch ? "Patch" : "Code", tempoOf(r.facts), r.facts.seconds ? lasts(r.facts.seconds) : ""].filter(Boolean).join(" · ");
   // --- the list is as it was when one comes back to it ---------------------------------------
   let list = $state<HTMLElement>(),
@@ -223,7 +225,7 @@
     <button class="song" data-song={r.id} aria-pressed={place.chosen ? chosen.includes(r.id) : undefined} onclick={() => (place.chosen ? pick(r.id) : visit(r.id))}>
       {#if place.chosen}<span class="tick" aria-hidden="true">{chosen.includes(r.id) ? "✓" : ""}</span>{/if}
       {#if look_.gallery || r.shot}<Glyph kind="project" shot={r.shot} drawing={r.shot ? undefined : drawn("project/" + r.id)} large={look_.gallery} />{/if}
-      <span class="said"><b>{r.name}</b><small>{about(r)}{#if r.id === p.id}<em>open now</em>{/if}</small>{#if r.said.note}<small class="note">{r.said.note}</small>{/if}</span>
+      <span class="said"><b>{r.name}</b><small>{about(r)}{#if r.id === p.id}<em>open now</em>{/if}{#if cloud.on && cloud.links[r.id]}<em class={{ off: !["synced", "sending", "fetching", "waiting", "offline"].includes(standing(r.id).is) }}>{inCloud[standing(r.id).is]}</em>{/if}</small>{#if r.said.note}<small class="note">{r.said.note}</small>{/if}</span>
       <span class="facts"><small>{facts(r)}</small><small>{r.said.status ?? ""}</small></span>
     </button>
     {#if !place.chosen}
@@ -242,6 +244,7 @@
     <button title="Everything you have kept, as you left it" onclick={() => (remember(), doors.library())}><ArrowLeft />Library</button><h1>Projects</h1><span class="grow"></span>
     <button class="new" onclick={create}><Plus />New project</button>
     <button title="One file with all of it, to keep somewhere else" onclick={() => doors.sheet({ is: "backup" })}><HardDriveDownload />Back up</button>
+    {#if cloud.on}<button title="What you keep in the cloud, and how to have it on this device" onclick={() => visitCloud()}><Cloud />Your cloud</button>{/if}
     <label class="bring" title="A backup, a package or a project"><Import />Bring in<input type="file" accept=".phase,.phase-backup,.json" onchange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) arrive(f); }} /></label>
     <button aria-label="Close the projects" title="Close" onclick={close}><X /></button>
   </div>
@@ -723,6 +726,47 @@
     }
     .facts {
       width: 140px;
+    }
+  }
+  /* A phone held upright. Everything above is reached, and the lists are a row to draw sideways. */
+  @media (max-width: 620px) {
+    .top {
+      flex-wrap: wrap;
+    }
+    .top > button:last-child {
+      order: -1;
+      margin-left: auto;
+    }
+    .top > button:first-child,
+    .top h1 {
+      order: -2;
+    }
+    .top .grow {
+      display: none;
+    }
+    .both {
+      flex-direction: column;
+    }
+    .main {
+      min-height: 0;
+    }
+    nav {
+      display: flex;
+      flex: none;
+      align-items: center;
+      width: auto;
+      overflow: auto hidden;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    nav > button,
+    nav > div {
+      flex: none;
+      width: auto;
+      padding-top: 0;
+    }
+    .facts {
+      display: none;
     }
   }
 </style>

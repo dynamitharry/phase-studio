@@ -929,6 +929,8 @@ Listen to a version, open it as a new project, or **Go back to it**. How the son
 
 Everything is in this browser and nowhere else. **Back up** makes one file, `.phase-backup`, with every song, version, note, folder, set and file. **Bring in** or **Import** reads it, tells you what is in it and changes nothing until you say so. A song you have already, just the same, is not added again. One that looks different can be kept beside yours, or take its place while yours is kept as a version. All of it comes in, or none of it.
 
+A way to have a song on several devices is being tried out, and is turned off. [What it does](docs/cloud-sync.md).
+
 A backup is for you, with your private notes in it. To give a song to somebody, use **Export**.
 
 ## Panel: the instrument you want to play

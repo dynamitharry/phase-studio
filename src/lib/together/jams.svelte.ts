@@ -2,14 +2,25 @@
 // versions and for everything else that leaves this page.
 import type { Project } from "../projects";
 import { compile } from "../patch/compile";
-import { clean, isEmpty, nothing, type Jam } from "./jam";
+import { sameCurve } from "../curves";
+import { clean, curveIn, isEmpty, nothing, withCurve, type Jam } from "./jam";
 
 let jams = $state.raw<Record<string, Jam>>({});
-const KEY = "phase-together-jam";
+const KEY = "phase-together-jam",
+  /** What was left from the last time, when somebody has begun to write before it was decided about. */
+  OLD = "phase-together-jam-before";
+const stored = (key: string): Record<string, Jam> => { try { return JSON.parse(localStorage.getItem(key) ?? "{}") ?? {}; } catch { return {}; } },
+  fine = (j: any): Jam | undefined => (j && typeof j.marks === "object" && Array.isArray(j.extra) && Array.isArray(j.turned) && !isEmpty(j) ? j : undefined);
+function setOld(id: string, j?: Jam) {
+  const { [id]: _, ...rest } = stored(OLD), all = j ? { ...rest, [id]: j } : rest;
+  try { Object.keys(all).length ? localStorage.setItem(OLD, JSON.stringify(all)) : localStorage.removeItem(OLD); } catch {}
+}
 export const jamOf = (id: string): Jam => jams[id] ?? nothing();
 /** Songs where what was left from the last time has been put back, forgotten or written over. */
 const settled = new Set<string>();
 export function setJam(id: string, j: Jam) {
+  // They are somewhere else from now on, and can still be put back.
+  if (!settled.has(id)) { const j = fine(stored(KEY)[id]); if (j) setOld(id, j); }
   const { [id]: _, ...rest } = jams;
   jams = isEmpty(j) ? rest : { ...rest, [id]: j };
   settled.add(id);
@@ -31,19 +42,14 @@ function now() {
   } catch {}
 }
 export function forgetLeft(id: string) {
+  setOld(id);
   settled.add(id);
   now();
   jams = { ...jams };
 }
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => { if (timer) now(); });
 /** What was on trial when the page went away. */
-export function left(id: string): Jam | undefined {
-  try {
-    const all = JSON.parse(localStorage.getItem(KEY) ?? "{}"),
-      j = all?.[id];
-    return j && typeof j.marks === "object" && Array.isArray(j.extra) && Array.isArray(j.turned) && !isEmpty(j) ? j : undefined;
-  } catch {}
-}
+export const left = (id: string): Jam | undefined => (settled.has(id) ? undefined : fine(stored(KEY)[id])) ?? fine(stored(OLD)[id]);
 const known = new WeakMap<object, { jam: Jam; out: Project }>();
 /** A plain project as it is without anybody's trials. The same one, when there are none. */
 export function accepted(p: Project): Project {
@@ -69,6 +75,7 @@ export function accepted(p: Project): Project {
       out = { ...out, controls: { ...out.controls, fx: { ...out.controls.fx, [id]: t.base === undefined ? rest : { ...rest, [key]: t.base } } } };
     } else if (out.mix[id] && Math.abs(out.mix[id].volume / 100 - t.now) < 0.006 && t.base !== undefined) out = { ...out, mix: { ...out.mix, [id]: { ...out.mix[id], volume: Math.round(t.base * 100) } } };
   }
+  for (const t of jam.drawn ?? []) if (sameCurve(curveIn(out.controls, t.to), t.now)) out = { ...out, controls: withCurve(out.controls, t.to, t.base) };
   known.set(p, { jam, out });
   return out;
 }

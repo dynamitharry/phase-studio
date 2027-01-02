@@ -13,7 +13,7 @@ export async function evaluate(p: Project, offset = 0) {
     if (!base) throw repl.state.evalError || Error("No pattern");
     for (const t of tracks) t.orbit += offset;
     const pattern = base.withHap((h: any) =>
-      h.withValue((v: any) => ({ ...v, ...effects(p, h.context.phaseId) })),
+      h.withValue((v: any) => ({ ...v, ...effects(p, h.context.phaseId, +(h.whole ?? h.part).begin) })),
     );
     events(pattern, 0, 1, repl.scheduler.cps);
     p.bpm = +(240 * repl.scheduler.cps).toFixed(2);

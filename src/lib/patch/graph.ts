@@ -20,6 +20,7 @@ import { kindOut, outAt, wound } from "../motionlab/module";
 import { cleanedMachine, type Machine } from "../motionlab/machine";
 import { cleanedNotes, cleanedRules, minded, type Rules } from "./logic/rules";
 import { tidy } from "./layout";
+import { cleanedPhrases, type Phrases } from "./phrases";
 import { cleanedArrange, cleanedSong, patchesIn, type Arrange, type Clip, type Song } from "../song/model";
 
 export type Key = { root: string; mode: string };
@@ -43,6 +44,8 @@ export type Node = {
   turns?: Record<string, Turn[]>;
   /** The picture of each section, for the module that shows one. */
   looks?: string[];
+  /** Other notes in some of the sections. */
+  phrases?: Phrases;
   /** Stands in for a closed instrument while the layout is worked out. */
   box?: { w: number; h: number };
 };
@@ -402,7 +405,25 @@ export function reformed(p: Patch, sections: Section[], moved?: (index: number) 
       ...n,
       ...(n.turns ? { turns: Object.fromEntries(Object.entries(n.turns).map(([k, list]) => [k, follow(list)])) } : {}),
       ...(n.looks ? { looks: follow(n.looks) } : {}),
+      ...(n.phrases ? { phrases: { ...n.phrases, of: Array.from(follow(n.phrases.of), (s) => s ?? "") } } : {}),
       ...(n.values.world?.director ? { values: { ...n.values, world: { ...n.values.world, director: { ...n.values.world.director, parts: Array.from(follow(n.values.world.director.parts), (part) => part ?? null) } } } } : {}),
+    })),
+  };
+}
+/** A section once more, right after itself. Whatever belongs to the first belongs to the second, until somebody changes one of them. */
+export function doubled(p: Patch, i: number): Patch {
+  const sections = [...p.sections.slice(0, i + 1), { ...p.sections[i] }, ...p.sections.slice(i + 1)],
+    next = reformed(p, sections, (k) => (k > i ? k + 1 : k)),
+    both = <T>(list: T[] | undefined, none: T) => list && Array.from({ length: Math.max(list.length, i + 2) }, (_, k) => list[k === i + 1 ? i : k] ?? none);
+  return {
+    ...next,
+    channels: Object.fromEntries(Object.entries(next.channels).map(([id, c]) => [id, c.rests.includes(i) ? { ...c, rests: [...c.rests, i + 1].sort((a, b) => a - b) } : c])),
+    nodes: next.nodes.map((n) => ({
+      ...n,
+      ...(n.turns ? { turns: Object.fromEntries(Object.entries(n.turns).map(([k, list]) => [k, both(list, [0, 0] as Turn)!])) } : {}),
+      ...(n.looks ? { looks: both(n.looks, "") } : {}),
+      ...(n.phrases ? { phrases: { ...n.phrases, of: both(n.phrases.of, "")! } } : {}),
+      ...(n.values.world?.director ? { values: { ...n.values, world: { ...n.values.world, director: { ...n.values.world.director, parts: both(n.values.world.director.parts, null) } } } } : {}),
     })),
   };
 }
@@ -827,6 +848,8 @@ function extras(raw: any): Partial<Node> {
   if (Object.keys(turns).length) out.turns = turns;
   if (raw.type === "screen" && Array.isArray(raw.looks))
     out.looks = Array.from(raw.looks.slice(0, 16), (s: any) => (typeof s === "string" ? s.slice(0, 40) : ""));
+  const phrases = raw.phrases && cleanedPhrases(raw.type, raw.values, raw.phrases, (v) => restored(raw.type, v));
+  if (phrases) out.phrases = phrases;
   return out;
 }
 /** What a clip has of its own is a knob or a choice of a module, and never code, a file or a name. */

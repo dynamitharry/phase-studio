@@ -1,11 +1,13 @@
 // Sounds of your own. The files stay in this browser and are given to Strudel
 // under a plain name, so that code can say s("own_name").
-import { get, set } from "idb-keyval";
+import { del, get, set } from "idb-keyval";
 import { samples, soundMap } from "@strudel/web";
 import { ctx } from "./engine";
 
 type Kept = Record<string, { type: string; data: ArrayBuffer }>;
 const KEY = "phase-sounds",
+  /** What guests have recorded and nobody has decided about yet. It is here after the page has been loaded anew as well. */
+  LENT = "phase-sounds-lent",
   LIMIT = 25e6;
 export const own = $state({ names: [] as string[], /** Here for now, and not kept: what a guest has recorded. */ lent: [] as string[] });
 const lent: Kept = {};
@@ -19,24 +21,35 @@ export async function restoreOwn() {
   kept = (await get<Kept>(KEY)) ?? {};
   for (const name of Object.keys(kept)) await register(name);
   own.names = Object.keys(kept);
+  // A recording that nothing waits for any more is thrown away.
+  let waits = "";
+  try { waits = (localStorage.getItem("phase-together-jam") ?? "") + (localStorage.getItem("phase-together-jam-before") ?? ""); } catch {}
+  const old = (await get<Kept>(LENT).catch(() => undefined)) ?? {};
+  for (const [name, it] of Object.entries(old)) if (waits.includes(`"${name}"`) && !kept[name]) (lent[name] = it), await playable(name, it);
+  own.lent = Object.keys(lent);
+  if (Object.keys(old).length !== own.lent.length) await put();
 }
-/** A sound that can be played, and is gone with the page. */
+const playable = (name: string, { type, data }: Kept[string]) => samples({ [name]: [URL.createObjectURL(new Blob([data], { type }))] } as any, ""),
+  put = () => (Object.keys(lent).length ? set(LENT, { ...lent }) : del(LENT)).catch(() => {});
+/** A sound that can be played, and is not among the others until somebody keeps it. */
 export async function lend(name: string, type: string, data: ArrayBuffer): Promise<string> {
   const plain = "own_" + (name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 28) || "guest");
   let to = plain;
   for (let i = 2; kept[to] || lent[to]; i++) to = plain + "_" + i;
   lent[to] = { type, data };
-  await samples({ [to]: [URL.createObjectURL(new Blob([data], { type }))] } as any, "");
+  await playable(to, lent[to]);
   own.lent = Object.keys(lent);
+  await put();
   return to;
 }
 /** It stays from now on. */
 export async function settleLent(name: string) {
   const it = lent[name];
   if (!it) return;
-  await keepSound(name, it.type, it.data);
+  await keepSound(name, it.type, it.data, true);
   delete lent[name];
   own.lent = Object.keys(lent);
+  await put();
 }
 /** The file itself, for whoever takes it along. */
 export const soundFile = (name: string): { type: string; data: ArrayBuffer } | undefined => kept[name];
@@ -65,7 +78,7 @@ export async function adopt(file: File): Promise<string> {
     return a.length === b.length && a.every((v, i) => v === b[i]);
   };
   let name = plain;
-  for (let i = 2; kept[name] && !same(name); i++) name = plain + "_" + i;
+  for (let i = 2; lent[name] || (kept[name] && !same(name)); i++) name = plain + "_" + i;
   if (kept[name]) return name;
   const next = { ...kept, [name]: { type: file.type, data } };
   await set(KEY, next).catch(() => {
@@ -90,7 +103,7 @@ export async function soundTrouble(data: ArrayBuffer): Promise<string | undefine
 export async function keepSound(name: string, type: string, data: ArrayBuffer, instead = false): Promise<string> {
   const plain = /^own_[a-z0-9_]{1,40}$/.test(name) ? name : "own_" + (name.toLowerCase().replace(/^own_/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 36) || "sound");
   let to = plain;
-  if (!instead) for (let i = 2; kept[to] && !same(kept[to].data, data); i++) to = plain + "_" + i;
+  if (!instead) for (let i = 2; lent[to] || (kept[to] && !same(kept[to].data, data)); i++) to = plain + "_" + i;
   if (kept[to] && same(kept[to].data, data)) return to;
   const next = { ...kept, [to]: { type, data } };
   await set(KEY, next).catch(() => {

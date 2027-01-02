@@ -7,8 +7,10 @@ const b = await (wk
   ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
   : chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined), args: ["--autoplay-policy=no-user-gesture-required"] }));
 const url = process.env.URL || "http://localhost:5173", only = process.argv.slice(2).filter((a) => !a.startsWith("--")), part = (name) => !only.length || only.includes(name), failures = [];
-async function open(example, size = { width: 1440, height: 900 }) {
+async function open(example, size = { width: 1440, height: 900 }, seldom = 0) {
   const page = await (await b.newContext({ viewport: size })).newPage();
+  // A computer that paints about once a second, and is as quick as any other with everything else.
+  if (seldom) await page.addInitScript((ms) => { const r = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => (window.slow ? setTimeout(() => r(f), ms) : r(f)); }, seldom);
   page.setDefaultTimeout(10000);
   page.on("pageerror", (e) => failures.push(e.message));
   page.on("console", (m) => /Cinema unavailable|unavailable|Shader|shader|GL_INVALID|INVALID_/.test(m.text()) && failures.push(m.text()));
@@ -53,6 +55,18 @@ if (part("grow")) {
   assert.ok(last.light > 1, "what has grown stays when the music stops");
   await t.page.context().close();
   console.log("ok grow");
+}
+if (part("seldom")) {
+  // The music is gone just as soon from a picture that is painted seldom.
+  const t = await open("Orchard", undefined, 700);
+  await t.page.getByTitle("Play", { exact: true }).click(), await t.page.waitForTimeout(6000);
+  await t.page.evaluate(() => (window.slow = true)), await t.page.getByTitle("Stop", { exact: true }).first().click(), await t.page.waitForTimeout(9000);
+  const then = await t.face("gPlant");
+  await t.page.waitForTimeout(3500);
+  const now = await t.face("gPlant");
+  assert.ok(apart(then, now) < 0.4, "nine seconds after the music it stands: " + apart(then, now)), assert.ok(now.light > 1, "and is still there");
+  await t.page.context().close();
+  console.log("ok seldom");
 }
 if (part("chain")) {
   const t = await open("Becoming");

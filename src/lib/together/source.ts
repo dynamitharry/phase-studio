@@ -6,6 +6,7 @@ import { chordRows, normalize } from "../patch/expansion";
 import { laneOf } from "../song/model";
 import { padName, type Kit } from "../sampler/kit";
 import type { Extra } from "./jam";
+import type { Ear } from "./play";
 import type { Source, Tune } from "./wire";
 
 /** What can be written in on a telephone. */
@@ -91,6 +92,21 @@ export function sourceFor(p: Patch, n: Node, voice: Node, mine: string[]): Omit<
     ...(n.type === "pads" ? { rows: (n.values.kit as Kit).pads.map((k, i) => (k.sound ? padName(k, i).slice(0, 16) : "")) } : {}),
     ...(n.type === "chords" ? { says: chordRows(v, scale).map((r: number[]) => r.map((h) => names[(((h + roots.indexOf(p.key.root)) % 12) + 12) % 12]).join(" ")) } : {}),
   };
+}
+/** How a telephone can play this by itself, and what is missing when it does. */
+export function earOf(p: Patch, id: string, from: { n: Node }[]): Ear | undefined {
+  const n = find(p, id);
+  if (!n || !from.some((k) => open.includes(k.n.type))) return;
+  const v = n.values, way = wayOut(p, id).slice(1).filter((k) => !k.off), low = way.find((k) => k.type === "filter" && k.values.shape === "low"),
+    // What changes the notes on the way, and is not written in, is only known to the song.
+    between = flowing(p).nodes.filter((k) => !open.includes(k.type) && k.id !== id && !k.off && carries.concat("same").includes(moduleOf(k).out) && drives(p, k.id).some((d) => d.id === id)),
+    plain = [...new Set([...between, ...way.filter((k) => k !== low)].map((k) => title(k).slice(0, 24)))].slice(0, 6),
+    bright = low ? { cutoff: Math.round(low.values.cutoff * (1 + low.values.snap / 3)) } : {};
+  if (n.type === "drums") return { as: "drums", plain, ...(v.kit === "synth" && [0, 1, 2, 3, 4].every((i) => !v["sample" + i] || v["sample" + i].startsWith("syn:")) ? {} : { swap: "These drums are recordings, and recordings stay with the song." }) };
+  if (n.type === "pads") return { as: "pads", plain, swap: "These pads are recordings, and recordings stay with the song." };
+  const shape = ["attack", "decay", "sustain", "release"].map((k) => v[k]);
+  if (n.type === "synth" && shape.every((k) => typeof k === "number")) return { as: "synth", wave: v.wave, shape: shape as [number, number, number, number], level: v.level, ...(v.fm ? { fm: v.fm } : {}), ...bright, plain };
+  return { as: "synth", plain, ...bright, swap: `${title(n).slice(0, 24)} is an instrument that only the song can play.` };
 }
 const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 /** A module of one's own in the place of one that others read as well, or of one that makes things up. */

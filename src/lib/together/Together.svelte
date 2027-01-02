@@ -4,6 +4,7 @@
   import { Copy, DoorClosed, Minus, X } from "lucide-svelte";
   import type { Together } from "./host.svelte";
   import { grids } from "./parts";
+  import type { Dot, Item } from "./review";
   import { rights, rightNames } from "./wire";
   import { askSure } from "../question.svelte";
   import { qr, qrPath } from "./qr";
@@ -30,12 +31,24 @@
     /** The parts that somebody has, and those that nobody may take. */
     had = $derived(Object.values(desk.lots).filter((l) => l.owner || l.shut || room.guests.some((g) => g.part === l.id)));
   let more = $state("");
+  /** Parts with a phrase that sections can have another of. */
+  const arranged = $derived(room.on && desk.form.length > 1 ? room.playable.flatMap((k) => { const of = desk.sectionsOf(k.id); return of.length ? [{ ...k, of }] : []; }) : []);
+  const called = (i: number) => { const all = desk.form.flatMap((f, k) => (f.name === desk.form[i].name ? [k] : [])); return desk.form[i].name + (all.length > 1 ? " " + (all.indexOf(i) + 1) : ""); };
   const ways = { open: "Comes right in", ask: "Waits until I say yes", shut: "Is not let in" };
   async function keep(list: { id: string; name: string }[]) {
     const names = list.map((t) => t.name).join(", ");
-    if (!(await askSure(`Keep what they did with ${names}?`, "It becomes a part of this song, and is saved with it. Recordings that it needs are kept among your own sounds. Only the variation that plays now is kept. What was written in the patch can be undone there afterwards.", "Keep", false))) return;
-    for (const t of list) await desk.keep(t.id);
+    if (!(await askSure(`Keep what they did with ${names}?`, "It becomes a part of this song, and is saved with it. Recordings that it needs are kept among your own sounds. What plays everywhere is kept, and what sections have of their own. Variations that no section has are not. What was written in the patch can be undone there afterwards.", "Keep", false))) return;
+    for (const t of list) { const why = await desk.keep(t.id); if (why) return void (trouble = `${t.name}: ${why}`); }
   }
+  /** Why something could not be kept. */
+  let trouble = $state(""), shown = $state("");
+  async function one(t: { id: string; name: string }, k: Item, yes: boolean) {
+    trouble = "";
+    if (yes) { const why = await desk.keep(t.id, k.id); if (why) trouble = `${k.name}: ${why}`; }
+    else if (await askSure(`Take back ${k.name}?`, "Only this goes away. The rest of what they did stays on trial, and so does what you have changed yourself.", "Take it back")) desk.revert(t.id, k.id);
+  }
+  const forgetIt = async () => { if (await askSure("Forget what guests did the last time?", "It cannot be put back after that. The song is as you left it.", "Forget it")) desk.forgetLeft(); };
+  const along = (list: number[]) => list.map((v, i) => `${(i / Math.max(1, list.length - 1)) * 100},${22 - v * 20}`).join(" ");
   const revert = async (t: { id: string; name: string }) => { if (await askSure(`Take back ${t.name}?`, "Everything that guests changed in it goes away. What you and the others have done stays.", "Take it back")) desk.revert(t.id); };
   async function copy() {
     try { await navigator.clipboard.writeText(link); copied = true; setTimeout(() => (copied = false), 2000); } catch {}
@@ -43,21 +56,37 @@
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && !document.querySelector("dialog[open]") && close()} />
+{#snippet picture(says: string, dots?: Dot[], line?: number[])}<figure><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">{#if line}<polyline points={along(line)} />{/if}{#each dots ?? [] as [at, up, long], i (i)}<rect x={at * 100} y={19 - up * 17} width={Math.max(1.2, long * 100 - 0.6)} height="4" />{/each}</svg><figcaption>{says}</figcaption></figure>{/snippet}
+{#snippet review(t: { id: string; name: string })}
+  <ul class="review" aria-label={"What is different in " + t.name}>
+    {#each desk.items(t.id) as k (k.id)}{const aside = $derived(desk.aside?.part === t.id && desk.aside.id === k.id)}
+      <li>
+        <p><b>{k.name}</b><small>{k.was !== undefined ? `${k.was} → ${k.now}` : k.now}{k.where.length ? " · " + k.where.join(", ") : ""}</small></p>
+        {#if k.before || k.after || k.lineBefore || k.lineAfter}<div class="two">{@render picture("Before", k.before, k.lineBefore)}{@render picture("After", k.after, k.lineAfter)}</div>{/if}
+        {#if k.here || aside}<div class="two"><button class={{ on: aside }} aria-pressed={aside} aria-label={`Hear it without ${k.name}`} onclick={() => desk.hear(t.id, k.id)}>As it was</button><button aria-label={`Keep only ${k.name}`} onclick={() => one(t, k, true)}>Keep</button><button aria-label={`Revert only ${k.name}`} onclick={() => one(t, k, false)}>Revert</button></div>
+        {:else}<small>{desk.aside ? "It is away while you listen." : "You have changed it since, or something else plays."}</small>{/if}
+      </li>
+    {/each}
+  </ul>
+{/snippet}
 {#snippet trials()}
   {#if desk.trials.length}
     <h3>On trial</h3>
     <small>It is heard and seen in Patch. It is not saved in the song before you keep it.</small>
+    {#if trouble}<p class="why" role="alert">{trouble}</p>{/if}
     <ul>
       {#each desk.trials as t (t.id)}
-        <li class="trial"><span><b>{t.name}</b><small>{t.here ? (t.here === 1 ? "1 thing is different" : t.here + " things are different") : "Something else has taken its place"}</small></span>
-          {#if t.here}<button onclick={() => keep([t])} aria-label={"Keep " + t.name}>Keep</button><button onclick={() => revert(t)} aria-label={"Revert " + t.name}>Revert</button>{:else}<button onclick={() => desk.again(t.id)}>Put back</button><button onclick={() => desk.revert(t.id)}>Forget</button>{/if}</li>
+        <li class="trial"><span><b>{t.name}</b><small>{desk.aside?.part === t.id ? "You hear it as it was" : t.here ? (t.here === 1 ? "1 thing is different" : t.here + " things are different") : "Something else has taken its place"}</small></span>
+          {#if t.here || desk.aside?.part === t.id}<button onclick={() => keep([t])} aria-label={"Keep " + t.name}>Keep</button><button onclick={() => revert(t)} aria-label={"Revert " + t.name}>Revert</button>{:else}<button onclick={() => desk.again(t.id)}>Put back</button><button onclick={() => desk.revert(t.id)}>Forget</button>{/if}</li>
+        {#if t.here || desk.aside?.part === t.id}<li class="look"><div class="two"><button aria-expanded={shown === t.id} aria-label={`What is different in ${t.name}`} onclick={() => (shown = shown === t.id ? "" : t.id)}>{shown === t.id ? "Show less" : "One by one"}</button><button class={{ on: desk.aside?.part === t.id && !desk.aside.id }} aria-pressed={desk.aside?.part === t.id && !desk.aside.id} aria-label={`Hear ${t.name} as it was`} onclick={() => desk.hear(t.id)}>As it was</button></div>{#if shown === t.id}{@render review(t)}{/if}</li>{/if}
       {/each}
     </ul>
     {#if desk.trials.length > 1}<button class="plain" onclick={() => keep(desk.trials.filter((t) => t.here))}>Keep all of it</button>{/if}
-  {:else if desk.left}
+  {/if}
+  {#if desk.left}
     <h3>From the last time</h3>
-    <small>Guests had changed this song when the page went away, and nobody had kept it.</small>
-    <div class="two"><button onclick={() => desk.again()}>Put it back</button><button onclick={() => desk.forgetLeft()}>Forget it</button></div>
+    <small>Guests had changed this song when the page went away, and nobody had kept it. The song itself is as you left it.{desk.lost ? ` ${desk.lost === 1 ? "A recording" : desk.lost + " recordings"} could not be saved on this computer, and the pads that need ${desk.lost === 1 ? "it" : "them"} are silent.` : ""}</small>
+    <div class="two"><button onclick={() => desk.again()}>Put it back</button><button onclick={forgetIt}>Forget it</button></div>
   {/if}
 {/snippet}
 <aside class="together" aria-label="Play together">
@@ -89,10 +118,11 @@
         <li>
           {#key g.busy}<i class={{ hit: g.busy }}></i>{/key}<span><b>{g.name}</b><small>{g.waits ? "Is at the door" : room.partName(g.part) || "Is choosing"}</small></span>
           {#if g.waits}<button class="yes" onclick={() => room.admit(g.id)}>Let in</button>{/if}
-          <button aria-label={`Show ${g.name} out`} title="Show out" onclick={() => room.out(g.id)}><X /></button>
+          <button aria-label={`Show ${g.name} out`} title="Show out. They lose their part, and come in again only if the door is open or you say yes" onclick={() => room.out(g.id)}><X /></button>
         </li>
       {/each}
     </ul>
+    {#if room.guests.length}<small>{room.doors === "open" ? "Whoever is shown out can come in again with the same code. Let new ones wait below if you want to decide." : "Whoever is shown out has to ask again, like somebody new. Nobody is shut out for good: for that, close the room and open another."}</small>{/if}
     {#each desk.asks as a (a.id)}<div class="asks" role="alert"><p><b>{a.name}</b> {a.says}</p><div class="two"><button onclick={() => desk.answer(a, true)}>Yes</button><button onclick={() => desk.answer(a, false)}>No</button></div></div>{/each}
     {@render trials()}
     {#if had.length}
@@ -110,6 +140,15 @@
           </li>
         {/each}
       </ul>
+    {/if}
+    {#if arranged.length}
+      <details class="arranged"><summary><h3>Sections</h3></summary>
+        <small>Which variation each part has in each section. A is what the patch shows. A copy is the section's own from then on.</small>
+        <div class="table"><table>
+          <thead><tr><th></th>{#each desk.form as f, i (i)}<th scope="col"><span>{called(i)}</span><button title={`${called(i)} once more, right after it`} aria-label={`Duplicate ${called(i)}`} disabled={desk.form.length > 15} onclick={() => desk.twice(i)}><Copy /></button></th>{/each}</tr></thead>
+          <tbody>{#each arranged as k (k.id)}<tr><th scope="row">{k.name}</th>{#each k.of as s, i (i)}<td><select aria-label={`${k.name} in ${called(i)}`} value={s} onchange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = s; desk.place(k.id, i, v as never); }}>{#each desk.lots[k.id]?.slots ?? [s] as v (v)}<option value={v}>{v}</option>{/each}{#if (desk.lots[k.id]?.slots.length ?? 1) < 4}<option value="new">A copy of its own</option>{/if}</select></td>{/each}</tr>{/each}</tbody>
+        </table></div>
+      </details>
     {/if}
     <label class="grid">Somebody new<select value={room.doors} onchange={(e) => (room.doors = e.currentTarget.value as typeof room.doors)}>{#each Object.entries(ways) as [k, t] (k)}<option value={k}>{t}</option>{/each}</select></label>
     <label class="grid" title="What they press waits for the next step while the song plays, so that it is in time">What they press lands on<select value={room.steps} onchange={(e) => (room.steps = +e.currentTarget.value)}>{#each grids as k (k.steps)}<option value={k.steps}>{k.name}</option>{/each}</select></label>
@@ -144,6 +183,18 @@
   li .yes, .trial button { width: auto !important; padding: 0 9px !important; border: 1px solid var(--edge); }
   .two { display: flex; gap: 8px; }
   .two button { flex: 1; height: 34px; justify-content: center; border: 1px solid var(--edge); }
+  .two button.on { color: var(--on); background: var(--accent); }
+  li.look, .review li { flex-direction: column; align-items: stretch; gap: 8px; padding: 0 0 10px; border-top: 0; }
+  li.look .two button, .review .two button { width: auto; height: 32px; padding: 0 6px; }
+  .review { gap: 10px; }
+  .review li { padding: 10px 0 0; border-top: 1px solid var(--line); }
+  .review p { display: flex; flex-direction: column; line-height: 1.35; }
+  .review b, .review small { white-space: normal; }
+  figure { flex: 1; min-width: 0; margin: 0; }
+  figure svg { display: block; width: 100%; height: 34px; background: var(--lift); }
+  figure rect { fill: var(--accent); }
+  figure polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  figcaption { font-size: 11px; color: var(--sub); }
   .asks { padding: 10px; display: flex; flex-direction: column; gap: 8px; border: 2px solid var(--accent); }
   li.lot { flex-direction: column; align-items: stretch; gap: 8px; padding: 4px 0; }
   li.lot > button { width: 100%; height: auto; min-height: 36px; justify-content: center; border: 1px solid var(--edge); }
@@ -154,6 +205,16 @@
   .may input { width: 16px; height: 16px; flex-shrink: 0; }
   .grid { display: flex; flex-direction: column; gap: 6px; }
   .grid select { height: 34px; padding: 0 24px 0 10px; font: 13px var(--ui); background-color: var(--lift); border: 1px solid var(--edge); }
+  .arranged summary { cursor: pointer; }
+  .arranged summary h3 { display: inline; }
+  .arranged small { display: block; margin: 4px 0 8px; }
+  .table { overflow-x: auto; }
+  table { border-collapse: collapse; }
+  th { padding: 2px 6px 2px 0; font: 600 12px var(--ui); text-align: left; white-space: nowrap; }
+  tbody th { position: sticky; left: 0; max-width: 92px; overflow: hidden; text-overflow: ellipsis; background: var(--panel); }
+  thead button { width: 24px; height: 24px; padding: 0; display: inline-flex; justify-content: center; vertical-align: middle; }
+  td { padding: 2px 4px 2px 0; }
+  td select { width: 62px; height: 30px; padding: 0 18px 0 8px; font: 700 13px var(--mono); background-color: var(--lift); border: 1px solid var(--edge); }
   /* The editor of a module stands beside it, so that both can write at once. */
   @media (min-width: 1000px) { :global(body:has(.together) .sheet.deep) { right: 312px; } }
   @media (max-width: 600px) { .together { top: 45px; left: 0; width: auto; border: 0; } }

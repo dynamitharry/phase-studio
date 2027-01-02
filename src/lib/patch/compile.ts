@@ -23,6 +23,7 @@ import { named as numbered } from "../motionlab/maths";
 import type { Machine } from "../motionlab/machine";
 import { arranged, begins, endOf, laneOf, moves, patchOf, whole as wholeOf, type Arrange, type Clip, type Curve } from "../song/model";
 import { arpContext } from "./arp";
+import { shares } from "./phrases";
 import { merged } from "./expansion";
 import type { Live } from "./world/play";
 import { drumRows, moduleOf, modules, num, type As, type Line, type Param, type Sweep, type Writer } from "./modules";
@@ -330,6 +331,16 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
       },
     };
   }
+  /** One phrase in some of the sections, and another in the others. */
+  function bySection(list: { line?: Line; sections: number[] }[]): Line | undefined {
+    const all = list.filter((k): k is { line: Line; sections: number[] } => !!k.line);
+    if (!all.length) return;
+    const mask = (sections: number[]) => `.mask("<${p.sections.map((s, i) => (sections.includes(i) ? 1 : 0) + (s.length > 1 ? "@" + s.length : "")).join(" ")}>")`,
+      out = merged(all.map((k) => ({ ...k.line, calls: [...k.line.calls, mask(k.sections)] })), (a) => indent(print(a))),
+      struck = all.every((k) => k.line.force?.of === k.line.head && !k.line.calls.length),
+      each = (of: (l: Line) => string) => together(all.map((k) => `(${of(k.line)})${mask(k.sections)}`));
+    return struck ? { ...out, force: { of: out.head, code: each((l) => l.force!.code), ...(all.every((k) => k.line.force!.pan) ? { pan: each((l) => l.force!.pan!) } : {}) } } : out;
+  }
   // Probes stand alone, so they never lean on constants.
   function line(id: string, probe: boolean, rows?: number[], beat = false): Line | undefined {
     const n = node(id),
@@ -346,22 +357,25 @@ function written(p: Patch, ctx: Context, at?: { song: Arrange; source: string; p
     };
     if (n.off) return n.type === "pick" || n.type === "trigger" ? undefined : input("in");
     const gone = n.type === "drums" && !rows ? apart(p, id) : [];
-    const { patched, value } = reading(n, probe);
-    const arp = ["arp", "steps", "chords", "chance", "rules"].includes(n.type) ? arpContext(p, n, modes) : undefined;
-    const result = m.write?.({
-      scale: modes[arp?.key.mode ?? p.key.mode],
-      arp: arp && { voices: arp.voices, size: modes[arp.key.mode].length },
-      id: id.split(".")[0],
-      v: n.values,
-      key: p.key,
-      rows: rows ?? (gone.length ? every.filter((i) => !gone.includes(i)) : undefined),
-      beat,
-      sections: p.sections.map((s) => s.length),
-      live: probe ? id : undefined,
-      input,
-      patched,
-      value,
-    });
+    const write = (n: Node): Line | undefined => {
+      const { patched, value } = reading(n, probe);
+      const arp = ["arp", "steps", "chords", "chance", "rules"].includes(n.type) ? arpContext(p, n, modes) : undefined;
+      return m.write?.({
+        scale: modes[arp?.key.mode ?? p.key.mode],
+        arp: arp && { voices: arp.voices, size: modes[arp.key.mode].length },
+        id: id.split(".")[0],
+        v: n.values,
+        key: p.key,
+        rows: rows ?? (gone.length ? every.filter((i) => !gone.includes(i)) : undefined),
+        beat,
+        sections: p.sections.map((s) => s.length),
+        live: probe ? id : undefined,
+        input,
+        patched,
+        value,
+      });
+    };
+    const ways = shares(p, n), result = ways ? bySection(ways.map((w) => ({ line: write({ ...n, values: w.values }), sections: w.sections }))) : write(n);
     if (result && !result.parts && !probe && !rows && !own && p.cables.filter((c) => c.from === id && !["pick", "trigger", "listen"].includes(find(p, c.to)!.type) && !["image", "none"].includes(c.to === MIXER ? "" : modules[find(p, c.to)!.type].out)).length > 1) {
       const name = constant(title(n));
       statements.push(`const ${name} = ${print(result)}`);

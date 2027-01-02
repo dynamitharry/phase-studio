@@ -176,14 +176,14 @@
   button, select { height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; color: inherit; background: #1d2030; border: 1px solid #40455e; border-radius: 0; font: 13px var(--ui); }
   button:disabled { opacity: 0.4; }
   button[aria-pressed="true"], .go { color: #0b0c12; background: #ffb02e; border-color: #ffb02e; }
-  .crew { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 226px), 1fr)); gap: 8px; }
+  .crew { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 244px), 1fr)); gap: 8px; }
   .crew li { padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #0c0d14; }
   .lead, .one { display: flex; align-items: center; gap: 5px; }
   .lead > svg { width: 22px; }
   .lead .name { flex: 1; min-width: 0; justify-content: flex-start; gap: 8px; background: none; border: 0; padding: 0 4px; font-size: 14px; }
   .lead button:not(.name):has(:global(svg:only-child)) { padding: 0 8px; }
   .seat { display: flex; align-items: center; gap: 4px; }
-  .seat i { width: 8px; height: 26px; flex-shrink: 0; }
+  .seat i { border-radius: 0; width: 8px; height: 26px; flex-shrink: 0; }
   .seat select { flex: 1 1 40px; width: 40px; min-width: 0; height: 30px; }
   .seat button { width: 30px; height: 30px; padding: 0; justify-content: center; }
   small { color: #b9bccd; }

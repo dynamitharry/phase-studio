@@ -28,6 +28,8 @@
     // The last of several is enough, thirty times a second.
     sending ??= setTimeout(flush, Math.max(0, 33 - (performance.now() - sent)));
   }
+  /** Words are made smaller when they do not have room, so that no line of them is cut off. */
+  const fitting = (words: string, size: number, wide: number, high: number) => Math.max(11, Math.min(size, (wide * Math.max(1, Math.floor(high / (size * 1.2)))) / (Math.max(1, words.length) * 0.62)));
   let done = $state(0), state_ = $state<"" | "sent" | "heard" | "no">(""), word = $state(""), said = $state(0), since: ReturnType<typeof setTimeout> | undefined;
   function happens(a: Act) {
     flush();
@@ -171,7 +173,7 @@
 <div class={["surface", { left, paused, small }]} bind:clientWidth={wide} bind:clientHeight={tall} style:background={look.shell} style:color={look.print} style:--c={colour} role="group" aria-label={`${card.name}, player ${seat}`}>
   {#each parts as k (k.id)}
     {const c = $derived(k.sense ? of(k.sense) : undefined)}
-    <div class={["part", k.type, k.style]} style:left={`${(left ? look.w - k.x - k.w : k.x) * sx}px`} style:top={`${k.y * sy}px`} style:width={`${k.w * sx}px`} style:height={`${k.h * sy}px`} style:font-size={`${k.size * type}px`} style:color={k.colour && k.type === "label" ? k.colour : undefined}>
+    <div class={["part", k.type, k.style]} style:left={`${(left ? look.w - k.x - k.w : k.x) * sx}px`} style:top={`${k.y * sy}px`} style:width={`${k.w * sx}px`} style:height={`${k.h * sy}px`} style:font-size={`${k.type === "label" ? fitting(k.label ?? "", k.size * type, k.w * sx, k.h * sy) : k.size * type}px`} style:color={k.colour && k.type === "label" ? k.colour : undefined}>
       {#if k.type === "label"}<span>{k.label}</span>
       {:else if k.type === "plate"}<i class="plate" style:background={k.colour ?? look.key}></i>
       {:else if k.type === "button" && k.act?.startsWith("page/")}<button class={["turn", { on: k.act === "page/" + at }]} onclick={() => (letGo(), (page = k.act!.slice(5)))}>{k.label || "Page"}</button>

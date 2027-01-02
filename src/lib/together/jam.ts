@@ -3,7 +3,8 @@
 // from that the song can always be told without the guests, whatever else its owner has done.
 // A value that the owner has changed since belongs to the owner.
 import { MIXER, type Cable, type Node, type Patch } from "../patch/graph";
-import { read, same, written, type Change, type Value } from "./score";
+import { readIn, sameAt, writeIn } from "../patch/phrases";
+import type { Change, Value } from "./score";
 
 /** One value. `near` is for a knob, which comes back from the code a little rounded. */
 export type Mark = { by: string; key: string; at: number | string; base: Value; now: Value; near?: number };
@@ -18,14 +19,14 @@ export const isEmpty = (j: Jam) => !j.extra.length && !j.turned.length && !Objec
 export const partsIn = (j: Jam) => [...new Set([...Object.values(j.marks).flat(), ...j.extra, ...j.turned].map((m) => m.by))];
 
 const stands = (n: Node, m: Mark) => {
-  const v = read(n.type, n.values, m.key, m.at);
-  return m.near && typeof v === "number" && typeof m.now === "number" ? Math.abs(v - m.now) <= m.near : same(v, m.now) || (v == null && m.now == null);
+  const v = readIn(n, m.key, m.at);
+  return m.near && typeof v === "number" && typeof m.now === "number" ? Math.abs(v - m.now) <= m.near : sameAt(m.key, v, m.now);
 };
 const samePlug = (a: Cable, b: Cable) => a.from === b.from && a.to === b.to && a.port === b.port;
 
 /** These values in a module of a patch. Everything else is the same as it was. */
 export const wrote = (p: Patch, id: string, changes: Change[]): Patch =>
-  changes.length && p.nodes.some((n) => n.id === id) ? { ...p, nodes: p.nodes.map((n) => (n.id === id ? { ...n, values: written(n.type, n.values, changes) } : n)) } : p;
+  changes.length && p.nodes.some((n) => n.id === id) ? { ...p, nodes: p.nodes.map((n) => (n.id === id ? writeIn(n, changes) : n)) } : p;
 /** Remember what was there, before it is written over. */
 export function marked(j: Jam, n: Node, by: string, changes: Change[], near?: number, sure = false): Jam {
   if (j.extra.some((e) => e.node.id === n.id)) return j;
@@ -36,10 +37,10 @@ export function marked(j: Jam, n: Node, by: string, changes: Change[], near?: nu
     const i = list.findIndex((m) => m.key === key && m.at === at),
       old = list[i],
       // A knob on its way somewhere stands nowhere yet.
-      base = old && (sure || stands(n, old)) ? old.base : read(n.type, n.values, key, at),
+      base = old && (sure || stands(n, old)) ? old.base : readIn(n, key, at),
       next: Mark = { by, key, at, base, now: to, ...(near ? { near } : {}) };
     if (i >= 0) list.splice(i, 1);
-    if (!same(base, to) && !(base == null && to == null)) list.push(next);
+    if (!sameAt(key, base, to)) list.push(next);
   }
   const marks = { ...j.marks, [n.id]: list };
   if (!list.length) delete marks[n.id];

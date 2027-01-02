@@ -119,7 +119,21 @@
 .acts .dot { flex: 0 0 10px; height: 10px; margin: 0 4px; background: #2c4a33; }
 .acts .dot.on { background: #ffcf5a; }
 .aside { padding: 6px 12px; font-size: 13px; color: #140d2b; background: #a88cff; }
-.play .aside button { padding: 2px 8px; color: inherit; background: none; text-decoration: underline; }
+.play .aside button { padding: 2px 8px; font: inherit; color: inherit; background: none; text-decoration: underline; }
+
+/* --- the sections of the song --- */
+.form { display: flex; gap: 3px; padding: 4px 8px 2px; overflow-x: auto; }
+.play .form button { min-width: 62px; height: 44px; padding: 0 7px; display: flex; align-items: center; justify-content: space-between; gap: 5px; color: var(--ink); background: var(--panel); border-bottom: 4px solid transparent; }
+.form b { min-width: 0; font: 650 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.form small { font: 800 15px var(--display); color: hsl(var(--hue) 90% 78%); }
+.play .form .hit { background: hsl(var(--hue) 40% 22%); }
+.play .form .on { color: #0b0b0e; background: hsl(var(--hue) 90% 74%); }
+.form .on small { color: inherit; }
+.play .form .plays { border-bottom-color: #7ee08a; }
+.form .waits { animation: soon 0.5s steps(2) infinite; }
+.play .reach > button { height: 36px; flex: 1 1 auto; }
+.play .launch > .go { height: 42px; font: 700 13px/1.15 var(--mono); color: #140d2b; background: #a88cff; }
+.play .launch > button { white-space: normal; line-height: 1.15; }
 
 /* --- the front of an instrument --- */
 .front { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 0; }
@@ -158,5 +172,12 @@
   .names span { font-size: 8px; line-height: 1; }
   .more { display: none; }
   .play footer { display: flex; padding: 0; }
+  .play footer { flex-wrap: wrap; }
   .play footer .tools { flex: 1; }
+  .play footer .form { flex: 2 1 260px; }
+  .play .form button { height: 32px; }
+  .play footer .where { display: none; }
+  .play .launch { flex: 1 1 100%; }
+  .play .launch > .go { height: 32px; }
+  .aside { flex: 1; padding: 4px 10px; font-size: 12px; }
 }

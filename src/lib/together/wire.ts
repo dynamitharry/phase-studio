@@ -2,9 +2,11 @@
 // goes over the line; the first is in parts.ts and is still spoken with those who know no other.
 import type { Change } from "./score";
 
-export const SPOKEN = 2;
-export const SLOTS = ["A", "B", "C", "D"] as const;
-export type Slot = (typeof SLOTS)[number];
+export const SPOKEN = 3;
+import { SLOTS, type Slot } from "../patch/phrases";
+export { SLOTS, type Slot };
+/** Which part of the song something is for: a section, counted from the first, or every one of that name. The name is told as well, since sections can have moved. */
+export type To = [section: number, how: "here" | "every", name: string];
 export const rights = ["play", "write", "sound", "record"] as const;
 export type Right = (typeof rights)[number];
 export const rightNames: Record<Right, string> = { play: "Play", write: "Write", sound: "Sound", record: "Record" };
@@ -43,6 +45,12 @@ export type Yours = {
   next?: { slot: Slot; at: number };
   /** It goes back by itself then. */
   fill?: number;
+  /** The sections of the song, the one that is heard, and which variation each of them has of its own. Since version three. */
+  form?: { name: string; bars: number }[];
+  at?: number;
+  of?: (Slot | "")[];
+  /** One variation in one section, once. */
+  once?: { slot: Slot; section: number; at: number; end: number; begun: boolean };
   undo: number;
   redo: number;
   rec: "" | "over" | "instead";
@@ -60,12 +68,14 @@ export type Yours = {
 export type Front = { w: number; h: number; shell: string; print: string; light: string; key: string; glass: string; ink: string; round: number; pages: { id: string; name: string }[]; parts: FrontPart[] };
 export type FrontPart = { id: string; type: string; page: string; x: number; y: number; w: number; h: number; label: string; at: string; size: number; colour?: string; style: string; turned?: number; /** Which knobs it turns, from where to where. */ dests?: { knob: number; axis: "x" | "y"; from: number; till: number }[]; stays?: boolean; home?: number; stops?: number; act?: string; /** Notes, one for each pad or key. */ notes?: number[]; cols?: number; lanes?: { source: string; row: number }[]; form?: string };
 
+const ways = ["go", "copy", "now", "show", "once", "place"] as const;
+export type Way = (typeof ways)[number];
 export type Wish =
   | { is: "hi"; v: number; me: string }
-  | { is: "do"; n: number; part: string; source: string; rev: number; list: unknown[]; /** A variation that does not play now. */ slot?: Slot }
-  | { is: "slot"; n: number; part: string; slot: Slot; how: "go" | "copy" | "now" | "show"; /** What is copied. Without it, the one that plays. */ from?: Slot }
-  | { is: "act"; n: number; part: string; how: "undo" | "redo" | "vary" | "fill" | "clear" | "back"; much: number; source: string; slot?: Slot }
-  | { is: "rec"; part: string; how: "" | "over" | "instead"; source: string }
+  | { is: "do"; n: number; part: string; source: string; rev: number; list: unknown[]; /** A variation that does not play now. */ slot?: Slot; to?: To }
+  | { is: "slot"; n: number; part: string; slot: Slot; how: Way; /** What is copied. Without it, the one that plays. */ from?: Slot; to?: To }
+  | { is: "act"; n: number; part: string; how: "undo" | "redo" | "vary" | "fill" | "clear" | "back"; much: number; source: string; slot?: Slot; to?: To }
+  | { is: "rec"; part: string; how: "" | "over" | "instead"; source: string; slot?: Slot; to?: To }
   | { is: "ask"; part: string; source: string; how: "share" | "own" | "catch" }
   | { is: "curve"; n: number; part: string; knob: number; points: number[] | null; bars: number }
   | { is: "scene"; part: string; name: string }
@@ -76,6 +86,7 @@ const word = (v: unknown, most = 80) => (typeof v === "string" && v.length <= mo
   num = (v: unknown, a: number, b: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : undefined),
   one = <T extends string>(v: unknown, of: readonly T[]) => (of.includes(v as T) ? (v as T) : undefined),
   count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : undefined);
+const where = (v: unknown): To | undefined => (Array.isArray(v) && v.length === 3 && Number.isInteger(v[0]) && v[0] >= 0 && v[0] < 16 && (v[1] === "here" || v[1] === "every") && word(v[2]) !== undefined ? [v[0], v[1], v[2]] : undefined);
 /** Changes in one message. A whole kit with everything in it is less. */
 export const MANY = 700;
 /** What somebody wishes, or nothing at all when it is not quite right. */
@@ -83,10 +94,10 @@ export function wished(m: any): Wish | undefined {
   if (!m || typeof m !== "object") return;
   const all = (o: Record<string, unknown>) => (Object.values(o).some((v) => v === undefined) ? undefined : (o as any));
   if (m.hi && typeof m.hi === "object") return all({ is: "hi", v: count(m.hi.v), me: typeof m.hi.me === "string" && /^[a-z0-9]{16,40}$/.test(m.hi.me) ? m.hi.me : undefined });
-  if (Array.isArray(m.do)) { const [n, part, source, rev, list, slot] = m.do; return all({ ...(slot ? { slot: one(slot, SLOTS) } : {}), is: "do", n: count(n), part: word(part), source: word(source), rev: num(rev, 0, 1e9), list: Array.isArray(list) && list.length <= MANY ? list : undefined }); }
-  if (Array.isArray(m.slot)) { const [n, part, slot, how, from] = m.slot; return all({ ...(from ? { from: one(from, SLOTS) } : {}), is: "slot", n: count(n), part: word(part), slot: one(slot, SLOTS), how: one(how, ["go", "copy", "now", "show"]) }); }
-  if (Array.isArray(m.act)) { const [n, part, how, source, much, slot] = m.act; return all({ ...(slot ? { slot: one(slot, SLOTS) } : {}), is: "act", n: count(n), part: word(part), how: one(how, ["undo", "redo", "vary", "fill", "clear", "back"]), source: word(source ?? ""), much: num(much ?? 0.3, 0.05, 1) }); }
-  if (Array.isArray(m.rec)) { const [part, how, source] = m.rec; return all({ is: "rec", part: word(part), how: one(how, ["", "over", "instead"]), source: word(source ?? "") }); }
+  if (Array.isArray(m.do)) { const [n, part, source, rev, list, slot, to] = m.do; return all({ ...(slot ? { slot: one(slot, SLOTS) } : {}), ...(to ? { to: where(to) } : {}), is: "do", n: count(n), part: word(part), source: word(source), rev: num(rev, 0, 1e9), list: Array.isArray(list) && list.length <= MANY ? list : undefined }); }
+  if (Array.isArray(m.slot)) { const [n, part, slot, how, from, to] = m.slot; return all({ ...(from ? { from: one(from, SLOTS) } : {}), ...(to ? { to: where(to) } : {}), is: "slot", n: count(n), part: word(part), slot: one(slot, SLOTS), how: one(how, ways) }); }
+  if (Array.isArray(m.act)) { const [n, part, how, source, much, slot, to] = m.act; return all({ ...(slot ? { slot: one(slot, SLOTS) } : {}), ...(to ? { to: where(to) } : {}), is: "act", n: count(n), part: word(part), how: one(how, ["undo", "redo", "vary", "fill", "clear", "back"]), source: word(source ?? ""), much: num(much ?? 0.3, 0.05, 1) }); }
+  if (Array.isArray(m.rec)) { const [part, how, source, slot, to] = m.rec; return all({ ...(slot ? { slot: one(slot, SLOTS) } : {}), ...(to ? { to: where(to) } : {}), is: "rec", part: word(part), how: one(how, ["", "over", "instead"]), source: word(source ?? "") }); }
   if (Array.isArray(m.ask)) { const [part, source, how] = m.ask; return all({ is: "ask", part: word(part), source: word(source), how: one(how, ["share", "own", "catch"]) }); }
   if (Array.isArray(m.curve)) {
     const [n, part, knob, points, bars] = m.curve;

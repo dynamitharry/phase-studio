@@ -3,13 +3,13 @@
   import { onMount } from "svelte";
   import { LONG, MOST, PIECE, VOICE, type Beat, type Part, type Stage } from "$lib/together/parts";
   import { around, pace, stepAt } from "$lib/together/score";
-  import { SLOTS } from "$lib/together/wire";
   import { pen } from "./pen.svelte";
   import Roll from "./Roll.svelte";
   import Rows from "./Rows.svelte";
   import Chords from "./Chords.svelte";
   import Sound from "./Sound.svelte";
   import Front from "./Front.svelte";
+  import Strip from "./Strip.svelte";
   import { BUILT, codeIn, ended, server, serverIn, talk, type Talk } from "$lib/together/talk";
 
   const NAME = "phase-together-name";
@@ -49,12 +49,11 @@
     yours = $derived(mine_.yours?.part === chosen ? mine_.yours : undefined),
     source = $derived(yours?.sources[Math.min(which, yours.sources.length - 1)]),
     data = $derived(source && mine_.data(source.id)),
-    slot = $derived(mine_.asleep?.slot ?? yours?.on ?? "A"),
     off = $derived(!yours?.may.write || !source || source.made || source.locked || source.also.length > 0 || line !== "open" || !here),
     views = $derived([...(yours?.front ? (["front"] as const) : []), ...(part?.kind !== "turn" ? (["play"] as const) : []), ...(yours?.sources.length ? (["sequence"] as const) : []), ...(yours?.knobs.length && part?.kind !== "voice" ? (["sound"] as const) : [])]),
     recs = $derived(yours?.sources.find((k) => ["steps", "kept", "drums", "pads"].includes(k.type) && !k.also.length && !k.locked)),
-    countdown = $derived(yours?.next && time >= 0 ? Math.max(0, yours.next.at - (time + shift)) : undefined);
-  const nowIn = (id: string, row = 0) => { const s = yours?.sources.find((k) => k.id === id), d = s && mine_.data(s.id); return !d || time < 0 || s.made || mine_.asleep ? -1 : s.type === "chords" ? (time * pace("chords", d)) % around("chords", d) : stepAt(s.type, d, time, row); };
+    left = (at: number) => (time >= 0 ? Math.max(0, at - (time + shift)) : undefined);
+  const nowIn = (id: string, row = 0) => { const s = yours?.sources.find((k) => k.id === id), d = s && mine_.data(s.id); return !d || time < 0 || s.made || !mine_.heard_ ? -1 : s.type === "chords" ? (time * pace("chords", d)) % around("chords", d) : stepAt(s.type, d, time, row); };
   function read() { try { return localStorage.getItem(NAME) ?? ""; } catch { return ""; } }
 
   function enter(e?: Event) {
@@ -333,18 +332,10 @@
     {/if}
     {#if part && yours && (view === "sequence" || view === "front") && yours.may.write && source && !source.made}
       <footer>
-        {#if mine_.asleep}<p class="aside">This is {mine_.asleep.slot}. It does not play now, and nobody hears what you do. <button onclick={mine_.awake}>Back to {yours.on}</button></p>{/if}
-        <div class="tools slots" role="group" aria-label="Variations">
-          {#each SLOTS as s (s)}
-            {const has = $derived(yours.slots.includes(s))}
-            <button class={{ on: slot === s, plays: yours.on === s, next: yours.next?.slot === s, none: !has }} aria-label={has ? (yours.on === s ? `${s}, plays now` : `Look at ${s}`) : `Copy ${slot} to ${s}`} onclick={() => (s === yours!.on ? mine_.awake() : mine_.slot(s, has ? "show" : "copy"))}>{has ? s : "+" + s}</button>
-          {/each}
-          {#if yours.next}<button class="wide on" onclick={() => mine_.slot(yours!.on, "go")}>{yours.next.slot} begins in {countdown === undefined ? "a moment" : countdown < 1 ? (countdown * 4 < 1 ? "less than a beat" : Math.ceil(countdown * 4) + " beats") : countdown.toFixed(1) + " bars"}. Stop it</button>
-          {:else if mine_.asleep}<button class="wide go" onclick={() => mine_.slot(mine_.asleep!.slot, "go")}>Play {mine_.asleep.slot} next time round</button>{/if}
-        </div>
+        <Strip pen={mine_} {left} playing={time >= 0} />
         <div class="tools acts">
-          <button aria-label="Undo" disabled={!(mine_.asleep?.undo ?? yours.undo)} onclick={() => mine_.act("undo")}>↶</button><button aria-label="Redo" disabled={!(mine_.asleep?.redo ?? yours.redo)} onclick={() => mine_.act("redo")}>↷</button>
-          <button disabled={off} onclick={() => mine_.act("vary")}>Vary</button>{#if !mine_.asleep}<button disabled={off || time < 0 || !!yours.fill} onclick={() => mine_.act("fill")}>{yours.fill ? "Filling" : "Fill"}</button>{/if}<button disabled={off} onclick={() => mine_.act("clear")}>Clear</button><button disabled={off || (!yours.tried && !mine_.asleep)} title="As it was before anybody wrote in it" onclick={() => mine_.act("back")}>Original</button>
+          <button aria-label="Undo" disabled={!mine_.undo} onclick={() => mine_.act("undo")}>↶</button><button aria-label="Redo" disabled={!mine_.redo} onclick={() => mine_.act("redo")}>↷</button>
+          <button disabled={off} onclick={() => mine_.act("vary")}>Vary</button>{#if !mine_.asleep || mine_.heard_}<button disabled={off || time < 0 || !!yours.fill} onclick={() => mine_.act("fill")}>{yours.fill ? "Filling" : "Fill"}</button>{/if}<button disabled={off} onclick={() => mine_.act("clear")}>Clear</button><button disabled={off || (!yours.tried && !mine_.asleep)} title="As it was before anybody wrote in it" onclick={() => mine_.act("back")}>Original</button>
           <i class={{ dot: true, on: mine_.waits > 0 }} role="status" aria-label={mine_.waits ? "On its way" : "Everything has arrived"}></i>
         </div>
       </footer>
@@ -359,7 +350,7 @@
       </div>
     {:else if yours && view === "sequence"}<!-- It is above. -->
     {:else if yours?.front && view === "front"}
-      <Front front={yours.front} {yours} stands={stands[part.id] ?? []} {set} beat={lit} note={(id, n, force) => say({ note: [chosen, id, n, force] })} write={mine_.write} data={mine_.data} now={nowIn} rec={recs && yours.may.record ? () => say({ rec: [chosen, yours!.rec ? "" : "over", recs!.id] }) : undefined} />
+      <Front front={yours.front} {yours} stands={stands[part.id] ?? []} {set} beat={lit} note={(id, n, force) => say({ note: [chosen, id, n, force] })} write={mine_.write} data={mine_.data} now={nowIn} rec={recs && yours.may.record ? () => mine_.rec(yours!.rec ? "" : "over", recs!.id) : undefined} />
       {#if yours.rec}<p class="tip hot" role="status">{time < 0 ? "It records as soon as the song plays." : "What you press goes into the song, on top of what is there."}</p>{/if}
     {:else if yours && view === "sound"}
       {#if yours.scenes}<div class="tools"><select aria-label="What is shown" value={yours.scenes.on} disabled={!yours.may.sound} onchange={(e) => say({ scene: [chosen, e.currentTarget.value] })}>{#each yours.scenes.all as s (s)}<option>{s}</option>{/each}</select></div>{/if}
@@ -388,7 +379,7 @@
         {/if}
       {:else if yours}
         <div class="tools recs">
-          {#if recs && yours.may.record}<button class={{ rec: yours.rec === "over" }} aria-pressed={yours.rec === "over"} onclick={() => say({ rec: [chosen, yours!.rec === "over" ? "" : "over", recs!.id] })}>{yours.rec === "over" ? "Stop" : "Record on top"}</button><button class={{ rec: yours.rec === "instead" }} aria-pressed={yours.rec === "instead"} onclick={() => say({ rec: [chosen, yours!.rec === "instead" ? "" : "instead", recs!.id] })}>{yours.rec === "instead" ? "Stop" : "Record instead"}</button><button aria-label="Undo" disabled={!yours.undo} onclick={() => mine_.act("undo")}>↶</button>{/if}
+          {#if recs && yours.may.record}<button class={{ rec: yours.rec === "over" }} aria-pressed={yours.rec === "over"} onclick={() => mine_.rec(yours!.rec === "over" ? "" : "over", recs!.id)}>{yours.rec === "over" ? "Stop" : "Record on top"}</button><button class={{ rec: yours.rec === "instead" }} aria-pressed={yours.rec === "instead"} onclick={() => mine_.rec(yours!.rec === "instead" ? "" : "instead", recs!.id)}>{yours.rec === "instead" ? "Stop" : "Record instead"}</button><button aria-label="Undo" disabled={!yours.undo} onclick={() => mine_.act("undo")}>↶</button>{/if}
           {#if part.kind === "notes" && yours.sources[0]}<button aria-label="An octave down" disabled={octave <= -2} onclick={() => octave--}>8↓</button><button aria-label="An octave up" disabled={octave >= 2} onclick={() => octave++}>8↑</button>{/if}
         </div>
         <p class={["tip", { hot: yours.rec }]} role="status">{yours.rec ? (time < 0 ? "It records as soon as the song plays." : yours.rec === "over" ? "What you press goes into the song, on top of what is there." : "What you press goes into the song, and what was there is taken away as it comes by.") : "You are only playing. Nothing is written down."}</p>

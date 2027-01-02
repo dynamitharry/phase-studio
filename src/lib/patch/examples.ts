@@ -1,7 +1,7 @@
 import { out, read } from "../motionlab/machine";
 import { emptyKit, hit, padOf, tidyHits } from "../sampler/kit";
 import { orbit, railway } from "../motionlab/studies";
-import { MIXER, blank, channel, connected, copy, starting, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
+import { MIXER, blank, channel, connected, copy, grouped, starting, find, tidy, uid, type Cable, type Node, type Patch, type Section, type Values } from "./graph";
 import { kinds } from "./expansion";
 import { arpValues } from "./arp";
 import { copper, presets, slack } from "./sound/presets";
@@ -10,6 +10,9 @@ import { nightGarden } from "../player/garden";
 import { afterglow, garden as gardenPatch, nightCrossing, transit } from "../song/examples";
 import { answering } from "./logic/rules";
 import { cell, coral, liquid, metal } from "./lab/starts";
+import { blankCase, part } from "../portable/case";
+import { settings } from "../portable/settings";
+import { dest } from "../panel/panel";
 import { garden, tide, lanterns, chrome, trampoline, urchin, division, eclipse, exposure, gravity, mycelium, second, softly, title, collapse, magnetic, passage, resonant } from "./world/starts";
 
 /** Build a patch by hand: modules first, then the cables between them. */
@@ -1828,10 +1831,65 @@ export const examples: Example[] = [
       synth: ["synth", {fm:0.6,release:0.35}],
     }, ["chords > arp > synth > mixer"]),
   },
+  {
+    name: "Pass It On",
+    blurb: "A verse and a chorus for several to play together: bass, drums, a sampler, chords and a lamp to play",
+    bpm: 118,
+    make: passed,
+  },
   { name: "Garden", blurb: "Sky, handchimes and ground. Three tracks to try Arrange on", bpm: 84, make: () => gardenPatch() },
   { name: "Transit", blurb: "Wheels on a rail, and lights that pass", bpm: 112, make: () => transit() },
   { name: "Afterglow", blurb: "What is left when the train has gone. A picture that fades into a world", bpm: 72, make: () => afterglow() },
 ];
+/** Made to be played by several at once. Everything in it can be written in from a telephone, and the chorus looks another way than the verse. */
+function passed(): Patch {
+  const n = null, k = emptyKit();
+  [["vcsl_conga", "Conga", { level: 0.55, pan: 0.35 }], ["vcsl_woodblock", "Block", { level: 0.35, pan: 0.7 }], ["shaker", "Shaker", { level: 0.3, pan: 0.4 }], ["cp", "Clap", { level: 0.35, pan: 0.6 }]].forEach(([sound, name, more], i) => (k.pads[i] = padOf(sound as string, { name: name as string, ...(more as object) })));
+  const hits = ([[0, [3, 6, 11, 14]], [1, [7, 15]], [2, [2, 6, 10, 14]]] as [number, number[]][]).flatMap(([pad, at]) => at.map((t, i) => hit(t, pad, i % 2 ? 0.6 : 0.9)));
+  const p = build(
+    ["E", "minor"],
+    {
+      drums: ["drums", { swing: 0.06, rows: [
+        [1, o, o, o, o, o, o, 0.6, o, o, 1, o, o, o, o, o],
+        [o, o, o, o, 1, o, o, o, o, 0.3, o, o, 1, o, o, o],
+        none_(),
+        [0.7, o, 0.45, o, 0.7, o, 0.45, 0.25, 0.7, o, 0.45, o, 0.7, o, 0.45, o],
+        [o, o, o, o, o, o, o, o, o, o, o, o, o, o, 0.5, o],
+      ] }, "Drums"],
+      line: ["steps", { length: 16, bars: 2, notes: [0, n, n, 0, n, 4, n, n, 3, n, n, 3, n, 2, n, n] }, "Bass line"],
+      bass: ["synth", { wave: "sawtooth", octave: 1, attack: 0.005, decay: 0.22, sustain: 0.3, release: 0.09, level: 0.55 }, "Bass"],
+      round: ["filter", { cutoff: 620, bite: 4, snap: 1.2 }],
+      hands: ["pads", { level: 0.7, kit: { ...k, bars: 1, swing: 0.06, hits } }, "Hands"],
+      chords: ["chords", { chords: [0, 5, 2, 6, 0, 5, 3, 4], count: 4, voices: 4, bars: 1 }, "Chords"],
+      warm: ["synth", { wave: "triangle", octave: 3, attack: 0.25, decay: 0.5, sustain: 0.7, release: 0.9, level: 0.3 }, "Warm"],
+      hall: ["space", { size: 6, amount: 0.4 }],
+      lamps: ["steps", { length: 16, bars: 1, notes: [7, n, 4, n, n, 9, n, 7, n, n, 11, n, 9, n, n, 4], force: [1, 1, 0.6, 1, 1, 0.9, 1, 0.5, 1, 1, 1, 1, 0.7, 1, 1, 0.5] }, "Lamps"],
+      glow: ["synth", { wave: "triangle", octave: 4, fm: 1.2, attack: 0.003, decay: 0.22, sustain: 0.1, release: 0.35, level: 0.32 }, "Glow"],
+      shade: ["filter", { cutoff: 3200, bite: 3 }],
+      porch: ["delay", { time: 3 / 16, repeats: 0.45, amount: 0.3 }],
+      picture: ["screen", { scene: "Rhizome" }, "Picture", { looks: ["Rhizome", "Aurora", "Rhizome", "Aurora"] }],
+    },
+    ["drums > mixer", "line > bass > round > mixer", "hands > mixer", "chords > warm > hall > mixer", "lamps > glow > shade > porch > mixer"],
+    [{ name: "Verse", length: 4 }, { name: "Chorus", length: 4 }, { name: "Verse", length: 4 }, { name: "Chorus", length: 4 }],
+    { hall: { level: 0.6, rests: [0] }, hands: { level: 0.7, rests: [2] }, porch: { level: 0.5, rests: [0, 2] } },
+  );
+  // The lamps are a Portable with a panel of its own: three knobs, its steps and some keys.
+  const of = (name: string, type: string) => p.nodes.find((k) => k.name === name || (!k.name && k.type === type))!.id,
+    lamps = of("Lamps", ""), glow = of("Glow", ""), shade = p.cables.find((c) => c.from === glow)!.to, porch = p.cables.find((c) => c.from === shade)!.to,
+    made = grouped(p, [lamps, glow, shade, porch], "Porch Light"), turn = (node: string, key: string) => [dest(`node/${node}/${key}`, "y", { smooth: 0 })];
+  const look = blankCase({
+    ...settings.find((k) => k.title === "Kiosk")!.more, w: 560, h: 430, shape: "box", round: 26, seed: 31, wear: 0.2,
+    parts: [
+      part("label", { x: 34, y: 24, w: 250, h: 50, label: "porch light", size: 36 }),
+      part("knob", { x: 300, y: 24, w: 72, h: 96, label: "bright", size: 14, dests: turn(shade, "cutoff") }),
+      part("knob", { x: 382, y: 24, w: 72, h: 96, label: "glass", size: 14, dests: turn(glow, "fm") }),
+      part("knob", { x: 464, y: 24, w: 72, h: 96, label: "echo", size: 14, dests: turn(porch, "amount") }),
+      part("sequencer", { x: 30, y: 136, w: 500, h: 84, lanes: [{ node: lamps, row: 0 }], tools: ["step", "note", "force"] }),
+      part("keys", { x: 30, y: 240, w: 500, h: 160, play: { node: "", steps: [0], row: 0, octave: 0, cols: 2, rows: 1 } }),
+    ],
+  });
+  return tidy({ ...made, groups: made.groups!.map((g) => (g.name === "Porch Light" ? { ...g, look: { body: "coral", critter: "moth", case: look }, knobs: [{ node: shade, key: "cutoff" }, { node: glow, key: "fm" }, { node: porch, key: "amount" }] } : g)) });
+}
 /** What a new, empty patch starts with: one thing that already makes a sound. */
 export function starter(): Patch {
   return build(

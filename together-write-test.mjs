@@ -1,5 +1,5 @@
 // Writing in the song from a telephone: what can be said, what is on trial, and then the whole way with a browser.
-// node together-write-test.mjs [model] [bass] [slots] [copies] [fills] [history] [shown] [trial] [sides] [doors] [roles] [voice] [panel] [onset] [--webkit]
+// node together-write-test.mjs [model] [phrases] [bass] [slots] [copies] [fills] [history] [shown] [sections] [once] [mapping] [trial] [sides] [doors] [roles] [voice] [panel] [onset] [--webkit]
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { hum } from "./hum-sound.mjs";
@@ -10,7 +10,7 @@ const bundle = async (contents) => { const made = await build({ stdin: { content
 const wk = process.argv.includes("--webkit"), only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 
 // --- what is asked of a page ---------------------------------------------------------------
-const SONG = "Night Drive Home";
+const SONG = "Night Drive Home", PASS = "Pass It On";
 /** The song as it is saved, with nothing of what is on trial. */
 const saved = (h) => h.evaluate(() => new Promise((ok) => { const r = indexedDB.open("keyval-store"); r.onsuccess = () => { const q = r.result.transaction("keyval").objectStore("keyval").get("phase-v1"); q.onsuccess = () => { const s = q.result; r.result.close(); ok(JSON.parse(JSON.stringify(s.list.find((k) => k.id === s.id).patch))); }; }; }));
 /** What is patched, without the code that is made from it. */
@@ -79,6 +79,30 @@ const parts = {
     for (let i = 0; i < 200; i++) { const v = m.heard(d, m.varied("steps", d, 0.3)); assert.ok(v.notes.every((n) => n === null || (n >= 0 && n <= 12))), assert.ok(m.varied("steps", d, 0.3).length < 5); }
     assert.equal(m.tones("steps", m.heard(d, m.emptied("steps", d))).length, 0);
     assert.equal(m.longest("steps", { ...d, length: 12, beat: 16 }), 0.75);
+  },
+  async phrases() {
+    const m = await bundle('export * from "./src/lib/patch/phrases"; export * from "./src/lib/together/jam"; export {compile} from "./src/lib/patch/compile"; export {build} from "./src/lib/patch/examples"; export {cleaned,doubled,reformed} from "./src/lib/patch/graph";');
+    const make = () => m.build(["F", "minor"], { k: ["drums", {}], a: ["steps", { length: 4, bars: 1, notes: [0, 2, 4, 6] }], s: ["synth", {}], e: ["euclid", {}], c: ["chords", {}], r: ["arp", {}], w: ["synth", {}], p: ["pads", {}] }, ["k > mixer", "a > s > mixer", "e > s.rhythm", "c > r > w > mixer", "p > mixer"], [{ name: "Verse", length: 4 }, { name: "Chorus", length: 2 }, { name: "Verse", length: 4 }]),
+      p = make(), plain = m.compile(p).code, each = (q, f) => ({ ...q, nodes: q.nodes.map((n) => (m.phrasable(n.type) ? f(n) : n)) });
+    // One that no section has, or that is the only one there is, writes what was always written.
+    assert.equal(m.compile(each(p, (n) => m.writeIn(n, [["@B", -1, m.picked(n.type, n.values)]]))).code, plain);
+    const all = each(p, (n) => m.writeIn(n, [["@B", -1, m.picked(n.type, n.values)], ["@of", 1, "B"]])), code = m.compile(all).code;
+    assert.equal(all.nodes.filter((n) => n.phrases).length, 6), assert.ok(code.split('mask("<0@4 1@2 0@4>")').length > 6 && !/undefined|\[object/.test(code), code);
+    assert.equal(m.compile(m.cleaned(JSON.parse(JSON.stringify(all)))).code, code, "through a file it is the same");
+    const steps = (q) => q.nodes.find((n) => n.type === "steps"), id = steps(p).id;
+    // Written in a variation, the module is left alone. Without the guest it is gone, and what the owner did stays.
+    const list = [["@C", -1, m.picked("steps", steps(p).values)], ["@of", 1, "C"]], fine = [["@C/notes", 0, 7]];
+    let j = m.marked(m.nothing(), steps(p), "bass", list), q = m.wrote(p, id, list);
+    j = m.marked(j, steps(q), "bass", fine), q = m.wrote(q, id, fine);
+    assert.equal(m.valuesIn(steps(q), 1).notes[0], 7), assert.equal(steps(q).values, steps(p).values);
+    assert.deepEqual(m.clean(q, j), p, "without them it is the very same"), assert.deepEqual(m.again(m.clean(q, j), j), q, "and all of it once more");
+    const owner = m.wrote(q, id, [["notes", 2, 9]]), left = m.clean(owner, j); assert.equal(steps(left).phrases, undefined), assert.equal(steps(left).values.notes[2], 9);
+    // The sections move, and what belongs to them goes along.
+    const two = m.doubled(q, 1); assert.deepEqual(steps(two).phrases.of, ["", "C", "C"]), assert.deepEqual(two.sections.map((s) => s.name), ["Verse", "Chorus", "Chorus", "Verse"]);
+    assert.deepEqual(steps(m.reformed(q, [p.sections[1]], (k) => (k === 1 ? 0 : undefined))).phrases.of, ["C"]);
+    for (const bad of [{ is: { B: 3 }, of: ["B"] }, { is: { E: {} }, of: ["E"] }, { is: 1 }, [], { is: {}, of: "B" }]) { const r = m.cleaned(JSON.parse(JSON.stringify({ ...p, nodes: p.nodes.map((n) => ({ ...n, phrases: bad })) }))); assert.ok(r.nodes.every((n) => !n.phrases), JSON.stringify(bad)); }
+    const wild = m.cleaned(JSON.parse(JSON.stringify({ ...p, nodes: p.nodes.map((n) => ({ ...n, phrases: { is: { B: { notes: ["x"], code: "alert(1)", bars: 99 } }, of: ["B", "x"] } })) })));
+    assert.ok(!JSON.stringify(wild).includes("alert"), "nothing else comes along"), m.compile(wild);
   },
   async bass() {
     const t = await gathered({ example: SONG }), h = t.host;
@@ -235,6 +259,78 @@ const parts = {
     await mira.getByRole("button", { name: "Come in" }).click(), await mira.getByText("You are at the door").waitFor(), await takes(mira, "Bass"), await pause(500), assert.equal(await mira.locator(".roll").count(), 0, "and is told nothing");
     await t.side.getByLabel("Somebody new").selectOption("shut"), await t.side.getByRole("button", { name: "Show Mira out" }).click(), await mira.getByRole("button", { name: "Come in" }).waitFor();
     await mira.getByRole("button", { name: "Come in" }).click(), await pause(2600), assert.equal(await mira.locator(".roll").count(), 0), await mira.getByRole("button", { name: "Come in" }).waitFor();
+    await t.done();
+  },
+  async sections() {
+    // What is written in one section is heard there and nowhere else, until somebody says otherwise.
+    const t = await gathered({ example: PASS }), h = t.host, before = await saved(h), mira = await t.guest("Mira"), line = async () => node(await saved(h), "steps");
+    await takes(mira, "Bass");
+    const strip = mira.getByRole("group", { name: "Sections" }), letters = async () => (await strip.locator("small").allTextContents()).join(""), a = await notes(mira), chip = (i) => strip.getByRole("button").nth(i), say = async (want, what) => same(letters, want, what);
+    await say("AAAA", "one phrase for the whole song"), await mira.getByText("What you change is heard in Verse 1.").waitFor();
+    await chip(1).click(), await mira.getByText("What you change is heard in Chorus 1.").waitFor();
+    await drag(mira, await spot(mira, 1, 9)), await say("ABAA", "the chorus has one of its own");
+    const b = [...a, [1, 9, 1]].sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    await same(() => notes(mira), b, "with the note in it"), await chip(0).click(), await same(() => notes(mira), a, "and the verse has not"), await chip(3).click(), await same(() => notes(mira), a, "nor the other chorus");
+    await pause(900), assert.deepEqual(bare(await saved(h)), bare(before), "nothing is saved yet");
+    // The first thing that was done and the section's own phrase are one step.
+    await chip(1).click(), await mira.getByRole("button", { name: "Undo" }).click(), await say("AAAA", "taken back at once"), await same(() => notes(mira), a, "as it was");
+    await mira.getByRole("button", { name: "Look at B" }).click(), await mira.getByText("No section has it").waitFor(), await mira.getByRole("button", { name: "Redo" }).click(), await say("ABAA", "and done again");
+    // Every chorus, and then wherever it is.
+    await chip(1).click(), await mira.getByRole("button", { name: "Every Chorus" }).click(), await mira.getByText("heard in Chorus 1 and Chorus 2.").waitFor();
+    await drag(mira, await spot(mira, 2, 11)), await say("ABAB", "both choruses have it");
+    await chip(0).click(), await mira.getByRole("button", { name: "Wherever A is" }).click(), await mira.getByText("heard in Verse 1 and Verse 2.").waitFor(), await drag(mira, await spot(mira, 15, 12)), await chip(2).click(), await same(async () => (await notes(mira)).at(-1), [15, 12, 1], "the other verse has it too"), await chip(1).click(), await same(async () => (await notes(mira)).length, b.length + 1, "the chorus does not");
+    // One more section of its own is the last. After that there is no room, and it is said.
+    await mira.getByRole("button", { name: "Only here" }).click(), await chip(3).click(), await mira.getByRole("button", { name: "Clear" }).click(), await say("ABAC", "a third"), await same(() => notes(mira), [], "and empty");
+    await chip(2).click(), await mira.getByRole("button", { name: "Clear" }).click(), await say("ABDC", "a fourth");
+    await chip(3).click(), await mira.getByRole("button", { name: "Original" }).click(), await say("ABDA", "back to what it was");
+    // The code that is heard has both, and what is kept is there after a reload.
+    await t.side.getByRole("button", { name: "Keep Bass" }).click(), await sayYes(h, "Keep"), await until(async () => !!(await line()).phrases, "it is saved");
+    const kept = (await line()).phrases; assert.deepEqual(kept.of, ["", "B", "D"]), assert.deepEqual(Object.keys(kept.is).sort(), ["B", "D"]), assert.equal(kept.is.B.notes[1], 9);
+    assert.match((await saved(h)).code, /mask\("<0@4 1@4 0@4 0@4>"\)/), assert.equal((await line()).values.notes[15], 12);
+    h.on("dialog", (d) => d.accept()), await pause(700), await h.reload(), await h.locator('[data-module="mixer"]').waitFor({ state: "attached" }), assert.deepEqual((await line()).phrases, kept, "the same after a reload");
+    await h.getByTitle("Play together").click(), await h.getByRole("button", { name: "Open a room" }).click().catch(() => {}), await until(async () => (await letters().catch(() => "")) === "ABDA", "and the telephone is told of it", 20000);
+    await play(h), assert.ok((await t.loudest(2500)) > -45, "it is heard");
+    await t.done();
+  },
+  async once() {
+    // C in the next chorus, and only there. The fill of somebody else is a thing of its own.
+    const t = await gathered({ example: PASS }), h = t.host, mira = await t.guest("Mira"), otto = await t.guest("Otto"), bar = 240 / 118;
+    await takes(mira, "Bass"), await takes(otto, "Drums", "Sequence");
+    const strip = mira.getByRole("group", { name: "Sections" }), letters = async () => (await strip.locator("small").allTextContents()).join("");
+    await mira.getByRole("button", { name: "Copy A to B" }).click(), await mira.getByText("This is B").waitFor(), await mira.getByRole("button", { name: "Clear" }).click(), await same(() => notes(mira), [], "B is empty"), await drag(mira, await spot(mira, 0, 12)), await same(() => notes(mira), [[0, 12, 1]], "with one note");
+    await play(h), await mira.getByRole("button", { name: "Next Verse only" }).waitFor(), await strip.getByRole("button").nth(1).click(), await mira.getByRole("button", { name: "Look at B" }).click(), await mira.getByRole("button", { name: "Next Chorus only" }).click();
+    await mira.getByText(/B in Chorus 1, once, in [\d.]+ (bars|beats)/).waitFor(), assert.equal(await letters(), "AAAA", "it waits");
+    await until(async () => (await letters()) === "ABAA", "B has the chorus", bar * 5000), await mira.getByText("this time only").waitFor();
+    await otto.getByRole("button", { name: "Fill", exact: true }).click(), await otto.getByRole("button", { name: "Filling" }).waitFor(), await otto.getByRole("button", { name: "Fill", exact: true }).waitFor({ timeout: 9000 });
+    // The host keeps nothing of it, and the telephone goes away in the middle. The song goes on, and the verse has its own again.
+    await mira.context().setOffline(true).catch(() => {}), await pause(1000), await mira.context().setOffline(false).catch(() => {});
+    await until(async () => (await letters()) === "AAAA", "and after it everything is as it was", bar * 6000), await pause(900);
+    assert.equal(node(await saved(h), "steps").phrases, undefined);
+    await until(async () => !(await t.side.locator(".trial").count()), "and nothing is left to decide");
+    await t.done();
+  },
+  async mapping() {
+    // The one with the song arranges: a variation for a section, a copy of its own, and a section once more.
+    const t = await gathered({ example: PASS }), h = t.host, mira = await t.guest("Mira"), before = await saved(h);
+    await takes(mira, "Drums", "Sequence");
+    const letters = async () => (await mira.getByRole("group", { name: "Sections" }).locator("small").allTextContents()).join(""), cell = mira.locator('[data-cell="2/0"]');
+    await mira.getByRole("button", { name: "Copy A to B" }).click(), await mira.getByText("This is B").waitFor(), await cell.click(), await mira.getByText("No section has it").waitFor(), await until(async () => await mira.getByLabel("Everything has arrived").count(), "it has arrived");
+    await t.side.locator(".arranged summary").click();
+    await t.side.getByLabel("Drums in Chorus 2").selectOption("B"), await same(letters, "AAAB", "the chorus has what Mira made");
+    assert.equal(await t.side.locator(".trial").count(), 0, "and it is no trial, since the one with the song did it");
+    await until(async () => node(await saved(h), "drums").phrases?.of[3] === "B", "it is saved"), assert.equal(node(await saved(h), "drums").phrases.is.B.rows[2][0], 1), assert.equal(node(await saved(h), "drums").values.rows[2][0], 0);
+    await t.side.getByLabel("Bass in Verse 1").selectOption("new"), await until(async () => node(await saved(h), "steps").phrases?.of[0] === "B", "one that nobody has taken can be arranged as well");
+    await h.locator('[data-module="drums"] .own', { hasText: "B in Chorus" }).waitFor({ state: "attached" });
+    // Twice the last chorus. Each has the same, and a change in one leaves the other alone.
+    await t.side.getByRole("button", { name: "Duplicate Chorus 2" }).click(), await same(letters, "AAABB", "one more");
+    await mira.getByRole("group", { name: "Sections" }).getByRole("button").nth(4).click(), await cell.click(), await same(letters, "AAABC", "it goes its own way");
+    await mira.getByRole("group", { name: "Sections" }).getByRole("button").nth(3).click(), await until(async () => (await cell.getAttribute("aria-pressed")) === "true", "and the one before it has not");
+    await t.side.getByRole("button", { name: "Revert Drums" }).click(), await sayYes(h, "Take it back"), await same(letters, "AAABB", "what was arranged stays");
+    // Back to the original, with the undo of the patch and by hand.
+    await h.locator('[data-module="drums"] .own').evaluate((e) => e.click()), await sayYes(h, "The same everywhere"), await same(letters, "AAAAA", "the same everywhere");
+    await h.getByTitle(/^Undo/).first().click(), await same(letters, "AAABB", "which can be undone"), await h.getByTitle(/^Undo/).first().click(), await same(letters, "AAAB", "and so can the section");
+    await t.side.getByLabel("Drums in Chorus 2").selectOption("A"), await same(letters, "AAAA", "by hand"), await t.side.getByLabel("Bass in Verse 1").selectOption("A"), await pause(900);
+    assert.deepEqual(bare(await saved(h)), bare(before), "and the song is what it was");
     await t.done();
   },
   async trial() {

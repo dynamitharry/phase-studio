@@ -63,6 +63,7 @@
   import { codeTexts, textsOf } from "./lab/host";
   import { shownOn } from "$lib/cinema";
   import { examples, starter } from "./examples";
+  import { saysOwn } from "./phrases";
   import { divide, striking, surprise, takeOut, withPart, withSight, type Part as Ready } from "./ideas";
   import Detail from "./Detail.svelte";
   import { additions,normalize } from "./expansion";
@@ -3837,6 +3838,7 @@
                   <button class="detail" aria-label={"Edit "+m.title} onpointerdown={e=>e.stopPropagation()} onclick={() => ((detail = detail === n.id ? "" : n.id), (tuning = false))}>Edit</button>
                 {/if}
 
+                {#if n.phrases && saysOwn(graph, n)}<button class="own" title="Some sections play something else than what is seen here. Press to have the same everywhere" onpointerdown={(e) => e.stopPropagation()} onclick={async () => { if (await askSure("Play the same in every section?", `${title(n)} has ${saysOwn(graph, n)}. What is seen here is heard there as well, and the variations are gone. You can undo it.`, "The same everywhere", false)) edit({ ...graph, nodes: graph.nodes.map((k) => { if (k.id !== n.id) return k; const { phrases: _, ...rest } = k; return rest; }) }); }}>{saysOwn(graph, n)}</button>{/if}
                 {#if n.still}<Pin />{/if}
                 {#if n.lock}<Lock />{/if}
                 {#if n.off}<small>bypassed</small>{/if}
@@ -5237,6 +5239,18 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .title .own {
+    flex: 0 1 auto;
+    min-width: 0;
+    width: auto;
+    height: 20px;
+    padding: 0 6px;
+    overflow: hidden;
+    white-space: nowrap;
+    font: 600 11px var(--mono);
+    color: inherit;
+    background: #0003;
   }
   .title small {
     font: 10px var(--mono);

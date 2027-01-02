@@ -110,6 +110,7 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     turns("picture", "The picture", all.filter((t) => t.group === "Pictures").slice(0, 6), both);
     return { title: p.name.slice(0, 60), parts, v: SPOKEN };
   }
+  let rows = $state.raw<{ id: string; name: string }[]>([]);
   let shown = "",
     beat: (Beat & { said: number }) | undefined;
   const stands = (id: string) => means.get(id)?.to?.map((t) => +(going.get(t.to)?.goal ?? t.get() ?? 0).toFixed(3));
@@ -124,7 +125,8 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     if (line !== "open") return;
     const s = stage(),
       text = JSON.stringify(s);
-    if (text !== shown) (shown = text), talking?.send({ stage: s });
+    if (text !== shown) (shown = text), (rows = s.parts.filter((k) => k.id.startsWith("play/")).map(({ id, name }) => ({ id, name }))), talking?.send({ stage: s });
+    desk.know(rows.map((k) => k.id));
     const playing = clock.status === "Playing",
       cps = repl?.scheduler?.cps || 0.5,
       cycle = playing ? cycleDue() : 0,
@@ -399,6 +401,8 @@ export function together(project: () => Project, music: Session, hands: Hands, t
     get steps() { return steps; },
     set steps(v) { steps = v; },
     partName: named,
+    /** The instruments there are to take, in order. */
+    get playable() { return rows; },
     open,
     /** Shown out. Their telephone is a stranger from now on, and has to ask at a door that is not open. */
     out(id: string) {

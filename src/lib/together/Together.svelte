@@ -30,10 +30,13 @@
     /** The parts that somebody has, and those that nobody may take. */
     had = $derived(Object.values(desk.lots).filter((l) => l.owner || l.shut || room.guests.some((g) => g.part === l.id)));
   let more = $state("");
+  /** Parts with a phrase that sections can have another of. */
+  const arranged = $derived(room.on && desk.form.length > 1 ? room.playable.flatMap((k) => { const of = desk.sectionsOf(k.id); return of.length ? [{ ...k, of }] : []; }) : []);
+  const called = (i: number) => { const all = desk.form.flatMap((f, k) => (f.name === desk.form[i].name ? [k] : [])); return desk.form[i].name + (all.length > 1 ? " " + (all.indexOf(i) + 1) : ""); };
   const ways = { open: "Comes right in", ask: "Waits until I say yes", shut: "Is not let in" };
   async function keep(list: { id: string; name: string }[]) {
     const names = list.map((t) => t.name).join(", ");
-    if (!(await askSure(`Keep what they did with ${names}?`, "It becomes a part of this song, and is saved with it. Recordings that it needs are kept among your own sounds. Only the variation that plays now is kept. What was written in the patch can be undone there afterwards.", "Keep", false))) return;
+    if (!(await askSure(`Keep what they did with ${names}?`, "It becomes a part of this song, and is saved with it. Recordings that it needs are kept among your own sounds. What plays everywhere is kept, and what sections have of their own. Variations that no section has are not. What was written in the patch can be undone there afterwards.", "Keep", false))) return;
     for (const t of list) await desk.keep(t.id);
   }
   const revert = async (t: { id: string; name: string }) => { if (await askSure(`Take back ${t.name}?`, "Everything that guests changed in it goes away. What you and the others have done stays.", "Take it back")) desk.revert(t.id); };
@@ -112,6 +115,15 @@
         {/each}
       </ul>
     {/if}
+    {#if arranged.length}
+      <details class="arranged"><summary><h3>Sections</h3></summary>
+        <small>Which variation each part has in each section. A is what the patch shows. A copy is the section's own from then on.</small>
+        <div class="table"><table>
+          <thead><tr><th></th>{#each desk.form as f, i (i)}<th scope="col"><span>{called(i)}</span><button title={`${called(i)} once more, right after it`} aria-label={`Duplicate ${called(i)}`} disabled={desk.form.length > 15} onclick={() => desk.twice(i)}><Copy /></button></th>{/each}</tr></thead>
+          <tbody>{#each arranged as k (k.id)}<tr><th scope="row">{k.name}</th>{#each k.of as s, i (i)}<td><select aria-label={`${k.name} in ${called(i)}`} value={s} onchange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = s; desk.place(k.id, i, v as never); }}>{#each desk.lots[k.id]?.slots ?? [s] as v (v)}<option value={v}>{v}</option>{/each}{#if (desk.lots[k.id]?.slots.length ?? 1) < 4}<option value="new">A copy of its own</option>{/if}</select></td>{/each}</tr>{/each}</tbody>
+        </table></div>
+      </details>
+    {/if}
     <label class="grid">Somebody new<select value={room.doors} onchange={(e) => (room.doors = e.currentTarget.value as typeof room.doors)}>{#each Object.entries(ways) as [k, t] (k)}<option value={k}>{t}</option>{/each}</select></label>
     <label class="grid" title="What they press waits for the next step while the song plays, so that it is in time">What they press lands on<select value={room.steps} onchange={(e) => (room.steps = +e.currentTarget.value)}>{#each grids as k (k.steps)}<option value={k.steps}>{k.name}</option>{/each}</select></label>
     <button class="plain" onclick={room.close}><DoorClosed />Close the room</button>
@@ -155,6 +167,16 @@
   .may input { width: 16px; height: 16px; flex-shrink: 0; }
   .grid { display: flex; flex-direction: column; gap: 6px; }
   .grid select { height: 34px; padding: 0 24px 0 10px; font: 13px var(--ui); background-color: var(--lift); border: 1px solid var(--edge); }
+  .arranged summary { cursor: pointer; }
+  .arranged summary h3 { display: inline; }
+  .arranged small { display: block; margin: 4px 0 8px; }
+  .table { overflow-x: auto; }
+  table { border-collapse: collapse; }
+  th { padding: 2px 6px 2px 0; font: 600 12px var(--ui); text-align: left; white-space: nowrap; }
+  tbody th { position: sticky; left: 0; max-width: 92px; overflow: hidden; text-overflow: ellipsis; background: var(--panel); }
+  thead button { width: 24px; height: 24px; padding: 0; display: inline-flex; justify-content: center; vertical-align: middle; }
+  td { padding: 2px 4px 2px 0; }
+  td select { width: 62px; height: 30px; padding: 0 18px 0 8px; font: 700 13px var(--mono); background-color: var(--lift); border: 1px solid var(--edge); }
   /* The editor of a module stands beside it, so that both can write at once. */
   @media (min-width: 1000px) { :global(body:has(.together) .sheet.deep) { right: 312px; } }
   @media (max-width: 600px) { .together { top: 45px; left: 0; width: auto; border: 0; } }
